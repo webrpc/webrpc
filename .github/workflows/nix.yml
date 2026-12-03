@@ -1,0 +1,67 @@
+name: Nix
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/nix.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # On a pull request, check out the PR branch itself so a fixed
+          # vendorHash can be committed back to it.
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.head_ref || github.ref }}
+
+      - uses: cachix/install-nix-action@v31
+
+      # vendorHash in flake.nix is the hash of the Go module downloads, so it
+      # goes stale whenever go.mod or go.sum change (e.g. Dependabot bumps).
+      # Build the module download alone; on a hash mismatch, write the hash
+      # Nix reports into flake.nix.
+      - name: Update vendorHash
+        id: vendor
+        run: |
+          if out=$(nix build .#webrpc.goModules --no-link 2>&1); then
+            echo "vendorHash is up to date"
+            exit 0
+          fi
+          got=$(printf '%s\n' "$out" | sed -n 's/^ *got: *\(sha256-[A-Za-z0-9+/=]*\).*/\1/p' | head -n1)
+          if [ -z "$got" ]; then
+            printf '%s\n' "$out"
+            exit 1
+          fi
+          sed -i "s|vendorHash = \"sha256-[^\"]*\";|vendorHash = \"$got\";|" flake.nix
+          echo "vendorHash updated to $got"
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+
+      - run: nix build -L
+      - run: nix run . -- -version
+
+      - name: Commit back
+        # Fork PRs can't be pushed to: the job fails below with the new hash
+        # in the log instead.
+        if: steps.vendor.outputs.updated == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: 0xsequence/actions/git-commit@v0.0.5
+        env:
+          API_TOKEN_GITHUB: ${{ secrets.GH_TOKEN_GIT_COMMIT }}
+        with:
+          files: "flake.nix"
+          branch: ${{ github.head_ref }}
+          commit_message: "[AUTOMATED] update vendorHash in flake.nix"
+
+      - name: Fail if vendorHash was stale and not committed
+        if: steps.vendor.outputs.updated == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+        run: |
+          echo "::error file=flake.nix::vendorHash is stale. Set it to the hash printed in the 'Update vendorHash' step."
+          exit 1

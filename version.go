@@ -10,7 +10,7 @@ import (
 //
 // The value can be injected during the build step:
 //
-//	go build -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$$(git describe --tags)" ./cmd/webrpc-gen
+//	CGO_ENABLED=0 go build -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$$(git describe --tags)" ./cmd/webrpc-gen
 //
 // Alternatively, the value is inferred in the runtime from:
 //  1. go.mod file (useful when running webrpc-gen as a tool from another Go module)

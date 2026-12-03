@@ -15,16 +15,16 @@ all:
 
 # Build webrpc-gen
 build:
-	go build -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$(VERSION)" -o ./bin/webrpc-gen ./cmd/webrpc-gen
+	CGO_ENABLED=0 go build -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$(VERSION)" -o ./bin/webrpc-gen ./cmd/webrpc-gen
 
 # Build webrpc-test
 build-test:
-	go build -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$(VERSION)" -o ./bin/webrpc-test ./cmd/webrpc-test
+	CGO_ENABLED=0 go build -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$(VERSION)" -o ./bin/webrpc-test ./cmd/webrpc-test
 
 # Install webrpc-gen and webrpc-test binaries locally
 install:
-	go install -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$(VERSION)" ./cmd/webrpc-gen
-	go install -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$(VERSION)" ./cmd/webrpc-test
+	CGO_ENABLED=0 go install -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$(VERSION)" ./cmd/webrpc-gen
+	CGO_ENABLED=0 go install -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=$(VERSION)" ./cmd/webrpc-test
 
 clean:
 	rm -rf ./bin

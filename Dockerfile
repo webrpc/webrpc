@@ -9,6 +9,7 @@ RUN apk add --update git
 ADD ./ /src
 
 WORKDIR /src
+ENV CGO_ENABLED=0
 RUN go build -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=${VERSION}" -o /usr/bin/webrpc-gen ./cmd/webrpc-gen
 
 # -----------------------------------------------------------------
