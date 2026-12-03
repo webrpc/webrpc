@@ -1,18 +1,114 @@
 ---
-name: webrpc-ridl-schema
-description: Write and edit webrpc .ridl schema files and run webrpc-gen code generation. Use when working with RIDL syntax, webrpc schemas, generated *.gen.go / *.gen.ts files, or designing webrpc API contracts (Go/TypeScript/JavaScript/Kotlin/Dart/C#/Python/OpenAPI).
+name: webrpc
+description: Build typed HTTP APIs with webrpc. Install webrpc-gen, write .ridl schemas, generate Go/TypeScript/JavaScript/Kotlin/Dart/Swift/C#/Python clients and servers or an OpenAPI spec, and use the generated code. Use when working with webrpc, RIDL, webrpc-gen, generated *.gen.go / *.gen.ts files, or designing a webrpc API contract.
 ---
 
-# webrpc RIDL schemas and codegen
+# webrpc
 
-RIDL defines an HTTP API contract; `webrpc-gen` generates typed servers and clients
-from it. POST-only with JSON bodies — never design path or query params.
+webrpc generates typed servers and clients from one schema file. You write the API
+contract in RIDL (`.ridl`), `webrpc-gen` generates the code, and server and client
+speak plain JSON over HTTP. By default every method is `POST {basepath}{Service}/{Method}`
+with a JSON body. Add REST routes only when an API needs them.
 
-## Naming & Terminology Conventions
-- **webrpc**: Always write `webrpc` as a single, all-lowercase word (never `WebRPC`, `Webrpc`, or `web RPC`), even at the start of a sentence.
-- **RIDL**: Always write `RIDL` (RPC Interface Design Language) in all uppercase when referring to the schema format, and `.ridl` in lowercase when referring to the file extension.
-- **CLI tools**: Always write `webrpc-gen` and `ridlfmt` in all lowercase.
-- **Code identifiers**: These rules cover prose. Identifiers and wire names (`WebRPCError`, `WebrpcMethods()`, the `Webrpc` HTTP header) follow their language's conventions and must not be renamed.
+If `webrpc-gen` is installed, `webrpc-gen -skill` prints this guide plus a reference
+generated from that binary: its version, CLI flags and each target's options. Prefer it
+over a copy of this file, which may be for a different version.
+
+## Naming
+- **webrpc**: one lowercase word, even at the start of a sentence (never `WebRPC`, `Webrpc`).
+- **RIDL**: uppercase for the format; `.ridl` for the file extension.
+- **CLI tools**: `webrpc-gen` and `ridlfmt`, lowercase.
+- These rules cover prose. Identifiers and wire names (`WebRPCError`, `WebrpcMethods()`,
+  the `Webrpc` HTTP header) follow their language's conventions; never rename them.
+
+## Install webrpc-gen
+Check first: `webrpc-gen -version`. Otherwise pick one:
+```
+curl -fsSL https://webrpc.io/install.sh | sh        # macOS/Linux release binary, checksum-verified
+brew install webrpc/tap/webrpc-gen                   # Homebrew
+go install github.com/webrpc/webrpc/cmd/webrpc-gen@latest
+nix profile install github:webrpc/webrpc
+docker run --rm -v "$PWD:/src" -w /src ghcr.io/webrpc/webrpc-gen -schema=api.ridl -target=golang -out=api.gen.go
+```
+In a Go project, prefer pinning it in `go.mod` so everyone generates with the same version:
+`go get -tool github.com/webrpc/webrpc/cmd/webrpc-gen@latest`, then run `go tool webrpc-gen ...`.
+Also install the formatter: `go install github.com/webrpc/ridlfmt@latest`.
+
+## Workflow
+1. Write or edit the `.ridl` schema. Run `ridlfmt -w <file>.ridl`.
+2. Generate code with `webrpc-gen` (commands below). Put the commands in a Makefile target
+   or a `//go:generate` line so they are easy to rerun.
+3. Implement the generated server interface in your own files.
+4. Call the API through the generated client.
+5. After every schema change, regenerate everything and fix what the compiler reports.
+
+Never edit `*.gen.*` files: they are overwritten on the next run.
+
+## Generate code
+```
+webrpc-gen -schema=api.ridl -target=golang -pkg=api -server -client -out=./api/api.gen.go
+webrpc-gen -schema=api.ridl -target=typescript -client -out=./web/src/api.gen.ts
+webrpc-gen -schema=api.ridl -target=openapi -out=./openapi.gen.yaml
+```
+- Built-in targets: `golang`, `typescript`, `javascript`, `kotlin`, `dart`, `swift`,
+  `csharp`, `python`, `openapi`. Servers: golang, typescript, javascript, python.
+- Target options follow the target: `-pkg`, `-server`, `-client` for golang, and so on.
+  `webrpc-gen -target=<name> -h` lists a target's options.
+- `-service=A,B` generates only some services; `-ignore=@internal` / `-match=@public`
+  filter methods by annotation.
+- Useful golang options: `-errorStackTrace`, `-json=sonic`. Pin a target's templates
+  with `-target=golang@v0.14.0`.
+
+## Go server
+`webrpc-gen -target=golang -server` generates a `<Service>Server` interface and a
+`New<Service>Server(impl)` constructor that returns an `http.Handler`.
+```go
+type ExampleRPC struct{}
+
+func (s *ExampleRPC) GetUser(ctx context.Context, userID uint64) (*api.User, error) {
+	user, err := db.FindUser(ctx, userID)
+	if err != nil {
+		return nil, api.ErrUserNotFound.WithCause(err)
+	}
+	return user, nil
+}
+
+func main() {
+	http.ListenAndServe(":4242", api.NewExampleServer(&ExampleRPC{}))
+}
+```
+- Copy method signatures from the generated interface; the compiler checks the rest.
+- The handler serves paths under the schema's `basepath`. With a router, mount it so the
+  full path still reaches it (e.g. chi: `r.Handle("/*", handler)`).
+- Return schema errors (`api.ErrXxx`) to send that code and HTTP status. Wrap causes with
+  `.WithCause(err)` / `.WithCausef(...)`. Any other error is sent as the generic
+  `WebrpcEndpoint` error (HTTP 400), so map failures to schema errors yourself.
+
+## TypeScript client
+```ts
+import { Example, UserNotFoundError } from "./api.gen"
+
+const api = new Example("https://api.example.com", fetch)
+
+try {
+  const { user } = await api.getUser({ userID: 1 })
+} catch (err) {
+  if (err instanceof UserNotFoundError) {
+    // handle the schema error
+  }
+}
+```
+Methods take one object of named inputs and resolve to an object of named outputs.
+Each schema error becomes an `<Name>Error` class.
+
+## Go client
+```go
+client := api.NewExampleClient("https://api.example.com", http.DefaultClient)
+user, err := client.GetUser(ctx, 1)
+if errors.Is(err, api.ErrUserNotFound) {
+	// handle the schema error
+}
+```
 
 ## Rules
 - Edit `.ridl` sources, never `*.gen.*` output — rerun codegen instead.
@@ -35,15 +131,6 @@ import "../shared/ids.ridl"   # named members only
 ```
 Imports merge into one flat schema. An import with no referenced member can be
 intentional (pulls types into the generated package) — keep those in codegen roots only.
-
-## Running codegen
-Install from releases, or pin as a Go tool dependency and run via
-`go run github.com/webrpc/webrpc/cmd/webrpc-gen`:
-```
-webrpc-gen -schema=main.ridl -target=golang -pkg=proto -server -client -out=./proto/api.gen.go
-webrpc-gen -schema=app/dashboard.ridl -target=typescript -client -enumStyle=union -out=./src/rpc/proto/api.gen.ts
-```
-Golang flags: `-errorStackTrace=true`, `-json=sonic`. Pin targets: `-target=golang@v0.14.0`.
 
 ## Multi-file layout (recommended for larger projects)
 ```
@@ -182,6 +269,8 @@ metadata — combine them to generate validators, permission constants, etc.:
 webrpc-gen -schema=main.ridl -target=./schema/templates/validate-go -pkg=proto -out=./proto/validate.gen.go
 ```
 
-## References
-`_examples/golang-basics/example.ridl`, `schema/README.md`, `schema/ridl/README.md`.
-Official targets: `gen/{golang,typescript,javascript,kotlin,dart,csharp,python,openapi}` (embedded in `webrpc-gen`).
+## More
+- Docs: https://webrpc.io/docs (schema reference, per-language generator guides).
+- Examples: https://github.com/webrpc/webrpc/tree/master/_examples
+  (`hello-webrpc` is a Go server plus a TypeScript web app).
+- Breaking changes between releases: https://github.com/webrpc/webrpc/blob/master/MIGRATING.md
