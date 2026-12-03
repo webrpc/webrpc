@@ -27,9 +27,10 @@
           inherit version;
           src = self;
 
-          # Update when go.mod or go.sum change. Set it to pkgs.lib.fakeHash,
-          # run `nix build`, and copy the hash from the error.
-          vendorHash = "sha256-9rJSVu4NpkLJebxH97cM0Wx/i6nRr3Ggk2mbXHDcF5Q=";
+          # The Nix workflow updates this on pull requests that change go.mod or
+          # go.sum. By hand: set it to pkgs.lib.fakeHash, run `nix build`, and
+          # copy the hash from the error.
+          vendorHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
           subPackages = [
             "cmd/webrpc-gen"
