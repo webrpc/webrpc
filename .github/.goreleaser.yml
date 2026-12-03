@@ -9,6 +9,8 @@ builds:
   - id: webrpc-gen
     main: ./cmd/webrpc-gen
     binary: webrpc-gen
+    env:
+      - CGO_ENABLED=0
     goos:
       - darwin
       - linux
@@ -21,6 +23,8 @@ builds:
   - id: webrpc-test
     main: ./cmd/webrpc-test
     binary: webrpc-test
+    env:
+      - CGO_ENABLED=0
     goos:
       - darwin
       - linux
@@ -56,6 +60,16 @@ release:
     go get -tool github.com/webrpc/webrpc/cmd/webrpc-gen@v{{.Version}}
     ```
   footer: |
+    ## Install script (macOS, Linux)
+    ```
+    curl -fsSL https://webrpc.io/install.sh | WEBRPC_VERSION=v{{.Version}} sh
+    ```
+
+    ## Nix
+    ```
+    nix run github:webrpc/webrpc/v{{.Version}} -- -version
+    ```
+
     ## Docker
     ```
     docker pull ghcr.io/webrpc/webrpc-gen:v{{.Version}}

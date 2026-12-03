@@ -29,7 +29,7 @@ simplifying the development of backend services for modern Web applications.
 
 # Getting started
 
-1. Install [webrpc-gen](https://github.com/webrpc/webrpc/releases)
+1. Install [webrpc-gen](https://github.com/webrpc/webrpc/releases), see [Install](#install) below
 2. Write+design a [webrpc schema file](./_examples/golang-basics/example.ridl) for your Web service
 3. Run the code-generator to create your server interface and client, ie.
    - `webrpc-gen -schema=example.ridl -target=golang -pkg=service -server -client -out=./service/proto.gen.go`
@@ -46,6 +46,21 @@ Using an AI coding agent? Install the [webrpc RIDL skill](./skills/webrpc-ridl-s
 ```
 npx skills add webrpc/webrpc
 ```
+
+# Install
+
+```sh
+# Homebrew
+brew install webrpc/tap/webrpc-gen
+
+# Install script (macOS, Linux): downloads the release binary and verifies its checksum
+curl -fsSL https://webrpc.io/install.sh | sh
+
+# Nix
+nix profile install github:webrpc/webrpc
+```
+
+The install script reads `WEBRPC_VERSION` (e.g. `v0.51.0`, default latest) and `WEBRPC_INSTALL_DIR` (default `/usr/local/bin` if writable, else `~/.local/bin`). Binaries for macOS, Linux and Windows are also on the [releases page](https://github.com/webrpc/webrpc/releases).
 
 # Code generators
 
