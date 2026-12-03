@@ -16,6 +16,7 @@ import (
 var (
 	flags               = flag.NewFlagSet("webrpc-gen", flag.ExitOnError)
 	versionFlag         = flags.Bool("version", false, "print version and exit")
+	skillFlag           = flags.Bool("skill", false, "print the webrpc agent skill (how to use webrpc and webrpc-gen, as markdown) and exit")
 	schemaFlag          = flags.String("schema", "", "webrpc input schema file, ie. proto.ridl or proto.json (required)")
 	schemaVersion       = flags.String("schemaVersion", "$WEBRPC_SCHEMA_VERSION", "override schema version")
 	targetFlag          = flags.String("target", "", targetUsage())
@@ -42,6 +43,11 @@ func main() {
 
 	if *versionFlag {
 		fmt.Println("webrpc-gen", webrpc.VERSION)
+		os.Exit(0)
+	}
+
+	if *skillFlag {
+		printSkill(os.Stdout)
 		os.Exit(0)
 	}
 

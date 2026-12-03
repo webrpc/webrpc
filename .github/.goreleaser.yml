@@ -89,6 +89,7 @@ release:
 
     ## Agent skill
     ```
+    webrpc-gen -skill
     npx skills add webrpc/webrpc
     ```
 

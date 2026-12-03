@@ -13,6 +13,10 @@
 - **RIDL File Format (`.ridl`)**: A human-readable schema definition language introduced by webrpc to define services, RPC methods, structs, enums, and errors.
 - **Code Generation**: `webrpc-gen` compiles `.ridl` or JSON schemas into strongly-typed code. Servers and clients: Go, TypeScript, JavaScript, Python. Clients only: Kotlin, Dart, Swift, C#. OpenAPI: spec output.
 
+## Agent skill
+- Run `webrpc-gen -skill` to print the webrpc skill for the installed version: install, RIDL, codegen, using the generated code, plus the CLI flags and target options of that binary.
+- Source: https://github.com/webrpc/webrpc/blob/master/skills/webrpc/SKILL.md (also at https://webrpc.io/SKILL.md)
+
 ## Links
 - Documentation: https://github.com/webrpc/webrpc#readme
 - Migrating: https://github.com/webrpc/webrpc/blob/master/MIGRATING.md (breaking changes per release and how to migrate)

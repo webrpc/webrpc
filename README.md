@@ -41,7 +41,13 @@ another option is to copy the [hello-webrpc](./_examples/hello-webrpc) example, 
 Btw, check out https://marketplace.visualstudio.com/items?itemName=XanderAppWorks.vscode-webrpc-ridl-syntax for VSCode
 plugin for RIDL synx highlighting.
 
-Using an AI coding agent? Install the [webrpc RIDL skill](./skills/webrpc-ridl-schema/SKILL.md), so it can write RIDL schemas and run `webrpc-gen` for you:
+Using an AI coding agent? Point it at the [webrpc skill](./skills/webrpc/SKILL.md), so it can write RIDL schemas, run `webrpc-gen` and use the generated code. With `webrpc-gen` installed, the agent can print the skill for its exact version:
+
+```
+webrpc-gen -skill
+```
+
+Or install it as an agent skill:
 
 ```
 npx skills add webrpc/webrpc
