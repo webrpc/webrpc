@@ -15,7 +15,9 @@ RUN go build -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=${VERSION}" -o 
 # -----------------------------------------------------------------
 # Runner
 # -----------------------------------------------------------------
-FROM alpine:3.22
+# The golang target formats its output with goimports, which runs the go
+# command, so the runner needs Go.
+FROM golang:1.25-alpine3.22
 
 ENV TZ=UTC
 
