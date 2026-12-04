@@ -16,7 +16,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # On a pull request, check out the PR branch itself so a fixed
           # vendorHash can be committed back to it.
@@ -52,7 +52,7 @@ jobs:
         # Fork PRs can't be pushed to: the job fails below with the new hash
         # in the log instead.
         if: steps.vendor.outputs.updated == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: 0xsequence/actions/git-commit@v0.0.5
+        uses: 0xsequence/actions/git-commit@v0.10.0
         env:
           API_TOKEN_GITHUB: ${{ secrets.GH_TOKEN_GIT_COMMIT }}
         with:

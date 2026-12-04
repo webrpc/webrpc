@@ -16,7 +16,7 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: shellcheck -s sh scripts/install.sh
         if: runner.os == 'Linux'
       - run: WEBRPC_INSTALL_DIR="$RUNNER_TEMP/bin" sh scripts/install.sh
