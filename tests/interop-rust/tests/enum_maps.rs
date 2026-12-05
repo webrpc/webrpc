@@ -36,10 +36,14 @@ fn maps_json() -> Value {
     json!({"byColor": {}, "byLevel": {}, "nested": [], "aliased": {}, "inner": {}, "plain": {}})
 }
 
+/// A Maps object with one field replaced. The value goes in as raw text: a
+/// serde_json::Value would sort its keys and drop a key written twice.
 fn maps_with(field: &str, value: &str) -> String {
     let mut json = maps_json();
-    json[field] = serde_json::from_str(value).unwrap();
-    json.to_string()
+    json[field] = json!("@value@");
+    let json = json.to_string();
+    assert!(json.contains("\"@value@\""));
+    json.replace("\"@value@\"", value)
 }
 
 #[test]
@@ -121,6 +125,13 @@ fn an_empty_key_alone_and_a_repeated_key_are_accepted() {
                 BTreeMap::from([(Level::Low, 10), (Level::High, 11)])
             ),
         ])
+    );
+    // The check is in the generated field and call decoders. A bare map, or an
+    // alias of one, that a caller decodes with serde is serde's own map: the
+    // later key wins.
+    assert_eq!(
+        serde_json::from_str::<api::LevelCounts>(r#"{"":11,"Low":22}"#).unwrap(),
+        BTreeMap::from([(Level::Low, 22)])
     );
     // A map keyed by a string keeps "" as a key of its own.
     assert_eq!(
