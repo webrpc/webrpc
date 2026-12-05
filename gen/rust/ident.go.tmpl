@@ -218,7 +218,10 @@
         {{- $r := dict -}}
         {{- template "rustResolve" (dict "Type" (index $method.Outputs 0).Type "Out" $r) -}}
         {{- $rt := get $r "v" -}}
-        {{- if isStructType $rt -}}
+        {{- if or (isMapType $rt) (eq (printf "%v" $rt) "any") -}}
+          {{- stderrPrintf "%s generator error: succinct stream output of type %v is not supported (%s.%s); use a named output such as => stream (item: %v)\n" $target $rt $service.Name $method.Name $rt -}}
+          {{- exit 1 -}}
+        {{- else if isStructType $rt -}}
           {{- range $_, $field := $rt.Struct.Type.Fields -}}
             {{- $w := dict -}}
             {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}

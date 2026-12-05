@@ -680,6 +680,26 @@ service Items
 			schema: base + "  - Watch(WatchRequest) => stream (WatchEvent)\n\nstruct WatchRequest\n  - id: uint64\n\nstruct WatchEvent\n  - failure: string\n    + json = webrpcError\n",
 			err:    `rust generator error: the field WatchEvent.failure of the stream output of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
 		},
+		{
+			name:   "succinct stream output map",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"map<string,any>"}]}]}]}`,
+			err:    `rust generator error: succinct stream output of type map<string,any> is not supported (S.Watch); use a named output`,
+		},
+		{
+			name:   "succinct stream output any",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"any"}]}]}]}`,
+			err:    `rust generator error: succinct stream output of type any is not supported (S.Watch); use a named output`,
+		},
+		{
+			name:   "succinct stream output map alias",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Payload","type":"map<string,string>"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"Payload"}]}]}]}`,
+			err:    `rust generator error: succinct stream output of type map<string,string> is not supported (S.Watch); use a named output`,
+		},
+		{
+			name:   "succinct stream output any alias",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Dyn","type":"any"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"Dyn"}]}]}]}`,
+			err:    `rust generator error: succinct stream output of type any is not supported (S.Watch); use a named output`,
+		},
 	}
 
 	for _, tc := range tt {

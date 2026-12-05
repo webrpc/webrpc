@@ -497,3 +497,30 @@ async fn thirteen_outputs_empty_struct_200_and_zero_output_body_read_error() {
             .starts_with("failed to read response body:")
     );
 }
+
+#[tokio::test]
+async fn malformed_base_url_escape_fails_rest_call_before_transport() {
+    let cap = CaptureTransport::new(StatusCode::OK, "null");
+    let client =
+        api::TestApiRestClient::new("http://h/bad%ZZ/../good", SharedTransport(cap.clone()));
+    let err = client
+        .get_item(api::GetItemRequest {
+            id: 7,
+            ..Default::default()
+        })
+        .await
+        .expect_err("malformed base URL escape must fail");
+    assert!(err.is(&api::WebrpcError::WEBRPC_REQUEST_FAILED));
+    assert!(
+        err.cause
+            .as_deref()
+            .unwrap_or("")
+            .contains("invalid URL escape"),
+        "unexpected cause: {:?}",
+        err.cause
+    );
+    assert!(
+        cap.captured.lock().unwrap().is_none(),
+        "transport must not be called"
+    );
+}

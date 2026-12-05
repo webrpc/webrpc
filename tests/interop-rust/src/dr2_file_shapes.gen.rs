@@ -1318,7 +1318,7 @@ impl Transport for ::reqwest::Client {
 }
 #[derive(Clone)]
 pub struct Dr2FilesClient<T> {
-    base_url: ::std::string::String,
+    base_url: WebrpcBaseUrl,
     transport: T,
 }
 
@@ -1342,11 +1342,13 @@ impl<T: Transport> Dr2FilesClient<T> {
     }
 }
 
+type WebrpcBaseUrl = ::std::result::Result<::std::string::String, ::std::string::String>;
+
 // Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
-// the query and fragment are dropped, and the path is escaped and loses its
-// empty, "." and ".." segments and its trailing slash. Routes are appended to
-// the result.
-fn webrpc_base_url(mut base_url: ::std::string::String) -> ::std::string::String {
+// the query and fragment are dropped, percent escapes in the path are validated
+// before cleaning, and the path is escaped and loses its empty, "." and ".."
+// segments and its trailing slash. Routes are appended to the result.
+fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
     if let ::std::option::Option::Some(idx) = base_url.find(['?', '#']) {
         base_url.truncate(idx);
     }
@@ -1356,9 +1358,9 @@ fn webrpc_base_url(mut base_url: ::std::string::String) -> ::std::string::String
         while base_url.ends_with('/') {
             base_url.pop();
         }
-        return base_url;
+        return ::std::result::Result::Ok(base_url);
     };
-    let path = webrpc_escape_path(&base_url[path_start..]);
+    let path = webrpc_escape_path(&base_url[path_start..])?;
     let mut segments: ::std::vec::Vec<&str> = ::std::vec::Vec::new();
     for segment in path.split('/') {
         match segment {
@@ -1374,32 +1376,44 @@ fn webrpc_base_url(mut base_url: ::std::string::String) -> ::std::string::String
         cleaned.push('/');
         cleaned.push_str(segment);
     }
-    cleaned
+    ::std::result::Result::Ok(cleaned)
 }
 
-// Escapes the path of a base URL as Go's url.URL.EscapedPath does. A path of
-// valid URL characters is kept as written, with its percent escapes. A path
-// with any other character, such as a space or a non-ASCII letter, is decoded
-// and escaped again as a whole. Go refuses a malformed percent escape; this
-// keeps such a path as it is.
-fn webrpc_escape_path(path: &str) -> ::std::string::String {
+// Validates percent escapes and escapes the path of a base URL as Go's
+// url.URL.EscapedPath does. Any malformed percent escape is rejected before
+// path cleaning so ".." cannot hide it. A path of valid URL characters is kept
+// as written, with its percent escapes; a path with any other character, such
+// as a space or a non-ASCII letter, is decoded and escaped again as a whole.
+fn webrpc_escape_path(path: &str) -> ::std::result::Result<::std::string::String, ::std::string::String> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    if path.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:@[]%/".contains(&b)) {
-        return ::std::string::String::from(path);
-    }
-    let hex = |b: ::std::option::Option<&u8>| b.and_then(|b| (*b as char).to_digit(16));
     let bytes = path.as_bytes();
+    let mut idx = 0;
+    while idx < bytes.len() {
+        if bytes[idx] == b'%' {
+            if bytes.get(idx + 1).is_none_or(|b| !b.is_ascii_hexdigit())
+                || bytes.get(idx + 2).is_none_or(|b| !b.is_ascii_hexdigit())
+            {
+                let bad: ::std::string::String = path[idx..].chars().take(3).collect();
+                return ::std::result::Result::Err(::std::format!("invalid URL escape {bad:?} in base URL"));
+            }
+            idx += 3;
+        } else {
+            idx += 1;
+        }
+    }
+    if bytes.iter().all(|b| b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:@[]%/".contains(b)) {
+        return ::std::result::Result::Ok(::std::string::String::from(path));
+    }
+    let hex = |b: u8| (b as char).to_digit(16).unwrap_or(0);
     let mut decoded: ::std::vec::Vec<u8> = ::std::vec::Vec::with_capacity(bytes.len());
     let mut idx = 0;
     while idx < bytes.len() {
         if bytes[idx] != b'%' {
             decoded.push(bytes[idx]);
             idx += 1;
-        } else if let (::std::option::Option::Some(hi), ::std::option::Option::Some(lo)) = (hex(bytes.get(idx + 1)), hex(bytes.get(idx + 2))) {
-            decoded.push((hi * 16 + lo) as u8);
-            idx += 3;
         } else {
-            return ::std::string::String::from(path);
+            decoded.push((hex(bytes[idx + 1]) * 16 + hex(bytes[idx + 2])) as u8);
+            idx += 3;
         }
     }
     let mut escaped = ::std::string::String::with_capacity(decoded.len());
@@ -1412,10 +1426,16 @@ fn webrpc_escape_path(path: &str) -> ::std::string::String {
             escaped.push(HEX[(b & 0x0f) as usize] as char);
         }
     }
-    escaped
+    ::std::result::Result::Ok(escaped)
 }
 
-fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
+fn webrpc_build_uri(base_url: &WebrpcBaseUrl, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
+    let base_url = match base_url {
+        ::std::result::Result::Ok(base_url) => base_url.as_str(),
+        ::std::result::Result::Err(err) => {
+            return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")));
+        }
+    };
     let uri: ::http::Uri = ::std::format!("{base_url}{path}")
         .parse()
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
@@ -1427,12 +1447,12 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
 
 async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     args: &I,
 ) -> ::std::result::Result<::http::Response<T::ResponseBody>, WebrpcError> {
-    let body = ::serde_json::to_vec(args).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
     let uri = webrpc_build_uri(base_url, path)?;
+    let body = ::serde_json::to_vec(args).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
     let request = ::http::Request::builder()
         .method(::http::Method::POST)
         .uri(uri)
@@ -1495,7 +1515,7 @@ where
 
 async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     args: &I,
     read_body: bool,
@@ -1566,13 +1586,13 @@ fn webrpc_build_multipart(
 
 async fn webrpc_send_upload<T: Transport>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     json_body: ::std::vec::Vec<u8>,
     parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
 ) -> ::std::result::Result<::http::Response<T::ResponseBody>, WebrpcError> {
-    let (content_type, body) = webrpc_build_multipart(json_body, parts)?;
     let uri = webrpc_build_uri(base_url, path)?;
+    let (content_type, body) = webrpc_build_multipart(json_body, parts)?;
     let request = ::http::Request::builder()
         .method(::http::Method::POST)
         .uri(uri)
@@ -1586,7 +1606,7 @@ async fn webrpc_send_upload<T: Transport>(
 
 async fn webrpc_call_upload<T: Transport>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     json_body: ::std::vec::Vec<u8>,
     parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
@@ -1763,7 +1783,7 @@ where
 
 async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     args: &I,
 ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
@@ -1776,7 +1796,7 @@ async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
 
 async fn webrpc_call_upload_download<T: Transport>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     json_body: ::std::vec::Vec<u8>,
     parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,

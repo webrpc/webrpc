@@ -869,3 +869,38 @@ async fn dr2_optional_succinct_file_shapes_and_scalar_succinct_stream() {
     assert_eq!(err.code, dr2_stream::WebrpcError::WEBRPC_BAD_RESPONSE.code);
     assert!(reader.next().await.is_none());
 }
+
+#[tokio::test]
+async fn malformed_base_url_escape_fails_stream_call_before_transport() {
+    struct SharedScript(std::sync::Arc<ScriptTransport>);
+    impl api::Transport for SharedScript {
+        type ResponseBody = ScriptBody;
+        fn send(
+            &self,
+            request: http::Request<api::RequestBody>,
+        ) -> impl Future<Output = Result<http::Response<Self::ResponseBody>, api::BoxError>> + Send
+        {
+            self.0.send(request)
+        }
+    }
+
+    let cap = std::sync::Arc::new(ScriptTransport::ok(vec![data("\n")]));
+    let client = api::StreamClient::new("http://h/bad%ZZ/../good", SharedScript(cap.clone()));
+    let err = match client.countdown(1).await {
+        Ok(_) => panic!("malformed base URL escape must fail stream call"),
+        Err(err) => err,
+    };
+    assert!(err.is(&api::WebrpcError::WEBRPC_REQUEST_FAILED));
+    assert!(
+        err.cause
+            .as_deref()
+            .unwrap_or("")
+            .contains("invalid URL escape"),
+        "unexpected stream cause: {:?}",
+        err.cause
+    );
+    assert!(
+        cap.captured.lock().unwrap().is_none(),
+        "transport must not be called"
+    );
+}

@@ -144,13 +144,13 @@ fn webrpc_build_multipart(
 
 async fn webrpc_send_upload<T: Transport>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     json_body: ::std::vec::Vec<u8>,
     parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
 ) -> ::std::result::Result<::http::Response<T::ResponseBody>, WebrpcError> {
-    let (content_type, body) = webrpc_build_multipart(json_body, parts)?;
     let uri = webrpc_build_uri(base_url, path)?;
+    let (content_type, body) = webrpc_build_multipart(json_body, parts)?;
     let request = ::http::Request::builder()
         .method(::http::Method::POST)
         .uri(uri)
@@ -166,7 +166,7 @@ async fn webrpc_send_upload<T: Transport>(
 
 async fn webrpc_call_upload<T: Transport>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     json_body: ::std::vec::Vec<u8>,
     parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
@@ -345,7 +345,7 @@ where
 
 async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     args: &I,
 ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
@@ -360,7 +360,7 @@ async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
 
 async fn webrpc_call_upload_download<T: Transport>(
     transport: &T,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     json_body: ::std::vec::Vec<u8>,
     parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,

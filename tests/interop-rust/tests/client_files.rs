@@ -749,3 +749,67 @@ second-part\r\n\
         expected.as_bytes()
     );
 }
+
+#[tokio::test]
+async fn malformed_base_url_escape_fails_file_calls_before_transport() {
+    let cap = CaptureTransport::ok_json(r#"{"ok":true}"#);
+    let client =
+        api::ClientFilesClient::new("http://h/bad%ZZ/../good", SharedTransport(cap.clone()));
+
+    let err = client
+        .upload_direct(
+            "a.txt".into(),
+            api::WebrpcFile {
+                name: Some("a.txt".into()),
+                content_type: None,
+                size: None,
+                body: api::FileBody::from_bytes("x"),
+            },
+        )
+        .await
+        .expect_err("upload with malformed base URL must fail");
+    assert!(err.is(&api::WebrpcError::WEBRPC_REQUEST_FAILED));
+    assert!(
+        err.cause
+            .as_deref()
+            .unwrap_or("")
+            .contains("invalid URL escape"),
+        "unexpected upload cause: {:?}",
+        err.cause
+    );
+
+    let err = client
+        .download("a.txt".into())
+        .await
+        .expect_err("download with malformed base URL must fail");
+    assert!(err.is(&api::WebrpcError::WEBRPC_REQUEST_FAILED));
+    assert!(
+        err.cause
+            .as_deref()
+            .unwrap_or("")
+            .contains("invalid URL escape"),
+        "unexpected download cause: {:?}",
+        err.cause
+    );
+
+    let err = client
+        .echo(api::WebrpcFile {
+            name: Some("a.txt".into()),
+            content_type: None,
+            size: None,
+            body: api::FileBody::from_bytes("x"),
+        })
+        .await
+        .expect_err("upload+download with malformed base URL must fail");
+    assert!(err.is(&api::WebrpcError::WEBRPC_REQUEST_FAILED));
+    assert!(
+        err.cause
+            .as_deref()
+            .unwrap_or("")
+            .contains("invalid URL escape"),
+        "unexpected echo cause: {:?}",
+        err.cause
+    );
+
+    assert!(!cap.was_called(), "transport must not be called");
+}

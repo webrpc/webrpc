@@ -254,7 +254,7 @@ fn webrpc_rest_format_enum<T: ::serde::Serialize>(value: &T) -> ::std::result::R
 async fn webrpc_call_rest<T: Transport>(
     transport: &T,
     method: &str,
-    base_url: &str,
+    base_url: &WebrpcBaseUrl,
     path: &str,
     body: ::std::option::Option<::std::vec::Vec<u8>>,
     bodyless: bool,

@@ -358,8 +358,13 @@ async fn bad_base_urls_fail_with_request_failed() {
         "/relative/path",
         "",
         "http://bad host with spaces",
+        "http://h/bad%ZZ/../good",
+        "http://h/bad%2/../good",
+        "http://h/bad%",
+        "http://h/bad%ZZ/café",
     ] {
-        let client = api::TestApiClient::new(bad, CaptureTransport::ok(StatusCode::OK, "{}"));
+        let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "{}"));
+        let client = api::TestApiClient::new(bad, SharedCapture(cap.clone()));
         let err = client
             .get_empty()
             .await
@@ -375,6 +380,20 @@ async fn bad_base_urls_fail_with_request_failed() {
                 .starts_with("could not build request:"),
             "bad URL {bad:?}: unexpected cause {:?}",
             err.cause
+        );
+        if bad.contains('%') {
+            assert!(
+                err.cause
+                    .as_deref()
+                    .unwrap_or("")
+                    .contains("invalid URL escape"),
+                "bad URL {bad:?}: expected invalid URL escape cause, got {:?}",
+                err.cause
+            );
+        }
+        assert!(
+            cap.captured.lock().unwrap().is_none(),
+            "bad URL {bad:?}: transport must not be called"
         );
     }
 }

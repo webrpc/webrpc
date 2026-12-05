@@ -464,8 +464,8 @@ or `_`, and a stream output named `webrpcError`, also fail generation.
   method has required body fields, as in Go. On a body route, the client leaves the
   fields bound by the URL out of the JSON body; Go sends the whole request.
 - Base URL: for a base path that cleans to `/`, Go's REST client requests
-  `//items/1` and Rust requests `/items/1`; a malformed percent escape, which
-  Go refuses, is left as it is.
+  `//items/1` and Rust requests `/items/1`; a malformed percent escape fails
+  on the first call, where Go fails at construction.
 - REST params: a float in hexadecimal notation is refused, as is an unknown
   enum name, which Go reads as the first member. A path segment that is not
   UTF-8 is not a valid `string`. The error for an invalid param quotes its
