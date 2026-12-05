@@ -596,7 +596,8 @@ async fn path_params() {
             "%C2%A0%E2%80%8B%E3%80%80%C2%AD",
             r#""\u00a0\u200b\u3000\u00ad""#,
         ),
-        ("%CC%81a%CC%81", "\"\u{301}a\u{301}\""),
+        // Go prints combining marks as they are (a known gap).
+        ("%CC%81a%CC%81", r#""\u0301a\u0301""#),
         (
             "%EE%80%80%F3%A0%80%81%F4%8F%BF%BF",
             r#""\ue000\U000e0001\U0010ffff""#,

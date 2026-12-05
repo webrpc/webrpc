@@ -365,7 +365,9 @@ impl naming::r#gen for GenApi {
         _ctx: &naming::RequestContext,
         r#type: String,
     ) -> Result<String, naming::WebrpcError> {
-        Ok(format!("pong:{}", r#type))
+        // A raw identifier can't be inlined in a format string.
+        let value = r#type;
+        Ok(format!("pong:{value}"))
     }
 
     // A REST route of the same service.
@@ -374,7 +376,8 @@ impl naming::r#gen for GenApi {
         _ctx: &naming::RequestContext,
         r#match: String,
     ) -> Result<String, naming::WebrpcError> {
-        Ok(format!("ping:{}", r#match))
+        let value = r#match;
+        Ok(format!("ping:{value}"))
     }
 }
 
