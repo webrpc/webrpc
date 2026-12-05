@@ -438,8 +438,10 @@ type collides with a generated name.
 - REST params: a float in hexadecimal notation is refused, as is an unknown
   enum name, which Go reads as the first member. A path segment that is not
   UTF-8 is not a valid `string`. The error for an invalid param quotes its
-  value as Go's `%q` does, except that combining marks are escaped
-  (`\u0301`) where Go prints them.
+  value as Go's `%q` does for ASCII and invalid UTF-8; whether another
+  character is printed or escaped follows the Rust toolchain's Unicode data,
+  so it can differ from Go (combining marks such as U+0301 are escaped where
+  Go prints them).
 - Without `KeepAlive`, a stream sends no blank line after the first. Go's
   server pings every 10 seconds by default.
 - No wasm targets. actix-web needs the bridge above.

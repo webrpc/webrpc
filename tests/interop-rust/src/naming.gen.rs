@@ -990,9 +990,10 @@ fn webrpc_go_quote(raw: &[u8]) -> ::std::string::String {
                 '\x0b' => write!(out, "\\v"),
                 ' '..='~' => write!(out, "{c}"),
                 c if c.is_ascii() => write!(out, "\\x{:02x}", u32::from(c)),
-                // What char::escape_debug leaves as is, Go's unicode.IsPrint
-                // accepts too. It also escapes combining marks, which Go prints:
-                // str::escape_debug no longer tells them apart (Rust 1.100).
+                // Printed as is when char::escape_debug leaves it alone. That
+                // follows the toolchain's Unicode data, so it can differ from
+                // Go's unicode.IsPrint: combining marks, for one, are escaped
+                // here and printed by Go.
                 c if c.escape_debug().count() == 1 => write!(out, "{c}"),
                 c if u32::from(c) < 0x10000 => write!(out, "\\u{:04x}", u32::from(c)),
                 c => write!(out, "\\U{:08x}", u32::from(c)),
