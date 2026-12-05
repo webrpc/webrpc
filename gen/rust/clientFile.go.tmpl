@@ -1,0 +1,353 @@
+{{- /* clientFileCollect emits statements that push all file parts of .Method
+       into `webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)>` in
+       MethodFileParts order, without ever destructuring a schema struct. */ -}}
+{{- define "clientFileCollect" -}}
+{{- $method := .Method -}}
+{{- range $i, $in := $method.Inputs -}}
+  {{- $argIdent := "" -}}
+  {{- if and $method.Succinct (eq (len $method.Inputs) 1) -}}
+    {{- $argIdent = "req" -}}
+  {{- else -}}
+    {{- $out := dict -}}
+    {{- template "rustEscape" (dict "Name" $in.Name "Kind" "arg" "Out" $out) -}}
+    {{- $argIdent = get $out "v" -}}
+  {{- end -}}
+  {{- $fs := dict -}}
+  {{- template "rustFileShape" (dict "Type" $in.Type "Out" $fs) -}}
+  {{- $shape := get $fs "v" -}}
+  {{- if eq $shape "file" -}}
+    {{- if $in.Optional}}
+        webrpc_parts.extend({{$argIdent}}.map(|webrpc_f| ({{template "rustStr" $in.Name}}, webrpc_f)));
+    {{- else}}
+        webrpc_parts.extend([({{template "rustStr" $in.Name}}, {{$argIdent}})]);
+    {{- end -}}
+  {{- else if eq $shape "files" -}}
+    {{- if $in.Optional}}
+        if let ::std::option::Option::Some(webrpc_fs) = {{$argIdent}} {
+            webrpc_parts.extend(webrpc_fs.into_iter().map(|webrpc_f| ({{template "rustStr" $in.Name}}, webrpc_f)));
+        }
+    {{- else}}
+        webrpc_parts.extend({{$argIdent}}.into_iter().map(|webrpc_f| ({{template "rustStr" $in.Name}}, webrpc_f)));
+    {{- end -}}
+  {{- else if isStructType $in.Type -}}
+    {{- $hasFieldFiles := false -}}
+    {{- range $_, $field := $in.Type.Struct.Type.Fields -}}
+      {{- $ffs := dict -}}
+      {{- template "rustFileShape" (dict "Type" $field.Type "Out" $ffs) -}}
+      {{- if ne (get $ffs "v") "" -}}
+        {{- $hasFieldFiles = true -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if $hasFieldFiles -}}
+      {{- if $in.Optional}}
+        if let ::std::option::Option::Some(webrpc_s) = {{$argIdent}} {
+      {{- end -}}
+      {{- $owner := ternary $in.Optional "webrpc_s" $argIdent -}}
+      {{- range $_, $field := $in.Type.Struct.Type.Fields -}}
+        {{- $ffs := dict -}}
+        {{- template "rustFileShape" (dict "Type" $field.Type "Out" $ffs) -}}
+        {{- $fshape := get $ffs "v" -}}
+        {{- if ne $fshape "" -}}
+          {{- $w := dict -}}
+          {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
+          {{- $partName := get $w "v" -}}
+          {{- $fident := dict -}}
+          {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $fident) -}}
+          {{- $fname := get $fident "v" -}}
+          {{- if eq $fshape "file" -}}
+            {{- if $field.Optional}}
+        webrpc_parts.extend({{$owner}}.{{$fname}}.map(|webrpc_f| ({{template "rustStr" $partName}}, webrpc_f)));
+            {{- else}}
+        webrpc_parts.extend([({{template "rustStr" $partName}}, {{$owner}}.{{$fname}})]);
+            {{- end -}}
+          {{- else if eq $fshape "files" -}}
+            {{- if $field.Optional}}
+        if let ::std::option::Option::Some(webrpc_fs) = {{$owner}}.{{$fname}} {
+            webrpc_parts.extend(webrpc_fs.into_iter().map(|webrpc_f| ({{template "rustStr" $partName}}, webrpc_f)));
+        }
+            {{- else}}
+        webrpc_parts.extend({{$owner}}.{{$fname}}.into_iter().map(|webrpc_f| ({{template "rustStr" $partName}}, webrpc_f)));
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+      {{- if $in.Optional}}
+        }
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "clientFileHelpers" -}}
+{{- $hasUpload := .HasUpload -}}
+{{- $hasDownload := .HasDownload -}}
+{{- $opts := .Opts -}}
+{{- if $hasUpload}}
+
+enum WebrpcMultipartChunk {
+    Bytes(::bytes::Bytes),
+    File(FileBody),
+}
+
+fn webrpc_multipart_boundary() -> ::std::string::String {
+    let a = ::std::hash::BuildHasher::hash_one(&::std::collections::hash_map::RandomState::new(), 1_u64);
+    let b = ::std::hash::BuildHasher::hash_one(&::std::collections::hash_map::RandomState::new(), 2_u64);
+    ::std::format!("{a:016x}{b:016x}")
+}
+
+fn webrpc_multipart_escape_quoted(value: &str) -> ::std::result::Result<::std::string::String, WebrpcError> {
+    if value.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0) {
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause("invalid multipart header value"));
+    }
+    ::std::result::Result::Ok(value.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn webrpc_multipart_header_value(value: &str) -> ::std::result::Result<&str, WebrpcError> {
+    if value.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0) {
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause("invalid multipart header value"));
+    }
+    ::std::result::Result::Ok(value)
+}
+
+fn webrpc_build_multipart(
+    json_body: ::std::vec::Vec<u8>,
+    parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
+) -> ::std::result::Result<(::std::string::String, RequestBody), WebrpcError> {
+    let boundary = webrpc_multipart_boundary();
+    let mut chunks = ::std::collections::VecDeque::new();
+    let mut json_part = ::std::vec::Vec::new();
+    json_part.extend_from_slice(::std::format!("--{boundary}\r\nContent-Disposition: form-data; name=\"json\"\r\n\r\n").as_bytes());
+    json_part.extend_from_slice(&json_body);
+    json_part.extend_from_slice(b"\r\n");
+    chunks.push_back(WebrpcMultipartChunk::Bytes(::bytes::Bytes::from(json_part)));
+
+    for (part_name, file) in parts {
+        let escaped_part = webrpc_multipart_escape_quoted(part_name)?;
+        let raw_name = file.name.as_deref().filter(|s| !s.is_empty()).unwrap_or(part_name);
+        let escaped_name = webrpc_multipart_escape_quoted(raw_name)?;
+        let raw_ct = file.content_type.as_deref().filter(|s| !s.is_empty()).unwrap_or("application/octet-stream");
+        let content_type = webrpc_multipart_header_value(raw_ct)?;
+        let header = ::std::format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{escaped_part}\"; filename=\"{escaped_name}\"\r\nContent-Type: {content_type}\r\n\r\n"
+        );
+        chunks.push_back(WebrpcMultipartChunk::Bytes(::bytes::Bytes::from(header)));
+        chunks.push_back(WebrpcMultipartChunk::File(file.body));
+        chunks.push_back(WebrpcMultipartChunk::Bytes(::bytes::Bytes::from_static(b"\r\n")));
+    }
+
+    chunks.push_back(WebrpcMultipartChunk::Bytes(::bytes::Bytes::from(::std::format!("--{boundary}--\r\n"))));
+    let content_type = ::std::format!("multipart/form-data; boundary={boundary}");
+    ::std::result::Result::Ok((content_type, RequestBody { inner: WebrpcRequestBodyInner::Multipart(chunks) }))
+}
+
+async fn webrpc_send_upload<T: Transport>(
+    transport: &T,
+    base_url: &str,
+    path: &str,
+    json_body: ::std::vec::Vec<u8>,
+    parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
+) -> ::std::result::Result<::http::Response<T::ResponseBody>, WebrpcError> {
+    let (content_type, body) = webrpc_build_multipart(json_body, parts)?;
+    let uri = webrpc_build_uri(base_url, path)?;
+    let request = ::http::Request::builder()
+        .method(::http::Method::POST)
+        .uri(uri)
+        .header(::http::header::ACCEPT, "application/json")
+        .header(::http::header::CONTENT_TYPE, content_type)
+{{- if $opts.webrpcHeader}}
+        .header(WEBRPC_HEADER, WEBRPC_HEADER_VALUE)
+{{- end}}
+        .body(body)
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
+    transport.send(request).await.map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(err))
+}
+
+async fn webrpc_call_upload<T: Transport>(
+    transport: &T,
+    base_url: &str,
+    path: &str,
+    json_body: ::std::vec::Vec<u8>,
+    parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
+    read_body: bool,
+) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
+    let response = webrpc_send_upload(transport, base_url, path, json_body, parts).await?;
+    webrpc_handle_json_response(response, read_body).await
+}
+{{- end}}
+{{- if $hasDownload}}
+
+fn webrpc_hex_digit(b: u8) -> ::std::option::Option<u8> {
+    match b {
+        b'0'..=b'9' => ::std::option::Option::Some(b - b'0'),
+        b'a'..=b'f' => ::std::option::Option::Some(b - b'a' + 10),
+        b'A'..=b'F' => ::std::option::Option::Some(b - b'A' + 10),
+        _ => ::std::option::Option::None,
+    }
+}
+
+fn webrpc_percent_decode(input: &str) -> ::std::option::Option<::std::string::String> {
+    let bytes = input.as_bytes();
+    let mut out = ::std::vec::Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return ::std::option::Option::None;
+            }
+            let hi = webrpc_hex_digit(bytes[i + 1])?;
+            let lo = webrpc_hex_digit(bytes[i + 2])?;
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    ::std::string::String::from_utf8(out).ok()
+}
+
+fn webrpc_parse_quoted_string(s: &str) -> ::std::option::Option<::std::string::String> {
+    let rest = s.strip_prefix('"')?;
+    let mut out = ::std::string::String::new();
+    let mut chars = rest.chars();
+    let mut closed = false;
+    while let ::std::option::Option::Some(ch) = chars.next() {
+        if ch == '\\' {
+            let escaped = chars.next()?;
+            out.push(escaped);
+        } else if ch == '"' {
+            closed = true;
+            break;
+        } else {
+            out.push(ch);
+        }
+    }
+    if !closed || !chars.as_str().trim().is_empty() {
+        return ::std::option::Option::None;
+    }
+    ::std::option::Option::Some(out)
+}
+
+fn webrpc_parse_content_disposition(header: &str) -> ::std::option::Option<::std::string::String> {
+    let mut segments = ::std::vec::Vec::new();
+    let mut start = 0;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (idx, b) in header.bytes().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if b == b'\\' && in_quotes {
+            escaped = true;
+        } else if b == b'"' {
+            in_quotes = !in_quotes;
+        } else if b == b';' && !in_quotes {
+            segments.push(&header[start..idx]);
+            start = idx + 1;
+        }
+    }
+    if in_quotes {
+        return ::std::option::Option::None;
+    }
+    segments.push(&header[start..]);
+    if segments.first().is_none_or(|s| s.trim().is_empty()) {
+        return ::std::option::Option::None;
+    }
+    let mut ext_name = ::std::option::Option::None;
+    let mut plain_name = ::std::option::Option::None;
+    for seg in segments.into_iter().skip(1) {
+        let seg = seg.trim();
+        if seg.is_empty() {
+            continue;
+        }
+        let ::std::option::Option::Some((key, val)) = seg.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let val = val.trim();
+        if key.eq_ignore_ascii_case("filename*") {
+            let ::std::option::Option::Some((charset, rest)) = val.split_once('\'') else {
+                continue;
+            };
+            let ::std::option::Option::Some((_lang, encoded)) = rest.split_once('\'') else {
+                continue;
+            };
+            if !charset.eq_ignore_ascii_case("utf-8") && !charset.eq_ignore_ascii_case("utf8") {
+                continue;
+            }
+            if let ::std::option::Option::Some(decoded) = webrpc_percent_decode(encoded) {
+                ext_name = ::std::option::Option::Some(decoded);
+            }
+        } else if key.eq_ignore_ascii_case("filename") {
+            if val.starts_with('"') {
+                if let ::std::option::Option::Some(unquoted) = webrpc_parse_quoted_string(val) {
+                    plain_name = ::std::option::Option::Some(unquoted);
+                }
+            } else if !val.is_empty() && !val.bytes().any(|b| b <= b' ' || b == b'"') {
+                plain_name = ::std::option::Option::Some(::std::string::String::from(val));
+            }
+        }
+    }
+    ext_name.or(plain_name)
+}
+
+fn webrpc_file_from_response<B>(response: ::http::Response<B>) -> WebrpcFile
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes> + ::std::marker::Send + 'static,
+    B::Error: ::std::convert::Into<BoxError>,
+{
+    let content_type = response
+        .headers()
+        .get(::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(::std::string::ToString::to_string);
+    let size = response
+        .headers()
+        .get(::http::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    let name = response
+        .headers()
+        .get(::http::header::CONTENT_DISPOSITION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(webrpc_parse_content_disposition);
+    WebrpcFile {
+        name,
+        content_type,
+        size,
+        body: FileBody::from_body(response.into_body()),
+    }
+}
+
+async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
+    transport: &T,
+    base_url: &str,
+    path: &str,
+    args: &I,
+) -> ::std::result::Result<WebrpcFile, WebrpcError> {
+    let response = webrpc_send_json(transport, base_url, path, args).await?;
+    if !response.status().is_success() {
+        return ::std::result::Result::Err(webrpc_read_error_response(response).await);
+    }
+    ::std::result::Result::Ok(webrpc_file_from_response(response))
+}
+{{- end}}
+{{- if and $hasUpload $hasDownload}}
+
+async fn webrpc_call_upload_download<T: Transport>(
+    transport: &T,
+    base_url: &str,
+    path: &str,
+    json_body: ::std::vec::Vec<u8>,
+    parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
+) -> ::std::result::Result<WebrpcFile, WebrpcError> {
+    let response = webrpc_send_upload(transport, base_url, path, json_body, parts).await?;
+    if !response.status().is_success() {
+        return ::std::result::Result::Err(webrpc_read_error_response(response).await);
+    }
+    ::std::result::Result::Ok(webrpc_file_from_response(response))
+}
+{{- end}}
+{{- end -}}

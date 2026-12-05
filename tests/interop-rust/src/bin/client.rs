@@ -185,6 +185,72 @@ async fn run(url: &str) -> Result<(), String> {
         }
     }
 
+    // File upload, download and echo (mirrors tests/client/client.go testFiles).
+    let file_name = "test.bin";
+    let file_content: &[u8] = b"webrpc interop test file\x00\x01\x02\xff\xfe binary content";
+    let files_content: &[&[u8]] = &[b"first file", b"second file\x00\xff"];
+
+    let uploaded_size = client
+        .upload_file(
+            file_name.into(),
+            api::WebrpcFile {
+                name: Some(file_name.into()),
+                content_type: Some("application/octet-stream".into()),
+                size: Some(file_content.len() as u64),
+                body: api::FileBody::from_bytes(file_content),
+            },
+        )
+        .await
+        .map_err(|e| format!("UploadFile failed: {e}"))?;
+    check("UploadFile", &(file_content.len() as u64), &uploaded_size)?;
+
+    let upload_files = files_content
+        .iter()
+        .enumerate()
+        .map(|(i, content)| api::WebrpcFile {
+            name: Some(format!("file-{i}.bin")),
+            content_type: Some("application/octet-stream".into()),
+            size: Some(content.len() as u64),
+            body: api::FileBody::from_bytes(*content),
+        })
+        .collect();
+    let uploaded_count = client
+        .upload_files(upload_files)
+        .await
+        .map_err(|e| format!("UploadFiles failed: {e}"))?;
+    check(
+        "UploadFiles",
+        &(files_content.len() as u32),
+        &uploaded_count,
+    )?;
+
+    let downloaded = client
+        .download_file(file_name.into())
+        .await
+        .map_err(|e| format!("DownloadFile failed: {e}"))?;
+    let downloaded_bytes = downloaded
+        .body
+        .bytes()
+        .await
+        .map_err(|e| format!("DownloadFile read failed: {e}"))?;
+    check("DownloadFile", &file_content, &downloaded_bytes.as_ref())?;
+
+    let echoed = client
+        .echo_file(api::WebrpcFile {
+            name: Some(file_name.into()),
+            content_type: Some("application/octet-stream".into()),
+            size: Some(file_content.len() as u64),
+            body: api::FileBody::from_bytes(file_content),
+        })
+        .await
+        .map_err(|e| format!("EchoFile failed: {e}"))?;
+    let echoed_bytes = echoed
+        .body
+        .bytes()
+        .await
+        .map_err(|e| format!("EchoFile read failed: {e}"))?;
+    check("EchoFile", &file_content, &echoed_bytes.as_ref())?;
+
     println!("RUST CLIENT INTEROP OK");
     Ok(())
 }

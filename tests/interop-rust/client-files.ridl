@@ -1,0 +1,22 @@
+webrpc = v1
+
+name = client-files
+version = v0.1.0
+basepath = /rpc
+
+struct SuccinctUpload
+  - label: string
+  - main: file
+  - extra?: file
+  - attachments: []file
+
+struct SuccinctUploadResponse
+  - ok: bool
+
+service ClientFiles
+  - UploadDirect(name: string, data: file) => (ok: bool)
+  - UploadMany(files: []file) => (ok: bool)
+  - UploadOptional(opt?: file, list?: []file) => (ok: bool)
+  - UploadSuccinct(SuccinctUpload) => (SuccinctUploadResponse)
+  - Download(name: string) => (data: file)
+  - Echo(data: file) => (data: file)

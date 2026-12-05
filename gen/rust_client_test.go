@@ -136,16 +136,6 @@ service Items
 			schema: base + "  - Watch() => stream (item: Item)\n",
 			err:    "rust generator error: streaming is not supported yet (Items.Watch)",
 		},
-		{
-			name:   "file upload",
-			schema: base + "  - Upload(data: file) => (size: uint64)\n",
-			err:    "not supported yet",
-		},
-		{
-			name:   "file download",
-			schema: base + "  - Download(id: uint64) => (data: file)\n",
-			err:    "not supported yet",
-		},
 	}
 
 	for _, tc := range tt {

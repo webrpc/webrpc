@@ -468,7 +468,11 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 
 /// Request body of the generated clients: Send + Sync + Unpin.
 pub struct RequestBody {
-    inner: ::std::option::Option<::bytes::Bytes>,
+    inner: WebrpcRequestBodyInner,
+}
+
+enum WebrpcRequestBodyInner {
+    Full(::std::option::Option<::bytes::Bytes>),
 }
 
 impl ::http_body::Body for RequestBody {
@@ -479,11 +483,23 @@ impl ::http_body::Body for RequestBody {
         self: ::std::pin::Pin<&mut Self>,
         _cx: &mut ::std::task::Context<'_>,
     ) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::http_body::Frame<Self::Data>, Self::Error>>> {
-        ::std::task::Poll::Ready(self.get_mut().inner.take().map(|data| ::std::result::Result::Ok(::http_body::Frame::data(data))))
+        match &mut self.get_mut().inner {
+            WebrpcRequestBodyInner::Full(data) => {
+                ::std::task::Poll::Ready(data.take().map(|data| ::std::result::Result::Ok(::http_body::Frame::data(data))))
+            }
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => data.is_none(),
+        }
     }
 
     fn size_hint(&self) -> ::http_body::SizeHint {
-        ::http_body::SizeHint::with_exact(self.inner.as_ref().map_or(0, |data| data.len() as u64))
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => ::http_body::SizeHint::with_exact(data.as_ref().map_or(0, |data| data.len() as u64)),
+        }
     }
 }
 
@@ -521,15 +537,7 @@ impl<T: Transport> NamingClient<T> {
         Self { base_url, transport }
     }
     pub async fn new_(
-        &self,
-        ctx_: ::std::string::String,
-        stream_: ::std::string::String,
-        self_: ::std::string::String,
-        r#type: ::std::string::String,
-        s: self::S,
-        b: self::B,
-        opt: self::Option,
-        str: self::String,
+        &self, ctx_: ::std::string::String, stream_: ::std::string::String, self_: ::std::string::String, r#type: ::std::string::String, s: self::S, b: self::B, opt: self::Option, str: self::String,
     ) -> ::std::result::Result<(self::S, self::B, self::Option, self::String), WebrpcError> {
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
@@ -567,6 +575,84 @@ impl<T: Transport> NamingClient<T> {
     }
 }
 
+fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
+    let uri: ::http::Uri = ::std::format!("{base_url}{path}")
+        .parse()
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
+    if uri.scheme().is_none() || uri.authority().is_none() {
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause("could not build request: base URL must include scheme and host"));
+    }
+    ::std::result::Result::Ok(uri)
+}
+
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+    transport: &T,
+    base_url: &str,
+    path: &str,
+    args: &I,
+) -> ::std::result::Result<::http::Response<T::ResponseBody>, WebrpcError> {
+    let body = ::serde_json::to_vec(args).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
+    let uri = webrpc_build_uri(base_url, path)?;
+    let request = ::http::Request::builder()
+        .method(::http::Method::POST)
+        .uri(uri)
+        .header(::http::header::ACCEPT, "application/json")
+        .header(::http::header::CONTENT_TYPE, "application/json")
+        .header(WEBRPC_HEADER, WEBRPC_HEADER_VALUE)
+        .body(RequestBody { inner: WebrpcRequestBodyInner::Full(::std::option::Option::Some(::bytes::Bytes::from(body))) })
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
+    transport.send(request).await.map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(err))
+}
+
+async fn webrpc_read_error_response<B>(response: ::http::Response<B>) -> WebrpcError
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes>,
+    B::Error: ::std::convert::Into<BoxError>,
+{
+    let body = match ::http_body_util::BodyExt::collect(response.into_body()).await {
+        ::std::result::Result::Ok(collected) => collected.to_bytes(),
+        ::std::result::Result::Err(err) => {
+            let err: BoxError = err.into();
+            return WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to read response body: {err}"));
+        }
+    };
+    let mut err: WebrpcError = match ::serde_json::from_slice(&body) {
+        ::std::result::Result::Ok(err) => err,
+        ::std::result::Result::Err(err) => {
+            return WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}"));
+        }
+    };
+    match err.cause.take() {
+        ::std::option::Option::Some(cause) if !cause.is_empty() => err.with_cause(cause),
+        other => {
+            err.cause = other;
+            err
+        }
+    }
+}
+
+async fn webrpc_handle_json_response<B>(response: ::http::Response<B>, read_body: bool) -> ::std::result::Result<::bytes::Bytes, WebrpcError>
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes>,
+    B::Error: ::std::convert::Into<BoxError>,
+{
+    if !response.status().is_success() {
+        return ::std::result::Result::Err(webrpc_read_error_response(response).await);
+    }
+    if !read_body {
+        return ::std::result::Result::Ok(::bytes::Bytes::new());
+    }
+    ::std::result::Result::Ok(
+        ::http_body_util::BodyExt::collect(response.into_body())
+            .await
+            .map_err(|err| {
+                let err: BoxError = err.into();
+                WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to read response body: {err}"))
+            })?
+            .to_bytes(),
+    )
+}
+
 async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
     transport: &T,
     base_url: &str,
@@ -574,45 +660,8 @@ async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
     args: &I,
     read_body: bool,
 ) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
-    let body = ::serde_json::to_vec(args).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-    let uri: ::http::Uri = ::std::format!("{base_url}{path}")
-        .parse()
-        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
-    if uri.scheme().is_none() || uri.authority().is_none() {
-        return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause("could not build request: base URL must include scheme and host"));
-    }
-    let request = ::http::Request::builder()
-        .method(::http::Method::POST)
-        .uri(uri)
-        .header(::http::header::ACCEPT, "application/json")
-        .header(::http::header::CONTENT_TYPE, "application/json")
-        .header(WEBRPC_HEADER, WEBRPC_HEADER_VALUE)
-        .body(RequestBody { inner: ::std::option::Option::Some(::bytes::Bytes::from(body)) })
-        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
-    let response = transport.send(request).await.map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(err))?;
-    let status = response.status();
-    if status.is_success() && !read_body {
-        return ::std::result::Result::Ok(::bytes::Bytes::new());
-    }
-    let body = ::http_body_util::BodyExt::collect(response.into_body())
-        .await
-        .map_err(|err| {
-            let err: BoxError = err.into();
-            WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to read response body: {err}"))
-        })?
-        .to_bytes();
-    if !status.is_success() {
-        let mut err: WebrpcError = ::serde_json::from_slice(&body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}")))?;
-        let err = match err.cause.take() {
-            ::std::option::Option::Some(cause) if !cause.is_empty() => err.with_cause(cause),
-            other => {
-                err.cause = other;
-                err
-            }
-        };
-        return ::std::result::Result::Err(err);
-    }
-    ::std::result::Result::Ok(body)
+    let response = webrpc_send_json(transport, base_url, path, args).await?;
+    webrpc_handle_json_response(response, read_body).await
 }
 
 fn webrpc_from_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
