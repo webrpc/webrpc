@@ -31,7 +31,9 @@ service Example
   - CountIntents(userId: uint64) => (count: map<Intent,uint32>)
     + @public
 
+  - UploadAvatar(UploadAvatarRequest) => (UploadAvatarResponse)
 
+  - DownloadAvatar(DownloadAvatarRequest) => (file)
 
 service ExampleV2
   - Ping()
@@ -123,6 +125,16 @@ struct GetUserResponse
   - code: uint32
   - user: User
   - profile: string
+
+struct UploadAvatarRequest
+  - userId: uint64
+  - avatar: file
+
+struct UploadAvatarResponse
+  - size: uint64
+
+struct DownloadAvatarRequest
+  - userId: uint64
 
 error 1000 UserNotFound     "User not found"      HTTP 404
 error 2000 Unauthorized     "Unauthorized access" HTTP 401

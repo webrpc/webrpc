@@ -15,6 +15,8 @@ http-body = "1"
 http-body-util = "0.1"
 tower-service = "0.3"
 reqwest = { version = "0.13", default-features = false }
+multer = "3"
+futures-core = "0.3"
 # The HTTP server of this example.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }

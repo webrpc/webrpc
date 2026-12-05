@@ -6,15 +6,26 @@
 pub mod example;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use example::{
-    Example, ExampleServer, GetUserRequest, GetUserResponse, Intent, Kind, RequestContext,
-    SearchFilter, ServerOptions, User, Version, WebrpcError,
+    DownloadAvatarRequest, Example, ExampleServer, FileBody, GetUserRequest, GetUserResponse,
+    Intent, Kind, RequestContext, SearchFilter, ServerOptions, UploadAvatarRequest,
+    UploadAvatarResponse, User, Version, WebrpcError, WebrpcFile,
 };
 
+/// An uploaded avatar, kept in memory.
+struct StoredAvatar {
+    name: Option<String>,
+    content_type: Option<String>,
+    data: bytes::Bytes,
+}
+
 /// Implements the Example service trait that webrpc-gen generated.
-pub struct ExampleService;
+#[derive(Default)]
+pub struct ExampleService {
+    avatars: Mutex<BTreeMap<u64, StoredAvatar>>,
+}
 
 impl Example for ExampleService {
     async fn ping(&self, _ctx: &RequestContext) -> Result<(), WebrpcError> {
@@ -92,6 +103,48 @@ impl Example for ExampleService {
         ])
     }
 
+    // UploadAvatar has one file and no []file, so the server streams it: this
+    // runs as soon as the avatar part's headers are in, and the FileBody reads
+    // the rest of the request. A body that breaks off or outgrows the limit is
+    // an error from bytes() here, so read the file to its end before using it.
+    async fn upload_avatar(
+        &self,
+        _ctx: &RequestContext,
+        req: UploadAvatarRequest,
+    ) -> Result<UploadAvatarResponse, WebrpcError> {
+        let avatar = req.avatar;
+        let data = avatar.body.bytes().await.map_err(|err| {
+            WebrpcError::WEBRPC_BAD_REQUEST.with_cause(format!("failed to read avatar: {err}"))
+        })?;
+        let size = data.len() as u64;
+        let stored = StoredAvatar {
+            name: avatar.name,
+            content_type: avatar.content_type,
+            data,
+        };
+        self.avatars.lock().unwrap().insert(req.user_id, stored);
+        Ok(UploadAvatarResponse { size })
+    }
+
+    // The returned file is the raw response body; its name, content type and
+    // size go in the response headers.
+    async fn download_avatar(
+        &self,
+        _ctx: &RequestContext,
+        req: DownloadAvatarRequest,
+    ) -> Result<WebrpcFile, WebrpcError> {
+        let avatars = self.avatars.lock().unwrap();
+        let avatar = avatars.get(&req.user_id).ok_or_else(|| {
+            WebrpcError::USER_NOT_FOUND.with_cause(format!("no avatar for user {}", req.user_id))
+        })?;
+        Ok(WebrpcFile {
+            name: avatar.name.clone(),
+            content_type: avatar.content_type.clone(),
+            size: Some(avatar.data.len() as u64),
+            body: FileBody::from_bytes(avatar.data.clone()),
+        })
+    }
+
     async fn count_intents(
         &self,
         _ctx: &RequestContext,
@@ -108,13 +161,18 @@ impl Example for ExampleService {
 /// The HTTP routes of the example: the generated server is one tower
 /// `Service`, mounted under its path prefix.
 pub fn router() -> axum::Router {
-    let options = ServerOptions {
+    router_with_options(ServerOptions {
         on_error: Some(Arc::new(|ctx: &RequestContext, err: &WebrpcError| {
             eprintln!("{} {}: {err}", ctx.method(), ctx.uri().path());
         })),
         ..ServerOptions::default()
-    };
-    let server = ExampleServer::new(ExampleService).with_options(options);
+    })
+}
+
+/// The routes with the given server options, such as a larger
+/// `max_body_size` for uploads (32 MiB by default).
+pub fn router_with_options(options: ServerOptions) -> axum::Router {
+    let server = ExampleServer::new(ExampleService::default()).with_options(options);
 
     axum::Router::new()
         .route("/", axum::routing::get(|| async { "." }))
