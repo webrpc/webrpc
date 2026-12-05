@@ -6,3 +6,4 @@ generate-server:
 	webrpc-gen -schema=./files-types.ridl -target=rust -out=./src/files_types.gen.rs
 	webrpc-gen -schema=./server-rest.ridl -target=rust -server -out=./src/server_rest.gen.rs
 	webrpc-gen -schema=./server-rest.ridl -target=rust -client -reqwest=false -out=./src/server_rest_client.gen.rs
+	webrpc-gen -schema=./stream.ridl -target=rust -server -out=./src/stream_server.gen.rs

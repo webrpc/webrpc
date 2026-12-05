@@ -176,6 +176,40 @@ func TestRustServerRest(t *testing.T) {
 	}
 }
 
+// Streaming methods get a writer argument and an ndjson body (plan section 3.10).
+func TestRustServerStream(t *testing.T) {
+	schema := strings.Replace(rustTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - GetItem(id: uint64) => (item: Item)\n  - Watch(from: uint64) => stream (id: uint64, label?: string)", 1)
+	out, err := Generate(parseCSharpTestSchema(t, schema), "rust", &Config{TemplateOptions: map[string]any{"server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"// futures-channel = \"0.3\"\n// futures-core = \"0.3\"\n",
+		"    fn watch(&self, ctx: &RequestContext, from: u64, stream: ItemsWatchStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;",
+		"pub struct ItemsWatchStream {\n",
+		"        id: u64,\n        label: ::std::option::Option<::std::string::String>,\n    ) -> ::std::result::Result<(), WebrpcError> {",
+		"    pub keep_alive: ::std::option::Option<KeepAlive>,\n",
+		"pub struct KeepAlive {\n",
+		"    Stream(WebrpcStreamBody),\n",
+		"let webrpc_ctx = ctx.webrpc_stream_copy();",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+
+	// Without streaming methods there is no keep-alive option.
+	plain, err := Generate(parseCSharpTestSchema(t, rustTestSchema), "rust", &Config{TemplateOptions: map[string]any{"server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, unwanted := range []string{"KeepAlive", "futures-channel", "webrpc_stream_copy"} {
+		if strings.Contains(plain.Code, unwanted) {
+			t.Errorf("%s generated for a schema without streams", unwanted)
+		}
+	}
+}
+
 // Files generate their types without -client and -server (plan section 3.8).
 func TestRustFileTypes(t *testing.T) {
 	const schema = `
@@ -633,12 +667,6 @@ service Items
 			schema: base + "  - Lookup(LookupRequest) => (Item)\n      + GET /items/{item_id}\n\nstruct LookupRequest\n  - id: uint64\n    + go.tag.json = item_id\n",
 			opts:   map[string]any{"server": ""},
 			err:    `rust generator error: route GET /items/{item_id} references path param "item_id", which has no matching field (go.tag.json is ignored; use + json = item_id)`,
-		},
-		{
-			name:   "server with a streaming method",
-			schema: base + "  - Watch() => stream (id: uint64)\n",
-			opts:   map[string]any{"server": ""},
-			err:    "rust generator error: streaming methods are not supported yet (Items.Watch)",
 		},
 		{
 			name:   "succinct stream output field named webrpcError",

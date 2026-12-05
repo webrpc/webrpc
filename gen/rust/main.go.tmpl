@@ -55,10 +55,14 @@
 {{- end -}}
 {{- $http := or $opts.server $opts.client (exists $uses "file") -}}
 {{- $upload := false -}}
+{{- $stream := false -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if MethodHasFileUpload $method -}}
       {{- $upload = true -}}
+    {{- end -}}
+    {{- if $method.StreamOutput -}}
+      {{- $stream = true -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -89,6 +93,11 @@
 {{- end}}
 {{- if and $opts.server $upload}}
 // multer = "3"
+{{- end}}
+{{- if and $opts.server $stream}}
+// futures-channel = "0.3"
+{{- end}}
+{{- if and $opts.server (or $upload $stream)}}
 // futures-core = "0.3"
 {{- end}}
 {{- if and $opts.client $opts.reqwest}}

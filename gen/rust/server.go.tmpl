@@ -4,22 +4,14 @@
 {{- $hasRepeated := false -}}
 {{- $hasDownload := false -}}
 {{- $hasRest := false -}}
+{{- $hasStream := false -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if MethodHasRoute $method}}{{$hasRest = true}}{{end -}}
+    {{- if $method.StreamOutput}}{{$hasStream = true}}{{end -}}
     {{- if MethodHasFileUpload $method}}{{$hasUpload = true}}{{end -}}
     {{- range $_, $part := MethodFileParts $method}}{{if $part.Repeated}}{{$hasRepeated = true}}{{end}}{{end -}}
     {{- if MethodHasFileDownload $method}}{{$hasDownload = true}}{{end -}}
-  {{- end -}}
-{{- end -}}
-
-{{- /* Features the server does not support yet (plan section 4.1). */ -}}
-{{- range $_, $service := .Services -}}
-  {{- range $_, $method := $service.Methods -}}
-    {{- if $method.StreamOutput -}}
-      {{- stderrPrintf "rust generator error: streaming methods are not supported yet (%s.%s)\n" $service.Name $method.Name -}}
-      {{- exit 1 -}}
-    {{- end -}}
   {{- end -}}
 {{- end}}
 //
@@ -59,6 +51,13 @@ impl RequestContext {
         self.status.store(status.as_u16(), ::std::sync::atomic::Ordering::Relaxed);
     }
 {{- end}}
+{{- if $hasStream}}
+
+    // A copy owned by the handler of a streaming method, which outlives handle.
+    fn webrpc_stream_copy(&self) -> Self {
+        Self { parts: ::std::clone::Clone::clone(&self.parts){{if $hasRest}}, status: ::std::sync::atomic::AtomicU16::new(0){{end}} }
+    }
+{{- end}}
 }
 
 /// Hook called with every error a server responds with.
@@ -71,11 +70,16 @@ pub struct ServerOptions {
     pub max_body_size: usize,
     /// Called with every error the server responds with.
     pub on_error: ::std::option::Option<ErrorHook>,
+{{- if $hasStream}}
+    /// Keep-alive lines of streaming responses. Default None: only the
+    /// initial line is sent.
+    pub keep_alive: ::std::option::Option<KeepAlive>,
+{{- end}}
 }
 
 impl ::std::default::Default for ServerOptions {
     fn default() -> Self {
-        Self { max_body_size: 32 << 20, on_error: ::std::option::Option::None }
+        Self { max_body_size: 32 << 20, on_error: ::std::option::Option::None{{if $hasStream}}, keep_alive: ::std::option::Option::None{{end}} }
     }
 }
 
@@ -89,6 +93,9 @@ enum WebrpcResponseBodyInner {
 {{- if $hasDownload}}
     File(FileBody),
 {{- end}}
+{{- if $hasStream}}
+    Stream(WebrpcStreamBody),
+{{- end}}
 }
 
 impl ::http_body::Body for ResponseBody {
@@ -97,12 +104,15 @@ impl ::http_body::Body for ResponseBody {
 
     fn poll_frame(
         self: ::std::pin::Pin<&mut Self>,
-        {{if $hasDownload}}cx{{else}}_cx{{end}}: &mut ::std::task::Context<'_>,
+        {{if or $hasDownload $hasStream}}cx{{else}}_cx{{end}}: &mut ::std::task::Context<'_>,
     ) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::http_body::Frame<Self::Data>, Self::Error>>> {
         match &mut self.get_mut().inner {
             WebrpcResponseBodyInner::Full(data) => ::std::task::Poll::Ready(data.take().map(|data| ::std::result::Result::Ok(::http_body::Frame::data(data)))),
 {{- if $hasDownload}}
             WebrpcResponseBodyInner::File(body) => ::http_body::Body::poll_frame(::std::pin::Pin::new(body), cx),
+{{- end}}
+{{- if $hasStream}}
+            WebrpcResponseBodyInner::Stream(body) => body.poll_frame(cx),
 {{- end}}
         }
     }
@@ -113,6 +123,9 @@ impl ::http_body::Body for ResponseBody {
 {{- if $hasDownload}}
             WebrpcResponseBodyInner::File(body) => ::http_body::Body::is_end_stream(body),
 {{- end}}
+{{- if $hasStream}}
+            WebrpcResponseBodyInner::Stream(body) => body.done,
+{{- end}}
         }
     }
 
@@ -121,6 +134,9 @@ impl ::http_body::Body for ResponseBody {
             WebrpcResponseBodyInner::Full(data) => ::http_body::SizeHint::with_exact(data.as_ref().map_or(0, |data| data.len() as u64)),
 {{- if $hasDownload}}
             WebrpcResponseBodyInner::File(body) => ::http_body::Body::size_hint(body),
+{{- end}}
+{{- if $hasStream}}
+            WebrpcResponseBodyInner::Stream(_) => ::http_body::SizeHint::default(),
 {{- end}}
         }
     }
@@ -142,9 +158,15 @@ impl ::http_body::Body for ResponseBody {
 pub trait {{$trait}}: ::std::marker::Send + ::std::marker::Sync + 'static {
 {{- range $_, $method := $service.Methods}}
 {{- template "rustDoc" (dict "Comments" $method.Comments "Indent" "    ")}}
-    fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(&self, ctx: &RequestContext{{template "rustParams" $method}}) -> impl ::std::future::Future<Output = ::std::result::Result<{{template "rustReturnType" $method}}, WebrpcError>> + ::std::marker::Send;
+    fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(&self, ctx: &RequestContext{{template "rustParams" $method}}{{if $method.StreamOutput}}, stream: {{$svc}}{{$method.Name}}Stream{{end}}) -> impl ::std::future::Future<Output = ::std::result::Result<{{if $method.StreamOutput}}(){{else}}{{template "rustReturnType" $method}}{{end}}, WebrpcError>> + ::std::marker::Send;
 {{- end}}
 }
+
+{{- range $_, $method := $service.Methods}}
+{{- if $method.StreamOutput}}
+{{- template "serverStreamWriter" (dict "Service" $svc "Method" $method)}}
+{{- end}}
+{{- end}}
 
 /// Serves {{$svc}} on any HTTP server: a tower `Service` over `http` types.
 pub struct {{$svc}}Server<S> {
@@ -311,6 +333,7 @@ fn webrpc_error_response(err: &WebrpcError) -> ::http::Response<ResponseBody> {
 {{- if $hasUpload}}{{template "serverUpload" (dict "Repeated" $hasRepeated)}}{{end}}
 {{- if $hasDownload}}{{template "serverDownload"}}{{end}}
 {{- if $hasRest}}{{template "serverRestHelpers" (dict "Uses" .Uses)}}{{end}}
+{{- if $hasStream}}{{template "serverStreamHelpers"}}{{end}}
 
 // Runs a service method, turning a panic into WebrpcServerPanic. No unsafe, no runtime.
 async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::std::result::Result<T, WebrpcError>>) -> ::std::result::Result<T, WebrpcError> {
@@ -374,7 +397,9 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
                     webrpc_check_rpc_request(&ctx, "application/json")?;
 {{- end}}
 {{- $call := printf "webrpc_catch_unwind(async { <S as self::%s>::%s(&self.service, &ctx%s).await }).await?" $.Service (get $mid "v") $args}}
-{{- if MethodHasFileDownload $method}}
+{{- if $method.StreamOutput}}
+{{- template "serverStreamCall" (dict "Method" $method "Service" $.Service "Name" (get $mid "v") "Args" $args)}}
+{{- else if MethodHasFileDownload $method}}
                     let webrpc_ret = {{$call}};
 {{- if (index $method.Outputs 0).Optional}}
                     let webrpc_ret = webrpc_ret.ok_or_else(|| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause({{template "rustStr" (printf "method %s returned a nil file" $method.Name)}}))?;

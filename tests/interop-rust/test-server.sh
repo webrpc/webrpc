@@ -1,5 +1,5 @@
 #!/bin/sh
-# The Go TestApi and TestApiRest clients against the Rust servers (lane A).
+# The Go TestApi, TestApiRest and Stream clients against the Rust servers (lane A).
 set -eu
 
 cd "$(dirname "$0")"
@@ -10,7 +10,7 @@ TMP=${TMP:-$(mktemp -d "${TMPDIR:-/tmp}/webrpc-rust.XXXXXX")}
 WEBRPC_TEST=${WEBRPC_TEST:-$TMP/webrpc-test}
 [ -x "$WEBRPC_TEST" ] || go build -o "$WEBRPC_TEST" "$ROOT/cmd/webrpc-test"
 
-cargo build --locked --bin server
+cargo build --locked --bin server --bin stream_server
 TARGET_DIR=${CARGO_TARGET_DIR:-target}
 
 SERVER_PID=""
@@ -39,4 +39,17 @@ wait_for_addr_file "$SERVER_PID" "$rest_addr"
 rest_hostport=$(cat "$rest_addr")
 rm -f "$rest_addr"
 "$WEBRPC_TEST" -client -rest -url="http://$rest_hostport"
+echo "    OK"
+kill "$SERVER_PID" 2>/dev/null || true
+wait "$SERVER_PID" 2>/dev/null || true
+
+echo "==> Go stream client -> Rust stream server"
+go build -o "$TMP/stream-go" ./go/stream
+stream_addr=$(new_addr_file rust-stream-server)
+"$TARGET_DIR/debug/stream_server" 0 -addr-file="$stream_addr" &
+SERVER_PID=$!
+wait_for_addr_file "$SERVER_PID" "$stream_addr"
+stream_hostport=$(cat "$stream_addr")
+rm -f "$stream_addr"
+"$TMP/stream-go" -client -url="http://$stream_hostport"
 echo "    OK"

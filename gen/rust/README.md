@@ -10,8 +10,6 @@ server: a trait per service to implement, served by a generated tower
 tower-based stack.
 
 **Under construction.** This target is being built in phases (issue #580).
-Streaming methods fail with "not supported yet" with `-client` or `-server`
-until their phase lands.
 
 ## Usage
 
@@ -54,6 +52,7 @@ the schema and options:
 | `bytes = "1"`, `http = "1"`, `http-body = "1"`, `http-body-util = "0.1"` | `-server` or `-client`, or the schema uses `file` |
 | `tower-service = "0.3"` | `-server` |
 | `multer = "3"`, `futures-core = "0.3"` | `-server` and a method uploads a file |
+| `futures-channel = "0.3"`, `futures-core = "0.3"` | `-server` and a method streams |
 | `reqwest = { version = "0.13", default-features = false }` | `-client` without `-reqwest=false`; add a TLS feature such as `rustls` for https |
 
 The generated code names no async runtime; your HTTP server or client brings
@@ -317,6 +316,46 @@ The client calls a method's first route: path params percent-encoded, the
 other fields as query params on GET and DELETE (repeated keys for lists) or
 as the JSON body. Any 2xx is success.
 
+### Streaming
+
+A method with `=> stream (...)` outputs gets a writer as its last argument,
+`<Service><Method>Stream`, and returns once it has sent everything:
+
+```rust
+async fn countdown(&self, _ctx: &RequestContext, from: u32, mut stream: StreamCountdownStream) -> Result<(), WebrpcError> {
+    for n in (1..=from).rev() {
+        stream.send(n, Utc::now()).await?;
+    }
+    Ok(())
+}
+```
+
+The response is `200` with `Content-Type: application/x-ndjson`: a blank
+first line, then one JSON object per `send`. When the method returns an
+error or panics, the error hook runs and the last line is
+`{"webrpcError":{...}}`; errors before the method runs (method, content type,
+arguments) are ordinary JSON error responses. The response body runs the
+method itself, so nothing is spawned and dropping the body (the client went
+away) drops the method. `send` returns once its item is queued, after the
+body has taken the previous one, so a slow client slows the method down; it
+fails only when the item does not serialize (`WebrpcBadResponse`), or with
+`WebrpcStreamFinished` once the method has returned.
+
+Keep-alive lines need a timer from your runtime:
+
+```rust
+let options = ServerOptions {
+    keep_alive: Some(KeepAlive {
+        interval: Duration::from_secs(10),
+        sleep: Arc::new(|interval| Box::pin(tokio::time::sleep(interval))),
+    }),
+    ..ServerOptions::default()
+};
+```
+
+A blank line is then sent every `interval` while the method runs, and none
+after it returns.
+
 ## Types
 
 | webrpc | Rust |
@@ -399,6 +438,8 @@ type collides with a generated name.
 - REST params: a float in hexadecimal notation is refused, as is an unknown
   enum name, which Go reads as the first member. A path segment that is not
   UTF-8 is not a valid `string`.
+- Without `KeepAlive`, a stream sends no blank line after the first. Go's
+  server pings every 10 seconds by default.
 - No wasm targets. actix-web needs the bridge above.
 
 ## Tests
