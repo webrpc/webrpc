@@ -13,6 +13,10 @@ use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 #[path = "../src/stream.gen.rs"]
 mod api;
 
+#[rustfmt::skip]
+#[path = "../src/dr2_stream_shapes.gen.rs"]
+mod dr2;
+
 use api::{
     Base64Bytes, KeepAlive, RequestContext, ServerOptions, Stream, StreamClient,
     StreamCountdownFailStream, StreamCountdownStream, StreamFailImmediatelyStream, StreamKind,
@@ -423,4 +427,93 @@ async fn dropping_the_reader_drops_the_method() {
     }
     let mut stream = client.countdown(0).await.unwrap();
     assert!(stream.next().await.is_none());
+}
+
+/// Dr2Stream (dr2-stream-shapes.json): succinct streams of a scalar and of
+/// no outputs.
+struct Dr2Service;
+
+impl dr2::Dr2Stream for Dr2Service {
+    async fn scalar_stream(
+        &self,
+        _ctx: &dr2::RequestContext,
+        mut stream: dr2::Dr2StreamScalarStreamStream,
+    ) -> Result<(), dr2::WebrpcError> {
+        for val in [42, 0, -7, i64::MAX] {
+            stream.send(val).await?;
+        }
+        Err(dr2::WebrpcError::WEBRPC_ENDPOINT.with_cause("after the scalars"))
+    }
+
+    async fn empty_succinct_stream(
+        &self,
+        _ctx: &dr2::RequestContext,
+        mut stream: dr2::Dr2StreamEmptySuccinctStreamStream,
+    ) -> Result<(), dr2::WebrpcError> {
+        stream.send().await?;
+        stream.send().await
+    }
+}
+
+struct Dr2InProcess {
+    server: dr2::Dr2StreamServer<Dr2Service>,
+}
+
+impl dr2::Transport for Dr2InProcess {
+    type ResponseBody = dr2::ResponseBody;
+
+    fn send(
+        &self,
+        request: http::Request<dr2::RequestBody>,
+    ) -> impl Future<Output = Result<http::Response<Self::ResponseBody>, dr2::BoxError>> + Send
+    {
+        let server = self.server.clone();
+        async move { Ok(server.handle(request).await) }
+    }
+}
+
+async fn dr2_methods<T: dr2::Transport>(client: &dr2::Dr2StreamClient<T>) {
+    let mut stream = client.scalar_stream().await.unwrap();
+    for val in [42, 0, -7, i64::MAX] {
+        assert_eq!(stream.next().await.unwrap().unwrap(), val);
+    }
+    let err = stream.next().await.unwrap().unwrap_err();
+    assert_eq!(err.code, dr2::WebrpcError::WEBRPC_ENDPOINT.code);
+    assert_eq!(err.cause.as_deref(), Some("after the scalars"));
+    assert!(stream.next().await.is_none());
+
+    let mut stream = client.empty_succinct_stream().await.unwrap();
+    stream.next().await.unwrap().unwrap();
+    stream.next().await.unwrap().unwrap();
+    assert!(stream.next().await.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn succinct_scalar_and_empty_streams() {
+    let server = dr2::Dr2StreamServer::new(Dr2Service);
+    dr2_methods(&dr2::Dr2StreamClient::new(
+        "http://loopback",
+        Dr2InProcess {
+            server: server.clone(),
+        },
+    ))
+    .await;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((io, _)) = listener.accept().await {
+            let svc = hyper_util::service::TowerToHyperService::new(server.clone());
+            tokio::spawn(async move {
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(hyper_util::rt::TokioIo::new(io), svc)
+                    .await;
+            });
+        }
+    });
+    dr2_methods(&dr2::Dr2StreamClient::new(
+        format!("http://{addr}"),
+        reqwest::Client::new(),
+    ))
+    .await;
 }

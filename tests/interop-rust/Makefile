@@ -28,7 +28,7 @@ generate-wire: build
 	webrpc-gen -schema=./server-files.ridl -target=rust -client -server -out=./src/files_shapes.gen.rs
 	webrpc-gen -schema=./stream.ridl -target=rust -client -server -out=./src/stream.gen.rs
 	webrpc-gen -schema=./dr2-file-shapes.json -target=rust -client -server -out=./src/dr2_file_shapes.gen.rs
-	webrpc-gen -schema=./dr2-stream-shapes.json -target=rust -client -out=./src/dr2_stream_shapes.gen.rs
+	webrpc-gen -schema=./dr2-stream-shapes.json -target=rust -client -server -out=./src/dr2_stream_shapes.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -out=./crates/types-only/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -server -out=./crates/server-only/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -client -reqwest=false -out=./crates/client-custom/src/wire.gen.rs

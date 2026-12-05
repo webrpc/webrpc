@@ -5,6 +5,10 @@
 #[path = "../src/stream_server.gen.rs"]
 mod api;
 
+#[rustfmt::skip]
+#[path = "../src/dr2_stream_shapes.gen.rs"]
+mod dr2;
+
 use std::future::Future;
 use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -638,4 +642,69 @@ fn marker_traits() {
     assert_send_sync_unpin::<ResponseBody>();
     assert_send_sync_unpin::<StreamServer<Service>>();
     assert_send_sync_unpin::<StreamWatchStream>();
+}
+
+/// Dr2Stream (dr2-stream-shapes.json): succinct streams of a scalar and of
+/// no outputs.
+struct Dr2Service;
+
+impl dr2::Dr2Stream for Dr2Service {
+    async fn scalar_stream(
+        &self,
+        _ctx: &dr2::RequestContext,
+        mut stream: dr2::Dr2StreamScalarStreamStream,
+    ) -> Result<(), dr2::WebrpcError> {
+        for val in [42, 0, -7, i64::MAX] {
+            stream.send(val).await?;
+        }
+        Err(dr2::WebrpcError::WEBRPC_ENDPOINT.with_cause("after the scalars"))
+    }
+
+    async fn empty_succinct_stream(
+        &self,
+        _ctx: &dr2::RequestContext,
+        mut stream: dr2::Dr2StreamEmptySuccinctStreamStream,
+    ) -> Result<(), dr2::WebrpcError> {
+        stream.send().await?;
+        stream.send().await
+    }
+}
+
+/// Every line of a Dr2Stream method's body.
+async fn dr2_lines(method: &str) -> Vec<String> {
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/rpc/Dr2Stream/{method}"))
+        .header("content-type", "application/json")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let response = dr2::Dr2StreamServer::new(Dr2Service).handle(request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut body = response.into_body();
+    let mut lines = Vec::new();
+    while let Some(frame) = body.frame().await {
+        lines.push(String::from_utf8(frame.unwrap().into_data().unwrap().to_vec()).unwrap());
+    }
+    lines
+}
+
+#[tokio::test]
+async fn succinct_scalar_and_empty_lines() {
+    // A succinct scalar is written as is, not wrapped in an object.
+    assert_eq!(
+        dr2_lines("ScalarStream").await,
+        [
+            "\n",
+            "42\n",
+            "0\n",
+            "-7\n",
+            "9223372036854775807\n",
+            "{\"webrpcError\":{\"error\":\"WebrpcEndpoint\",\"code\":0,\"msg\":\"endpoint error\",\"cause\":\"after the scalars\",\"status\":400}}\n",
+        ]
+    );
+    // A succinct method without outputs sends {} as a method without outputs does.
+    assert_eq!(
+        dr2_lines("EmptySuccinctStream").await,
+        ["\n", "{}\n", "{}\n"]
+    );
 }
