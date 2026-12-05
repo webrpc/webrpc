@@ -1,0 +1,57 @@
+{{- define "types" -}}
+{{- range $_, $type := .Types}}
+{{if isEnumType $type}}
+{{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, ::serde::Serialize, ::serde::Deserialize)]
+pub enum {{$type.Name}} {
+{{- range $i, $member := $type.Fields}}
+{{- template "rustDoc" (dict "Comments" $member.Comments "Indent" "    ")}}
+{{- if eq $i 0}}
+    #[default]
+{{- end}}
+    #[serde(rename = {{template "rustStr" (ternary (eq $type.Type.Expr "string") $member.Value (enumWireValue $member))}})]
+    {{template "rustIdent" (dict "Name" $member.Name "Kind" "member")}},
+{{- end}}
+}
+{{- else if isStructType $type}}
+{{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
+#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+pub struct {{$type.Name}} {
+{{- range $_, $field := $type.Fields}}
+{{- template "rustField" (dict "Struct" $type "Field" $field)}}
+{{- end}}
+}
+{{- else if isAliasType $type}}
+{{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
+pub type {{$type.Name}} = {{template "rustType" (dict "Type" $type.Type)}};
+{{- end}}
+{{- end}}
+{{- end -}}
+
+{{- /* rustField prints one struct field with its serde attributes. */ -}}
+{{- define "rustField" -}}
+{{- $field := .Field -}}
+{{- $w := dict -}}
+{{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
+{{- $wire := get $w "v" -}}
+{{- $rec := dict -}}
+{{- template "rustIsRecursiveEdge" (dict "Struct" .Struct "Field" $field "Out" $rec) -}}
+{{- $r := dict -}}
+{{- template "rustResolve" (dict "Type" $field.Type "Out" $r) -}}
+{{- $resolved := get $r "v" -}}
+{{- $attrs := "" -}}
+{{- if eq $wire "-" -}}
+  {{- $attrs = "skip" -}}
+{{- else if $field.Optional -}}
+  {{- $attrs = printf "rename = %q, default, skip_serializing_if = \"::std::option::Option::is_none\"" $wire -}}
+{{- else if get $rec "v" -}}
+  {{- $attrs = printf "rename = %q" $wire -}}
+{{- else if or (isListType $resolved) (isMapType $resolved) (isStructType $resolved) -}}
+  {{- $attrs = printf "rename = %q, deserialize_with = \"webrpc_null_as_default\"" $wire -}}
+{{- else -}}
+  {{- $attrs = printf "rename = %q" $wire -}}
+{{- end -}}
+{{- template "rustDoc" (dict "Comments" $field.Comments "Indent" "    ")}}
+    #[serde({{$attrs}})]
+    pub {{template "rustIdent" (dict "Name" $field.Name "Kind" "field")}}: {{if or $field.Optional (get $rec "v")}}::std::option::Option<{{end}}{{if get $rec "v"}}::std::boxed::Box<{{end}}{{template "rustType" (dict "Type" $field.Type)}}{{if get $rec "v"}}>{{end}}{{if or $field.Optional (get $rec "v")}}>{{end}},
+{{- end -}}

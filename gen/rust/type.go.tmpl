@@ -1,0 +1,116 @@
+{{- /* rustResolve stores in .Out.v the alias-resolved *VarType of .Type. */ -}}
+{{- define "rustResolve" -}}
+  {{- if isAliasType .Type -}}
+    {{- template "rustResolve" (dict "Type" .Type.Alias.Type.Type "Out" .Out) -}}
+  {{- else -}}
+    {{- set .Out "v" .Type -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustIsBytes stores in .Out.v whether .Type is a list whose alias-resolved
+       element is byte or uint8: Base64Bytes in Rust, a base64 string on the wire. */ -}}
+{{- define "rustIsBytes" -}}
+  {{- set .Out "v" false -}}
+  {{- if isListType .Type -}}
+    {{- $r := dict -}}
+    {{- template "rustResolve" (dict "Type" .Type.List.Elem "Out" $r) -}}
+    {{- if in (printf "%v" (get $r "v")) "byte" "uint8" -}}
+      {{- set .Out "v" true -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustType prints the Rust type of a webrpc type (plan section 3.4).
+       Optional and recursive wrappers are added by the field template. */ -}}
+{{- define "rustType" -}}
+  {{- $type := .Type -}}
+  {{- $b := dict -}}
+  {{- template "rustIsBytes" (dict "Type" $type "Out" $b) -}}
+  {{- if get $b "v" -}}
+    Base64Bytes
+  {{- else if isListType $type -}}
+    ::std::vec::Vec<{{template "rustType" (dict "Type" $type.List.Elem)}}>
+  {{- else if isMapType $type -}}
+    ::std::collections::BTreeMap<{{template "rustType" (dict "Type" $type.Map.Key)}}, {{template "rustType" (dict "Type" $type.Map.Value)}}>
+  {{- else if isCoreType $type -}}
+    {{- $t := printf "%v" $type -}}
+    {{- if in $t "byte" "uint8" -}}u8
+    {{- else if eq $t "bool" -}}bool
+    {{- else if eq $t "int8" -}}i8
+    {{- else if eq $t "int16" -}}i16
+    {{- else if eq $t "int32" -}}i32
+    {{- else if in $t "int" "int64" -}}i64
+    {{- else if eq $t "uint16" -}}u16
+    {{- else if eq $t "uint32" -}}u32
+    {{- else if in $t "uint" "uint64" -}}u64
+    {{- else if eq $t "float32" -}}f32
+    {{- else if eq $t "float64" -}}f64
+    {{- else if eq $t "string" -}}::std::string::String
+    {{- else if eq $t "bigint" -}}BigInt
+    {{- else if eq $t "timestamp" -}}::chrono::DateTime<::chrono::Utc>
+    {{- else if eq $t "any" -}}::serde_json::Value
+    {{- else if eq $t "null" -}}Null
+    {{- else -}}
+      {{- stderrPrintf "rust generator error: unsupported type %q\n" $t -}}
+      {{- exit 1 -}}
+    {{- end -}}
+  {{- else -}}
+    self::{{$type}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustReaches sets .Out.v when struct .From reaches the struct named
+       .Target through direct struct fields (aliases resolved). */ -}}
+{{- define "rustReaches" -}}
+  {{- range $_, $field := .From.Fields -}}
+    {{- $r := dict -}}
+    {{- template "rustResolve" (dict "Type" $field.Type "Out" $r) -}}
+    {{- $rt := get $r "v" -}}
+    {{- if isStructType $rt -}}
+      {{- if eq $rt.Struct.Name $.Target -}}
+        {{- set $.Out "v" true -}}
+      {{- else if not (exists $.Visited $rt.Struct.Name) -}}
+        {{- set $.Visited $rt.Struct.Name true -}}
+        {{- template "rustReaches" (dict "From" $rt.Struct.Type "Target" $.Target "Visited" $.Visited "Out" $.Out) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustIsRecursiveEdge stores in .Out.v whether field .Field of struct
+       .Struct is on a recursive cycle: its alias-resolved type is a struct
+       that is .Struct itself or reaches it. */ -}}
+{{- define "rustIsRecursiveEdge" -}}
+  {{- set .Out "v" false -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Field.Type "Out" $r) -}}
+  {{- $rt := get $r "v" -}}
+  {{- if isStructType $rt -}}
+    {{- if eq $rt.Struct.Name .Struct.Name -}}
+      {{- set .Out "v" true -}}
+    {{- else -}}
+      {{- template "rustReaches" (dict "From" $rt.Struct.Type "Target" .Struct.Name "Visited" (dict) "Out" .Out) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustScan records in .Out the helper types and dependencies .Type needs:
+       bigint, timestamp, null, file, bytes. Aliases are scanned where they are
+       declared. */ -}}
+{{- define "rustScan" -}}
+  {{- $t := printf "%v" .Type -}}
+  {{- if in $t "bigint" "timestamp" "null" "file" -}}
+    {{- set .Out $t true -}}
+  {{- end -}}
+  {{- if isListType .Type -}}
+    {{- $b := dict -}}
+    {{- template "rustIsBytes" (dict "Type" .Type "Out" $b) -}}
+    {{- if get $b "v" -}}
+      {{- set .Out "bytes" true -}}
+    {{- end -}}
+    {{- template "rustScan" (dict "Type" .Type.List.Elem "Out" .Out) -}}
+  {{- else if isMapType .Type -}}
+    {{- template "rustScan" (dict "Type" .Type.Map.Key "Out" .Out) -}}
+    {{- template "rustScan" (dict "Type" .Type.Map.Value "Out" .Out) -}}
+  {{- end -}}
+{{- end -}}

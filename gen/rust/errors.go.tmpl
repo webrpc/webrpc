@@ -1,0 +1,108 @@
+{{- define "errors" -}}
+{{- $errors := concat .WebrpcErrors .Errors }}
+/// A webrpc error: the JSON error envelope of the protocol, plus the source of
+/// its cause. Compare errors with `is` or `kind`.
+#[derive(Debug, Clone, ::serde::Serialize, ::serde::Deserialize)]
+pub struct WebrpcError {
+    #[serde(rename = "error", default)]
+    pub name: ::std::borrow::Cow<'static, str>,
+    #[serde(rename = "code", default)]
+    pub code: i64,
+    #[serde(rename = "msg", default)]
+    pub message: ::std::borrow::Cow<'static, str>,
+    #[serde(rename = "cause", default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub cause: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "status", default)]
+    pub http_status: u16,
+    #[serde(skip)]
+    source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
+}
+
+/// The known webrpc and schema errors, for exhaustive matching with `WebrpcError::kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WebrpcErrorKind {
+{{- range $_, $err := $errors}}
+    {{$err.Name}},
+{{- end}}
+}
+
+impl WebrpcError {
+    pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
+        Self {
+            name: ::std::borrow::Cow::Borrowed(name),
+            code,
+            message: ::std::borrow::Cow::Borrowed(message),
+            cause: ::std::option::Option::None,
+            http_status,
+            source: ::std::option::Option::None,
+        }
+    }
+
+    // webrpc errors
+{{- range $_, $err := .WebrpcErrors}}
+    pub const {{template "rustIdent" (dict "Name" $err.Name "Kind" "const")}}: Self = Self::new({{$err.Code}}, {{template "rustStr" $err.Name}}, {{template "rustStr" $err.Message}}, {{$err.HTTPStatus}});
+{{- end}}
+{{- if .Errors}}
+
+    // Schema errors
+{{- range $_, $err := .Errors}}
+    pub const {{template "rustIdent" (dict "Name" $err.Name "Kind" "const")}}: Self = Self::new({{$err.Code}}, {{template "rustStr" $err.Name}}, {{template "rustStr" $err.Message}}, {{$err.HTTPStatus}});
+{{- end}}
+{{- end}}
+
+    /// Attaches a cause: its text travels in the "cause" field, and the error
+    /// itself is kept as `source()`.
+    pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
+        let cause: BoxError = cause.into();
+        self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
+        self.source = ::std::option::Option::Some(::std::sync::Arc::from(cause));
+        self
+    }
+
+    /// True when both errors have the same code.
+    pub fn is(&self, other: &Self) -> bool {
+        self.code == other.code
+    }
+
+    /// The known error with this code, or None for a code this schema does not declare.
+    pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
+        ::std::option::Option::Some(match self.code {
+{{- range $_, $err := $errors}}
+            {{$err.Code}} => WebrpcErrorKind::{{$err.Name}},
+{{- end}}
+            _ => return ::std::option::Option::None,
+        })
+    }
+}
+
+impl ::std::fmt::Display for WebrpcError {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::std::write!(f, "{} {}: {}", self.name, self.code, self.message)?;
+        if let ::std::option::Option::Some(cause) = &self.cause {
+            ::std::write!(f, ": {cause}")?;
+        }
+        ::std::result::Result::Ok(())
+    }
+}
+
+impl ::std::error::Error for WebrpcError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        match &self.source {
+            ::std::option::Option::Some(source) => ::std::option::Option::Some(&**source),
+            ::std::option::Option::None => ::std::option::Option::None,
+        }
+    }
+}
+
+/// Error of the generated HTTP bodies.
+#[derive(Debug)]
+pub struct BodyError(BoxError);
+
+impl ::std::fmt::Display for BodyError {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl ::std::error::Error for BodyError {}
+{{- end -}}

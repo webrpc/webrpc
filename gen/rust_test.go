@@ -1,0 +1,283 @@
+package gen
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/webrpc/webrpc/schema"
+)
+
+const rustTestSchema = `
+webrpc = v1
+
+name = rust-test
+version = v1.0.0
+basepath = /rpc
+
+enum Kind: uint32
+  - USER
+  - ADMIN
+    + json = admin
+
+struct Item
+  - id: uint64
+  - type: string
+  - self: string
+  - userID: string
+  - tags: []string
+  - blob: []byte
+  - big: bigint
+  - nick?: string
+
+struct Node
+  - parent: Node
+  - next?: Node
+  - children: []Node
+
+service Items
+  - GetItem(id: uint64) => (item: Item)
+`
+
+func TestRustGenerate(t *testing.T) {
+	out, err := Generate(parseCSharpTestSchema(t, rustTestSchema), "rust", &Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		"#![allow(dead_code, missing_docs, unreachable_pub)]\n",
+		"pub struct Item {\n",
+		"    #[serde(rename = \"id\")]\n    pub id: u64,\n",
+		"    #[serde(rename = \"type\")]\n    pub r#type: ::std::string::String,\n",
+		"    #[serde(rename = \"self\")]\n    pub self_: ::std::string::String,\n",
+		"    #[serde(rename = \"userID\")]\n    pub user_id: ::std::string::String,\n",
+		"    #[serde(rename = \"tags\", deserialize_with = \"webrpc_null_as_default\")]\n    pub tags: ::std::vec::Vec<::std::string::String>,\n",
+		"    #[serde(rename = \"blob\", deserialize_with = \"webrpc_null_as_default\")]\n    pub blob: Base64Bytes,\n",
+		"    #[serde(rename = \"big\")]\n    pub big: BigInt,\n",
+		"    #[serde(rename = \"nick\", default, skip_serializing_if = \"::std::option::Option::is_none\")]\n    pub nick: ::std::option::Option<::std::string::String>,\n",
+		// Recursive edges are Option<Box<_>>; a required one has no default.
+		"    #[serde(rename = \"parent\")]\n    pub parent: ::std::option::Option<::std::boxed::Box<self::Node>>,\n",
+		"    #[serde(rename = \"next\", default, skip_serializing_if = \"::std::option::Option::is_none\")]\n    pub next: ::std::option::Option<::std::boxed::Box<self::Node>>,\n",
+		"    #[serde(rename = \"children\", deserialize_with = \"webrpc_null_as_default\")]\n    pub children: ::std::vec::Vec<self::Node>,\n",
+		// Int-backed enums are strings on the wire, with the json meta as the value.
+		"    #[default]\n    #[serde(rename = \"USER\")]\n    User,\n    #[serde(rename = \"admin\")]\n    Admin,\n",
+		"pub struct BigInt(",
+		"pub struct Base64Bytes(",
+		"    pub const WEBRPC_BAD_REQUEST: Self = Self::new(-4, \"WebrpcBadRequest\", \"bad request\", 400);\n",
+		"            -4 => WebrpcErrorKind::WebrpcBadRequest,\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+
+	// Helper types are generated only when the schema needs them.
+	for _, unwanted := range []string{"pub struct Null", "chrono"} {
+		if strings.Contains(out.Code, unwanted) {
+			t.Errorf("generated code contains %q", unwanted)
+		}
+	}
+
+	again, err := Generate(parseCSharpTestSchema(t, rustTestSchema), "rust", &Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Code != out.Code {
+		t.Error("generating the same schema twice gave different output")
+	}
+}
+
+func TestRustLargeErrorCode(t *testing.T) {
+	// The RIDL parser reads error codes with 32 bits; a JSON schema keeps 64.
+	s, err := schema.ParseSchemaJSON([]byte(`{
+		"webrpc": "v1",
+		"name": "bigcode",
+		"version": "v0.1.0",
+		"errors": [{"code": 4294967296, "name": "BigCode", "message": "big code", "httpStatus": 400}]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Generate(s, "rust", &Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"    pub const BIG_CODE: Self = Self::new(4294967296, \"BigCode\", \"big code\", 400);\n",
+		"            4294967296 => WebrpcErrorKind::BigCode,\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+}
+
+// The templates exit the process on unsupported input, so the error cases run
+// in a subprocess of the test binary.
+func TestRustErrors(t *testing.T) {
+	if opts := os.Getenv("WEBRPC_TEST_RUST_OPTS"); opts != "" {
+		var templateOptions map[string]any
+		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Generate(parseCSharpTestSchema(t, os.Getenv("WEBRPC_TEST_RUST_SCHEMA")), "rust", &Config{TemplateOptions: templateOptions}); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		os.Exit(0)
+	}
+
+	const base = `
+webrpc = v1
+
+name = rust-test
+version = v1.0.0
+
+struct Item
+  - id: uint64
+
+service Items
+  - GetItem(id: uint64) => (item: Item)
+`
+
+	tt := []struct {
+		name   string
+		schema string
+		opts   map[string]any
+		err    string
+	}{
+		{
+			name: "unknown option",
+			opts: map[string]any{"pkg": "api"},
+			err:  "-pkg=\"api\" is not supported target option\n\nUsage:\n",
+		},
+		{
+			name: "client",
+			opts: map[string]any{"client": ""},
+			err:  "rust generator error: -client is not supported yet",
+		},
+		{
+			name: "server",
+			opts: map[string]any{"server": ""},
+			err:  "rust generator error: -server is not supported yet",
+		},
+		{
+			name:   "file field",
+			schema: base + "\nstruct Blob\n  - data: file\n",
+			err:    "rust generator error: the file type is not supported yet (Blob.data)",
+		},
+		{
+			name:   "file method",
+			schema: base + "  - Upload(data: file) => (size: uint64)\n",
+			err:    "rust generator error: the file type is not supported yet (Items.Upload)",
+		},
+		{
+			name:   "stream input",
+			schema: base + "  - stream Send(id: uint64)\n",
+			err:    "rust generator error: stream input is not supported (Items.Send)",
+		},
+		{
+			name:   "colliding fields",
+			schema: base + "\nstruct Clash\n  - a_b: string\n  - aB: string\n",
+			err:    `rust generator error: fields Clash.a_b and Clash.aB both generate the Rust field "a_b"`,
+		},
+		{
+			name:   "colliding arguments",
+			schema: base + "  - Put(a_b: string, aB: string)\n",
+			err:    `rust generator error: arguments a_b and aB of Items.Put both generate the Rust name "a_b"`,
+		},
+		{
+			name:   "colliding outputs",
+			schema: base + "  - Get() => (a_b: string, aB: string)\n",
+			err:    `rust generator error: outputs a_b and aB of Items.Get both generate the Rust name "a_b"`,
+		},
+		{
+			name:   "colliding methods",
+			schema: base + "  - Get_Item(id: uint64) => (item: Item)\n",
+			err:    `rust generator error: methods Items.GetItem and Items.Get_Item both generate the Rust method "get_item"`,
+		},
+		{
+			name:   "colliding enum members",
+			schema: base + "\nenum Kind: uint32\n  - USER_ID\n  - UserId\n",
+			err:    `rust generator error: enum members Kind.USER_ID and Kind.UserId both generate the Rust variant "UserId"`,
+		},
+		{
+			name:   "colliding errors",
+			schema: base + "\nerror 1 UserID \"a\"\nerror 2 User_ID \"b\"\n",
+			err:    `rust generator error: errors UserID and User_ID both generate the Rust constant "USER_ID"`,
+		},
+		{
+			name:   "type named Webrpc",
+			schema: base + "\nstruct WebrpcThing\n  - id: uint64\n",
+			err:    `rust generator error: the type name "WebrpcThing" starts with Webrpc, which is reserved for generated code`,
+		},
+		{
+			name:   "field named webrpc_",
+			schema: base + "\nstruct Thing\n  - webrpcId: uint64\n",
+			err:    `rust generator error: the field Thing.webrpcId generates the Rust name "webrpc_id", which starts with webrpc_ (reserved for generated code)`,
+		},
+		{
+			name:   "argument named webrpc_",
+			schema: base + "  - Put(webrpc_body: string)\n",
+			err:    `rust generator error: the argument webrpc_body of Items.Put generates the Rust name "webrpc_body", which starts with webrpc_ (reserved for generated code)`,
+		},
+		{
+			name:   "type named Transport",
+			schema: base + "\nstruct Transport\n  - id: uint64\n",
+			err:    `rust generator error: the type name "Transport" collides with a generated Rust name`,
+		},
+		{
+			name:   "type named Self",
+			schema: base + "\nstruct Self\n  - id: uint64\n",
+			err:    `rust generator error: the type name "Self" collides with a generated Rust name`,
+		},
+		{
+			name:   "type named like the client",
+			schema: base + "\nstruct ItemsClient\n  - id: uint64\n",
+			err:    "rust generator error: the type ItemsClient collides with the generated Rust type ItemsClient of service Items",
+		},
+		{
+			name:   "service named like a type",
+			schema: base + "\nservice Item\n  - Ping()\n",
+			err:    `rust generator error: the service name "Item" collides with the type Item`,
+		},
+		{
+			name:   "stream output named webrpcError",
+			schema: base + "  - Watch() => stream (webrpcError: string)\n",
+			err:    `rust generator error: the stream output webrpcError of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
+		},
+		{
+			name:   "succinct stream output field named webrpcError",
+			schema: base + "  - Watch(WatchRequest) => stream (WatchEvent)\n\nstruct WatchRequest\n  - id: uint64\n\nstruct WatchEvent\n  - failure: string\n    + json = webrpcError\n",
+			err:    `rust generator error: the field WatchEvent.failure of the stream output of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
+		},
+	}
+
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			ridlSchema := tc.schema
+			if ridlSchema == "" {
+				ridlSchema = base
+			}
+			opts, err := json.Marshal(tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			cmd := exec.Command(os.Args[0], "-test.run=^TestRustErrors$")
+			cmd.Env = append(os.Environ(), "WEBRPC_TEST_RUST_OPTS="+string(opts), "WEBRPC_TEST_RUST_SCHEMA="+ridlSchema)
+			out, err := cmd.CombinedOutput()
+
+			exitErr, ok := err.(*exec.ExitError)
+			if !ok || exitErr.ExitCode() != 1 {
+				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
+			}
+			if !strings.Contains(string(out), tc.err) {
+				t.Errorf("expected error %q, got:\n%s", tc.err, out)
+			}
+		})
+	}
+}
