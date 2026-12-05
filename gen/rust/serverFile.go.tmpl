@@ -1,0 +1,554 @@
+{{- /* Server helpers of file uploads (plan section 3.8). */ -}}
+{{- define "serverUpload" }}
+
+// The multipart upload of one request: the parts are read in wire order.
+struct WebrpcUpload {
+    multipart: ::multer::Multipart<'static>,
+    // A part read ahead that belongs to a later file slot.
+    pending: ::std::option::Option<(::multer::Field<'static>, WebrpcDisposition)>,
+    // The file part names of the method, in wire order.
+    names: &'static [&'static str],
+    // Counts what multer has handed out: see WebrpcBodyStream.
+    progress: ::std::sync::Arc<::std::sync::atomic::AtomicUsize>,
+}
+
+impl WebrpcUpload {
+    // Checks the length, then reads the leading json part, if any. Without
+    // one the arguments decode from {}.
+    async fn begin<B>(ctx: &RequestContext, body: B, limit: usize, names: &'static [&'static str]) -> ::std::result::Result<(Self, ::bytes::Bytes), WebrpcError>
+    where
+        B: ::http_body::Body<Data = ::bytes::Bytes> + ::std::marker::Send + 'static,
+        B::Error: ::std::convert::Into<BoxError>,
+    {
+        let length = ctx.parts.headers.get(::http::header::CONTENT_LENGTH).and_then(|value| value.to_str().ok()).and_then(|value| value.parse::<u64>().ok());
+        if length.is_some_and(|length| length > limit as u64) {
+            return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause("failed to parse multipart form: request body too large"));
+        }
+        let content_type = ctx.parts.headers.get(::http::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).unwrap_or("");
+        let boundary = ::multer::parse_boundary(content_type).map_err(webrpc_multipart_error)?;
+        let progress = ::std::sync::Arc::new(::std::sync::atomic::AtomicUsize::new(0));
+        let stream = WebrpcBodyStream {
+            body: ::std::boxed::Box::pin(body),
+            remaining: limit,
+            error: ::std::option::Option::None,
+            deferred: ::std::option::Option::None,
+            progress: ::std::sync::Arc::clone(&progress),
+            pause: false,
+            done: false,
+        };
+        let mut upload = Self { multipart: ::multer::Multipart::new(stream, boundary), pending: ::std::option::Option::None, names, progress };
+        let mut json = ::bytes::Bytes::from_static(b"{}");
+        if let ::std::option::Option::Some(field) = upload.next_field().await? {
+            let disposition = webrpc_part_disposition(&field);
+            if disposition.name.as_deref() == ::std::option::Option::Some(b"json".as_slice()) {
+                json = field.bytes().await.map_err(webrpc_multipart_error)?;
+                upload.progressed();
+            } else {
+                upload.pending = ::std::option::Option::Some((field, disposition));
+            }
+        }
+        ::std::result::Result::Ok((upload, json))
+    }
+
+    // Binds the next slot of the part named name, the file part at position
+    // pos: None when the body ends or a later file part comes first. Other
+    // parts are skipped. A streamed file reads the live part; otherwise the
+    // part is read into memory now.
+    async fn file(&mut self, name: &str, pos: usize, stream: bool) -> ::std::result::Result<::std::option::Option<WebrpcFile>, WebrpcError> {
+        loop {
+            let (field, disposition) = match self.pending.take() {
+                ::std::option::Option::Some(pending) => pending,
+                ::std::option::Option::None => match self.next_field().await? {
+                    ::std::option::Option::Some(field) => {
+                        let disposition = webrpc_part_disposition(&field);
+                        (field, disposition)
+                    }
+                    ::std::option::Option::None => return ::std::result::Result::Ok(::std::option::Option::None),
+                },
+            };
+            let part = disposition.name.as_deref().unwrap_or(b"");
+            if part == name.as_bytes() {
+                let content_type = field.headers().get(::http::header::CONTENT_TYPE).map(|value| ::std::string::String::from_utf8_lossy(value.as_bytes()).into_owned());
+                let body = if stream {
+                    FileBody::from_body(WebrpcFieldBody { field, progress: ::std::sync::Arc::clone(&self.progress) })
+                } else {
+                    let bytes = field.bytes().await.map_err(webrpc_multipart_error)?;
+                    self.progressed();
+                    FileBody::from_bytes(bytes)
+                };
+                return ::std::result::Result::Ok(::std::option::Option::Some(WebrpcFile { name: disposition.file_name, content_type, size: ::std::option::Option::None, body }));
+            }
+            if self.names[pos + 1..].iter().any(|later| later.as_bytes() == part) {
+                self.pending = ::std::option::Option::Some((field, disposition));
+                return ::std::result::Result::Ok(::std::option::Option::None);
+            }
+        }
+    }
+
+    async fn next_field(&mut self) -> ::std::result::Result<::std::option::Option<::multer::Field<'static>>, WebrpcError> {
+        let field = self.multipart.next_field().await.map_err(webrpc_multipart_error)?;
+        self.progressed();
+        ::std::result::Result::Ok(field)
+    }
+
+    fn progressed(&self) {
+        self.progress.fetch_add(1, ::std::sync::atomic::Ordering::Relaxed);
+    }
+
+    // Binds the count slots of a []file part, each read into memory. The
+    // list grows as parts bind: count comes from the request.
+    async fn files(&mut self, name: &str, pos: usize, count: usize) -> ::std::result::Result<::std::vec::Vec<WebrpcFile>, WebrpcError> {
+        let mut files = ::std::vec::Vec::new();
+        for _ in 0..count {
+            files.push(self.file(name, pos, false).await?.ok_or_else(|| webrpc_missing_part(name))?);
+        }
+        ::std::result::Result::Ok(files)
+    }
+}
+
+// Decodes the arguments of an upload. Their []file lists come out empty, as
+// the server counts the declared files on its own (webrpc_file_counts)
+// instead of building a placeholder per declared file.
+fn webrpc_decode_upload_json<T: ::serde::de::DeserializeOwned>(json: &[u8]) -> ::std::result::Result<T, WebrpcError> {
+    struct WebrpcReset;
+
+    impl ::std::ops::Drop for WebrpcReset {
+        fn drop(&mut self) {
+            WEBRPC_UNCOUNTED_FILES.with(|flag| flag.set(false));
+        }
+    }
+
+    WEBRPC_UNCOUNTED_FILES.with(|flag| flag.set(true));
+    let _reset = WebrpcReset;
+    webrpc_decode_json(json)
+}
+
+fn webrpc_missing_part(name: &str) -> WebrpcError {
+    WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("multipart part {name:?} is missing"))
+}
+
+fn webrpc_multipart_error(err: ::multer::Error) -> WebrpcError {
+    WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to parse multipart form: {}", webrpc_field_error(err)))
+}
+{{- if .Repeated}}
+
+fn webrpc_undeclared_files(name: &str) -> WebrpcError {
+    WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("multipart part \"json\" must declare {name:?} as a JSON array with one null per file part"))
+}
+
+// The declared counts of the []file parts of an upload, read from the json
+// part without building anything per file. A path is the JSON key of an
+// argument or succinct field, and for a field of a struct argument also the
+// key inside it. A count is None when its list is missing or null.
+fn webrpc_file_counts(json: &[u8], paths: &[(&str, ::std::option::Option<&str>)]) -> ::std::result::Result<::std::vec::Vec<::std::option::Option<usize>>, WebrpcError> {
+    let mut counts = ::std::vec![::std::option::Option::None; paths.len()];
+    let mut deserializer = ::serde_json::Deserializer::from_slice(json);
+    let seed = WebrpcCountObject { paths, outer: ::std::option::Option::None, counts: &mut counts };
+    ::serde::de::DeserializeSeed::deserialize(seed, &mut deserializer).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))?;
+    ::std::result::Result::Ok(counts)
+}
+
+// The arguments object, or with outer the object of that struct argument.
+struct WebrpcCountObject<'p, 'k, 'c> {
+    paths: &'p [(&'p str, ::std::option::Option<&'p str>)],
+    outer: ::std::option::Option<&'k str>,
+    counts: &'c mut [::std::option::Option<usize>],
+}
+
+impl<'de> ::serde::de::DeserializeSeed<'de> for WebrpcCountObject<'_, '_, '_> {
+    type Value = ();
+
+    fn deserialize<D: ::serde::Deserializer<'de>>(self, deserializer: D) -> ::std::result::Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> ::serde::de::Visitor<'de> for WebrpcCountObject<'_, '_, '_> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        formatter.write_str("an object or null")
+    }
+
+    fn visit_unit<E: ::serde::de::Error>(self) -> ::std::result::Result<(), E> {
+        ::std::result::Result::Ok(())
+    }
+
+    fn visit_map<A: ::serde::de::MapAccess<'de>>(self, mut map: A) -> ::std::result::Result<(), A::Error> {
+        while let ::std::option::Option::Some(key) = map.next_key::<::std::string::String>()? {
+            let lists = |path: &(&str, ::std::option::Option<&str>)| match self.outer {
+                ::std::option::Option::None => path.0 == key && path.1.is_none(),
+                ::std::option::Option::Some(outer) => path.0 == outer && path.1 == ::std::option::Option::Some(key.as_str()),
+            };
+            if self.paths.iter().any(lists) {
+                let count = map.next_value_seed(WebrpcCountList)?;
+                for (slot, path) in self.counts.iter_mut().zip(self.paths) {
+                    if lists(path) {
+                        *slot = count;
+                    }
+                }
+            } else if self.outer.is_none() && self.paths.iter().any(|path| path.0 == key && path.1.is_some()) {
+                map.next_value_seed(WebrpcCountObject { paths: self.paths, outer: ::std::option::Option::Some(&key), counts: &mut *self.counts })?;
+            } else {
+                map.next_value::<::serde::de::IgnoredAny>()?;
+            }
+        }
+        ::std::result::Result::Ok(())
+    }
+}
+
+// The length of a []file declaration, counted without keeping its elements.
+struct WebrpcCountList;
+
+impl<'de> ::serde::de::DeserializeSeed<'de> for WebrpcCountList {
+    type Value = ::std::option::Option<usize>;
+
+    fn deserialize<D: ::serde::Deserializer<'de>>(self, deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> ::serde::de::Visitor<'de> for WebrpcCountList {
+    type Value = ::std::option::Option<usize>;
+
+    fn expecting(&self, formatter: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        formatter.write_str("a sequence or null")
+    }
+
+    fn visit_unit<E: ::serde::de::Error>(self) -> ::std::result::Result<Self::Value, E> {
+        ::std::result::Result::Ok(::std::option::Option::None)
+    }
+
+    fn visit_seq<A: ::serde::de::SeqAccess<'de>>(self, mut seq: A) -> ::std::result::Result<Self::Value, A::Error> {
+        let mut count = 0usize;
+        while seq.next_element::<::serde::de::IgnoredAny>()?.is_some() {
+            count += 1;
+        }
+        ::std::result::Result::Ok(::std::option::Option::Some(count))
+    }
+}
+{{- end}}
+
+// The name and file name of a part's Content-Disposition, parsed together as
+// Go's mime.ParseMediaType does and by the rules of the client's parser. A
+// disposition other than form-data, a malformed parameter, a repeated name,
+// filename or filename*, or an unterminated quote leaves the part without a
+// name, so it is skipped. Any number of other parameters is accepted.
+#[derive(Default)]
+struct WebrpcDisposition {
+    name: ::std::option::Option<::std::vec::Vec<u8>>,
+    file_name: ::std::option::Option<::std::string::String>,
+}
+
+fn webrpc_part_disposition(field: &::multer::Field<'static>) -> WebrpcDisposition {
+    field.headers().get(::http::header::CONTENT_DISPOSITION).and_then(|value| webrpc_parse_part_disposition(value.as_bytes())).unwrap_or_default()
+}
+
+fn webrpc_parse_part_disposition(header: &[u8]) -> ::std::option::Option<WebrpcDisposition> {
+    // Which of name, filename and filename* have been seen: a repeat of one
+    // of them is refused. Other parameters are not tracked, so the header is
+    // parsed in one pass without allocating per parameter.
+    let mut seen = [false; 3];
+    let mut disposition = WebrpcDisposition::default();
+    let mut plain: ::std::option::Option<::std::vec::Vec<u8>> = ::std::option::Option::None;
+    let mut extended: ::std::option::Option<::std::string::String> = ::std::option::Option::None;
+    let mut rest = header;
+    let (kind, mut last) = webrpc_next_part_segment(&mut rest)?;
+    if !kind.trim_ascii().eq_ignore_ascii_case(b"form-data") {
+        return ::std::option::Option::None;
+    }
+    while !last {
+        let segment;
+        (segment, last) = webrpc_next_part_segment(&mut rest)?;
+        let segment = segment.trim_ascii();
+        if segment.is_empty() {
+            if last {
+                break;
+            }
+            return ::std::option::Option::None;
+        }
+        let eq = segment.iter().position(|&b| b == b'=')?;
+        let key = segment[..eq].trim_ascii();
+        let raw = segment[eq + 1..].trim_ascii();
+        if !webrpc_is_part_token(key) {
+            return ::std::option::Option::None;
+        }
+        let known = [b"name".as_slice(), b"filename", b"filename*"].iter().position(|known| key.eq_ignore_ascii_case(known));
+        if let ::std::option::Option::Some(i) = known {
+            if seen[i] {
+                return ::std::option::Option::None;
+            }
+            seen[i] = true;
+        }
+        let quoted = raw.first() == ::std::option::Option::Some(&b'"');
+        let value = if quoted {
+            webrpc_unquote_part_value(raw)?
+        } else if webrpc_is_part_token(raw) {
+            raw.to_vec()
+        } else {
+            return ::std::option::Option::None;
+        };
+        if key.eq_ignore_ascii_case(b"name") {
+            disposition.name = ::std::option::Option::Some(value);
+        } else if key.eq_ignore_ascii_case(b"filename") {
+            plain = ::std::option::Option::Some(value);
+        } else if key.eq_ignore_ascii_case(b"filename*") && !quoted {
+            extended = webrpc_decode_ext_value(&value);
+        }
+    }
+    let name = match extended {
+        ::std::option::Option::Some(name) => name,
+        ::std::option::Option::None => plain.map(|plain| ::std::string::String::from_utf8_lossy(&plain).into_owned()).unwrap_or_default(),
+    };
+    // Only the last path component is kept, as Go's Part.FileName does.
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
+    if !matches!(base, "" | "." | "..") {
+        disposition.file_name = ::std::option::Option::Some(::std::borrow::ToOwned::to_owned(base));
+    }
+    ::std::option::Option::Some(disposition)
+}
+
+// Splits off the next segment up to a ';' outside quotes, and whether it is
+// the last one; None for an unterminated quote.
+fn webrpc_next_part_segment<'h>(rest: &mut &'h [u8]) -> ::std::option::Option<(&'h [u8], bool)> {
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (i, &b) in rest.iter().enumerate() {
+        if escaped {
+            escaped = false;
+        } else if b == b'\\' && in_quotes {
+            escaped = true;
+        } else if b == b'"' {
+            in_quotes = !in_quotes;
+        } else if b == b';' && !in_quotes {
+            let segment = &rest[..i];
+            *rest = &rest[i + 1..];
+            return ::std::option::Option::Some((segment, false));
+        }
+    }
+    if in_quotes {
+        return ::std::option::Option::None;
+    }
+    let segment = ::std::mem::take(rest);
+    ::std::option::Option::Some((segment, true))
+}
+
+fn webrpc_is_part_token(value: &[u8]) -> bool {
+    !value.is_empty() && value.iter().all(|&b| b > 0x20 && b < 0x7f && !b"()<>@,;:\\\"/[]?=".contains(&b))
+}
+
+// A quoted-string with its backslash escapes undone; None unless only
+// whitespace follows the closing quote.
+fn webrpc_unquote_part_value(raw: &[u8]) -> ::std::option::Option<::std::vec::Vec<u8>> {
+    let mut value = ::std::vec::Vec::new();
+    let mut bytes = raw[1..].iter();
+    while let ::std::option::Option::Some(&b) = bytes.next() {
+        match b {
+            b'\\' => value.push(*bytes.next()?),
+            b'"' => return bytes.as_slice().trim_ascii().is_empty().then_some(value),
+            _ => value.push(b),
+        }
+    }
+    ::std::option::Option::None
+}
+
+// Decodes an RFC 8187 value: UTF-8'<language>'<percent-encoded bytes>.
+fn webrpc_decode_ext_value(value: &[u8]) -> ::std::option::Option<::std::string::String> {
+    let mut parts = value.splitn(3, |&b| b == b'\'');
+    let charset = parts.next()?;
+    let _language = parts.next()?;
+    let encoded = parts.next()?;
+    if !charset.eq_ignore_ascii_case(b"utf-8") && !charset.eq_ignore_ascii_case(b"utf8") {
+        return ::std::option::Option::None;
+    }
+    let mut bytes = ::std::vec::Vec::with_capacity(encoded.len());
+    let mut i = 0;
+    while i < encoded.len() {
+        if encoded[i] == b'%' {
+            // Exactly two hexadecimal digits: from_str_radix would also take a sign.
+            let hex = encoded.get(i + 1..i + 3)?;
+            let high = char::from(hex[0]).to_digit(16)?;
+            let low = char::from(hex[1]).to_digit(16)?;
+            bytes.push((high * 16 + low) as u8);
+            i += 3;
+        } else {
+            bytes.push(encoded[i]);
+            i += 1;
+        }
+    }
+    ::std::string::String::from_utf8(bytes).ok()
+}
+
+// The request body as the byte stream multer reads, capped at limit bytes.
+// multer polls it at the start of every step and reads on while it is ready,
+// so the stream holds back: it pauses after every chunk, so that multer parses
+// what it has before it reads on, and it returns an error (the transport's, or
+// the limit past the allowed prefix) only once multer is starved, that is,
+// polls again without having handed out a part or a chunk since the stream
+// last held the error back. So a streamed file is bound as soon as its headers
+// are in, however the bytes arrive, and the error reaches its reader.
+struct WebrpcBodyStream<B> {
+    body: ::std::pin::Pin<::std::boxed::Box<B>>,
+    remaining: usize,
+    error: ::std::option::Option<BoxError>,
+    // The progress count when the error was last held back.
+    deferred: ::std::option::Option<usize>,
+    progress: ::std::sync::Arc<::std::sync::atomic::AtomicUsize>,
+    pause: bool,
+    done: bool,
+}
+
+impl<B> WebrpcBodyStream<B> {
+    fn poll_error(&mut self, cx: &mut ::std::task::Context<'_>) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::bytes::Bytes, BoxError>>> {
+        let progress = self.progress.load(::std::sync::atomic::Ordering::Relaxed);
+        if self.deferred != ::std::option::Option::Some(progress) {
+            self.deferred = ::std::option::Option::Some(progress);
+            cx.waker().wake_by_ref();
+            return ::std::task::Poll::Pending;
+        }
+        self.done = true;
+        ::std::task::Poll::Ready(self.error.take().map(::std::result::Result::Err))
+    }
+}
+
+impl<B> ::futures_core::Stream for WebrpcBodyStream<B>
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes>,
+    B::Error: ::std::convert::Into<BoxError>,
+{
+    type Item = ::std::result::Result<::bytes::Bytes, BoxError>;
+
+    fn poll_next(self: ::std::pin::Pin<&mut Self>, cx: &mut ::std::task::Context<'_>) -> ::std::task::Poll<::std::option::Option<Self::Item>> {
+        let this = self.get_mut();
+        if this.pause {
+            this.pause = false;
+            cx.waker().wake_by_ref();
+            return ::std::task::Poll::Pending;
+        }
+        if this.error.is_some() {
+            return this.poll_error(cx);
+        }
+        if this.done {
+            return ::std::task::Poll::Ready(::std::option::Option::None);
+        }
+        // Empty and non-data frames are skipped, but only so many in one poll:
+        // a body that is always ready with them must not hold the task.
+        let mut skipped = 0;
+        loop {
+            if skipped == 16 {
+                cx.waker().wake_by_ref();
+                return ::std::task::Poll::Pending;
+            }
+            match ::std::task::ready!(::http_body::Body::poll_frame(this.body.as_mut(), cx)) {
+                ::std::option::Option::None => {
+                    this.done = true;
+                    return ::std::task::Poll::Ready(::std::option::Option::None);
+                }
+                ::std::option::Option::Some(::std::result::Result::Err(err)) => {
+                    this.error = ::std::option::Option::Some(err.into());
+                    return this.poll_error(cx);
+                }
+                ::std::option::Option::Some(::std::result::Result::Ok(frame)) => {
+                    let ::std::result::Result::Ok(mut data) = frame.into_data() else {
+                        skipped += 1;
+                        continue;
+                    };
+                    if data.len() > this.remaining {
+                        data.truncate(this.remaining);
+                        this.error = ::std::option::Option::Some(::std::convert::Into::into("length limit exceeded"));
+                    }
+                    this.remaining -= data.len();
+                    if data.is_empty() {
+                        if this.error.is_some() {
+                            return this.poll_error(cx);
+                        }
+                        skipped += 1;
+                        continue;
+                    }
+                    this.pause = true;
+                    return ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Ok(data)));
+                }
+            }
+        }
+    }
+}
+
+// A live multipart part as the body of a streamed FileBody.
+struct WebrpcFieldBody {
+    field: ::multer::Field<'static>,
+    progress: ::std::sync::Arc<::std::sync::atomic::AtomicUsize>,
+}
+
+impl ::http_body::Body for WebrpcFieldBody {
+    type Data = ::bytes::Bytes;
+    type Error = BoxError;
+
+    fn poll_frame(
+        self: ::std::pin::Pin<&mut Self>,
+        cx: &mut ::std::task::Context<'_>,
+    ) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::http_body::Frame<Self::Data>, Self::Error>>> {
+        let this = self.get_mut();
+        let item = ::std::task::ready!(::futures_core::Stream::poll_next(::std::pin::Pin::new(&mut this.field), cx));
+        this.progress.fetch_add(1, ::std::sync::atomic::Ordering::Relaxed);
+        ::std::task::Poll::Ready(item.map(|data| data.map(::http_body::Frame::data).map_err(webrpc_field_error)))
+    }
+}
+
+// A multipart error with its source in the message: multer's own message
+// leaves out the transport or limit error under it.
+fn webrpc_field_error(err: ::multer::Error) -> BoxError {
+    match ::std::error::Error::source(&err) {
+        ::std::option::Option::Some(source) => ::std::convert::Into::into(::std::format!("{err}: {source}")),
+        ::std::option::Option::None => ::std::boxed::Box::new(err),
+    }
+}
+{{- end -}}
+
+{{- /* Server helpers of file downloads (plan section 3.8). */ -}}
+{{- define "serverDownload" }}
+
+// The response of a download: the raw file with its metadata in headers.
+fn webrpc_file_response(file: WebrpcFile) -> ::std::result::Result<::http::Response<ResponseBody>, WebrpcError> {
+    let content_type = file.content_type.as_deref().unwrap_or("application/octet-stream");
+    let content_type = ::http::HeaderValue::from_str(content_type).map_err(|_| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("invalid file content type {content_type:?}")))?;
+    let mut response = ::http::Response::new(ResponseBody { inner: WebrpcResponseBodyInner::File(file.body) });
+    let headers = response.headers_mut();
+    headers.insert(::http::header::CONTENT_TYPE, content_type);
+    headers.insert(::http::header::X_CONTENT_TYPE_OPTIONS, ::http::HeaderValue::from_static("nosniff"));
+    headers.insert(::http::HeaderName::from_static("webrpc"), ::http::HeaderValue::from_static(WEBRPC_HEADER_VALUE));
+    if let ::std::option::Option::Some(size) = file.size {
+        headers.insert(::http::header::CONTENT_LENGTH, ::http::HeaderValue::from(size));
+    }
+    if let ::std::option::Option::Some(name) = file.name.as_deref().filter(|name| !name.is_empty())
+        && let ::std::result::Result::Ok(value) = ::http::HeaderValue::from_str(&webrpc_content_disposition(name))
+    {
+        headers.insert(::http::header::CONTENT_DISPOSITION, value);
+    }
+    ::std::result::Result::Ok(response)
+}
+
+// inline; filename="<name>" for a printable ASCII name, with \ and " escaped;
+// otherwise inline; filename*=UTF-8''<percent-encoded name>.
+fn webrpc_content_disposition(name: &str) -> ::std::string::String {
+    if name.bytes().all(|b| (0x20..0x7f).contains(&b)) {
+        let mut value = ::std::string::String::from("inline; filename=\"");
+        for c in name.chars() {
+            if c == '\\' || c == '"' {
+                value.push('\\');
+            }
+            value.push(c);
+        }
+        value.push('"');
+        return value;
+    }
+    let mut value = ::std::string::String::from("inline; filename*=UTF-8''");
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&b) {
+            value.push(char::from(b));
+        } else {
+            value.push_str(&::std::format!("%{b:02X}"));
+        }
+    }
+    value
+}
+{{- end -}}

@@ -179,11 +179,14 @@
 {{- else -}}
   {{- if and $arg.Optional (eq $shape "file") -}}
     {{- $attrs = printf "%s, default, skip_deserializing" $attrs -}}
+  {{- else if and $arg.Optional (eq $shape "files") -}}
+    {{- $attrs = printf "%s, default, deserialize_with = \"webrpc_deserialize_optional_files\"" $attrs -}}
   {{- else if $arg.Optional -}}
     {{- $attrs = printf "%s, default" $attrs -}}
   {{- else if eq $shape "file" -}}
     {{- $attrs = printf "%s, default" $attrs -}}
   {{- else if eq $shape "files" -}}
+    {{- $attrs = printf "%s, deserialize_with = \"webrpc_deserialize_files\"" $attrs -}}
   {{- else if or (isListType $resolved) (isMapType $resolved) (isStructType $resolved) -}}
     {{- $attrs = printf "%s, deserialize_with = \"webrpc_null_as_default\"" $attrs -}}
   {{- end -}}

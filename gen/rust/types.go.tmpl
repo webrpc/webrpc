@@ -62,11 +62,11 @@ pub type {{$type.Name}} = {{template "rustType" (dict "Type" $type.Type)}};
 {{- else if and $field.Optional (eq $shape "file") -}}
   {{- $attrs = printf "rename = %q, default, skip_serializing_if = \"::std::option::Option::is_none\", skip_deserializing" $wire -}}
 {{- else if and $field.Optional (eq $shape "files") -}}
-  {{- $attrs = printf "rename = %q, default, serialize_with = \"webrpc_serialize_optional_files\"" $wire -}}
+  {{- $attrs = printf "rename = %q, default, serialize_with = \"webrpc_serialize_optional_files\", deserialize_with = \"webrpc_deserialize_optional_files\"" $wire -}}
 {{- else if eq $shape "file" -}}
   {{- $attrs = printf "rename = %q, default" $wire -}}
 {{- else if eq $shape "files" -}}
-  {{- $attrs = printf "rename = %q" $wire -}}
+  {{- $attrs = printf "rename = %q, deserialize_with = \"webrpc_deserialize_files\"" $wire -}}
 {{- else if $field.Optional -}}
   {{- $attrs = printf "rename = %q, default, skip_serializing_if = \"::std::option::Option::is_none\"" $wire -}}
 {{- else if get $rec "v" -}}

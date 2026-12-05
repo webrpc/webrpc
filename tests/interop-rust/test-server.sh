@@ -23,5 +23,5 @@ echo "==> Go client -> Rust server"
 "$TARGET_DIR/debug/server" 9997 &
 SERVER_PID=$!
 wait_for_port 9997
-"$WEBRPC_TEST" -client -url=http://127.0.0.1:9997 -skip=files
+"$WEBRPC_TEST" -client -url=http://127.0.0.1:9997
 echo "    OK"

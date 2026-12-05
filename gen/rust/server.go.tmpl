@@ -1,19 +1,21 @@
 {{- define "server" -}}
 {{- $basePath := .BasePath -}}
+{{- $hasUpload := false -}}
+{{- $hasRepeated := false -}}
+{{- $hasDownload := false -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- if MethodHasFileUpload $method}}{{$hasUpload = true}}{{end -}}
+    {{- range $_, $part := MethodFileParts $method}}{{if $part.Repeated}}{{$hasRepeated = true}}{{end}}{{end -}}
+    {{- if MethodHasFileDownload $method}}{{$hasDownload = true}}{{end -}}
+  {{- end -}}
+{{- end -}}
 
 {{- /* Features the server does not support yet (plan section 4.1). */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if MethodHasRoute $method -}}
       {{- stderrPrintf "rust generator error: REST routes are not supported yet (%s.%s)\n" $service.Name $method.Name -}}
-      {{- exit 1 -}}
-    {{- end -}}
-    {{- if MethodHasFileUpload $method -}}
-      {{- stderrPrintf "rust generator error: file uploads are not supported yet (%s.%s)\n" $service.Name $method.Name -}}
-      {{- exit 1 -}}
-    {{- end -}}
-    {{- if MethodHasFileDownload $method -}}
-      {{- stderrPrintf "rust generator error: file downloads are not supported yet (%s.%s)\n" $service.Name $method.Name -}}
       {{- exit 1 -}}
     {{- end -}}
     {{- if $method.StreamOutput -}}
@@ -74,6 +76,9 @@ pub struct ResponseBody {
 
 enum WebrpcResponseBodyInner {
     Full(::std::option::Option<::bytes::Bytes>),
+{{- if $hasDownload}}
+    File(FileBody),
+{{- end}}
 }
 
 impl ::http_body::Body for ResponseBody {
@@ -82,22 +87,31 @@ impl ::http_body::Body for ResponseBody {
 
     fn poll_frame(
         self: ::std::pin::Pin<&mut Self>,
-        _cx: &mut ::std::task::Context<'_>,
+        {{if $hasDownload}}cx{{else}}_cx{{end}}: &mut ::std::task::Context<'_>,
     ) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::http_body::Frame<Self::Data>, Self::Error>>> {
         match &mut self.get_mut().inner {
             WebrpcResponseBodyInner::Full(data) => ::std::task::Poll::Ready(data.take().map(|data| ::std::result::Result::Ok(::http_body::Frame::data(data)))),
+{{- if $hasDownload}}
+            WebrpcResponseBodyInner::File(body) => ::http_body::Body::poll_frame(::std::pin::Pin::new(body), cx),
+{{- end}}
         }
     }
 
     fn is_end_stream(&self) -> bool {
         match &self.inner {
             WebrpcResponseBodyInner::Full(data) => data.is_none(),
+{{- if $hasDownload}}
+            WebrpcResponseBodyInner::File(body) => ::http_body::Body::is_end_stream(body),
+{{- end}}
         }
     }
 
     fn size_hint(&self) -> ::http_body::SizeHint {
         match &self.inner {
             WebrpcResponseBodyInner::Full(data) => ::http_body::SizeHint::with_exact(data.as_ref().map_or(0, |data| data.len() as u64)),
+{{- if $hasDownload}}
+            WebrpcResponseBodyInner::File(body) => ::http_body::Body::size_hint(body),
+{{- end}}
         }
     }
 }
@@ -160,7 +174,7 @@ impl<S: self::{{$svc}}> {{$svc}}Server<S> {
             path => ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_ROUTE.with_cause(::std::format!("no webrpc method defined for path {path}"))),
         };
         match result {
-            ::std::result::Result::Ok(body) => webrpc_json_response(::http::StatusCode::OK, body),
+            ::std::result::Result::Ok(response) => response,
             ::std::result::Result::Err(err) => {
                 if let ::std::option::Option::Some(on_error) = &self.options.on_error {
                     on_error(&ctx, &err);
@@ -192,14 +206,15 @@ where
 }
 {{- end}}
 
-fn webrpc_check_rpc_request(ctx: &RequestContext) -> ::std::result::Result<(), WebrpcError> {
+// Steps 1 to 4 of a request: the method, then the media type of the body.
+fn webrpc_check_rpc_request(ctx: &RequestContext, media: &str) -> ::std::result::Result<(), WebrpcError> {
     if ctx.parts.method != ::http::Method::POST {
         return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_METHOD.with_cause(::std::format!("unsupported HTTP method {} (only POST is allowed)", ctx.parts.method)));
     }
     let content_type = ctx.parts.headers.get(::http::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).unwrap_or("");
     let media_type = content_type.split(';').next().unwrap_or("").trim();
-    if !media_type.eq_ignore_ascii_case("application/json") {
-        return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("unsupported Content-Type {content_type:?} (only application/json is allowed)")));
+    if !media_type.eq_ignore_ascii_case(media) {
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("unsupported Content-Type {content_type:?} (only {media} is allowed)")));
     }
     ::std::result::Result::Ok(())
 }
@@ -214,7 +229,11 @@ where
     let collected = ::http_body_util::BodyExt::collect(::http_body_util::Limited::new(body, limit))
         .await
         .map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to read request data: {err}")))?;
-    ::serde_json::from_slice(&collected.to_bytes()).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))
+    webrpc_decode_json(&collected.to_bytes())
+}
+
+fn webrpc_decode_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
+    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))
 }
 
 fn webrpc_to_json<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
@@ -242,6 +261,9 @@ fn webrpc_error_response(err: &WebrpcError) -> ::http::Response<ResponseBody> {
     response
 }
 
+{{- if $hasUpload}}{{template "serverUpload" (dict "Repeated" $hasRepeated)}}{{end}}
+{{- if $hasDownload}}{{template "serverDownload"}}{{end}}
+
 // Runs a service method, turning a panic into WebrpcServerPanic. No unsafe, no runtime.
 async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::std::result::Result<T, WebrpcError>>) -> ::std::result::Result<T, WebrpcError> {
     let mut future = ::std::pin::pin!(future);
@@ -259,16 +281,27 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 }
 {{- end -}}
 
-{{- /* serverMethodBody: the async block of one plain RPC method in handle. */ -}}
+{{- /* serverMethodBody: the async block of one method in handle. It evaluates
+       to Result<Response<ResponseBody>, WebrpcError>. */ -}}
 {{- define "serverMethodBody" -}}
 {{- $method := .Method -}}
 {{- $mid := dict -}}
 {{- template "rustEscape" (dict "Name" $method.Name "Kind" "method" "Out" $mid) -}}
+{{- $upload := MethodHasFileUpload $method -}}
 {{- $args := "" -}}
 {{- if and $method.Inputs $method.Succinct}}
-                    webrpc_check_rpc_request(&ctx)?;
+{{- $reqType := dict -}}
+{{- if $upload}}
+                    webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
+                    let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &[{{template "serverPartNames" $method}}]).await?;
+                    // A succinct request can arrive as a top-level null: decode it as the default.
+                    let mut webrpc_req = webrpc_decode_upload_json::<::std::option::Option<{{template "rustType" (dict "Type" (index $method.Inputs 0).Type)}}>>(&webrpc_json)?.unwrap_or_default();
+{{- template "serverBindFiles" (dict "Method" $method)}}
+{{- else}}
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
                     // A succinct request can arrive as a top-level null: decode it as the default.
                     let webrpc_req = webrpc_read_json::<_, ::std::option::Option<{{template "rustType" (dict "Type" (index $method.Inputs 0).Type)}}>>(body, self.options.max_body_size).await?.unwrap_or_default();
+{{- end}}
 {{- $args = ", webrpc_req" -}}
 {{- else if $method.Inputs}}
                     #[derive(::serde::Deserialize)]
@@ -280,17 +313,31 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 {{- $args = printf "%s, webrpc_args.%s" $args (get $a "v") -}}
 {{- end}}
                     }
-                    webrpc_check_rpc_request(&ctx)?;
-                    let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
+{{- if $upload}}
+                    webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
+                    let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &[{{template "serverPartNames" $method}}]).await?;
+                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+{{- template "serverBindFiles" (dict "Method" $method)}}
 {{- else}}
-                    webrpc_check_rpc_request(&ctx)?;
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
+                    let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
 {{- end}}
-{{- if not $method.Outputs}}
-                    webrpc_catch_unwind(async { <S as self::{{$.Service}}>::{{get $mid "v"}}(&self.service, &ctx{{$args}}).await }).await?;
-                    ::std::result::Result::Ok(::bytes::Bytes::from_static(b"{}"))
+{{- else}}
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
+{{- end}}
+{{- $call := printf "webrpc_catch_unwind(async { <S as self::%s>::%s(&self.service, &ctx%s).await }).await?" $.Service (get $mid "v") $args}}
+{{- if MethodHasFileDownload $method}}
+                    let webrpc_ret = {{$call}};
+{{- if (index $method.Outputs 0).Optional}}
+                    let webrpc_ret = webrpc_ret.ok_or_else(|| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause({{template "rustStr" (printf "method %s returned a nil file" $method.Name)}}))?;
+{{- end}}
+                    webrpc_file_response(webrpc_ret)
+{{- else if not $method.Outputs}}
+                    {{$call}};
+                    ::std::result::Result::Ok(webrpc_json_response(::http::StatusCode::OK, ::bytes::Bytes::from_static(b"{}")))
 {{- else if $method.Succinct}}
-                    let webrpc_ret = webrpc_catch_unwind(async { <S as self::{{$.Service}}>::{{get $mid "v"}}(&self.service, &ctx{{$args}}).await }).await?;
-                    webrpc_to_json(&webrpc_ret)
+                    let webrpc_ret = {{$call}};
+                    webrpc_to_json(&webrpc_ret).map(|body| webrpc_json_response(::http::StatusCode::OK, body))
 {{- else}}
                     #[derive(::serde::Serialize)]
                     struct WebrpcRet<'a> {
@@ -298,7 +345,7 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 {{- template "rustArgField" (dict "Arg" $arg "Mode" "ser" "Indent" "                        ")}}
 {{- end}}
                     }
-                    let webrpc_ret = webrpc_catch_unwind(async { <S as self::{{$.Service}}>::{{get $mid "v"}}(&self.service, &ctx{{$args}}).await }).await?;
+                    let webrpc_ret = {{$call}};
                     webrpc_to_json(&WebrpcRet {
 {{- range $i, $arg := $method.Outputs}}
 {{- $a := dict -}}
@@ -309,5 +356,125 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
                         {{get $a "v"}}: {{$v}},
 {{- end}}
                     })
+                    .map(|body| webrpc_json_response(::http::StatusCode::OK, body))
+{{- end}}
+{{- end -}}
+
+{{- /* serverPartInfo stores in .Out "field" the struct field of a file
+       part ("" for an argument) and in .Out "wire" its name: the part name,
+       and the JSON key of the field. Names follow rustWireName, as the Rust
+       client and serde do (go.* metas are ignored), rather than
+       FilePart.PartName. A file field of a struct argument is the k-th file
+       or []file field of that struct for its k-th part; .Seen counts them. */ -}}
+{{- define "serverPartInfo" -}}
+{{- $arg := index .Method.Inputs .Part.ArgIndex -}}
+{{- if eq .Part.FieldName "" -}}
+  {{- set .Out "field" "" -}}
+  {{- set .Out "wire" $arg.Name -}}
+{{- else -}}
+  {{- $key := printf "%d" .Part.ArgIndex -}}
+  {{- $k := 0 -}}
+  {{- if exists .Seen $key}}{{$k = get .Seen $key}}{{end -}}
+  {{- set .Seen $key (add $k 1) -}}
+  {{- $n := 0 -}}
+  {{- $field := "" -}}
+  {{- range $_, $f := $arg.Type.Struct.Type.Fields -}}
+    {{- $fs := dict -}}
+    {{- template "rustFileShape" (dict "Type" $f.Type "Out" $fs) -}}
+    {{- if get $fs "v" -}}
+      {{- if eq $n $k}}{{$field = $f}}{{end -}}
+      {{- $n = add $n 1 -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $w := dict -}}
+  {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
+  {{- set .Out "field" $field -}}
+  {{- set .Out "wire" (get $w "v") -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* serverPartNames prints the file part names of an upload method, in wire order. */ -}}
+{{- define "serverPartNames" -}}
+{{- $seen := dict -}}
+{{- range $i, $part := MethodFileParts . -}}
+{{- $info := dict -}}
+{{- template "serverPartInfo" (dict "Method" $ "Part" $part "Seen" $seen "Out" $info) -}}
+{{if $i}}, {{end}}{{template "rustStr" (get $info "wire")}}
+{{- end -}}
+{{- end -}}
+
+{{- /* serverBindFiles binds the file slots of an upload method in
+       MethodFileParts order (plan section 3.8, steps 4 and 5). A method with
+       exactly one non-repeated file part streams it; others are buffered (D8).
+       The count of a []file comes from webrpc_file_counts: the decoded list
+       itself is empty. An optional struct argument is created for its files,
+       as Go does. */ -}}
+{{- define "serverBindFiles" -}}
+{{- $method := .Method -}}
+{{- $parts := MethodFileParts $method -}}
+{{- $stream := and (eq (len $parts) 1) (not (index $parts 0).Repeated) -}}
+{{- $paths := list -}}
+{{- $seen := dict -}}
+{{- range $_, $part := $parts -}}
+  {{- $info := dict -}}
+  {{- template "serverPartInfo" (dict "Method" $method "Part" $part "Seen" $seen "Out" $info) -}}
+  {{- if $part.Repeated -}}
+    {{- $arg := index $method.Inputs $part.ArgIndex -}}
+    {{- if or (eq $part.FieldName "") $method.Succinct -}}
+      {{- $paths = append $paths (printf "(%s, ::std::option::Option::None)" (printf "%q" (get $info "wire"))) -}}
+    {{- else -}}
+      {{- $paths = append $paths (printf "(%s, ::std::option::Option::Some(%s))" (printf "%q" $arg.Name) (printf "%q" (get $info "wire"))) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if $paths}}
+                    let webrpc_counts = webrpc_file_counts(&webrpc_json, &[{{join $paths ", "}}])?;
+{{- end -}}
+{{- $seen = dict -}}
+{{- $created := dict -}}
+{{- $r := 0 -}}
+{{- range $pos, $part := $parts -}}
+{{- $info := dict -}}
+{{- template "serverPartInfo" (dict "Method" $method "Part" $part "Seen" $seen "Out" $info) -}}
+{{- $arg := index $method.Inputs $part.ArgIndex -}}
+{{- $a := dict -}}
+{{- template "rustEscape" (dict "Name" $arg.Name "Kind" "arg" "Out" $a) -}}
+{{- $target := "" -}}
+{{- $optional := false -}}
+{{- $field := get $info "field" -}}
+{{- if not $field -}}
+  {{- $target = printf "webrpc_args.%s" (get $a "v") -}}
+  {{- $optional = $arg.Optional -}}
+{{- else -}}
+  {{- $fid := dict -}}
+  {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $fid) -}}
+  {{- if $method.Succinct -}}
+    {{- $target = printf "webrpc_req.%s" (get $fid "v") -}}
+  {{- else if $arg.Optional -}}
+    {{- $key := printf "%d" $part.ArgIndex -}}
+    {{- if not (exists $created $key)}}
+                    webrpc_args.{{get $a "v"}}.get_or_insert_with(::std::default::Default::default);
+      {{- set $created $key true -}}
+    {{- end -}}
+    {{- $target = printf "webrpc_args.%s.get_or_insert_with(::std::default::Default::default).%s" (get $a "v") (get $fid "v") -}}
+  {{- else -}}
+    {{- $target = printf "webrpc_args.%s.%s" (get $a "v") (get $fid "v") -}}
+  {{- end -}}
+  {{- $optional = $field.Optional -}}
+{{- end -}}
+{{- $name := printf "%q" (get $info "wire") -}}
+{{- if and $part.Repeated $optional}}
+                    if let ::std::option::Option::Some(webrpc_count) = webrpc_counts[{{$r}}] {
+                        {{$target}} = ::std::option::Option::Some(webrpc_upload.files({{$name}}, {{$pos}}, webrpc_count).await?);
+                    }
+{{- else if $part.Repeated}}
+                    let webrpc_count = webrpc_counts[{{$r}}].ok_or_else(|| webrpc_undeclared_files({{$name}}))?;
+                    {{$target}} = webrpc_upload.files({{$name}}, {{$pos}}, webrpc_count).await?;
+{{- else if $optional}}
+                    {{$target}} = webrpc_upload.file({{$name}}, {{$pos}}, {{$stream}}).await?;
+{{- else}}
+                    {{$target}} = webrpc_upload.file({{$name}}, {{$pos}}, {{$stream}}).await?.ok_or_else(|| webrpc_missing_part({{$name}}))?;
+{{- end}}
+{{- if $part.Repeated}}{{$r = add $r 1}}{{end -}}
 {{- end}}
 {{- end -}}

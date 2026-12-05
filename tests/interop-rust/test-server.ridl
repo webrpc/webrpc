@@ -1,4 +1,4 @@
-# Code generated from ../schema/test.ridl without its file methods and REST service. DO NOT EDIT.
+# Code generated from ../schema/test.ridl without its REST service. DO NOT EDIT.
 
 webrpc = v1
 
@@ -26,6 +26,10 @@ service TestApi
   - GetSchemaError(code: int)
 
   # added in v0.46.0
+  - UploadFile(name: string, data: file) => (size: uint64)
+  - UploadFiles(files: []file) => (count: uint32)
+  - DownloadFile(name: string) => (data: file)
+  - EchoFile(data: file) => (data: file)
 
 # added in v0.47.0 (REST routes)
 struct Item

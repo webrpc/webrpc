@@ -10,9 +10,10 @@ server: a trait per service to implement, served by a generated tower
 tower-based stack.
 
 **Under construction.** This target is being built in phases (issue #580).
-With `-client` or `-server`, file uploads and downloads, REST routes and
-streaming methods fail with "not supported yet" until their phase lands. The
-`file` type itself is supported.
+With `-client`, file uploads and downloads fail with "not supported yet"
+until their phase lands, and so do REST routes and streaming methods with
+`-client` or `-server`. The `file` type itself is supported, and so are
+file uploads and downloads with `-server`.
 
 ## Usage
 
@@ -54,6 +55,7 @@ the schema and options:
 | `chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }` | the schema uses `timestamp` |
 | `bytes = "1"`, `http = "1"`, `http-body = "1"`, `http-body-util = "0.1"` | `-server` or `-client`, or the schema uses `file` |
 | `tower-service = "0.3"` | `-server` |
+| `multer = "3"`, `futures-core = "0.3"` | `-server` and a method uploads a file |
 | `reqwest = { version = "0.13", default-features = false }` | `-client` without `-reqwest=false`; add a TLS feature such as `rustls` for https |
 
 The generated code names no async runtime; your HTTP server or client brings
@@ -239,6 +241,35 @@ let app = axum::Router::new()
 over its limit; a body that outgrows it while streaming reaches the service as
 a read error, a `400 WebrpcBadRequest`.
 
+### File uploads and downloads
+
+A method with `file` inputs takes a `multipart/form-data` request: an
+optional first part named `json` holds the other arguments (`{}` without
+it), then one part per file, named after its argument or struct field, in
+schema order. A `[]file` is as many parts with the same name as its JSON
+list has `null`s; as in Go, a required one must be declared even inside an
+optional struct argument that the `json` part leaves out, which the server
+creates for its files. Parts with other names, or without a valid
+`form-data` `Content-Disposition`, are skipped, and parts after the last
+file are ignored. A missing required file, or fewer parts than a `[]file`
+declares, is a `400 WebrpcBadRequest`; a missing optional file is `None`.
+A file's `name` is the part's file name without its directory (`filename*`
+wins over `filename`; `.` and `..` count as no name), its
+`content_type` the part's `Content-Type`, and its `size` is `None`.
+
+A method with exactly one file input, not a `[]file`, streams it: the
+handler runs as soon as its part's headers are in, however the bytes arrive,
+and its `FileBody` reads the request as it arrives. A body that breaks off or outgrows `max_body_size` then shows
+up as an error from `chunk()` or `bytes()`, not as a `400`, so read the file
+to its end before acting on it. Every other upload is read into memory before
+the handler runs, up to `max_body_size` in all.
+
+A method returning a `file` answers `200` with the file's bytes as the body,
+its `content_type` (default `application/octet-stream`),
+`X-Content-Type-Options: nosniff`, `Content-Length` when `size` is set,
+and `Content-Disposition: inline` with the file's `name` when it has one. An
+error from the `FileBody` after the headers ends the response body early.
+
 ## Types
 
 | webrpc | Rust |
@@ -268,8 +299,7 @@ a read error, a `400 WebrpcBadRequest`.
   `FileBody` that is read once with `chunk()` or `bytes()` and is an
   `http_body::Body`. Build one with `FileBody::from_bytes` or
   `FileBody::from_body`. In JSON a file is `null`, and a `[]file` is one
-  `null` per file; an optional `[]file` that is `None` is written as `[]`.
-  A struct with a file field derives only `Debug`, `Default` and serde.
+  `null` per file; an optional `[]file` that is `None` is written as `[]`.  A struct with a file field derives only `Debug`, `Default` and serde.
 - Errors are one `WebrpcError` struct with an `i64` code and an associated
   constant per webrpc and schema error (`WebrpcError::USER_NOT_FOUND`);
   `kind()` gives a `WebrpcErrorKind` for exhaustive matching.
@@ -303,7 +333,9 @@ type collides with a generated name.
 - `go.*` metas are ignored: a schema that renames a field only with
   `go.tag.json` is not wire-compatible.
 - The server reads at most `max_body_size` of a request body; Go caps only
-  uploads. Stricter limits and timeouts belong in middleware in front of the
+  uploads. An upload of more than one file is held in memory, and a streamed
+  file reports a broken or oversized body to the handler instead of
+  answering `400`. Stricter limits and timeouts belong in middleware in front of the
   service.
 - A panic becomes a `500` only when the crate is built with unwinding panics
   (not `panic = "abort"`).
@@ -314,6 +346,7 @@ type collides with a generated name.
 `tests/interop-rust` runs the generated code against the Go reference
 implementation (`webrpc-test`): a generated Rust client against the Go server,
 and the Go client against a generated Rust server. The interop schema is
-`tests/schema/test.ridl` without its `file` methods and REST service. It also
+`tests/schema/test.ridl` without its REST service, and without its `file`
+methods on the client side. It also
 tests the wire format of every type, each step of the server's request
 handling, and the requests the client sends.

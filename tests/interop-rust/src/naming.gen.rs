@@ -340,7 +340,7 @@ impl<S: self::Naming> NamingServer<S> {
                         #[serde(rename = "str", deserialize_with = "webrpc_null_as_default")]
                         str: self::String,
                     }
-                    webrpc_check_rpc_request(&ctx)?;
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
                     let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
                     #[derive(::serde::Serialize)]
                     struct WebrpcRet<'a> {
@@ -360,13 +360,14 @@ impl<S: self::Naming> NamingServer<S> {
                         opt: &webrpc_ret.2,
                         str: &webrpc_ret.3,
                     })
+                    .map(|body| webrpc_json_response(::http::StatusCode::OK, body))
                 }
                 .await
             }
             path => ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_ROUTE.with_cause(::std::format!("no webrpc method defined for path {path}"))),
         };
         match result {
-            ::std::result::Result::Ok(body) => webrpc_json_response(::http::StatusCode::OK, body),
+            ::std::result::Result::Ok(response) => response,
             ::std::result::Result::Err(err) => {
                 if let ::std::option::Option::Some(on_error) = &self.options.on_error {
                     on_error(&ctx, &err);
@@ -397,14 +398,15 @@ where
     }
 }
 
-fn webrpc_check_rpc_request(ctx: &RequestContext) -> ::std::result::Result<(), WebrpcError> {
+// Steps 1 to 4 of a request: the method, then the media type of the body.
+fn webrpc_check_rpc_request(ctx: &RequestContext, media: &str) -> ::std::result::Result<(), WebrpcError> {
     if ctx.parts.method != ::http::Method::POST {
         return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_METHOD.with_cause(::std::format!("unsupported HTTP method {} (only POST is allowed)", ctx.parts.method)));
     }
     let content_type = ctx.parts.headers.get(::http::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).unwrap_or("");
     let media_type = content_type.split(';').next().unwrap_or("").trim();
-    if !media_type.eq_ignore_ascii_case("application/json") {
-        return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("unsupported Content-Type {content_type:?} (only application/json is allowed)")));
+    if !media_type.eq_ignore_ascii_case(media) {
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("unsupported Content-Type {content_type:?} (only {media} is allowed)")));
     }
     ::std::result::Result::Ok(())
 }
@@ -419,7 +421,11 @@ where
     let collected = ::http_body_util::BodyExt::collect(::http_body_util::Limited::new(body, limit))
         .await
         .map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to read request data: {err}")))?;
-    ::serde_json::from_slice(&collected.to_bytes()).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))
+    webrpc_decode_json(&collected.to_bytes())
+}
+
+fn webrpc_decode_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
+    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))
 }
 
 fn webrpc_to_json<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {

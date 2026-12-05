@@ -321,19 +321,19 @@ impl<S: self::ServerRpc> ServerRpcServer<S> {
         let result = match ctx.parts.uri.path() {
             "/rpc/ServerRpc/Ping" => {
                 async {
-                    webrpc_check_rpc_request(&ctx)?;
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
                     webrpc_catch_unwind(async { <S as self::ServerRpc>::ping(&self.service, &ctx).await }).await?;
-                    ::std::result::Result::Ok(::bytes::Bytes::from_static(b"{}"))
+                    ::std::result::Result::Ok(webrpc_json_response(::http::StatusCode::OK, ::bytes::Bytes::from_static(b"{}")))
                 }
                 .await
             }
             "/rpc/ServerRpc/Echo" => {
                 async {
-                    webrpc_check_rpc_request(&ctx)?;
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
                     // A succinct request can arrive as a top-level null: decode it as the default.
                     let webrpc_req = webrpc_read_json::<_, ::std::option::Option<self::EchoRequest>>(body, self.options.max_body_size).await?.unwrap_or_default();
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::ServerRpc>::echo(&self.service, &ctx, webrpc_req).await }).await?;
-                    webrpc_to_json(&webrpc_ret)
+                    webrpc_to_json(&webrpc_ret).map(|body| webrpc_json_response(::http::StatusCode::OK, body))
                 }
                 .await
             }
@@ -346,7 +346,7 @@ impl<S: self::ServerRpc> ServerRpcServer<S> {
                         #[serde(rename = "n", default)]
                         n: ::std::option::Option<i64>,
                     }
-                    webrpc_check_rpc_request(&ctx)?;
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
                     let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
                     #[derive(::serde::Serialize)]
                     struct WebrpcRet<'a> {
@@ -363,6 +363,7 @@ impl<S: self::ServerRpc> ServerRpcServer<S> {
                         item: &webrpc_ret.1,
                         n: webrpc_ret.2.as_ref(),
                     })
+                    .map(|body| webrpc_json_response(::http::StatusCode::OK, body))
                 }
                 .await
             }
@@ -373,7 +374,7 @@ impl<S: self::ServerRpc> ServerRpcServer<S> {
                         #[serde(rename = "s")]
                         s: ::std::string::String,
                     }
-                    webrpc_check_rpc_request(&ctx)?;
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
                     let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
                     #[derive(::serde::Serialize)]
                     struct WebrpcRet<'a> {
@@ -384,6 +385,7 @@ impl<S: self::ServerRpc> ServerRpcServer<S> {
                     webrpc_to_json(&WebrpcRet {
                         s: &webrpc_ret,
                     })
+                    .map(|body| webrpc_json_response(::http::StatusCode::OK, body))
                 }
                 .await
             }
@@ -396,7 +398,7 @@ impl<S: self::ServerRpc> ServerRpcServer<S> {
                         #[serde(rename = "stream")]
                         stream_: ::std::string::String,
                     }
-                    webrpc_check_rpc_request(&ctx)?;
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
                     let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
                     #[derive(::serde::Serialize)]
                     struct WebrpcRet<'a> {
@@ -407,6 +409,7 @@ impl<S: self::ServerRpc> ServerRpcServer<S> {
                     webrpc_to_json(&WebrpcRet {
                         out: &webrpc_ret,
                     })
+                    .map(|body| webrpc_json_response(::http::StatusCode::OK, body))
                 }
                 .await
             }
@@ -417,10 +420,10 @@ impl<S: self::ServerRpc> ServerRpcServer<S> {
                         #[serde(rename = "early")]
                         early: bool,
                     }
-                    webrpc_check_rpc_request(&ctx)?;
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
                     let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
                     webrpc_catch_unwind(async { <S as self::ServerRpc>::panic(&self.service, &ctx, webrpc_args.early).await }).await?;
-                    ::std::result::Result::Ok(::bytes::Bytes::from_static(b"{}"))
+                    ::std::result::Result::Ok(webrpc_json_response(::http::StatusCode::OK, ::bytes::Bytes::from_static(b"{}")))
                 }
                 .await
             }
@@ -431,17 +434,17 @@ impl<S: self::ServerRpc> ServerRpcServer<S> {
                         #[serde(rename = "code")]
                         code: i64,
                     }
-                    webrpc_check_rpc_request(&ctx)?;
+                    webrpc_check_rpc_request(&ctx, "application/json")?;
                     let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
                     webrpc_catch_unwind(async { <S as self::ServerRpc>::fail(&self.service, &ctx, webrpc_args.code).await }).await?;
-                    ::std::result::Result::Ok(::bytes::Bytes::from_static(b"{}"))
+                    ::std::result::Result::Ok(webrpc_json_response(::http::StatusCode::OK, ::bytes::Bytes::from_static(b"{}")))
                 }
                 .await
             }
             path => ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_ROUTE.with_cause(::std::format!("no webrpc method defined for path {path}"))),
         };
         match result {
-            ::std::result::Result::Ok(body) => webrpc_json_response(::http::StatusCode::OK, body),
+            ::std::result::Result::Ok(response) => response,
             ::std::result::Result::Err(err) => {
                 if let ::std::option::Option::Some(on_error) = &self.options.on_error {
                     on_error(&ctx, &err);
@@ -472,14 +475,15 @@ where
     }
 }
 
-fn webrpc_check_rpc_request(ctx: &RequestContext) -> ::std::result::Result<(), WebrpcError> {
+// Steps 1 to 4 of a request: the method, then the media type of the body.
+fn webrpc_check_rpc_request(ctx: &RequestContext, media: &str) -> ::std::result::Result<(), WebrpcError> {
     if ctx.parts.method != ::http::Method::POST {
         return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_METHOD.with_cause(::std::format!("unsupported HTTP method {} (only POST is allowed)", ctx.parts.method)));
     }
     let content_type = ctx.parts.headers.get(::http::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).unwrap_or("");
     let media_type = content_type.split(';').next().unwrap_or("").trim();
-    if !media_type.eq_ignore_ascii_case("application/json") {
-        return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("unsupported Content-Type {content_type:?} (only application/json is allowed)")));
+    if !media_type.eq_ignore_ascii_case(media) {
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("unsupported Content-Type {content_type:?} (only {media} is allowed)")));
     }
     ::std::result::Result::Ok(())
 }
@@ -494,7 +498,11 @@ where
     let collected = ::http_body_util::BodyExt::collect(::http_body_util::Limited::new(body, limit))
         .await
         .map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to read request data: {err}")))?;
-    ::serde_json::from_slice(&collected.to_bytes()).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))
+    webrpc_decode_json(&collected.to_bytes())
+}
+
+fn webrpc_decode_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
+    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))
 }
 
 fn webrpc_to_json<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {

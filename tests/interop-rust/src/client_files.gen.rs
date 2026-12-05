@@ -41,7 +41,7 @@ pub struct SuccinctUpload {
     pub main: WebrpcFile,
     #[serde(rename = "extra", default, skip_serializing_if = "::std::option::Option::is_none", skip_deserializing)]
     pub extra: ::std::option::Option<WebrpcFile>,
-    #[serde(rename = "attachments")]
+    #[serde(rename = "attachments", deserialize_with = "webrpc_deserialize_files")]
     pub attachments: ::std::vec::Vec<WebrpcFile>,
 }
 
@@ -198,6 +198,53 @@ impl ::http_body::Body for FileBody {
             WebrpcFileBodyInner::Body(_) => ::http_body::SizeHint::default(),
         }
     }
+}
+
+::std::thread_local! {
+    // Set while the generated server decodes the arguments of an upload: a
+    // []file then reads as an empty list, as the server counts the declared
+    // files on its own and fills the list from the parts.
+    static WEBRPC_UNCOUNTED_FILES: ::std::cell::Cell<bool> = const { ::std::cell::Cell::new(false) };
+}
+
+// Reads a []file: an array of any values, one default file each. While the
+// server decodes an upload, no file is built and the list is empty.
+fn webrpc_deserialize_files<'de, D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<::std::vec::Vec<WebrpcFile>, D::Error> {
+    struct WebrpcFilesVisitor;
+
+    impl<'de> ::serde::de::Visitor<'de> for WebrpcFilesVisitor {
+        type Value = ::std::vec::Vec<WebrpcFile>;
+
+        fn expecting(&self, formatter: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            formatter.write_str("a sequence")
+        }
+
+        fn visit_seq<A: ::serde::de::SeqAccess<'de>>(self, mut seq: A) -> ::std::result::Result<Self::Value, A::Error> {
+            let build = !WEBRPC_UNCOUNTED_FILES.with(::std::cell::Cell::get);
+            let mut files = ::std::vec::Vec::new();
+            while seq.next_element::<::serde::de::IgnoredAny>()?.is_some() {
+                if build {
+                    files.push(WebrpcFile::default());
+                }
+            }
+            ::std::result::Result::Ok(files)
+        }
+    }
+
+    deserializer.deserialize_seq(WebrpcFilesVisitor)
+}
+
+// Reads a []file? as None when missing or null, else as webrpc_deserialize_files.
+fn webrpc_deserialize_optional_files<'de, D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<::std::option::Option<::std::vec::Vec<WebrpcFile>>, D::Error> {
+    struct WebrpcFiles(::std::vec::Vec<WebrpcFile>);
+
+    impl<'de> ::serde::Deserialize<'de> for WebrpcFiles {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            webrpc_deserialize_files(deserializer).map(WebrpcFiles)
+        }
+    }
+
+    ::std::result::Result::Ok(<::std::option::Option<WebrpcFiles> as ::serde::Deserialize>::deserialize(deserializer)?.map(|files| files.0))
 }
 
 // Writes None as [], as Go servers refuse a missing or null []file.

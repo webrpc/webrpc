@@ -10,7 +10,8 @@ mod api;
 use std::collections::BTreeMap;
 
 use api::{
-    Access, Complex, RequestContext, Simple, Status, TestApi, TestApiServer, User, WebrpcError,
+    Access, Complex, FileBody, RequestContext, Simple, Status, TestApi, TestApiServer, User,
+    WebrpcError, WebrpcFile,
 };
 use hyper_util::rt::TokioIo;
 use hyper_util::service::TowerToHyperService;
@@ -66,6 +67,17 @@ fn fixture_complex() -> Complex {
         user: fixture_user(),
         status: Status::Available,
     }
+}
+
+const FIXTURE_FILE_NAME: &str = "test.bin";
+const FIXTURE_FILE_CONTENT: &[u8] = b"webrpc interop test file\x00\x01\x02\xff\xfe binary content";
+const FIXTURE_FILES_CONTENT: [&[u8]; 2] = [b"first file", b"second file\x00\xff"];
+
+/// Reads an uploaded file to its end.
+async fn read_file(file: WebrpcFile) -> Result<bytes::Bytes, WebrpcError> {
+    file.body.bytes().await.map_err(|err| {
+        WebrpcError::WEBRPC_BAD_REQUEST.with_cause(format!("failed to read file: {err}"))
+    })
 }
 
 fn expect<T: PartialEq + std::fmt::Debug>(
@@ -162,6 +174,62 @@ impl TestApi for TestServer {
             301 => WebrpcError::FILE_INFECTED,
             302 => WebrpcError::FILE_TYPE.with_cause(".wav is not supported"),
             _ => return Ok(()),
+        })
+    }
+
+    async fn upload_file(
+        &self,
+        _ctx: &RequestContext,
+        name: String,
+        data: WebrpcFile,
+    ) -> Result<u64, WebrpcError> {
+        expect("name", &FIXTURE_FILE_NAME, &name.as_str())?;
+        let content = read_file(data).await?;
+        expect("data", &FIXTURE_FILE_CONTENT, &&content[..])?;
+        Ok(content.len() as u64)
+    }
+
+    async fn upload_files(
+        &self,
+        _ctx: &RequestContext,
+        files: Vec<WebrpcFile>,
+    ) -> Result<u32, WebrpcError> {
+        expect("files", &FIXTURE_FILES_CONTENT.len(), &files.len())?;
+        let count = files.len() as u32;
+        for (i, (file, want)) in files.into_iter().zip(FIXTURE_FILES_CONTENT).enumerate() {
+            let content = read_file(file).await?;
+            expect(&format!("files[{i}]"), &want, &&content[..])?;
+        }
+        Ok(count)
+    }
+
+    async fn download_file(
+        &self,
+        _ctx: &RequestContext,
+        name: String,
+    ) -> Result<WebrpcFile, WebrpcError> {
+        expect("name", &FIXTURE_FILE_NAME, &name.as_str())?;
+        Ok(WebrpcFile {
+            name: Some(name),
+            content_type: Some("application/octet-stream".to_owned()),
+            size: Some(FIXTURE_FILE_CONTENT.len() as u64),
+            body: FileBody::from_bytes(FIXTURE_FILE_CONTENT),
+        })
+    }
+
+    async fn echo_file(
+        &self,
+        _ctx: &RequestContext,
+        data: WebrpcFile,
+    ) -> Result<WebrpcFile, WebrpcError> {
+        let name = data.name.clone();
+        let content_type = data.content_type.clone();
+        let content = read_file(data).await?;
+        Ok(WebrpcFile {
+            name,
+            content_type,
+            size: Some(content.len() as u64),
+            body: FileBody::from_bytes(content),
         })
     }
 }

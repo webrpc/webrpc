@@ -152,8 +152,8 @@ service Files
 		"#[derive(Debug, Default, ::serde::Serialize, ::serde::Deserialize)]\npub struct Upload {\n",
 		"    #[serde(rename = \"file\", default)]\n    pub file: WebrpcFile,\n",
 		"    #[serde(rename = \"maybe\", default, skip_serializing_if = \"::std::option::Option::is_none\", skip_deserializing)]\n    pub maybe: ::std::option::Option<WebrpcFile>,\n",
-		"    #[serde(rename = \"files\")]\n    pub files: ::std::vec::Vec<WebrpcFile>,\n",
-		"    #[serde(rename = \"moreFiles\", default, serialize_with = \"webrpc_serialize_optional_files\")]\n    pub more_files: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,\n",
+		"    #[serde(rename = \"files\", deserialize_with = \"webrpc_deserialize_files\")]\n    pub files: ::std::vec::Vec<WebrpcFile>,\n",
+		"    #[serde(rename = \"moreFiles\", default, serialize_with = \"webrpc_serialize_optional_files\", deserialize_with = \"webrpc_deserialize_optional_files\")]\n    pub more_files: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,\n",
 		"#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]\npub struct DownloadRequest {\n",
 		"pub struct WebrpcFile {\n",
 		"pub struct FileBody {\n",
@@ -173,6 +173,68 @@ service Files
 	}
 	if strings.Contains(plain.Code, "WebrpcFile") {
 		t.Error("WebrpcFile generated for a schema without files")
+	}
+}
+
+// The server streams a single file part and buffers several (plan section 3.8, D8).
+func TestRustServerFiles(t *testing.T) {
+	const schema = `
+webrpc = v1
+
+name = rust-files
+version = v1.0.0
+basepath = /rpc/
+
+struct Doc
+  - docs: []file
+    + go.tag.json = docs_go
+
+struct Stored
+  - count: uint32
+
+service Files
+  - Store(Doc) => (Stored)
+  - One(note: string, data: file) => (size: uint64)
+  - Two(a: file, b?: file) => (size: uint64)
+  - Many(files: []file) => (count: uint32)
+  - Get(id: uint64) => (data: file)
+  - Maybe(id: uint64) => (data?: file)
+`
+	out, err := Generate(parseCSharpTestSchema(t, schema), "rust", &Config{TemplateOptions: map[string]any{"server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"// multer = \"3\"\n// futures-core = \"0.3\"\n",
+		"webrpc_check_rpc_request(&ctx, \"multipart/form-data\")?;",
+		"WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &[\"data\"]).await?;",
+		"webrpc_args.data = webrpc_upload.file(\"data\", 0, true).await?.ok_or_else(|| webrpc_missing_part(\"data\"))?;",
+		"webrpc_args.a = webrpc_upload.file(\"a\", 0, false).await?.ok_or_else(|| webrpc_missing_part(\"a\"))?;",
+		"webrpc_args.b = webrpc_upload.file(\"b\", 1, false).await?;",
+		"let webrpc_counts = webrpc_file_counts(&webrpc_json, &[(\"files\", ::std::option::Option::None)])?;",
+		"let webrpc_count = webrpc_counts[0].ok_or_else(|| webrpc_undeclared_files(\"files\"))?;",
+		"webrpc_args.files = webrpc_upload.files(\"files\", 0, webrpc_count).await?;",
+		"webrpc_ret.ok_or_else(|| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(\"method Maybe returned a nil file\"))?;",
+		"webrpc_file_response(webrpc_ret)",
+		// go.tag.json is ignored, as by the Rust client and serde.
+		"webrpc_file_counts(&webrpc_json, &[(\"docs\", ::std::option::Option::None)])?;",
+		"webrpc_req.docs = webrpc_upload.files(\"docs\", 0, webrpc_count).await?;",
+		"    File(FileBody),\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+
+	// Without uploads, no multipart code and no multer.
+	plain, err := Generate(parseCSharpTestSchema(t, rustTestSchema), "rust", &Config{TemplateOptions: map[string]any{"server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, unwanted := range []string{"multer", "WebrpcUpload", "webrpc_file_response", "File(FileBody)"} {
+		if strings.Contains(plain.Code, unwanted) {
+			t.Errorf("generated code without files contains %q", unwanted)
+		}
 	}
 }
 
@@ -238,18 +300,6 @@ service Items
 			name: "unknown option",
 			opts: map[string]any{"pkg": "api"},
 			err:  "-pkg=\"api\" is not supported target option\n\nUsage:\n",
-		},
-		{
-			name:   "server with a file upload",
-			schema: base + "  - Upload(data: file) => (size: uint64)\n",
-			opts:   map[string]any{"server": ""},
-			err:    "rust generator error: file uploads are not supported yet (Items.Upload)",
-		},
-		{
-			name:   "server with a file download",
-			schema: strings.Replace(base, "service Items\n", "struct DownloadRequest\n  - id: uint64\n\nservice Items\n", 1) + "  - Download(DownloadRequest) => (file)\n",
-			opts:   map[string]any{"server": ""},
-			err:    "rust generator error: file downloads are not supported yet (Items.Download)",
 		},
 		{
 			name:   "stream input",

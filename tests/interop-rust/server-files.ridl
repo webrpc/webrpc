@@ -1,0 +1,67 @@
+webrpc = v1
+
+name = ServerFiles
+version = v1.0.0
+basepath = /rpc/
+
+# What a handler saw of an uploaded file.
+struct Info
+  - name?: string
+  - contentType?: string
+  - content: string
+
+# Every shape of a file field.
+struct Doc
+  - title: string
+  - main: file
+  - extra?: file
+  - attachments: []file
+  - more?: []file
+
+# Renamed file fields: json renames the wire name, go.tag.json is ignored.
+struct Renamed
+  - title: string
+  - main: file
+    + json = mainFile
+  - docs?: []file
+    + go.tag.json = docs_go
+  - parts: []file
+    + go.tag.json = parts_go
+
+struct RenamedInfo
+  - title: string
+  - main: Info
+  - docs?: []Info
+  - parts: []Info
+
+struct Stored
+  - title: string
+  - main: Info
+  - extra?: Info
+  - attachments: []Info
+  - more?: []Info
+
+service ServerFiles
+  # Streamed: one file and no other argument.
+  - Only(data: file) => (info: Info)
+  # Streamed: reads none, part or all of the file, as mode says.
+  - Read(mode: string, data: file) => (read: uint64, error?: string)
+  # Streamed: an optional file.
+  - Maybe(note: string, data?: file) => (info?: Info)
+  # Buffered: two files.
+  - Two(a: file, b: file) => (a: Info, b: Info)
+  # Buffered: a []file.
+  - Many(files: []file) => (infos: []Info)
+  # Buffered: a succinct request with file fields.
+  - Store(Doc) => (Stored)
+  # Buffered: an optional struct argument with file fields.
+  - Optional(doc?: Doc) => (title: string, main: Info)
+  # Renamed fields, succinct and as a struct argument.
+  - Rename(Renamed) => (RenamedInfo)
+  - RenameArg(doc: Renamed) => (info: RenamedInfo)
+  # A download, described by its arguments.
+  - Get(name?: string, contentType?: string, size?: uint64, fail: bool) => (data: file)
+  # An optional download: an empty file, or None.
+  - GetMaybe(present: bool) => (data?: file)
+  # Streamed in and out: the live part is the response body, or None.
+  - EchoMaybe(keep: bool, data: file) => (data?: file)
