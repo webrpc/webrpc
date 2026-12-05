@@ -434,6 +434,43 @@ async fn non_2xx_status_returns_error_before_stream() {
     );
 }
 
+// Go writes "" for an enum that was never set, when it is string-backed or has
+// no member with the value 0: a stream item reads it as the first member.
+#[tokio::test]
+async fn empty_enum_strings_in_stream_items_are_the_first_member() {
+    let transport = ScriptTransport::ok(vec![
+        data("{\"kind\":\"\",\"state\":\"\",\"data\":\"\",\"node\":{\"id\":0,\"parent\":null}}\n"),
+        data("{\"kind\":\"\",\"data\":\"\",\"node\":{\"id\":0,\"parent\":null}}\n"),
+        data("{\"kind\":\"info\",\"data\":\"\",\"node\":{\"id\":0,\"parent\":null}}\n"),
+    ]);
+    let client = api::StreamClient::new("http://stream.test", transport);
+    let mut reader = client.stream_shapes(3).await.expect("open");
+
+    let (kind, state, ..) = reader.next().await.unwrap().unwrap();
+    assert_eq!(kind, api::StreamKind::Info);
+    assert_eq!(state, Some(api::StreamState::Open));
+    let (kind, state, ..) = reader.next().await.unwrap().unwrap();
+    assert_eq!(kind, api::StreamKind::Info);
+    assert_eq!(state, None);
+    // Any other unknown string is still an error.
+    let err = reader.next().await.unwrap().unwrap_err();
+    assert_eq!(err.code, api::WebrpcError::WEBRPC_BAD_RESPONSE.code);
+    assert!(reader.next().await.is_none());
+
+    let transport = ScriptTransport::ok(vec![data(
+        "{\"kind\":\"\",\"state\":\"\",\"data\":\"\",\"node\":{\"id\":0,\"parent\":null},\"tags\":[]}\n",
+    )]);
+    let client = api::StreamClient::new("http://stream.test", transport);
+    let mut reader = client
+        .stream_shapes_succinct(api::StreamShapesRequest { count: 1 })
+        .await
+        .expect("open");
+    let item = reader.next().await.unwrap().unwrap();
+    assert_eq!(item.kind, api::StreamKind::Info);
+    assert_eq!(item.state, Some(api::StreamState::Open));
+    assert!(reader.next().await.is_none());
+}
+
 #[tokio::test]
 async fn succinct_null_item_and_zero_output_stream_contract() {
     // Succinct method accepts null as Default::default().

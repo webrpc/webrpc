@@ -790,6 +790,63 @@ async fn go_parsers() {
     }
 }
 
+// An empty enum param is the enum's first member, as "" is in a JSON body: Go
+// writes "" for an enum that was never set. Any other unknown value is an
+// error.
+#[tokio::test]
+async fn empty_enum_params_are_the_first_member() {
+    let query = SCALARS
+        .replace("kind=BETA", "kind=")
+        .replace("region=eu-west", "region=");
+    assert_ne!(query, SCALARS);
+    let got = call("GET", &format!("/scalars?{query}&optKind="), "")
+        .await
+        .json();
+    assert_eq!(got["kind"], "alpha_wire");
+    assert_eq!(got["region"], "us-east");
+    assert_eq!(got["optKind"], "alpha_wire");
+
+    // A path param is never empty: an empty segment matches no route.
+    call("GET", "/path/1/0/1/true//us-east/2026-01-02T03:04:05Z", "")
+        .await
+        .assert_error(
+            404,
+            "WebrpcBadRoute",
+            "no webrpc method defined for path /api/v2/path/1/0/1/true//us-east/2026-01-02T03:04:05Z",
+        );
+
+    // In a list, each empty value.
+    let got = call("GET", "/lists?ints=1&kinds=&kinds=BETA&kinds=&blob=1", "")
+        .await
+        .json();
+    assert_eq!(got["kinds"], json!(["alpha_wire", "BETA", "alpha_wire"]));
+
+    // In the JSON body of a body route, next to path params.
+    let reply = call("POST", "/shapes/1/BETA/eu-west", r#"{"id":2,"kind":"","region":"","at":"2026-01-02T03:04:05Z","meta":{},"kinds":{"":""},"blob":"","node":{"id":0,"label":"","children":[]},"tags":[],"big":"0","extra":null,"type":""}"#).await;
+    let got = reply.json();
+    assert_eq!(got["kind"], "BETA");
+    assert_eq!(got["region"], "eu-west");
+    assert_eq!(got["kinds"], json!({"alpha_wire": "us-east"}));
+
+    for (query, name, raw, typ) in [
+        (query.replace("kind=", "kind=%20"), "kind", " ", "Kind"),
+        (
+            query.replace("region=", "region=us"),
+            "region",
+            "us",
+            "Region",
+        ),
+    ] {
+        call("GET", &format!("/scalars?{query}"), "")
+            .await
+            .assert_error(
+                400,
+                "WebrpcBadRequest",
+                &format!("invalid query param '{name}': {raw:?} is not a valid {typ}"),
+            );
+    }
+}
+
 const SCALARS: &str = "i8=1&i16=2&i32=3&i64=4&int=5&u8=6&u16=7&u32=8&u64=9&uint=10&f32=1.5&f64=2.5&flag=1&str=s&kind=BETA&region=eu-west&at=2026-01-02T03:04:05Z&wire_name=w";
 
 #[tokio::test]

@@ -34,6 +34,7 @@ fn populated_wire_types() -> wire::WireTypes {
         null_val: wire::Null,
         kind: wire::Kind::Admin,
         country: wire::Country::Us,
+        level: wire::Level::High,
         enum_map: BTreeMap::from([(wire::Kind::Admin, 1), (wire::Kind::User, 2)]),
         raw_bytes: wire::Base64Bytes::from(vec![0, 1, 2, 255]),
         nested_bytes: vec![

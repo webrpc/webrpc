@@ -30,10 +30,10 @@ type wireServerImpl struct{}
 
 func (s *wireServerImpl) GetZero(ctx context.Context) (*WireTypes, error) {
 	// Zero WireTypes: nil slices, maps and struct pointers go out as JSON null.
-	// String-backed enum Country has no empty-string member, so set it to CountryCa.
-	return &WireTypes{
-		Country: CountryCa,
-	}, nil
+	// The enums are left unset. Kind goes out as its member with the value 0;
+	// Country (string-backed) and Level (no member with the value 0) go out as
+	// "", which the Rust client reads as their first member.
+	return &WireTypes{}, nil
 }
 
 func (s *wireServerImpl) Echo(ctx context.Context, wire *WireTypes) (*WireTypes, error) {
@@ -121,6 +121,7 @@ func populatedWireTypes() *WireTypes {
 		NullVal: struct{}{},
 		Kind:    KindAdmin,
 		Country: CountryUs,
+		Level:   LevelHigh,
 		EnumMap: map[Kind]uint32{
 			KindAdmin: 1,
 			KindUser:  2,
@@ -171,8 +172,8 @@ func runClient(url string) error {
 	if err != nil {
 		return fmt.Errorf("GetZero: %w", err)
 	}
-	if zero.Kind != KindAdmin || zero.Country != CountryCa {
-		return fmt.Errorf("GetZero enum mismatch: kind=%v country=%v", zero.Kind, zero.Country)
+	if zero.Kind != KindAdmin || zero.Country != CountryCa || zero.Level != LevelLow {
+		return fmt.Errorf("GetZero enum mismatch: kind=%v country=%q level=%v", zero.Kind, zero.Country, zero.Level)
 	}
 	if zero.Node == nil || zero.Node.Parent != nil || len(zero.Node.Children) != 0 {
 		return fmt.Errorf("GetZero node mismatch: %+v", zero.Node)
@@ -192,6 +193,16 @@ func runClient(url string) error {
 	}
 	if math.Float64bits(got.F64) != math.Float64bits(want.F64) {
 		return fmt.Errorf("Echo f64 bits mismatch: want %x, got %x", math.Float64bits(want.F64), math.Float64bits(got.F64))
+	}
+
+	// Echo with the enums unset: Country and Level go out as "", and the Rust
+	// server reads each as its first member.
+	unset, err := client.Echo(ctx, &WireTypes{})
+	if err != nil {
+		return fmt.Errorf("Echo with unset enums: %w", err)
+	}
+	if unset.Kind != KindAdmin || unset.Country != CountryCa || unset.Level != LevelLow {
+		return fmt.Errorf("Echo with unset enums mismatch: kind=%v country=%q level=%v", unset.Kind, unset.Country, unset.Level)
 	}
 
 	// EchoSuccinct

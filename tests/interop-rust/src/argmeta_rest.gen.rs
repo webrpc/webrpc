@@ -159,7 +159,9 @@ impl<'de, D: ::serde::Deserializer<'de>> ::serde::Deserializer<'de> for WebrpcOb
     }
 }
 // Reads an enum from a JSON string only, as Go does: names holds the wire
-// values and values the members, in the same order.
+// values and values the members, in the same order. "" is the first member
+// unless a member has that wire value: Go writes "" for an enum that was never
+// set, when it is string-backed or has no member with the value 0.
 fn webrpc_deserialize_enum<'de, D: ::serde::Deserializer<'de>, T: ::std::marker::Copy>(
     deserializer: D,
     name: &'static str,
@@ -182,6 +184,7 @@ fn webrpc_deserialize_enum<'de, D: ::serde::Deserializer<'de>, T: ::std::marker:
         fn visit_str<E: ::serde::de::Error>(self, v: &str) -> ::std::result::Result<T, E> {
             match self.names.iter().position(|name| *name == v) {
                 ::std::option::Option::Some(idx) => ::std::result::Result::Ok(self.values[idx]),
+                ::std::option::Option::None if v.is_empty() && !self.values.is_empty() => ::std::result::Result::Ok(self.values[0]),
                 ::std::option::Option::None => ::std::result::Result::Err(E::unknown_variant(v, self.names)),
             }
         }

@@ -37,6 +37,7 @@ fn populated_wire_types() -> wire::WireTypes {
         null_val: wire::Null,
         kind: wire::Kind::Admin,
         country: wire::Country::Us,
+        level: wire::Level::High,
         enum_map: BTreeMap::from([(wire::Kind::Admin, 1), (wire::Kind::User, 2)]),
         raw_bytes: wire::Base64Bytes::from(vec![0, 1, 2, 255]),
         nested_bytes: vec![
@@ -164,7 +165,8 @@ impl argmeta::ArgMeta for ArgMetaService {
 async fn run_client(url: &str) -> Result<(), String> {
     let client = wire::WireClient::new(url, reqwest::Client::new());
 
-    // GetZero from Go returns nil slices, maps and struct pointers as JSON null.
+    // GetZero from Go returns nil slices, maps and struct pointers as JSON null,
+    // and the unset enums Country and Level as "": each is its first member.
     let zero = client
         .get_zero()
         .await
@@ -182,6 +184,7 @@ async fn run_client(url: &str) -> Result<(), String> {
         || zero.mutual != wire::MutualA::default()
         || zero.kind != wire::Kind::Admin
         || zero.country != wire::Country::Ca
+        || zero.level != wire::Level::Low
     {
         return Err(format!("GetZero mismatch: {zero:?}"));
     }

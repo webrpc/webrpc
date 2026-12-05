@@ -33,6 +33,7 @@ fn base_wire_json() -> Value {
         "nullVal": null,
         "kind": "ADMIN",
         "country": "Canada",
+        "level": "Low",
         "enumMap": {"ADMIN": 1, "User": 2},
         "rawBytes": "AAEC/w==",
         "nestedBytes": ["AAEC/w==", ""],
@@ -325,6 +326,97 @@ fn enums_as_strings_map_keys_and_rejections() {
     assert_eq!(encoded, json!({"ADMIN": 10, "User": 20}));
     let decoded: BTreeMap<wire::Kind, u32> = serde_json::from_value(encoded).unwrap();
     assert_eq!(decoded, map);
+}
+
+// Go writes "" for an enum that was never set, when it is string-backed
+// (Country) or has no member with the value 0 (Level), and reads "" as the
+// value 0 of an int-backed one (Kind). Every enum reads "" as its first
+// member, wherever it is; any other unknown string is still an error.
+#[test]
+fn enums_read_the_empty_string_as_their_first_member() {
+    fn de<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, serde_json::Error> {
+        serde_json::from_str(json)
+    }
+
+    // String-backed, int-backed from 1, int-backed from 0.
+    assert_eq!(de::<wire::Country>(r#""""#).unwrap(), wire::Country::Ca);
+    assert_eq!(de::<wire::Level>(r#""""#).unwrap(), wire::Level::Low);
+    assert_eq!(de::<wire::Kind>(r#""""#).unwrap(), wire::Kind::Admin);
+    assert_eq!(wire::Country::default(), wire::Country::Ca);
+    assert_eq!(wire::Level::default(), wire::Level::Low);
+    assert_eq!(wire::Kind::default(), wire::Kind::Admin);
+
+    // An int-backed enum is its names on the wire, whatever its values.
+    assert_eq!(
+        serde_json::to_string(&wire::Level::Low).unwrap(),
+        r#""Low""#
+    );
+    assert_eq!(de::<wire::Level>(r#""High""#).unwrap(), wire::Level::High);
+    assert!(de::<wire::Level>(r#""1""#).is_err());
+    assert!(de::<wire::Level>("1").is_err());
+
+    // Lists, optional values, map values and map keys.
+    assert_eq!(
+        de::<Vec<wire::Country>>(r#"["", "USA", ""]"#).unwrap(),
+        vec![wire::Country::Ca, wire::Country::Us, wire::Country::Ca]
+    );
+    assert_eq!(
+        de::<Option<wire::Level>>(r#""""#).unwrap(),
+        Some(wire::Level::Low)
+    );
+    assert_eq!(de::<Option<wire::Level>>("null").unwrap(), None);
+    assert_eq!(
+        de::<BTreeMap<String, wire::Kind>>(r#"{"a": ""}"#).unwrap(),
+        BTreeMap::from([("a".to_string(), wire::Kind::Admin)])
+    );
+    assert_eq!(
+        de::<BTreeMap<wire::Country, u32>>(r#"{"": 1, "USA": 2}"#).unwrap(),
+        BTreeMap::from([(wire::Country::Ca, 1), (wire::Country::Us, 2)])
+    );
+    assert_eq!(
+        de::<BTreeMap<wire::Level, u32>>(r#"{"": 1}"#).unwrap(),
+        BTreeMap::from([(wire::Level::Low, 1)])
+    );
+
+    // Struct fields, at the top level and inside a succinct request. The
+    // round trip turns "" into the first member.
+    let mut json = base_wire_json();
+    json["kind"] = json!("");
+    json["country"] = json!("");
+    json["level"] = json!("");
+    let wire: wire::WireTypes = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(
+        (wire.kind, wire.country, wire.level),
+        (wire::Kind::Admin, wire::Country::Ca, wire::Level::Low)
+    );
+    let back = serde_json::to_value(&wire).unwrap();
+    assert_eq!(
+        (&back["kind"], &back["country"], &back["level"]),
+        (&json!("ADMIN"), &json!("Canada"), &json!("Low"))
+    );
+    let req: wire::EchoRequest = serde_json::from_value(json!({ "wire": json })).unwrap();
+    assert_eq!(req.wire.country, wire::Country::Ca);
+
+    // Only the empty string: other unknown strings, and other JSON types,
+    // are errors as before.
+    for bad in [
+        r#"" ""#,
+        r#""canada""#,
+        r#""UNKNOWN""#,
+        "null",
+        "0",
+        r#"[""]"#,
+        r#"{"":null}"#,
+    ] {
+        assert!(de::<wire::Country>(bad).is_err(), "Country from {bad}");
+        assert!(de::<wire::Level>(bad).is_err(), "Level from {bad}");
+        assert!(de::<wire::Kind>(bad).is_err(), "Kind from {bad}");
+    }
+    let err = de::<wire::Level>(r#""low""#).unwrap_err().to_string();
+    assert!(
+        err.starts_with("unknown variant `low`, expected `Low` or `High`"),
+        "{err}"
+    );
 }
 
 // A generated type has one way in: its Deserialize impl, which reads Go's

@@ -404,7 +404,10 @@ After EOF or any error, `next()` returns `None` and drops the response body.
   impl is the only `deserialize` function of a generated type.
 - Enums, int-backed or string-backed, are JSON strings on the wire, as Go
   writes them, and are read from a string only. The first member is the
-  default.
+  default, and the empty string `""` is read as the first member, in JSON
+  and in a REST param: Go writes `""` for an enum that was never set when it
+  is string-backed or has no member with the value 0. Rust writes the first
+  member back, so a round trip turns `""` into its name.
 - A struct field on a recursive cycle is `Option<Box<T>>` even when the schema
   marks it required, as Go sends `null` for a nil pointer.
 - A `WebrpcFile` has an optional `name`, `content_type` and `size`, and a
@@ -432,7 +435,7 @@ or `_`, and a stream output named `webrpcError`, also fail generation.
 ## Known gaps
 
 - Decoding is stricter than Go's: a missing required field, a `null` scalar,
-  string, timestamp or enum, an unknown enum value, a key in the wrong case and
+  string, timestamp or enum, an unknown enum value other than `""`, a key in the wrong case and
   a duplicate key are errors. On the server they are `400 WebrpcBadRequest`, on
   the client `WebrpcBadResponse`.
 - `null` is accepted for a required list, map or struct field, for arguments
@@ -469,7 +472,7 @@ or `_`, and a stream output named `webrpcError`, also fail generation.
   UTF-8 host name such as `%C3%A9.test`, which Go accepts, and passes an IPv6
   zone such as `[fe80::1%41]`, which Go refuses.
 - REST params: a float in hexadecimal notation is refused, as is an unknown
-  enum name, which Go reads as the first member. A path segment that is not
+  enum name that is not empty, which Go reads as the first member. A path segment that is not
   UTF-8 is not a valid `string`. The error for an invalid param quotes its
   value as Go's `%q` does for ASCII and invalid UTF-8; whether another
   character is printed or escaped follows the Rust toolchain's Unicode data,

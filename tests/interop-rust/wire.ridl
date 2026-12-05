@@ -20,6 +20,11 @@ enum Country: string
   - CA = "Canada"
   - US = "USA"
 
+# No member has the value 0: Go writes one that was never set as "".
+enum Level: uint32
+  - Low = 1
+  - High = 2
+
 struct Item
   - id: uint64
   - name: string
@@ -68,6 +73,7 @@ struct WireTypes
   - nullVal: null
   - kind: Kind
   - country: Country
+  - level: Level
   - enumMap: map<Kind, uint32>
   - rawBytes: []byte
   - nestedBytes: [][]byte

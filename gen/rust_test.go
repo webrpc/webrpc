@@ -75,6 +75,8 @@ func TestRustGenerate(t *testing.T) {
 		"        webrpc_deserialize_enum(\n            deserializer,\n            \"Kind\",\n            &[\"USER\", \"admin\"],\n            &[Self::User, Self::Admin],\n        )\n",
 		"fn webrpc_deserialize_enum<'de, D: ::serde::Deserializer<'de>, T: ::std::marker::Copy>(\n",
 		"    deserializer.deserialize_str(WebrpcEnumVisitor { name, names, values })\n",
+		// "" is the first member: Go writes it for an enum that was never set.
+		"                ::std::option::Option::None if v.is_empty() && !self.values.is_empty() => ::std::result::Result::Ok(self.values[0]),\n",
 		"        #[serde(rename = \"webrpcVersion\")]\n        webrpc_version: ::std::string::String,\n",
 		"        #[serde(rename = \"id\")]\n        id: u64,\n",
 		"        #[serde(rename = \"type\")]\n        r#type: ::std::string::String,\n",
