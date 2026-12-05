@@ -4,7 +4,7 @@
 
 use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, TimeZone, Utc};
@@ -72,10 +72,15 @@ impl Drop for DropGuard {
     }
 }
 
+/// Pulse(PANIC_PULSE) sends one item, then panics.
+const PANIC_PULSE: u32 = 99;
+
 #[derive(Default)]
 struct StreamService {
     /// Set when the Watch method with key "drop" is dropped.
     dropped: Arc<AtomicBool>,
+    /// The sends that returned, for the Watch method with key "count".
+    sent: Arc<AtomicUsize>,
 }
 
 impl Stream for StreamService {
@@ -108,6 +113,9 @@ impl Stream for StreamService {
                     seq,
                 })
                 .await?;
+            if req.key == "count" {
+                self.sent.fetch_add(1, Ordering::SeqCst);
+            }
         }
         if req.key == "drop" {
             std::future::pending::<()>().await;
@@ -131,6 +139,10 @@ impl Stream for StreamService {
         count: u32,
         mut stream: StreamPulseStream,
     ) -> Result<(), WebrpcError> {
+        if count == PANIC_PULSE {
+            stream.send().await?;
+            panic!("pulse panic");
+        }
         for _ in 0..count {
             stream.send().await?;
         }
@@ -276,6 +288,14 @@ async fn every_method<T: api::Transport>(client: &StreamClient<T>) {
     }
     assert!(stream.next().await.is_none());
 
+    // Pulse: a panic after an item is the last error.
+    let mut stream = client.pulse(PANIC_PULSE).await.unwrap();
+    stream.next().await.unwrap().unwrap();
+    let err = stream.next().await.unwrap().unwrap_err();
+    assert_eq!(err.code, WebrpcError::WEBRPC_SERVER_PANIC.code);
+    assert_eq!(err.cause.as_deref(), Some("pulse panic"));
+    assert!(stream.next().await.is_none());
+
     // FailImmediately: an error before the first item.
     let mut stream = client.fail_immediately().await.unwrap();
     let err = stream.next().await.unwrap().unwrap_err();
@@ -327,6 +347,34 @@ async fn in_process() {
     every_method(&client).await;
 }
 
+#[tokio::test]
+async fn in_process_send_waits_for_next() {
+    // In process nothing buffers ahead: a send returns only once the client
+    // has taken the item before it.
+    let service = StreamService::default();
+    let sent = Arc::clone(&service.sent);
+    let client = StreamClient::new(
+        "http://loopback",
+        InProcess {
+            server: StreamServer::new(service),
+        },
+    );
+    let mut stream = client
+        .watch(WatchRequest {
+            key: "count".into(),
+            count: 3,
+        })
+        .await
+        .unwrap();
+    assert_eq!(sent.load(Ordering::SeqCst), 0);
+    for seq in 1..=3 {
+        assert_eq!(stream.next().await.unwrap().unwrap().seq, seq);
+        assert_eq!(sent.load(Ordering::SeqCst), seq as usize);
+    }
+    assert!(stream.next().await.is_none());
+    assert_eq!(sent.load(Ordering::SeqCst), 3);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn over_tcp_with_keep_alive() {
     // Keep-alive lines between and before items are skipped by the client.
@@ -364,15 +412,15 @@ async fn dropping_the_reader_drops_the_method() {
         .unwrap();
     assert_eq!(stream.next().await.unwrap().unwrap().seq, 1);
     assert!(!dropped.load(Ordering::SeqCst));
-    // The connection closes, hyper drops the response body, and with it the
-    // method waiting forever.
+    // The reader's connection closes, hyper drops the response body, and with
+    // it the method waiting forever. The client stays usable.
     drop(stream);
-    drop(client);
-    for _ in 0..200 {
-        if dropped.load(Ordering::SeqCst) {
-            return;
-        }
+    let mut waited = 0;
+    while !dropped.load(Ordering::SeqCst) {
+        assert!(waited < 200, "the method was not dropped within 2 s");
         tokio::time::sleep(Duration::from_millis(10)).await;
+        waited += 1;
     }
-    panic!("the method was not dropped within 2 s");
+    let mut stream = client.countdown(0).await.unwrap();
+    assert!(stream.next().await.is_none());
 }
