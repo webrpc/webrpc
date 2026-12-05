@@ -1,4 +1,4 @@
-webrpc = v1 # version of webrpc schema format (ridl or json)
+webrpc = v1 # version of webrpc schema format (RIDL or JSON)
 
 name = example   # name of your backend app
 version = v1.0.0 # version of your schema
