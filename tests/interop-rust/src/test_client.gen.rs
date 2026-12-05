@@ -334,7 +334,9 @@ impl ::http_body::Body for FileBody {
 ::std::thread_local! {
     // Set while the generated server decodes the arguments of an upload: a
     // []file then reads as an empty list, as the server counts the declared
-    // files on its own and fills the list from the parts.
+    // files on its own and fills the list from the parts. It must only wrap a
+    // synchronous decode of generated request types, with no user Deserialize
+    // hook inside, which would see its own []file lists empty too.
     static WEBRPC_UNCOUNTED_FILES: ::std::cell::Cell<bool> = const { ::std::cell::Cell::new(false) };
 }
 

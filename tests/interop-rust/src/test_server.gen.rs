@@ -335,7 +335,9 @@ impl ::http_body::Body for FileBody {
 ::std::thread_local! {
     // Set while the generated server decodes the arguments of an upload: a
     // []file then reads as an empty list, as the server counts the declared
-    // files on its own and fills the list from the parts.
+    // files on its own and fills the list from the parts. It must only wrap a
+    // synchronous decode of generated request types, with no user Deserialize
+    // hook inside, which would see its own []file lists empty too.
     static WEBRPC_UNCOUNTED_FILES: ::std::cell::Cell<bool> = const { ::std::cell::Cell::new(false) };
 }
 
@@ -1151,16 +1153,17 @@ impl WebrpcUpload {
 // the server counts the declared files on its own (webrpc_file_counts)
 // instead of building a placeholder per declared file.
 fn webrpc_decode_upload_json<T: ::serde::de::DeserializeOwned>(json: &[u8]) -> ::std::result::Result<T, WebrpcError> {
-    struct WebrpcReset;
+    // Restores the flag's previous value, so a nested decode keeps the mode of
+    // the one around it, also on unwind.
+    struct WebrpcReset(bool);
 
     impl ::std::ops::Drop for WebrpcReset {
         fn drop(&mut self) {
-            WEBRPC_UNCOUNTED_FILES.with(|flag| flag.set(false));
+            WEBRPC_UNCOUNTED_FILES.with(|flag| flag.set(self.0));
         }
     }
 
-    WEBRPC_UNCOUNTED_FILES.with(|flag| flag.set(true));
-    let _reset = WebrpcReset;
+    let _reset = WebrpcReset(WEBRPC_UNCOUNTED_FILES.with(|flag| flag.replace(true)));
     webrpc_decode_json(json)
 }
 
@@ -1272,7 +1275,8 @@ impl<'de> ::serde::de::Visitor<'de> for WebrpcCountList {
 // Go's mime.ParseMediaType does and by the rules of the client's parser. A
 // disposition other than form-data, a malformed parameter, a repeated name,
 // filename or filename*, or an unterminated quote leaves the part without a
-// name, so it is skipped. Any number of other parameters is accepted.
+// name, so it is skipped. Any number of other parameters is accepted, and,
+// unlike Go, so are conflicting repeats of them.
 #[derive(Default)]
 struct WebrpcDisposition {
     name: ::std::option::Option<::std::vec::Vec<u8>>,
@@ -1285,8 +1289,9 @@ fn webrpc_part_disposition(field: &::multer::Field<'static>) -> WebrpcDispositio
 
 fn webrpc_parse_part_disposition(header: &[u8]) -> ::std::option::Option<WebrpcDisposition> {
     // Which of name, filename and filename* have been seen: a repeat of one
-    // of them is refused. Other parameters are not tracked, so the header is
-    // parsed in one pass without allocating per parameter.
+    // of them is refused. Other parameters are not tracked, so duplicate
+    // tracking takes fixed storage; each parameter's value is still decoded
+    // into a temporary buffer.
     let mut seen = [false; 3];
     let mut disposition = WebrpcDisposition::default();
     let mut plain: ::std::option::Option<::std::vec::Vec<u8>> = ::std::option::Option::None;
