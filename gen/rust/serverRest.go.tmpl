@@ -166,7 +166,7 @@ webrpc_rest_text::<{{template "rustType" (dict "Type" .Scalar)}}>
 {{- if $entry.Route}}
 {{- template "serverRestRoute" (dict "Method" $entry.Method "Route" $entry.Route "Service" $.Trait)}}
 {{- else}}
-{{- template "serverMethodBody" (dict "Method" $entry.Method "Service" $.Trait)}}
+{{- template "serverMethodBody" (dict "Method" $entry.Method "Service" $.Trait "Svc" $.Service.Name)}}
 {{- end}}
                 }
                 .await;

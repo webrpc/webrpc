@@ -343,6 +343,7 @@ service gen
   - Ping()
   - Pong()
       + GET /pong
+  - Tick(from: uint32) => stream (n: uint32)
 `
 	out, err := Generate(parseCSharpTestSchema(t, schema), "rust", &Config{TemplateOptions: map[string]any{"server": "", "client": ""}})
 	if err != nil {
@@ -360,6 +361,11 @@ service gen
 		"<S as self::r#gen>::ping(&self.service, &ctx)",
 		// A REST route calls through the trait name too.
 		"<S as self::r#gen>::pong(&self.service, &ctx)",
+		// A streaming method's writer is named after the service, unescaped.
+		"pub struct genTickStream {\n",
+		"fn tick(&self, ctx: &RequestContext, from: u32, stream: genTickStream)",
+		"let webrpc_stream = genTickStream { tx: webrpc_tx };",
+		"<S as self::r#gen>::tick(&webrpc_service, &webrpc_ctx, ",
 		// With a REST route in the service, paths are matched by segments.
 		"webrpc_rest_match::<0>(webrpc_segs, webrpc_method == \"POST\", &[\"rpc\", \"gen\", \"Ping\"])",
 		"pub struct genClient<T> {\n",

@@ -18,7 +18,7 @@
 // tower-service = "0.3"
 // futures-channel = "0.3"
 // futures-core = "0.3"
-#![allow(dead_code, missing_docs, unreachable_pub)]
+#![allow(dead_code, missing_docs, unreachable_pub, non_camel_case_types)]
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
@@ -35,77 +35,224 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 // Types
 //
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum StreamKind {
     #[default]
-    #[serde(rename = "Info")]
     Info,
-    #[serde(rename = "Warn")]
     Warn,
-    #[serde(rename = "Error")]
     Error,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, ::serde::Serialize, ::serde::Deserialize)]
+impl ::serde::Serialize for self::StreamKind {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(match self {
+            Self::Info => "Info",
+            Self::Warn => "Warn",
+            Self::Error => "Error",
+        })
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de> for self::StreamKind {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        webrpc_deserialize_enum(
+            deserializer,
+            "StreamKind",
+            &["Info", "Warn", "Error"],
+            &[Self::Info, Self::Warn, Self::Error],
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum StreamState {
     #[default]
-    #[serde(rename = "Open")]
     Open,
-    #[serde(rename = "Closed")]
     Closed,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+impl ::serde::Serialize for self::StreamState {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(match self {
+            Self::Open => "Open",
+            Self::Closed => "Closed",
+        })
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de> for self::StreamState {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        webrpc_deserialize_enum(
+            deserializer,
+            "StreamState",
+            &["Open", "Closed"],
+            &[Self::Open, Self::Closed],
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct WatchRequest {
-    #[serde(rename = "key")]
     pub key: ::std::string::String,
-    #[serde(rename = "count")]
     pub count: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::WatchRequest", rename = "WatchRequest")]
+    struct WebrpcDef {
+        #[serde(rename = "key")]
+        key: ::std::string::String,
+        #[serde(rename = "count")]
+        count: u32,
+    }
+
+    impl ::serde::Serialize for self::WatchRequest {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::WatchRequest {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct WatchResponse {
-    #[serde(rename = "key")]
     pub key: ::std::string::String,
-    #[serde(rename = "seq")]
     pub seq: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::WatchResponse", rename = "WatchResponse")]
+    struct WebrpcDef {
+        #[serde(rename = "key")]
+        key: ::std::string::String,
+        #[serde(rename = "seq")]
+        seq: u32,
+    }
+
+    impl ::serde::Serialize for self::WatchResponse {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::WatchResponse {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct StreamNode {
-    #[serde(rename = "id")]
     pub id: u32,
-    #[serde(rename = "parent")]
     pub parent: ::std::option::Option<::std::boxed::Box<self::StreamNode>>,
-    #[serde(rename = "next", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub next: ::std::option::Option<::std::boxed::Box<self::StreamNode>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::StreamNode", rename = "StreamNode")]
+    struct WebrpcDef {
+        #[serde(rename = "id")]
+        id: u32,
+        #[serde(rename = "parent")]
+        parent: ::std::option::Option<::std::boxed::Box<self::StreamNode>>,
+        #[serde(rename = "next", default, skip_serializing_if = "::std::option::Option::is_none")]
+        next: ::std::option::Option<::std::boxed::Box<self::StreamNode>>,
+    }
+
+    impl ::serde::Serialize for self::StreamNode {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::StreamNode {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct StreamShapesRequest {
-    #[serde(rename = "count")]
     pub count: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::StreamShapesRequest", rename = "StreamShapesRequest")]
+    struct WebrpcDef {
+        #[serde(rename = "count")]
+        count: u32,
+    }
+
+    impl ::serde::Serialize for self::StreamShapesRequest {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::StreamShapesRequest {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct StreamShapesResponse {
-    #[serde(rename = "kind")]
     pub kind: self::StreamKind,
-    #[serde(rename = "state", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub state: ::std::option::Option<self::StreamState>,
-    #[serde(rename = "data", deserialize_with = "webrpc_null_as_default")]
     pub data: Base64Bytes,
-    #[serde(rename = "optData", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub opt_data: ::std::option::Option<Base64Bytes>,
-    #[serde(rename = "node", deserialize_with = "webrpc_null_as_default")]
     pub node: self::StreamNode,
-    #[serde(rename = "optNode", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub opt_node: ::std::option::Option<self::StreamNode>,
-    #[serde(rename = "tags", deserialize_with = "webrpc_null_as_default")]
     pub tags: ::std::vec::Vec<::std::string::String>,
-    #[serde(rename = "note", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub note: ::std::option::Option<::std::string::String>,
 }
+
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::StreamShapesResponse", rename = "StreamShapesResponse")]
+    struct WebrpcDef {
+        #[serde(rename = "kind")]
+        kind: self::StreamKind,
+        #[serde(rename = "state", default, skip_serializing_if = "::std::option::Option::is_none")]
+        state: ::std::option::Option<self::StreamState>,
+        #[serde(rename = "data", deserialize_with = "webrpc_null_as_default")]
+        data: Base64Bytes,
+        #[serde(rename = "optData", default, skip_serializing_if = "::std::option::Option::is_none")]
+        opt_data: ::std::option::Option<Base64Bytes>,
+        #[serde(rename = "node", deserialize_with = "webrpc_null_as_default")]
+        node: self::StreamNode,
+        #[serde(rename = "optNode", default, skip_serializing_if = "::std::option::Option::is_none")]
+        opt_node: ::std::option::Option<self::StreamNode>,
+        #[serde(rename = "tags", deserialize_with = "webrpc_null_as_default")]
+        tags: ::std::vec::Vec<::std::string::String>,
+        #[serde(rename = "note", default, skip_serializing_if = "::std::option::Option::is_none")]
+        note: ::std::option::Option<::std::string::String>,
+    }
+
+    impl ::serde::Serialize for self::StreamShapesResponse {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::StreamShapesResponse {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
 
 /// webrpc `[]byte`: a standard padded base64 string on the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
@@ -221,27 +368,120 @@ where
     ::std::result::Result::Ok(value.unwrap_or_default())
 }
 
+// Reads a struct from a JSON object only. serde's derived Deserialize also
+// takes an array of the field values in order; Go rejects that. The derive
+// calls deserialize_struct, which lands in deserialize_any here and asks for a
+// map: an array is then an "invalid type" error, and duplicate keys are still
+// errors of the derived visitor. Schema structs and WebrpcError use it in
+// their Deserialize impl, private structs through WebrpcObjectOnly.
+struct WebrpcObjectDeserializer<D>(D);
+
+impl<'de, D: ::serde::Deserializer<'de>> ::serde::Deserializer<'de> for WebrpcObjectDeserializer<D> {
+    type Error = D::Error;
+
+    fn deserialize_any<V: ::serde::de::Visitor<'de>>(self, visitor: V) -> ::std::result::Result<V::Value, Self::Error> {
+        self.0.deserialize_map(visitor)
+    }
+
+    ::serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option unit
+        unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier ignored_any
+    }
+
+    fn is_human_readable(&self) -> bool {
+        self.0.is_human_readable()
+    }
+}
+// Reads an enum from a JSON string only, as Go does: names holds the wire
+// values and values the members, in the same order.
+fn webrpc_deserialize_enum<'de, D: ::serde::Deserializer<'de>, T: ::std::marker::Copy>(
+    deserializer: D,
+    name: &'static str,
+    names: &'static [&'static str],
+    values: &[T],
+) -> ::std::result::Result<T, D::Error> {
+    struct WebrpcEnumVisitor<'a, T> {
+        name: &'static str,
+        names: &'static [&'static str],
+        values: &'a [T],
+    }
+
+    impl<'de, T: ::std::marker::Copy> ::serde::de::Visitor<'de> for WebrpcEnumVisitor<'_, T> {
+        type Value = T;
+
+        fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            ::std::write!(f, "enum {}", self.name)
+        }
+
+        fn visit_str<E: ::serde::de::Error>(self, v: &str) -> ::std::result::Result<T, E> {
+            match self.names.iter().position(|name| *name == v) {
+                ::std::option::Option::Some(idx) => ::std::result::Result::Ok(self.values[idx]),
+                ::std::option::Option::None => ::std::result::Result::Err(E::unknown_variant(v, self.names)),
+            }
+        }
+    }
+
+    deserializer.deserialize_str(WebrpcEnumVisitor { name, names, values })
+}
+
+// Decodes T, a derived struct private to generated code (the arguments or
+// return values of a method, a REST body, a stream line), from a JSON object
+// only. Where null is legal, wrap it as Option<WebrpcObjectOnly<T>>.
+struct WebrpcObjectOnly<T>(T);
+
+impl<'de, T: ::serde::Deserialize<'de>> ::serde::Deserialize<'de> for WebrpcObjectOnly<T> {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        T::deserialize(WebrpcObjectDeserializer(deserializer)).map(Self)
+    }
+}
+
 //
 // Errors
 //
 
 /// A webrpc error: the JSON error envelope of the protocol, plus the source of
 /// its cause. Compare errors with `is` or `kind`.
-#[derive(Debug, Clone, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Clone)]
 pub struct WebrpcError {
-    #[serde(rename = "error", default)]
     pub name: ::std::borrow::Cow<'static, str>,
-    #[serde(rename = "code", default)]
     pub code: i64,
-    #[serde(rename = "msg", default)]
     pub message: ::std::borrow::Cow<'static, str>,
-    #[serde(rename = "cause", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub cause: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "status", default)]
     pub http_status: u16,
-    #[serde(skip)]
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
+
+// The JSON form of WebrpcError, read from an object only (see the structs above).
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "WebrpcError", rename = "WebrpcError")]
+    struct WebrpcDef {
+        #[serde(rename = "error", default)]
+        name: ::std::borrow::Cow<'static, str>,
+        #[serde(rename = "code", default)]
+        code: i64,
+        #[serde(rename = "msg", default)]
+        message: ::std::borrow::Cow<'static, str>,
+        #[serde(rename = "cause", default, skip_serializing_if = "::std::option::Option::is_none")]
+        cause: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "status", default)]
+        http_status: u16,
+        #[serde(skip)]
+        source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
+    }
+
+    impl ::serde::Serialize for WebrpcError {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for WebrpcError {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
 
 /// The known webrpc and schema errors, for exhaustive matching with `WebrpcError::kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -721,7 +961,7 @@ impl<S: self::Stream> StreamServer<S> {
                         from: u32,
                     }
                     webrpc_check_rpc_request(&ctx, "application/json")?;
-                    let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
+                    let WebrpcObjectOnly(webrpc_args) = webrpc_read_json::<_, WebrpcObjectOnly<WebrpcArgs>>(body, self.options.max_body_size).await?;
                     let webrpc_service = ::std::clone::Clone::clone(&self.service);
                     let webrpc_options = ::std::clone::Clone::clone(&self.options);
                     let webrpc_ctx = ::std::sync::Arc::clone(&ctx);
@@ -775,7 +1015,7 @@ impl<S: self::Stream> StreamServer<S> {
                         from: u32,
                     }
                     webrpc_check_rpc_request(&ctx, "application/json")?;
-                    let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
+                    let WebrpcObjectOnly(webrpc_args) = webrpc_read_json::<_, WebrpcObjectOnly<WebrpcArgs>>(body, self.options.max_body_size).await?;
                     let webrpc_service = ::std::clone::Clone::clone(&self.service);
                     let webrpc_options = ::std::clone::Clone::clone(&self.options);
                     let webrpc_ctx = ::std::sync::Arc::clone(&ctx);
@@ -804,7 +1044,7 @@ impl<S: self::Stream> StreamServer<S> {
                         count: u32,
                     }
                     webrpc_check_rpc_request(&ctx, "application/json")?;
-                    let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
+                    let WebrpcObjectOnly(webrpc_args) = webrpc_read_json::<_, WebrpcObjectOnly<WebrpcArgs>>(body, self.options.max_body_size).await?;
                     let webrpc_service = ::std::clone::Clone::clone(&self.service);
                     let webrpc_options = ::std::clone::Clone::clone(&self.options);
                     let webrpc_ctx = ::std::sync::Arc::clone(&ctx);
@@ -879,7 +1119,7 @@ impl<S: self::Stream> StreamServer<S> {
                         count: u32,
                     }
                     webrpc_check_rpc_request(&ctx, "application/json")?;
-                    let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
+                    let WebrpcObjectOnly(webrpc_args) = webrpc_read_json::<_, WebrpcObjectOnly<WebrpcArgs>>(body, self.options.max_body_size).await?;
                     let webrpc_service = ::std::clone::Clone::clone(&self.service);
                     let webrpc_options = ::std::clone::Clone::clone(&self.options);
                     let webrpc_ctx = ::std::sync::Arc::clone(&ctx);

@@ -52,7 +52,8 @@ impl {{.Service}}{{$method.Name}}Stream {
 
 {{- /* serverStreamCall ends the body of a streaming method in handle, after
        its arguments are decoded (.Args): the response streams, and its body
-       runs the method (.Name of trait .Service). Errors before this point are
+       runs the method (.Name of trait .Service; .Svc is the raw service name of
+       the writer type). Errors before this point are
        JSON error responses. */ -}}
 {{- define "serverStreamCall" -}}
 {{- $method := .Method}}
@@ -63,7 +64,7 @@ impl {{.Service}}{{$method.Name}}Stream {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = {{.Service}}{{$method.Name}}Stream { tx: webrpc_tx };
+                    let webrpc_stream = {{.Svc}}{{$method.Name}}Stream { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::{{.Service}}>::{{.Name}}(&webrpc_service, &webrpc_ctx{{.Args}}, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();

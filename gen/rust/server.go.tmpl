@@ -209,7 +209,7 @@ impl<S: self::{{$trait}}> {{$svc}}Server<S> {
 {{- range $_, $method := $service.Methods}}
             {{template "rustStr" (printf "%s%s/%s" $basePath $svc $method.Name)}} => {
                 async {
-{{- template "serverMethodBody" (dict "Method" $method "Service" $trait)}}
+{{- template "serverMethodBody" (dict "Method" $method "Service" $trait "Svc" $svc)}}
                 }
                 .await
             }
@@ -398,7 +398,7 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 {{- end}}
 {{- $call := printf "webrpc_catch_unwind(async { <S as self::%s>::%s(&self.service, &ctx%s).await }).await?" $.Service (get $mid "v") $args}}
 {{- if $method.StreamOutput}}
-{{- template "serverStreamCall" (dict "Method" $method "Service" $.Service "Name" (get $mid "v") "Args" $args)}}
+{{- template "serverStreamCall" (dict "Method" $method "Service" $.Service "Svc" $.Svc "Name" (get $mid "v") "Args" $args)}}
 {{- else if MethodHasFileDownload $method}}
                     let webrpc_ret = {{$call}};
 {{- if (index $method.Outputs 0).Optional}}
