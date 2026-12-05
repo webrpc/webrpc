@@ -42,3 +42,34 @@ wait_for_port $GO_SERVER_PORT
 cargo run --locked --bin client -- -rest "http://127.0.0.1:$GO_SERVER_PORT"
 kill "$rest_pid" 2>/dev/null || true
 wait "$rest_pid" 2>/dev/null || true
+
+wait_for_addr_file() {
+    pid=$1
+    file=$2
+    for _ in $(seq 1 100); do
+        if [ -s "$file" ]; then
+            return 0
+        fi
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "server pid $pid exited before publishing $file" >&2
+            return 1
+        fi
+        sleep 0.05
+    done
+    echo "timed out waiting for server pid $pid to publish $file" >&2
+    return 1
+}
+
+echo "Rust stream client -> Go stream server"
+go build -o "$TMP/stream-go" ./go/stream
+stream_addr=$(mktemp "$TMP/go-stream.XXXXXX.addr")
+rm -f "$stream_addr"
+"$TMP/stream-go" -port=0 -addr-file="$stream_addr" &
+stream_pid=$!
+PIDS="$PIDS $stream_pid"
+wait_for_addr_file "$stream_pid" "$stream_addr"
+stream_hostport=$(cat "$stream_addr")
+rm -f "$stream_addr"
+cargo run --locked --bin stream_client -- "http://$stream_hostport"
+kill "$stream_pid" 2>/dev/null || true
+wait "$stream_pid" 2>/dev/null || true

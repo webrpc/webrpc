@@ -4,11 +4,11 @@
 {{- $hasUpload := false -}}
 {{- $hasDownload := false -}}
 {{- $hasRest := false -}}
+{{- $hasStream := false -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if $method.StreamOutput -}}
-      {{- stderrPrintf "rust generator error: streaming is not supported yet (%s.%s)\n" $service.Name $method.Name -}}
-      {{- exit 1 -}}
+      {{- $hasStream = true -}}
     {{- end -}}
     {{- if MethodHasRoute $method -}}
       {{- $hasRest = true -}}
@@ -156,8 +156,25 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- template "rustDoc" (dict "Comments" $method.Comments "Indent" "    ")}}
     pub async fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(
         &self{{template "rustParams" $method}},
-    ) -> ::std::result::Result<{{template "rustReturnType" $method}}, WebrpcError> {
-{{- if $isRoute}}
+    ) -> ::std::result::Result<{{if $method.StreamOutput}}{{$service.Name}}{{$method.Name}}Reader<T::ResponseBody>{{else}}{{template "rustReturnType" $method}}{{end}}, WebrpcError> {
+{{- if $method.StreamOutput}}
+{{- if and (not $method.Succinct) (gt (len $method.Inputs) 0)}}
+        #[derive(::serde::Serialize)]
+        struct WebrpcArgs<'a> {
+{{- range $_, $in := $method.Inputs}}
+{{- template "rustArgField" (dict "Arg" $in "Mode" "ser" "Indent" "            ")}}
+{{- end}}
+        }
+{{- end}}
+{{- if eq (len $method.Inputs) 0}}
+        let inner = webrpc_call_stream(&self.transport, &self.base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+{{- else if $method.Succinct}}
+        let inner = webrpc_call_stream(&self.transport, &self.base_url, {{template "rustStr" $path}}, &req).await?;
+{{- else}}
+        let inner = webrpc_call_stream(&self.transport, &self.base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: {{if $in.Optional}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}.as_ref(){{else}}&{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}}{{end}} }).await?;
+{{- end}}
+        ::std::result::Result::Ok({{$service.Name}}{{$method.Name}}Reader { inner })
+{{- else if $isRoute}}
 {{- template "clientRestMethod" (dict "Method" $method)}}
 {{- else}}
 {{- if and (not $method.Succinct) (gt (len $method.Inputs) 0)}}
@@ -249,6 +266,11 @@ impl<T: Transport> {{$service.Name}}Client<T> {
     }
 {{- end}}
 }
+{{- range $_, $method := $service.Methods}}
+{{- if $method.StreamOutput}}
+{{- template "clientStreamReader" (dict "Service" $service "Method" $method)}}
+{{- end}}
+{{- end}}
 {{- end}}
 
 fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
@@ -348,5 +370,8 @@ fn webrpc_from_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::res
 {{- template "clientFileHelpers" (dict "HasUpload" $hasUpload "HasDownload" $hasDownload "Opts" $opts)}}
 {{- if $hasRest}}
 {{- template "clientRestHelpers" (dict "Opts" $opts)}}
+{{- end}}
+{{- if $hasStream}}
+{{- template "clientStreamHelpers"}}
 {{- end}}
 {{- end -}}

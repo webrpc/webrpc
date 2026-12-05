@@ -127,11 +127,6 @@ service Items
 		err    string
 	}{
 		{
-			name:   "stream output",
-			schema: base + "  - Watch() => stream (item: Item)\n",
-			err:    "rust generator error: streaming is not supported yet (Items.Watch)",
-		},
-		{
 			name:   "route placeholder via go.tag.json",
 			schema: "webrpc = v1\n\nname = rust-client-reject\nversion = v1.0.0\n\nstruct Req\n  - id: uint64\n    + go.tag.json = item_id\n\nstruct Resp\n  - ok: bool\n\nservice Items\n  - Get(Req) => (Resp)\n      + GET /items/{item_id}\n",
 			err:    `rust generator error: route GET /items/{item_id} references path param "item_id", which has no matching field (go.tag.json is ignored; use + json = item_id)`,
@@ -156,5 +151,40 @@ service Items
 				t.Errorf("expected error %q, got:\n%s", tc.err, out)
 			}
 		})
+	}
+}
+
+func TestRustClientStream(t *testing.T) {
+	const src = `webrpc = v1
+
+name = rust-client-stream
+version = v1.0.0
+
+struct Event
+  - id: uint64
+
+service Feed
+  - Watch(topic: string) => stream (event: Event)
+  - Pulse() => stream ()
+`
+	res, err := Generate(parseCSharpTestSchema(t, src), "rust", &Config{
+		TemplateOptions: map[string]any{"client": ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"pub struct FeedWatchReader<B>",
+		"pub struct FeedPulseReader<B>",
+		"struct WebrpcStreamProbe",
+		"fn webrpc_probe_stream_line(",
+		"async fn webrpc_call_stream<",
+	} {
+		if !strings.Contains(res.Code, want) {
+			t.Errorf("generated stream client missing %q", want)
+		}
+	}
+	if strings.Contains(res.Code, "futures-channel") {
+		t.Error("client-only streaming must not list futures-channel dependency")
 	}
 }
