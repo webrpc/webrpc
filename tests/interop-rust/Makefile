@@ -30,6 +30,7 @@ generate-wire: build
 	webrpc-gen -schema=./files.ridl -target=rust -client -server -out=./src/files.gen.rs
 	webrpc-gen -schema=./files.ridl -target=golang -pkg=main -server -client -out=./go/files/files.gen.go
 	webrpc-gen -schema=./server-files.ridl -target=rust -client -server -out=./src/files_shapes.gen.rs
+	webrpc-gen -schema=./stream.ridl -target=rust -client -server -out=./src/stream.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -out=./crates/types-only/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -server -out=./crates/server-only/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -client -reqwest=false -out=./crates/client-custom/src/wire.gen.rs
