@@ -2565,9 +2565,11 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 // restEscapedPath returns the request's escaped path with every segment
 // percent-escaped canonically, so route literals compare byte-for-byte and
 // %2F stays inside one segment, like http.ServeMux. Requests without
-// non-canonical escaping take a zero-alloc fast path: the decoded path.
+// non-canonical escaping take a zero-alloc fast path: the decoded path, unless
+// it holds a literal '%' (sent as %25), which must stay escaped so segment
+// matchers unescape each param exactly once.
 func restEscapedPath(u *url.URL) string {
-	if u.RawPath == "" {
+	if u.RawPath == "" && !strings.Contains(u.Path, "%") {
 		return u.Path
 	}
 	segs := strings.Split(u.EscapedPath(), "/")
