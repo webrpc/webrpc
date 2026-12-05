@@ -26,7 +26,7 @@ struct CapturedRequest {
     body: Bytes,
 }
 
-struct ChunkBody(VecDeque<Bytes>);
+struct ChunkBody(VecDeque<Result<Bytes, &'static str>>);
 
 impl Body for ChunkBody {
     type Data = Bytes;
@@ -38,7 +38,8 @@ impl Body for ChunkBody {
     ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
         match self.get_mut().0.pop_front() {
             None => Poll::Ready(None),
-            Some(b) => Poll::Ready(Some(Ok(Frame::data(b)))),
+            Some(Ok(b)) => Poll::Ready(Some(Ok(Frame::data(b)))),
+            Some(Err(msg)) => Poll::Ready(Some(Err(io::Error::other(msg)))),
         }
     }
 }
@@ -46,6 +47,7 @@ impl Body for ChunkBody {
 struct CaptureTransport {
     status: StatusCode,
     response_body: Bytes,
+    body_err: Option<&'static str>,
     captured: Mutex<Option<CapturedRequest>>,
 }
 
@@ -54,6 +56,16 @@ impl CaptureTransport {
         Arc::new(Self {
             status,
             response_body: body.into(),
+            body_err: None,
+            captured: Mutex::new(None),
+        })
+    }
+
+    fn body_err(status: StatusCode, msg: &'static str) -> Arc<Self> {
+        Arc::new(Self {
+            status,
+            response_body: Bytes::new(),
+            body_err: Some(msg),
             captured: Mutex::new(None),
         })
     }
@@ -86,8 +98,10 @@ impl api::Transport for SharedTransport {
             body: bytes,
         });
         let mut chunks = VecDeque::new();
-        if !self.0.response_body.is_empty() {
-            chunks.push_back(self.0.response_body.clone());
+        if let Some(msg) = self.0.body_err {
+            chunks.push_back(Err(msg));
+        } else if !self.0.response_body.is_empty() {
+            chunks.push_back(Ok(self.0.response_body.clone()));
         }
         let mut resp = Response::new(ChunkBody(chunks));
         *resp.status_mut() = self.0.status;
@@ -111,8 +125,10 @@ impl slug_api::Transport for SharedTransport {
             body: bytes,
         });
         let mut chunks = VecDeque::new();
-        if !self.0.response_body.is_empty() {
-            chunks.push_back(self.0.response_body.clone());
+        if let Some(msg) = self.0.body_err {
+            chunks.push_back(Err(msg));
+        } else if !self.0.response_body.is_empty() {
+            chunks.push_back(Ok(self.0.response_body.clone()));
         }
         let mut resp = Response::new(ChunkBody(chunks));
         *resp.status_mut() = self.0.status;
@@ -307,5 +323,135 @@ async fn handles_201_204_205_and_non_2xx_errors() {
     assert_eq!(
         err.source().map(ToString::to_string).as_deref(),
         Some("item 7 gone")
+    );
+}
+
+#[tokio::test]
+async fn adjacent_and_mixed_path_parameters_keep_slashes() {
+    let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
+    let client =
+        slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
+    client.get_pair("a+b".into(), "b/c".into()).await.unwrap();
+    assert_eq!(
+        cap.take_captured().uri.to_string(),
+        "http://127.0.0.1:9996/rpc/pairs/a%2Bb/b%2Fc"
+    );
+
+    let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
+    let client =
+        slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
+    client
+        .get_mixed("x".into(), "y z".into(), "w".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        cap.take_captured().uri.to_string(),
+        "http://127.0.0.1:9996/rpc/mix/x/y%20z/mid/w/end"
+    );
+}
+
+#[tokio::test]
+async fn byte_slice_query_params_serialize_as_decimal_repeated_keys() {
+    let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
+    let client =
+        slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
+    client
+        .get_bytes(
+            slug_api::Base64Bytes::from(vec![0, 255]),
+            Some(slug_api::Base64Bytes::from(vec![7, 42])),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        cap.take_captured().uri.to_string(),
+        "http://127.0.0.1:9996/rpc/bytes?req=0&req=255&opt=7&opt=42"
+    );
+}
+
+#[tokio::test]
+async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
+    // Skipped field excluded alongside ordinary body field.
+    let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
+    let client =
+        slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
+    client
+        .post_skip_with_body(slug_api::SkipWithBodyRequest {
+            id: 5,
+            name: "shown".into(),
+            hidden: "secret".into(),
+        })
+        .await
+        .unwrap();
+    let req = cap.take_captured();
+    assert_eq!(req.uri.to_string(), "http://127.0.0.1:9996/rpc/skip/5");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&req.body).unwrap(),
+        json!({"name": "shown"})
+    );
+
+    // Only a skipped field remains -> no body and no Content-Type.
+    let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
+    let client =
+        slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
+    client
+        .post_skip_only(slug_api::SkipOnlyRequest {
+            id: 6,
+            hidden: "secret".into(),
+        })
+        .await
+        .unwrap();
+    let req = cap.take_captured();
+    assert_eq!(req.uri.to_string(), "http://127.0.0.1:9996/rpc/skip-only/6");
+    assert!(req.body.is_empty());
+    assert!(req.headers.get(header::CONTENT_TYPE).is_none());
+
+    // Recursive fields in succinct PUT preserve required null and optional omission.
+    let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
+    let client =
+        slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
+    client
+        .put_node(slug_api::RestNode {
+            id: 1,
+            parent: None,
+            next: None,
+        })
+        .await
+        .unwrap();
+    let req = cap.take_captured();
+    assert_eq!(req.uri.to_string(), "http://127.0.0.1:9996/rpc/nodes/1");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&req.body).unwrap(),
+        json!({"parent": null})
+    );
+}
+
+#[tokio::test]
+async fn thirteen_outputs_empty_struct_200_and_zero_output_body_read_error() {
+    // 13 named outputs on 204 compile and return per-element defaults.
+    let cap = CaptureTransport::new(StatusCode::NO_CONTENT, "");
+    let client = slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap));
+    let (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) =
+        client.get_thirteen().await.unwrap();
+    assert_eq!(
+        [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13],
+        [0; 13]
+    );
+
+    // Named empty-struct result on 200|204 route with empty 200 body returns default.
+    let cap = CaptureTransport::new(StatusCode::OK, "");
+    let client = slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap));
+    let empty = client.delete_empty_struct(7).await.unwrap();
+    assert_eq!(empty, slug_api::Empty {});
+
+    // Zero-output ordinary 200 reports response body I/O failure.
+    let cap = CaptureTransport::body_err(StatusCode::OK, "reset by peer");
+    let client = api::TestApiRestClient::new("http://127.0.0.1:9996", SharedTransport(cap));
+    let err = client.reset_items().await.unwrap_err();
+    assert!(err.is(&api::WebrpcError::WEBRPC_BAD_RESPONSE));
+    assert!(
+        err.cause
+            .as_deref()
+            .unwrap_or("")
+            .starts_with("failed to read response body:")
     );
 }

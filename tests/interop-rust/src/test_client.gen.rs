@@ -854,7 +854,7 @@ impl<T: Transport> TestApiRestClient<T> {
         if let ::std::option::Option::Some(webrpc_v) = &req.details {
             webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "details", &::std::string::ToString::to_string(&webrpc_v));
         }
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::GetItemResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
@@ -869,11 +869,11 @@ impl<T: Transport> TestApiRestClient<T> {
         if let ::std::option::Option::Some(webrpc_v) = &req.q {
             webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "q", &::std::string::String::from(webrpc_v.as_str()));
         }
-        for webrpc_v in &req.tags {
+        for webrpc_v in req.tags.iter() {
             webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "tags", &::std::string::String::from(webrpc_v.as_str()));
         }
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "limit", &::std::string::ToString::to_string(&req.limit));
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::ListItemsResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
@@ -893,7 +893,7 @@ impl<T: Transport> TestApiRestClient<T> {
             item: &req.item,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::CreateItemResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
@@ -920,7 +920,7 @@ impl<T: Transport> TestApiRestClient<T> {
             name: &name,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -950,7 +950,7 @@ impl<T: Transport> TestApiRestClient<T> {
             name: name.as_ref(),
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "PATCH", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "PATCH", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -978,7 +978,7 @@ impl<T: Transport> TestApiRestClient<T> {
             item: &item,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -994,7 +994,7 @@ impl<T: Transport> TestApiRestClient<T> {
         webrpc_path.push_str("/rpc/items/");
         let webrpc_pval = ::std::string::ToString::to_string(&id);
         webrpc_push_path_param(&mut webrpc_path, "id", &webrpc_pval)?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "DELETE", &self.base_url, &webrpc_path, ::std::option::Option::None, false).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "DELETE", &self.base_url, &webrpc_path, ::std::option::Option::None, true, false).await?;
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
@@ -1003,7 +1003,7 @@ impl<T: Transport> TestApiRestClient<T> {
     ) -> ::std::result::Result<(), WebrpcError> {
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/items/purge");
-        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::None, false).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::None, true, false).await?;
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
@@ -1026,7 +1026,7 @@ impl<T: Transport> TestApiRestClient<T> {
             q: &q,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "QUERY", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "QUERY", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1052,13 +1052,13 @@ impl<T: Transport> TestApiRestClient<T> {
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "fl", &::std::string::ToString::to_string(&fl));
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "ts", &ts.to_rfc3339_opts(::chrono::SecondsFormat::AutoSi, true));
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "status", &webrpc_rest_format_enum(&status)?);
-        for webrpc_v in &tags {
+        for webrpc_v in tags.iter() {
             webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "tags", &::std::string::String::from(webrpc_v.as_str()));
         }
         if let ::std::option::Option::Some(webrpc_v) = &opt {
             webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "opt", &::std::string::String::from(webrpc_v.as_str()));
         }
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1082,7 +1082,7 @@ impl<T: Transport> TestApiRestClient<T> {
         webrpc_path.push_str("/children/");
         let webrpc_pval = ::std::string::ToString::to_string(&child_id);
         webrpc_push_path_param(&mut webrpc_path, "childId", &webrpc_pval)?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1104,7 +1104,7 @@ impl<T: Transport> TestApiRestClient<T> {
         let webrpc_pval = ::std::string::ToString::to_string(&id);
         webrpc_push_path_param(&mut webrpc_path, "id", &webrpc_pval)?;
         webrpc_path.push_str("/status/latest");
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1118,7 +1118,7 @@ impl<T: Transport> TestApiRestClient<T> {
     ) -> ::std::result::Result<(), WebrpcError> {
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/items/reset");
-        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::None, false).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::None, false, false).await?;
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
@@ -1134,7 +1134,7 @@ impl<T: Transport> TestApiRestClient<T> {
         webrpc_path.push_str("/rpc/items/lookup/");
         let webrpc_pval = ::std::string::ToString::to_string(&id);
         webrpc_push_path_param(&mut webrpc_path, "id", &webrpc_pval)?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1155,7 +1155,7 @@ impl<T: Transport> TestApiRestClient<T> {
         webrpc_path.push_str("/rpc/items/find");
         let mut webrpc_has_query = false;
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "q", &::std::string::String::from(q.as_str()));
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1598,7 +1598,8 @@ async fn webrpc_call_rest<T: Transport>(
     base_url: &str,
     path: &str,
     body: ::std::option::Option<::std::vec::Vec<u8>>,
-    read_body: bool,
+    bodyless: bool,
+    has_outputs: bool,
 ) -> ::std::result::Result<::std::option::Option<::bytes::Bytes>, WebrpcError> {
     let http_method = ::http::Method::from_bytes(method.as_bytes())
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
@@ -1623,12 +1624,6 @@ async fn webrpc_call_rest<T: Transport>(
     if status == ::http::StatusCode::NO_CONTENT || status == ::http::StatusCode::RESET_CONTENT {
         return ::std::result::Result::Ok(::std::option::Option::None);
     }
-    if !status.is_success() {
-        return ::std::result::Result::Err(webrpc_read_error_response(response).await);
-    }
-    if !read_body {
-        return ::std::result::Result::Ok(::std::option::Option::None);
-    }
     let bytes = ::http_body_util::BodyExt::collect(response.into_body())
         .await
         .map_err(|err| {
@@ -1636,5 +1631,20 @@ async fn webrpc_call_rest<T: Transport>(
             WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to read response body: {err}"))
         })?
         .to_bytes();
+    if !status.is_success() {
+        let mut err: WebrpcError = ::serde_json::from_slice(&bytes)
+            .map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}")))?;
+        let err = match err.cause.take() {
+            ::std::option::Option::Some(cause) if !cause.is_empty() => err.with_cause(cause),
+            other => {
+                err.cause = other;
+                err
+            }
+        };
+        return ::std::result::Result::Err(err);
+    }
+    if !has_outputs || (bodyless && bytes.is_empty()) {
+        return ::std::result::Result::Ok(::std::option::Option::None);
+    }
     ::std::result::Result::Ok(::std::option::Option::Some(bytes))
 }

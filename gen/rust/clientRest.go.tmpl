@@ -1,4 +1,4 @@
-{{- /* clientRestEmitValue formats one scalar value expression .Expr of type .Type
+{{- /* clientRestFormat formats one scalar value expression .Expr of type .Type
        as a Rust String expression for a REST path or query param. */ -}}
 {{- define "clientRestFormat" -}}
 {{- $r := dict -}}
@@ -21,7 +21,14 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- $route := MethodCanonicalRoute $method -}}
 {{- $shape := RouteShapeOf $route -}}
 {{- $hasBody := RouteHasBody $route -}}
-{{- $hasBodyFields := RouteHasBodyFields $route -}}
+{{- $isBodyless := false -}}
+{{- if MethodHasEmptyResponse $method -}}
+  {{- range $_, $code := RouteSuccessCodes $route -}}
+    {{- if or (eq $code 204) (eq $code 205) -}}
+      {{- $isBodyless = true -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- /* Build map of path param wire names for quick lookup. */ -}}
 {{- $inPath := dict -}}
 {{- range $_, $p := $shape.Params -}}
@@ -31,32 +38,47 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- $reqFields := list -}}
 {{- if and $method.Succinct (eq (len $method.Inputs) 1) -}}
   {{- $in0 := index $method.Inputs 0 -}}
-  {{- range $_, $field := $in0.Type.Struct.Type.Fields -}}
+  {{- $st := $in0.Type.Struct -}}
+  {{- range $_, $field := $st.Type.Fields -}}
     {{- $w := dict -}}
     {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
     {{- $fident := dict -}}
     {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $fident) -}}
-    {{- $reqFields = append $reqFields (dict "Wire" (get $w "v") "Ident" (get $fident "v") "Expr" (printf "req.%s" (get $fident "v")) "Type" $field.Type "Optional" $field.Optional "Arg" $field) -}}
+    {{- $rec := dict -}}
+    {{- template "rustIsRecursiveEdge" (dict "Struct" $st "Field" $field "Out" $rec) -}}
+    {{- $reqFields = append $reqFields (dict "Wire" (get $w "v") "Ident" (get $fident "v") "Expr" (printf "req.%s" (get $fident "v")) "Type" $field.Type "Optional" $field.Optional "Recursive" (get $rec "v")) -}}
   {{- end -}}
 {{- else -}}
   {{- range $_, $in := $method.Inputs -}}
     {{- $aident := dict -}}
     {{- template "rustEscape" (dict "Name" $in.Name "Kind" "arg" "Out" $aident) -}}
-    {{- $reqFields = append $reqFields (dict "Wire" $in.Name "Ident" (get $aident "v") "Expr" (get $aident "v") "Type" $in.Type "Optional" $in.Optional "Arg" $in) -}}
+    {{- $reqFields = append $reqFields (dict "Wire" $in.Name "Ident" (get $aident "v") "Expr" (get $aident "v") "Type" $in.Type "Optional" $in.Optional "Recursive" false) -}}
   {{- end -}}
 {{- end -}}
-{{- /* Index request fields by wire name for path expansion. */ -}}
+{{- /* Index request fields by wire name for path expansion, and detect serializable body fields. */ -}}
 {{- $byWire := dict -}}
+{{- $hasSerializedBody := false -}}
 {{- range $_, $f := $reqFields -}}
-  {{- set $byWire $f.Wire $f -}}
+  {{- if ne $f.Wire "-" -}}
+    {{- set $byWire $f.Wire $f -}}
+    {{- if and $hasBody (not (exists $inPath $f.Wire)) -}}
+      {{- $hasSerializedBody = true -}}
+    {{- end -}}
+  {{- end -}}
 {{- end -}}
-{{- if $hasBodyFields}}
+{{- if $hasSerializedBody}}
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
 {{- range $_, $f := $reqFields -}}
-{{- if not (exists $inPath $f.Wire)}}
+{{- if and (ne $f.Wire "-") (not (exists $inPath $f.Wire))}}
             #[serde(rename = {{template "rustStr" $f.Wire}}{{if $f.Optional}}, skip_serializing_if = "::std::option::Option::is_none"{{end}})]
-            {{$f.Ident}}: {{if $f.Optional}}::std::option::Option<&'a {{template "rustType" (dict "Type" $f.Type)}}>{{else}}&'a {{template "rustType" (dict "Type" $f.Type)}}{{end}},
+{{- if $f.Recursive}}
+            {{$f.Ident}}: &'a ::std::option::Option<::std::boxed::Box<{{template "rustType" (dict "Type" $f.Type)}}>>,
+{{- else if $f.Optional}}
+            {{$f.Ident}}: ::std::option::Option<&'a {{template "rustType" (dict "Type" $f.Type)}}>,
+{{- else}}
+            {{$f.Ident}}: &'a {{template "rustType" (dict "Type" $f.Type)}},
+{{- end}}
 {{- end -}}
 {{- end}}
         }
@@ -73,7 +95,11 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- range $i, $param := $shape.Params}}
 {{- $lit := index $shape.Literals $i}}
 {{- $f := get $byWire $param}}
+{{- if and (gt $i 0) (eq $lit "")}}
+        webrpc_path.push('/');
+{{- else if $lit}}
         webrpc_path.push_str({{template "rustStr" $lit}});
+{{- end}}
 {{- if $f.Optional}}
         let webrpc_pval = match &{{$f.Expr}} {
             ::std::option::Option::Some(webrpc_v) => {{template "clientRestFormat" (dict "Expr" "webrpc_v" "Type" $f.Type)}},
@@ -91,26 +117,26 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- if not $hasBody}}
 {{- $hasQuery := false -}}
 {{- range $_, $f := $reqFields -}}
-  {{- if not (exists $inPath $f.Wire) -}}
+  {{- if and (ne $f.Wire "-") (not (exists $inPath $f.Wire)) -}}
     {{- $hasQuery = true -}}
   {{- end -}}
 {{- end -}}
 {{- if $hasQuery}}
         let mut webrpc_has_query = false;
 {{- range $_, $f := $reqFields -}}
-{{- if not (exists $inPath $f.Wire)}}
+{{- if and (ne $f.Wire "-") (not (exists $inPath $f.Wire))}}
 {{- $r := dict -}}
 {{- template "rustResolve" (dict "Type" $f.Type "Out" $r) -}}
 {{- $rt := get $r "v" -}}
 {{- if isListType $rt -}}
 {{- if $f.Optional}}
         if let ::std::option::Option::Some(webrpc_vs) = &{{$f.Expr}} {
-            for webrpc_v in webrpc_vs {
+            for webrpc_v in webrpc_vs.iter() {
                 webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, {{template "rustStr" $f.Wire}}, &{{template "clientRestFormat" (dict "Expr" "webrpc_v" "Type" $rt.List.Elem)}});
             }
         }
 {{- else}}
-        for webrpc_v in &{{$f.Expr}} {
+        for webrpc_v in {{$f.Expr}}.iter() {
             webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, {{template "rustStr" $f.Wire}}, &{{template "clientRestFormat" (dict "Expr" "webrpc_v" "Type" $rt.List.Elem)}});
         }
 {{- end -}}
@@ -127,18 +153,18 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- end}}
 {{- end -}}
 {{- end}}
-{{- if $hasBodyFields}}
+{{- if $hasSerializedBody}}
         let webrpc_req_body = ::serde_json::to_vec(&WebrpcRestBody {
 {{- range $_, $f := $reqFields -}}
-{{- if not (exists $inPath $f.Wire)}}
-            {{$f.Ident}}: {{if $f.Optional}}{{$f.Expr}}.as_ref(){{else}}&{{$f.Expr}}{{end}},
+{{- if and (ne $f.Wire "-") (not (exists $inPath $f.Wire))}}
+            {{$f.Ident}}: {{if and $f.Optional (not $f.Recursive)}}{{$f.Expr}}.as_ref(){{else}}&{{$f.Expr}}{{end}},
 {{- end -}}
 {{- end}}
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), {{gt (len $method.Outputs) 0}}).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), {{$isBodyless}}, {{gt (len $method.Outputs) 0}}).await?;
 {{- else}}
-        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, ::std::option::Option::None, {{gt (len $method.Outputs) 0}}).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, ::std::option::Option::None, {{$isBodyless}}, {{gt (len $method.Outputs) 0}}).await?;
 {{- end}}
 {{- if eq (len $method.Outputs) 0}}
         let _ = webrpc_resp;
@@ -151,7 +177,7 @@ webrpc_rest_format_enum(&{{.Expr}})?
         }
 {{- else}}
         match webrpc_resp {
-            ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
+            ::std::option::Option::None => ::std::result::Result::Ok({{if eq (len $method.Outputs) 1}}::std::default::Default::default(){{else}}({{range $i, $_ := $method.Outputs}}{{if $i}}, {{end}}::std::default::Default::default(){{end}}){{end}}),
             ::std::option::Option::Some(webrpc_body) => {
                 let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
 {{- if eq (len $method.Outputs) 1}}
@@ -212,7 +238,8 @@ async fn webrpc_call_rest<T: Transport>(
     base_url: &str,
     path: &str,
     body: ::std::option::Option<::std::vec::Vec<u8>>,
-    read_body: bool,
+    bodyless: bool,
+    has_outputs: bool,
 ) -> ::std::result::Result<::std::option::Option<::bytes::Bytes>, WebrpcError> {
     let http_method = ::http::Method::from_bytes(method.as_bytes())
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
@@ -239,12 +266,6 @@ async fn webrpc_call_rest<T: Transport>(
     if status == ::http::StatusCode::NO_CONTENT || status == ::http::StatusCode::RESET_CONTENT {
         return ::std::result::Result::Ok(::std::option::Option::None);
     }
-    if !status.is_success() {
-        return ::std::result::Result::Err(webrpc_read_error_response(response).await);
-    }
-    if !read_body {
-        return ::std::result::Result::Ok(::std::option::Option::None);
-    }
     let bytes = ::http_body_util::BodyExt::collect(response.into_body())
         .await
         .map_err(|err| {
@@ -252,6 +273,21 @@ async fn webrpc_call_rest<T: Transport>(
             WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to read response body: {err}"))
         })?
         .to_bytes();
+    if !status.is_success() {
+        let mut err: WebrpcError = ::serde_json::from_slice(&bytes)
+            .map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}")))?;
+        let err = match err.cause.take() {
+            ::std::option::Option::Some(cause) if !cause.is_empty() => err.with_cause(cause),
+            other => {
+                err.cause = other;
+                err
+            }
+        };
+        return ::std::result::Result::Err(err);
+    }
+    if !has_outputs || (bodyless && bytes.is_empty()) {
+        return ::std::result::Result::Ok(::std::option::Option::None);
+    }
     ::std::result::Result::Ok(::std::option::Option::Some(bytes))
 }
 {{- end -}}
