@@ -1011,18 +1011,20 @@ impl<T: Transport> WireClient<T> {
     pub async fn get_zero(
         &self,
     ) -> ::std::result::Result<self::WireTypes, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "wire", deserialize_with = "webrpc_null_as_default")]
             wire: self::WireTypes,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/GetZero", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/GetZero", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.wire)
     }
     pub async fn echo(
         &self, wire: self::WireTypes,
     ) -> ::std::result::Result<self::WireTypes, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "wire")]
@@ -1033,30 +1035,33 @@ impl<T: Transport> WireClient<T> {
             #[serde(rename = "wire", deserialize_with = "webrpc_null_as_default")]
             wire: self::WireTypes,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/Echo", &WebrpcArgs { wire: &wire }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/Echo", &WebrpcArgs { wire: &wire }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.wire)
     }
     pub async fn echo_succinct(
         &self, req: self::EchoRequest,
     ) -> ::std::result::Result<self::EchoResponse, WebrpcError> {
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/EchoSuccinct", &req, true).await?;
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/EchoSuccinct", &req, true).await?;
         webrpc_from_json::<::std::option::Option<self::EchoResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn fail(
         &self, code: i64,
     ) -> ::std::result::Result<(), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "code")]
             code: &'a i64,
         }
-        webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/Fail", &WebrpcArgs { code: &code }, false).await?;
+        webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/Fail", &WebrpcArgs { code: &code }, false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn new_(
         &self, t: self::T, node: self::Node,
     ) -> ::std::result::Result<(self::T, self::Node), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "t")]
@@ -1071,7 +1076,7 @@ impl<T: Transport> WireClient<T> {
             #[serde(rename = "node", deserialize_with = "webrpc_null_as_default")]
             node: self::Node,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/New", &WebrpcArgs { t: &t, node: &node }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/New", &WebrpcArgs { t: &t, node: &node }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.t, webrpc_ret.node))
     }
@@ -1079,16 +1084,50 @@ impl<T: Transport> WireClient<T> {
 
 type WebrpcBaseUrl = ::std::result::Result<::std::string::String, ::std::string::String>;
 
-// Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
-// the query and fragment are dropped, percent escapes in the path are validated
-// before cleaning, and the path is escaped and loses its empty, "." and ".."
-// segments and its trailing slash. Routes are appended to the result.
-fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
-    if let ::std::option::Option::Some(idx) = base_url.find(['?', '#']) {
-        base_url.truncate(idx);
+fn webrpc_validate_percent_escapes(s: &str) -> ::std::result::Result<(), ::std::string::String> {
+    let bytes = s.as_bytes();
+    let mut idx = 0;
+    while idx < bytes.len() {
+        if bytes[idx] == b'%' {
+            if bytes.get(idx + 1).is_none_or(|b| !b.is_ascii_hexdigit())
+                || bytes.get(idx + 2).is_none_or(|b| !b.is_ascii_hexdigit())
+            {
+                let bad: ::std::string::String = s[idx..].chars().take(3).collect();
+                return ::std::result::Result::Err(::std::format!("invalid URL escape {bad:?} in base URL"));
+            }
+            idx += 3;
+        } else {
+            idx += 1;
+        }
     }
-    // The path starts at the first slash after "scheme://authority".
-    let path_start = base_url.find("://").and_then(|idx| base_url[idx + 3..].find('/').map(|slash| idx + 3 + slash));
+    ::std::result::Result::Ok(())
+}
+
+// Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
+// percent escapes in the fragment, userinfo and path are validated (raw query
+// escapes are accepted, as in Go's url.Parse), the query and fragment are
+// dropped, and the path is escaped and loses its empty, "." and ".." segments
+// and its trailing slash. Routes are appended to the result.
+fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
+    if let ::std::option::Option::Some(frag_idx) = base_url.find('#') {
+        webrpc_validate_percent_escapes(&base_url[frag_idx + 1..])?;
+        base_url.truncate(frag_idx);
+    }
+    if let ::std::option::Option::Some(query_idx) = base_url.find('?') {
+        base_url.truncate(query_idx);
+    }
+    // Validate userinfo (before the last '@' in the authority) if present.
+    let path_start = if let ::std::option::Option::Some(scheme_idx) = base_url.find("://") {
+        let auth_start = scheme_idx + 3;
+        let path_start = base_url[auth_start..].find('/').map(|slash| auth_start + slash);
+        let authority = &base_url[auth_start..path_start.unwrap_or(base_url.len())];
+        if let ::std::option::Option::Some(at_idx) = authority.rfind('@') {
+            webrpc_validate_percent_escapes(&authority[..at_idx])?;
+        }
+        path_start
+    } else {
+        ::std::option::Option::None
+    };
     let ::std::option::Option::Some(path_start) = path_start else {
         while base_url.ends_with('/') {
             base_url.pop();
@@ -1121,21 +1160,8 @@ fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
 // as a space or a non-ASCII letter, is decoded and escaped again as a whole.
 fn webrpc_escape_path(path: &str) -> ::std::result::Result<::std::string::String, ::std::string::String> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    webrpc_validate_percent_escapes(path)?;
     let bytes = path.as_bytes();
-    let mut idx = 0;
-    while idx < bytes.len() {
-        if bytes[idx] == b'%' {
-            if bytes.get(idx + 1).is_none_or(|b| !b.is_ascii_hexdigit())
-                || bytes.get(idx + 2).is_none_or(|b| !b.is_ascii_hexdigit())
-            {
-                let bad: ::std::string::String = path[idx..].chars().take(3).collect();
-                return ::std::result::Result::Err(::std::format!("invalid URL escape {bad:?} in base URL"));
-            }
-            idx += 3;
-        } else {
-            idx += 1;
-        }
-    }
     if bytes.iter().all(|b| b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:@[]%/".contains(b)) {
         return ::std::result::Result::Ok(::std::string::String::from(path));
     }
@@ -1164,13 +1190,16 @@ fn webrpc_escape_path(path: &str) -> ::std::result::Result<::std::string::String
     ::std::result::Result::Ok(escaped)
 }
 
-fn webrpc_build_uri(base_url: &WebrpcBaseUrl, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
-    let base_url = match base_url {
-        ::std::result::Result::Ok(base_url) => base_url.as_str(),
+fn webrpc_check_base_url(base_url: &WebrpcBaseUrl) -> ::std::result::Result<&str, WebrpcError> {
+    match base_url {
+        ::std::result::Result::Ok(base_url) => ::std::result::Result::Ok(base_url.as_str()),
         ::std::result::Result::Err(err) => {
-            return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")));
+            ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))
         }
-    };
+    }
+}
+
+fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
     let uri: ::http::Uri = ::std::format!("{base_url}{path}")
         .parse()
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
@@ -1182,7 +1211,7 @@ fn webrpc_build_uri(base_url: &WebrpcBaseUrl, path: &str) -> ::std::result::Resu
 
 async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     args: &I,
 ) -> ::std::result::Result<::http::Response<T::ResponseBody>, WebrpcError> {
@@ -1250,7 +1279,7 @@ where
 
 async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     args: &I,
     read_body: bool,

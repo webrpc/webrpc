@@ -858,6 +858,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn root(
         &self,
     ) -> ::std::result::Result<bool, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "ok")]
@@ -865,7 +866,7 @@ impl<T: Transport> ServerRestClient<T> {
         }
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/api/v2");
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -877,6 +878,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn get_scalars(
         &self, req: self::Scalars,
     ) -> ::std::result::Result<self::Scalars, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/api/v2/scalars");
         let mut webrpc_has_query = false;
@@ -908,7 +910,7 @@ impl<T: Transport> ServerRestClient<T> {
         }
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "wire_name", &::std::string::String::from(req.wire.as_str()));
         let _ = &req;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::Scalars>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
@@ -917,6 +919,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn get_path(
         &self, i8: i8, u64: u64, f32: f32, flag: bool, kind: self::Kind, region: self::Region, at: ::chrono::DateTime<::chrono::Utc>,
     ) -> ::std::result::Result<(i8, u64, f32, bool, self::Kind, self::Region, ::chrono::DateTime<::chrono::Utc>), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "i8")]
@@ -956,7 +959,7 @@ impl<T: Transport> ServerRestClient<T> {
         webrpc_path.push('/');
         let webrpc_pval = at.to_rfc3339_opts(::chrono::SecondsFormat::AutoSi, true);
         webrpc_push_path_param(&mut webrpc_path, "at", &webrpc_pval)?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok((::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default())),
             ::std::option::Option::Some(webrpc_body) => {
@@ -968,6 +971,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn get_lists(
         &self, ints: ::std::vec::Vec<i32>, kinds: ::std::vec::Vec<self::Kind>, ats: ::std::option::Option<::std::vec::Vec<::chrono::DateTime<::chrono::Utc>>>, blob: Base64Bytes, opt_blob: ::std::option::Option<Base64Bytes>, flags: ::std::option::Option<::std::vec::Vec<bool>>,
     ) -> ::std::result::Result<(::std::vec::Vec<i32>, ::std::vec::Vec<self::Kind>, ::std::option::Option<::std::vec::Vec<::chrono::DateTime<::chrono::Utc>>>, Base64Bytes, ::std::option::Option<Base64Bytes>, ::std::option::Option<::std::vec::Vec<bool>>), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "ints", deserialize_with = "webrpc_null_as_default")]
@@ -1010,7 +1014,7 @@ impl<T: Transport> ServerRestClient<T> {
                 webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "flags", &::std::string::ToString::to_string(&webrpc_v));
             }
         }
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok((::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default())),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1022,6 +1026,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn post_shapes(
         &self, req: self::Shapes,
     ) -> ::std::result::Result<self::Shapes, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "at")]
@@ -1077,7 +1082,7 @@ impl<T: Transport> ServerRestClient<T> {
             r#type: &req.r#type,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::Shapes>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
@@ -1086,6 +1091,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn put_node(
         &self, req: self::Node,
     ) -> ::std::result::Result<self::Node, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "label")]
@@ -1105,7 +1111,7 @@ impl<T: Transport> ServerRestClient<T> {
             children: &req.children,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::Node>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
@@ -1114,6 +1120,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn post_hidden(
         &self, req: self::Hidden,
     ) -> ::std::result::Result<self::Hidden, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "name")]
@@ -1127,7 +1134,7 @@ impl<T: Transport> ServerRestClient<T> {
             name: &req.name,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::Hidden>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
@@ -1136,10 +1143,11 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn get_hidden_only(
         &self, req: self::HiddenOnly,
     ) -> ::std::result::Result<self::HiddenOnly, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/api/v2/hidden");
         let _ = &req;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::HiddenOnly>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
@@ -1148,6 +1156,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn get_thirteen(
         &self, a: u8,
     ) -> ::std::result::Result<(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, ::std::string::String), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "a1")]
@@ -1181,7 +1190,7 @@ impl<T: Transport> ServerRestClient<T> {
         webrpc_path.push_str("/api/v2/thirteen/");
         let webrpc_pval = ::std::string::ToString::to_string(&a);
         webrpc_push_path_param(&mut webrpc_path, "a", &webrpc_pval)?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok((::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default())),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1193,6 +1202,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn delete_empty(
         &self, id: u64,
     ) -> ::std::result::Result<self::Empty, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "empty", deserialize_with = "webrpc_null_as_default")]
@@ -1202,7 +1212,7 @@ impl<T: Transport> ServerRestClient<T> {
         webrpc_path.push_str("/api/v2/empty/");
         let webrpc_pval = ::std::string::ToString::to_string(&id);
         webrpc_push_path_param(&mut webrpc_path, "id", &webrpc_pval)?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "DELETE", &self.base_url, &webrpc_path, ::std::option::Option::None, true, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "DELETE", webrpc_base_url, &webrpc_path, ::std::option::Option::None, true, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1214,33 +1224,37 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn reset(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/api/v2/reset");
-        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::Some(::std::vec::Vec::from(*b"{}")), false, false).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(::std::vec::Vec::from(*b"{}")), false, false).await?;
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
     pub async fn reset_maybe(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/api/v2/reset/maybe");
-        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::Some(::std::vec::Vec::from(*b"{}")), true, false).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(::std::vec::Vec::from(*b"{}")), true, false).await?;
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
     pub async fn reset_content(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/api/v2/reset/content");
-        let webrpc_resp = webrpc_call_rest(&self.transport, "PATCH", &self.base_url, &webrpc_path, ::std::option::Option::Some(::std::vec::Vec::from(*b"{}")), true, false).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "PATCH", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(::std::vec::Vec::from(*b"{}")), true, false).await?;
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
     pub async fn create(
         &self, name: ::std::string::String, node: ::std::option::Option<self::Node>,
     ) -> ::std::result::Result<(u64, ::std::option::Option<self::Node>), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "name")]
@@ -1262,7 +1276,7 @@ impl<T: Transport> ServerRestClient<T> {
             node: node.as_ref(),
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "POST", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok((::std::default::Default::default(), ::std::default::Default::default())),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1274,6 +1288,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn update(
         &self, id: u64, name: ::std::string::String, count: ::std::option::Option<i64>,
     ) -> ::std::result::Result<(u64, ::std::string::String, ::std::option::Option<i64>), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "name")]
@@ -1299,7 +1314,7 @@ impl<T: Transport> ServerRestClient<T> {
             count: count.as_ref(),
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok((::std::default::Default::default(), ::std::default::Default::default(), ::std::default::Default::default())),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1311,6 +1326,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn get_item(
         &self, id: u64, verbose: ::std::option::Option<bool>,
     ) -> ::std::result::Result<(u64, ::std::option::Option<bool>), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "id")]
@@ -1326,7 +1342,7 @@ impl<T: Transport> ServerRestClient<T> {
         if let ::std::option::Option::Some(webrpc_v) = &verbose {
             webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "verbose", &::std::string::ToString::to_string(&webrpc_v));
         }
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok((::std::default::Default::default(), ::std::default::Default::default())),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1338,6 +1354,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn search(
         &self, q: ::std::string::String, limit: ::std::option::Option<u32>,
     ) -> ::std::result::Result<(::std::string::String, ::std::option::Option<u32>), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "q")]
@@ -1359,7 +1376,7 @@ impl<T: Transport> ServerRestClient<T> {
             limit: limit.as_ref(),
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "QUERY", &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "QUERY", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok((::std::default::Default::default(), ::std::default::Default::default())),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1371,6 +1388,7 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn keywords(
         &self, r#type: ::std::string::String, r#match: ::std::string::String,
     ) -> ::std::result::Result<(::std::string::String, ::std::string::String), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "type")]
@@ -1385,7 +1403,7 @@ impl<T: Transport> ServerRestClient<T> {
         webrpc_path.push('/');
         let webrpc_pval = ::std::string::String::from(r#match.as_str());
         webrpc_push_path_param(&mut webrpc_path, "match", &webrpc_pval)?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok((::std::default::Default::default(), ::std::default::Default::default())),
             ::std::option::Option::Some(webrpc_body) => {
@@ -1397,15 +1415,17 @@ impl<T: Transport> ServerRestClient<T> {
     pub async fn panic(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/api/v2/panic");
-        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, false).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, false).await?;
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
     pub async fn rpc(
         &self, id: u64,
     ) -> ::std::result::Result<u64, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "id")]
@@ -1416,7 +1436,7 @@ impl<T: Transport> ServerRestClient<T> {
             #[serde(rename = "id")]
             id: u64,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/api/v2/ServerRest/Rpc", &WebrpcArgs { id: &id }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/api/v2/ServerRest/Rpc", &WebrpcArgs { id: &id }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.id)
     }
@@ -1434,12 +1454,13 @@ impl<T: Transport> PlainClient<T> {
     pub async fn ping(
         &self,
     ) -> ::std::result::Result<bool, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "ok")]
             ok: bool,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/api/v2/Plain/Ping", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/api/v2/Plain/Ping", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.ok)
     }
@@ -1447,16 +1468,50 @@ impl<T: Transport> PlainClient<T> {
 
 type WebrpcBaseUrl = ::std::result::Result<::std::string::String, ::std::string::String>;
 
-// Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
-// the query and fragment are dropped, percent escapes in the path are validated
-// before cleaning, and the path is escaped and loses its empty, "." and ".."
-// segments and its trailing slash. Routes are appended to the result.
-fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
-    if let ::std::option::Option::Some(idx) = base_url.find(['?', '#']) {
-        base_url.truncate(idx);
+fn webrpc_validate_percent_escapes(s: &str) -> ::std::result::Result<(), ::std::string::String> {
+    let bytes = s.as_bytes();
+    let mut idx = 0;
+    while idx < bytes.len() {
+        if bytes[idx] == b'%' {
+            if bytes.get(idx + 1).is_none_or(|b| !b.is_ascii_hexdigit())
+                || bytes.get(idx + 2).is_none_or(|b| !b.is_ascii_hexdigit())
+            {
+                let bad: ::std::string::String = s[idx..].chars().take(3).collect();
+                return ::std::result::Result::Err(::std::format!("invalid URL escape {bad:?} in base URL"));
+            }
+            idx += 3;
+        } else {
+            idx += 1;
+        }
     }
-    // The path starts at the first slash after "scheme://authority".
-    let path_start = base_url.find("://").and_then(|idx| base_url[idx + 3..].find('/').map(|slash| idx + 3 + slash));
+    ::std::result::Result::Ok(())
+}
+
+// Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
+// percent escapes in the fragment, userinfo and path are validated (raw query
+// escapes are accepted, as in Go's url.Parse), the query and fragment are
+// dropped, and the path is escaped and loses its empty, "." and ".." segments
+// and its trailing slash. Routes are appended to the result.
+fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
+    if let ::std::option::Option::Some(frag_idx) = base_url.find('#') {
+        webrpc_validate_percent_escapes(&base_url[frag_idx + 1..])?;
+        base_url.truncate(frag_idx);
+    }
+    if let ::std::option::Option::Some(query_idx) = base_url.find('?') {
+        base_url.truncate(query_idx);
+    }
+    // Validate userinfo (before the last '@' in the authority) if present.
+    let path_start = if let ::std::option::Option::Some(scheme_idx) = base_url.find("://") {
+        let auth_start = scheme_idx + 3;
+        let path_start = base_url[auth_start..].find('/').map(|slash| auth_start + slash);
+        let authority = &base_url[auth_start..path_start.unwrap_or(base_url.len())];
+        if let ::std::option::Option::Some(at_idx) = authority.rfind('@') {
+            webrpc_validate_percent_escapes(&authority[..at_idx])?;
+        }
+        path_start
+    } else {
+        ::std::option::Option::None
+    };
     let ::std::option::Option::Some(path_start) = path_start else {
         while base_url.ends_with('/') {
             base_url.pop();
@@ -1489,21 +1544,8 @@ fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
 // as a space or a non-ASCII letter, is decoded and escaped again as a whole.
 fn webrpc_escape_path(path: &str) -> ::std::result::Result<::std::string::String, ::std::string::String> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    webrpc_validate_percent_escapes(path)?;
     let bytes = path.as_bytes();
-    let mut idx = 0;
-    while idx < bytes.len() {
-        if bytes[idx] == b'%' {
-            if bytes.get(idx + 1).is_none_or(|b| !b.is_ascii_hexdigit())
-                || bytes.get(idx + 2).is_none_or(|b| !b.is_ascii_hexdigit())
-            {
-                let bad: ::std::string::String = path[idx..].chars().take(3).collect();
-                return ::std::result::Result::Err(::std::format!("invalid URL escape {bad:?} in base URL"));
-            }
-            idx += 3;
-        } else {
-            idx += 1;
-        }
-    }
     if bytes.iter().all(|b| b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:@[]%/".contains(b)) {
         return ::std::result::Result::Ok(::std::string::String::from(path));
     }
@@ -1532,13 +1574,16 @@ fn webrpc_escape_path(path: &str) -> ::std::result::Result<::std::string::String
     ::std::result::Result::Ok(escaped)
 }
 
-fn webrpc_build_uri(base_url: &WebrpcBaseUrl, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
-    let base_url = match base_url {
-        ::std::result::Result::Ok(base_url) => base_url.as_str(),
+fn webrpc_check_base_url(base_url: &WebrpcBaseUrl) -> ::std::result::Result<&str, WebrpcError> {
+    match base_url {
+        ::std::result::Result::Ok(base_url) => ::std::result::Result::Ok(base_url.as_str()),
         ::std::result::Result::Err(err) => {
-            return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")));
+            ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))
         }
-    };
+    }
+}
+
+fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
     let uri: ::http::Uri = ::std::format!("{base_url}{path}")
         .parse()
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
@@ -1550,7 +1595,7 @@ fn webrpc_build_uri(base_url: &WebrpcBaseUrl, path: &str) -> ::std::result::Resu
 
 async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     args: &I,
 ) -> ::std::result::Result<::http::Response<T::ResponseBody>, WebrpcError> {
@@ -1618,7 +1663,7 @@ where
 
 async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     args: &I,
     read_body: bool,
@@ -1670,7 +1715,7 @@ fn webrpc_rest_format_enum<T: ::serde::Serialize>(value: &T) -> ::std::result::R
 async fn webrpc_call_rest<T: Transport>(
     transport: &T,
     method: &str,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     body: ::std::option::Option<::std::vec::Vec<u8>>,
     bodyless: bool,

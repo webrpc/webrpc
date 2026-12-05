@@ -326,6 +326,8 @@ async fn base_url_path_is_cleaned_like_go_join_path() {
             "http://h/a%C3%A9%20b/rpc/TestApi/GetEmpty",
         ),
         ("http://h/a%2Fb c", "http://h/a/b%20c/rpc/TestApi/GetEmpty"),
+        // Raw query escapes are accepted as in Go's url.Parse.
+        ("http://h/p?x=%zz", "http://h/p/rpc/TestApi/GetEmpty"),
     ] {
         let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "{}"));
         let client = api::TestApiClient::new(base, SharedCapture(cap.clone()));
@@ -362,6 +364,9 @@ async fn bad_base_urls_fail_with_request_failed() {
         "http://h/bad%2/../good",
         "http://h/bad%",
         "http://h/bad%ZZ/café",
+        "http://user%zz@h/p",
+        "http://h/p#%zz",
+        "http://user:secretpass@h/p?tok=secrettok#%zz",
     ] {
         let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "{}"));
         let client = api::TestApiClient::new(bad, SharedCapture(cap.clone()));
@@ -373,22 +378,21 @@ async fn bad_base_urls_fail_with_request_failed() {
             err.is(&api::WebrpcError::WEBRPC_REQUEST_FAILED),
             "bad URL {bad:?}: got {err}"
         );
+        let cause = err.cause.as_deref().unwrap_or("");
         assert!(
-            err.cause
-                .as_deref()
-                .unwrap_or("")
-                .starts_with("could not build request:"),
+            cause.starts_with("could not build request:"),
             "bad URL {bad:?}: unexpected cause {:?}",
             err.cause
         );
         if bad.contains('%') {
             assert!(
-                err.cause
-                    .as_deref()
-                    .unwrap_or("")
-                    .contains("invalid URL escape"),
+                cause.contains("invalid URL escape"),
                 "bad URL {bad:?}: expected invalid URL escape cause, got {:?}",
                 err.cause
+            );
+            assert!(
+                !cause.contains("secretpass") && !cause.contains("secrettok"),
+                "bad URL {bad:?}: cause must not leak credentials or query token: {cause:?}"
             );
         }
         assert!(

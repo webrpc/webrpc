@@ -369,7 +369,7 @@ service gen
 		// With a REST route in the service, paths are matched by segments.
 		"webrpc_rest_match::<0>(webrpc_segs, webrpc_method == \"POST\", &[\"rpc\", \"gen\", \"Ping\"])",
 		"pub struct genClient<T> {\n",
-		"webrpc_call(&self.transport, &self.base_url, \"/rpc/gen/Ping\", ",
+		"webrpc_call(&self.transport, webrpc_base_url, \"/rpc/gen/Ping\", ",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("generated code does not contain:\n%s", want)
@@ -696,8 +696,18 @@ service Items
 			err:    `rust generator error: succinct stream output of type map<string,string> is not supported (S.Watch); use a named output`,
 		},
 		{
+			name:   "succinct stream output chained map alias",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Inner","type":"map<string,string>"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"Outer","optional":true}]}]}]}`,
+			err:    `rust generator error: succinct stream output of type map<string,string> is not supported (S.Watch); use a named output`,
+		},
+		{
 			name:   "succinct stream output any alias",
 			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Dyn","type":"any"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"Dyn"}]}]}]}`,
+			err:    `rust generator error: succinct stream output of type any is not supported (S.Watch); use a named output`,
+		},
+		{
+			name:   "succinct stream output chained any alias",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Inner","type":"any"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"Outer","optional":true}]}]}]}`,
 			err:    `rust generator error: succinct stream output of type any is not supported (S.Watch); use a named output`,
 		},
 	}

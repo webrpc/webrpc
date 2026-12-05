@@ -219,7 +219,7 @@ where
 
 async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     args: &I,
 ) -> ::std::result::Result<WebrpcStreamReader<T::ResponseBody>, WebrpcError> {

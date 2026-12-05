@@ -523,4 +523,29 @@ async fn malformed_base_url_escape_fails_rest_call_before_transport() {
         cap.captured.lock().unwrap().is_none(),
         "transport must not be called"
     );
+
+    // Stored base URL error must take precedence over method-specific param validation.
+    let cap2 = CaptureTransport::new(StatusCode::OK, "{}");
+    let slug_client =
+        slug_api::ClientRestClient::new("http://h/bad%zz", SharedTransport(cap2.clone()));
+    let err = slug_client
+        .get_slug(".".into(), None)
+        .await
+        .expect_err("malformed base URL must fail before slug validation");
+    assert!(
+        err.is(&slug_api::WebrpcError::WEBRPC_REQUEST_FAILED),
+        "expected WEBRPC_REQUEST_FAILED, got {err}"
+    );
+    assert!(
+        err.cause
+            .as_deref()
+            .unwrap_or("")
+            .contains("invalid URL escape"),
+        "unexpected cause: {:?}",
+        err.cause
+    );
+    assert!(
+        cap2.captured.lock().unwrap().is_none(),
+        "transport must not be called"
+    );
 }

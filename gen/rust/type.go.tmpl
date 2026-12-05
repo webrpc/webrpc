@@ -1,7 +1,25 @@
-{{- /* rustResolve stores in .Out.v the alias-resolved *VarType of .Type. */ -}}
+{{- /* rustResolve stores in .Out.v the alias-resolved *VarType of .Type.
+       When .Aliases (map of alias Name -> *VarType) is provided, it also
+       follows chained aliases in JSON schemas where Type.Type wasn't parsed. */ -}}
 {{- define "rustResolve" -}}
+  {{- $visited := .Visited -}}
+  {{- if not $visited -}}{{- $visited = dict -}}{{- end -}}
   {{- if isAliasType .Type -}}
-    {{- template "rustResolve" (dict "Type" .Type.Alias.Type.Type "Out" .Out) -}}
+    {{- $name := .Type.Alias.Name -}}
+    {{- if exists $visited $name -}}
+      {{- set .Out "v" .Type -}}
+    {{- else -}}
+      {{- set $visited $name true -}}
+      {{- template "rustResolve" (dict "Type" .Type.Alias.Type.Type "Aliases" .Aliases "Visited" $visited "Out" .Out) -}}
+    {{- end -}}
+  {{- else if and .Aliases (exists .Aliases (printf "%v" .Type)) -}}
+    {{- $name := printf "%v" .Type -}}
+    {{- if exists $visited $name -}}
+      {{- set .Out "v" .Type -}}
+    {{- else -}}
+      {{- set $visited $name true -}}
+      {{- template "rustResolve" (dict "Type" (get .Aliases $name) "Aliases" .Aliases "Visited" $visited "Out" .Out) -}}
+    {{- end -}}
   {{- else -}}
     {{- set .Out "v" .Type -}}
   {{- end -}}
@@ -121,14 +139,14 @@
   {{- if in $t "bigint" "timestamp" "null" "file" -}}
     {{- set .Out $t true -}}
   {{- end -}}
-  {{- if isListType .Type -}}
+  {{- if and (isListType .Type) .Type.List -}}
     {{- $b := dict -}}
     {{- template "rustIsBytes" (dict "Type" .Type "Out" $b) -}}
     {{- if get $b "v" -}}
       {{- set .Out "bytes" true -}}
     {{- end -}}
     {{- template "rustScan" (dict "Type" .Type.List.Elem "Out" .Out) -}}
-  {{- else if isMapType .Type -}}
+  {{- else if and (isMapType .Type) .Type.Map -}}
     {{- template "rustScan" (dict "Type" .Type.Map.Key "Out" .Out) -}}
     {{- template "rustScan" (dict "Type" .Type.Map.Value "Out" .Out) -}}
   {{- end -}}

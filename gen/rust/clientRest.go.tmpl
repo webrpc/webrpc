@@ -177,13 +177,13 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- end}}
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
-        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), {{$isBodyless}}, {{gt (len $method.Outputs) 0}}).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), {{$isBodyless}}, {{gt (len $method.Outputs) 0}}).await?;
 {{- else}}
 {{- if and $method.Succinct (eq (len $method.Inputs) 1) (eq (len $shape.Params) 0)}}
         let _ = &req;
 {{- end}}
 {{- /* A route with a body always sends one, as Go does: {} when no field is left for it. */}}
-        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, {{if $hasBody}}::std::option::Option::Some(::std::vec::Vec::from(*b"{}")){{else}}::std::option::Option::None{{end}}, {{$isBodyless}}, {{gt (len $method.Outputs) 0}}).await?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, webrpc_base_url, &webrpc_path, {{if $hasBody}}::std::option::Option::Some(::std::vec::Vec::from(*b"{}")){{else}}::std::option::Option::None{{end}}, {{$isBodyless}}, {{gt (len $method.Outputs) 0}}).await?;
 {{- end}}
 {{- if eq (len $method.Outputs) 0}}
         let _ = webrpc_resp;
@@ -254,7 +254,7 @@ fn webrpc_rest_format_enum<T: ::serde::Serialize>(value: &T) -> ::std::result::R
 async fn webrpc_call_rest<T: Transport>(
     transport: &T,
     method: &str,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     body: ::std::option::Option<::std::vec::Vec<u8>>,
     bodyless: bool,

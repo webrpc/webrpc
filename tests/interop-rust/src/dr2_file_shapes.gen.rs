@@ -1329,31 +1329,67 @@ impl<T: Transport> Dr2FilesClient<T> {
     pub async fn upload_opt_input(
         &self, req: self::UploadReq,
     ) -> ::std::result::Result<self::UploadResp, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let webrpc_json = ::serde_json::to_vec(&req).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let mut webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)> = ::std::vec::Vec::with_capacity(1);
         webrpc_parts.extend([("doc", req.doc)]);
-        let webrpc_body = webrpc_call_upload(&self.transport, &self.base_url, "/rpc/Dr2Files/UploadOptInput", webrpc_json, webrpc_parts, true).await?;
+        let webrpc_body = webrpc_call_upload(&self.transport, webrpc_base_url, "/rpc/Dr2Files/UploadOptInput", webrpc_json, webrpc_parts, true).await?;
         webrpc_from_json::<::std::option::Option<self::UploadResp>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn download_opt_output(
         &self, req: self::DownloadReq,
     ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
-        webrpc_call_download(&self.transport, &self.base_url, "/rpc/Dr2Files/DownloadOptOutput", &req).await
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
+        webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/Dr2Files/DownloadOptOutput", &req).await
     }
 }
 
 type WebrpcBaseUrl = ::std::result::Result<::std::string::String, ::std::string::String>;
 
-// Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
-// the query and fragment are dropped, percent escapes in the path are validated
-// before cleaning, and the path is escaped and loses its empty, "." and ".."
-// segments and its trailing slash. Routes are appended to the result.
-fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
-    if let ::std::option::Option::Some(idx) = base_url.find(['?', '#']) {
-        base_url.truncate(idx);
+fn webrpc_validate_percent_escapes(s: &str) -> ::std::result::Result<(), ::std::string::String> {
+    let bytes = s.as_bytes();
+    let mut idx = 0;
+    while idx < bytes.len() {
+        if bytes[idx] == b'%' {
+            if bytes.get(idx + 1).is_none_or(|b| !b.is_ascii_hexdigit())
+                || bytes.get(idx + 2).is_none_or(|b| !b.is_ascii_hexdigit())
+            {
+                let bad: ::std::string::String = s[idx..].chars().take(3).collect();
+                return ::std::result::Result::Err(::std::format!("invalid URL escape {bad:?} in base URL"));
+            }
+            idx += 3;
+        } else {
+            idx += 1;
+        }
     }
-    // The path starts at the first slash after "scheme://authority".
-    let path_start = base_url.find("://").and_then(|idx| base_url[idx + 3..].find('/').map(|slash| idx + 3 + slash));
+    ::std::result::Result::Ok(())
+}
+
+// Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
+// percent escapes in the fragment, userinfo and path are validated (raw query
+// escapes are accepted, as in Go's url.Parse), the query and fragment are
+// dropped, and the path is escaped and loses its empty, "." and ".." segments
+// and its trailing slash. Routes are appended to the result.
+fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
+    if let ::std::option::Option::Some(frag_idx) = base_url.find('#') {
+        webrpc_validate_percent_escapes(&base_url[frag_idx + 1..])?;
+        base_url.truncate(frag_idx);
+    }
+    if let ::std::option::Option::Some(query_idx) = base_url.find('?') {
+        base_url.truncate(query_idx);
+    }
+    // Validate userinfo (before the last '@' in the authority) if present.
+    let path_start = if let ::std::option::Option::Some(scheme_idx) = base_url.find("://") {
+        let auth_start = scheme_idx + 3;
+        let path_start = base_url[auth_start..].find('/').map(|slash| auth_start + slash);
+        let authority = &base_url[auth_start..path_start.unwrap_or(base_url.len())];
+        if let ::std::option::Option::Some(at_idx) = authority.rfind('@') {
+            webrpc_validate_percent_escapes(&authority[..at_idx])?;
+        }
+        path_start
+    } else {
+        ::std::option::Option::None
+    };
     let ::std::option::Option::Some(path_start) = path_start else {
         while base_url.ends_with('/') {
             base_url.pop();
@@ -1386,21 +1422,8 @@ fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
 // as a space or a non-ASCII letter, is decoded and escaped again as a whole.
 fn webrpc_escape_path(path: &str) -> ::std::result::Result<::std::string::String, ::std::string::String> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    webrpc_validate_percent_escapes(path)?;
     let bytes = path.as_bytes();
-    let mut idx = 0;
-    while idx < bytes.len() {
-        if bytes[idx] == b'%' {
-            if bytes.get(idx + 1).is_none_or(|b| !b.is_ascii_hexdigit())
-                || bytes.get(idx + 2).is_none_or(|b| !b.is_ascii_hexdigit())
-            {
-                let bad: ::std::string::String = path[idx..].chars().take(3).collect();
-                return ::std::result::Result::Err(::std::format!("invalid URL escape {bad:?} in base URL"));
-            }
-            idx += 3;
-        } else {
-            idx += 1;
-        }
-    }
     if bytes.iter().all(|b| b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:@[]%/".contains(b)) {
         return ::std::result::Result::Ok(::std::string::String::from(path));
     }
@@ -1429,13 +1452,16 @@ fn webrpc_escape_path(path: &str) -> ::std::result::Result<::std::string::String
     ::std::result::Result::Ok(escaped)
 }
 
-fn webrpc_build_uri(base_url: &WebrpcBaseUrl, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
-    let base_url = match base_url {
-        ::std::result::Result::Ok(base_url) => base_url.as_str(),
+fn webrpc_check_base_url(base_url: &WebrpcBaseUrl) -> ::std::result::Result<&str, WebrpcError> {
+    match base_url {
+        ::std::result::Result::Ok(base_url) => ::std::result::Result::Ok(base_url.as_str()),
         ::std::result::Result::Err(err) => {
-            return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")));
+            ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))
         }
-    };
+    }
+}
+
+fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
     let uri: ::http::Uri = ::std::format!("{base_url}{path}")
         .parse()
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
@@ -1447,7 +1473,7 @@ fn webrpc_build_uri(base_url: &WebrpcBaseUrl, path: &str) -> ::std::result::Resu
 
 async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     args: &I,
 ) -> ::std::result::Result<::http::Response<T::ResponseBody>, WebrpcError> {
@@ -1515,7 +1541,7 @@ where
 
 async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     args: &I,
     read_body: bool,
@@ -1586,7 +1612,7 @@ fn webrpc_build_multipart(
 
 async fn webrpc_send_upload<T: Transport>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     json_body: ::std::vec::Vec<u8>,
     parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
@@ -1606,7 +1632,7 @@ async fn webrpc_send_upload<T: Transport>(
 
 async fn webrpc_call_upload<T: Transport>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     json_body: ::std::vec::Vec<u8>,
     parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
@@ -1783,7 +1809,7 @@ where
 
 async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     args: &I,
 ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
@@ -1796,7 +1822,7 @@ async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
 
 async fn webrpc_call_upload_download<T: Transport>(
     transport: &T,
-    base_url: &WebrpcBaseUrl,
+    base_url: &str,
     path: &str,
     json_body: ::std::vec::Vec<u8>,
     parts: ::std::vec::Vec<(&'static str, WebrpcFile)>,
