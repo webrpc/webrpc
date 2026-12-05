@@ -426,7 +426,8 @@ its trait (`r#gen`), while `genServer`, `genClient` and the route keep the
 name. Generation fails, naming both sides, when two names become
 the same Rust identifier, when a type, error or service name starts with
 `Webrpc`, when an argument or method name starts with `webrpc_`, or when a
-type collides with a generated name.
+type collides with a generated name. A service named `self`, `super`, `crate`
+or `_`, and a stream output named `webrpcError`, also fail generation.
 
 ## Known gaps
 
@@ -460,7 +461,7 @@ type collides with a generated name.
   passes a nil file). An optional `[]file` that is `None` is sent as `[]`
   (Go servers refuse a missing one).
 - REST routes: an empty request body is the default request even when the
-  method has required body fields. On a body route, the client leaves the
+  method has required body fields, as in Go. On a body route, the client leaves the
   fields bound by the URL out of the JSON body; Go sends the whole request.
 - Base URL: for a base path that cleans to `/`, Go's REST client requests
   `//items/1` and Rust requests `/items/1`; a malformed percent escape, which
