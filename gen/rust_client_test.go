@@ -127,11 +127,6 @@ service Items
 		err    string
 	}{
 		{
-			name:   "REST route",
-			schema: base + "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}\n",
-			err:    "rust generator error: REST routes are not supported yet (Items.GetItem)",
-		},
-		{
 			name:   "stream output",
 			schema: base + "  - Watch() => stream (item: Item)\n",
 			err:    "rust generator error: streaming is not supported yet (Items.Watch)",

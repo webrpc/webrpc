@@ -255,14 +255,199 @@ async fn run(url: &str) -> Result<(), String> {
     Ok(())
 }
 
+async fn run_rest(url: &str) -> Result<(), String> {
+    let client = api::TestApiRestClient::new(url, reqwest::Client::new());
+
+    // POST /rpc/items -> 201
+    let created = client
+        .create_item(api::CreateItemRequest {
+            item: api::Item {
+                id: 7,
+                name: "alice".into(),
+            },
+        })
+        .await
+        .map_err(|e| format!("CreateItem: {e}"))?;
+    check("CreateItem", &"alice", &created.item.name.as_str())?;
+
+    // GET /rpc/items/{id}?details=true
+    let got = client
+        .get_item(api::GetItemRequest {
+            id: 7,
+            details: Some(true),
+        })
+        .await
+        .map_err(|e| format!("GetItem: {e}"))?;
+    check("GetItem", &"alice (details)", &got.item.name.as_str())?;
+
+    // GET /rpc/items?tags=a&tags=b&limit=5 (q omitted)
+    let list = client
+        .list_items(api::ListItemsRequest {
+            q: None,
+            tags: vec!["a".into(), "b".into()],
+            limit: 5,
+        })
+        .await
+        .map_err(|e| format!("ListItems: {e}"))?;
+    let want_echo = "q=false tags=[a b] limit=5";
+    if !list.items.iter().any(|i| i.name == want_echo) {
+        return Err(format!(
+            "ListItems: echo item {want_echo:?} not found in {:?}",
+            list.items
+        ));
+    }
+
+    // PUT /rpc/items/{id}
+    let updated = client
+        .update_item(7, "bob".into())
+        .await
+        .map_err(|e| format!("UpdateItem: {e}"))?;
+    check("UpdateItem", &"bob", &updated.name.as_str())?;
+
+    // PATCH /rpc/items/{id} with Some and None
+    let patched = client
+        .patch_item(7, Some("carol".into()))
+        .await
+        .map_err(|e| format!("PatchItem(Some): {e}"))?;
+    check("PatchItem(Some)", &"carol", &patched.name.as_str())?;
+
+    let patched = client
+        .patch_item(7, None)
+        .await
+        .map_err(|e| format!("PatchItem(None): {e}"))?;
+    check("PatchItem(None)", &"carol", &patched.name.as_str())?;
+
+    // QUERY /rpc/items/search
+    let found = client
+        .query_items("carol".into())
+        .await
+        .map_err(|e| format!("QueryItems: {e}"))?;
+    if found.len() != 1 || found[0].name != "carol" {
+        return Err(format!("QueryItems: unexpected {found:?}"));
+    }
+
+    // GET /rpc/items/echo/params
+    let ts: chrono::DateTime<chrono::Utc> = "2026-09-03T12:30:15Z".parse().unwrap();
+    let echo = client
+        .echo_params(
+            "hello world/&?=".into(),
+            -42,
+            true,
+            1.5,
+            ts,
+            api::Status::NotAvailable,
+            vec!["x y".into(), "z".into()],
+            None,
+        )
+        .await
+        .map_err(|e| format!("EchoParams: {e}"))?;
+    let want_params = "str=hello world/&?= num=-42 flag=true fl=1.5 ts=2026-09-03T12:30:15Z status=NOT_AVAILABLE tags=[x y z] opt=<nil>";
+    check("EchoParams", &want_params, &echo.as_str())?;
+
+    // GET /rpc/items/{id}/children/{childId}
+    let child = client
+        .get_child(1, 2)
+        .await
+        .map_err(|e| format!("GetChild: {e}"))?;
+    check("GetChild", &"/items/1/children/2", &child.as_str())?;
+
+    // GET /rpc/items/{id}/status/latest
+    let status = client
+        .get_item_status(7)
+        .await
+        .map_err(|e| format!("GetItemStatus: {e}"))?;
+    check(
+        "GetItemStatus",
+        &"latest status of item 7: carol",
+        &status.as_str(),
+    )?;
+
+    // Non-routed RPC method on REST service
+    let item = client
+        .rpc_method(7)
+        .await
+        .map_err(|e| format!("RpcMethod: {e}"))?;
+    check("RpcMethod", &"carol", &item.name.as_str())?;
+
+    // Canonical GET /rpc/items/lookup/{id}
+    let looked = client
+        .lookup_item(7)
+        .await
+        .map_err(|e| format!("LookupItem: {e}"))?;
+    check("LookupItem", &"carol", &looked.name.as_str())?;
+
+    // Canonical GET /rpc/items/find?q=...
+    let found = client
+        .find_items("carol".into())
+        .await
+        .map_err(|e| format!("FindItems: {e}"))?;
+    if found.len() != 1 || found[0].name != "carol" {
+        return Err(format!("FindItems: unexpected {found:?}"));
+    }
+
+    // PUT /rpc/items (200|201)
+    let upserted = client
+        .upsert_item(api::Item {
+            id: 10,
+            name: "zoe".into(),
+        })
+        .await
+        .map_err(|e| format!("UpsertItem: {e}"))?;
+    check("UpsertItem", &"zoe", &upserted.name.as_str())?;
+
+    // DELETE /rpc/items/{id} (204)
+    client
+        .delete_item(7)
+        .await
+        .map_err(|e| format!("DeleteItem: {e}"))?;
+    if client
+        .get_item(api::GetItemRequest {
+            id: 7,
+            details: None,
+        })
+        .await
+        .is_ok()
+    {
+        return Err("GetItem(7) after DeleteItem should fail".into());
+    }
+
+    // POST /rpc/items/reset (200, no inputs)
+    client
+        .reset_items()
+        .await
+        .map_err(|e| format!("ResetItems: {e}"))?;
+
+    // POST /rpc/items/purge (204, no inputs)
+    client
+        .purge_items()
+        .await
+        .map_err(|e| format!("PurgeItems: {e}"))?;
+
+    println!("RUST REST CLIENT INTEROP OK");
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
-    let Some(url) = env::args().nth(1) else {
-        eprintln!("usage: client <server-url>");
+    let args: Vec<String> = env::args().collect();
+    if args.get(1).map(String::as_str) == Some("-rest") {
+        let Some(url) = args.get(2) else {
+            eprintln!("usage: client -rest <server-url>");
+            return ExitCode::FAILURE;
+        };
+        if let Err(err) = run_rest(url).await {
+            eprintln!("FAIL: {err}");
+            return ExitCode::FAILURE;
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    let Some(url) = args.get(1) else {
+        eprintln!("usage: client [-rest] <server-url>");
         return ExitCode::FAILURE;
     };
 
-    if let Err(err) = run(&url).await {
+    if let Err(err) = run(url).await {
         eprintln!("FAIL: {err}");
         return ExitCode::FAILURE;
     }

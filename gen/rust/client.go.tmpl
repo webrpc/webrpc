@@ -3,15 +3,15 @@
 {{- $opts := .Opts -}}
 {{- $hasUpload := false -}}
 {{- $hasDownload := false -}}
+{{- $hasRest := false -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
-    {{- if MethodHasRoute $method -}}
-      {{- stderrPrintf "rust generator error: REST routes are not supported yet (%s.%s)\n" $service.Name $method.Name -}}
-      {{- exit 1 -}}
-    {{- end -}}
     {{- if $method.StreamOutput -}}
       {{- stderrPrintf "rust generator error: streaming is not supported yet (%s.%s)\n" $service.Name $method.Name -}}
       {{- exit 1 -}}
+    {{- end -}}
+    {{- if MethodHasRoute $method -}}
+      {{- $hasRest = true -}}
     {{- end -}}
     {{- if MethodHasFileUpload $method -}}
       {{- $hasUpload = true -}}
@@ -149,6 +149,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
     }
 {{- range $_, $method := $service.Methods}}
 {{- $path := printf "%s%s/%s" $basepath $service.Name $method.Name}}
+{{- $isRoute := MethodHasRoute $method}}
 {{- $isUpload := MethodHasFileUpload $method}}
 {{- $isDownload := MethodHasFileDownload $method}}
 
@@ -156,6 +157,9 @@ impl<T: Transport> {{$service.Name}}Client<T> {
     pub async fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(
         &self{{template "rustParams" $method}},
     ) -> ::std::result::Result<{{template "rustReturnType" $method}}, WebrpcError> {
+{{- if $isRoute}}
+{{- template "clientRestMethod" (dict "Method" $method)}}
+{{- else}}
 {{- if and (not $method.Succinct) (gt (len $method.Inputs) 0)}}
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
@@ -238,6 +242,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
         ::std::result::Result::Ok(webrpc_ret.{{template "rustIdent" (dict "Name" $out0.Name "Kind" "arg")}})
 {{- else}}
         ::std::result::Result::Ok(({{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}webrpc_ret.{{template "rustIdent" (dict "Name" $out.Name "Kind" "arg")}}{{end}}))
+{{- end}}
 {{- end}}
 {{- end}}
 {{- end}}
@@ -341,4 +346,7 @@ fn webrpc_from_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::res
     ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal JSON response body: {err}")))
 }
 {{- template "clientFileHelpers" (dict "HasUpload" $hasUpload "HasDownload" $hasDownload "Opts" $opts)}}
+{{- if $hasRest}}
+{{- template "clientRestHelpers" (dict "Opts" $opts)}}
+{{- end}}
 {{- end -}}

@@ -27,6 +27,18 @@ GO_SERVER_PORT=9996
 
 echo "Rust client -> Go server"
 "$WEBRPC_TEST" -server -port=$GO_SERVER_PORT -timeout=10m &
-PIDS="$PIDS $!"
+rpc_pid=$!
+PIDS="$PIDS $rpc_pid"
 wait_for_port $GO_SERVER_PORT
 cargo run --locked --bin client -- "http://127.0.0.1:$GO_SERVER_PORT"
+kill "$rpc_pid" 2>/dev/null || true
+wait "$rpc_pid" 2>/dev/null || true
+
+echo "Rust REST client -> Go REST server"
+"$WEBRPC_TEST" -server -rest -port=$GO_SERVER_PORT -timeout=10m &
+rest_pid=$!
+PIDS="$PIDS $rest_pid"
+wait_for_port $GO_SERVER_PORT
+cargo run --locked --bin client -- -rest "http://127.0.0.1:$GO_SERVER_PORT"
+kill "$rest_pid" 2>/dev/null || true
+wait "$rest_pid" 2>/dev/null || true

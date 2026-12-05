@@ -1,0 +1,9 @@
+webrpc = v1
+
+name = client-rest
+version = v0.1.0
+basepath = /rpc
+
+service ClientRest
+  - GetSlug(slug: string, q?: string) => (ok: bool)
+      + GET /slugs/{slug}

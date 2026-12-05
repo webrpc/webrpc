@@ -1,0 +1,257 @@
+{{- /* clientRestEmitValue formats one scalar value expression .Expr of type .Type
+       as a Rust String expression for a REST path or query param. */ -}}
+{{- define "clientRestFormat" -}}
+{{- $r := dict -}}
+{{- template "rustResolve" (dict "Type" .Type "Out" $r) -}}
+{{- $rt := get $r "v" -}}
+{{- if isEnumType $rt -}}
+webrpc_rest_format_enum(&{{.Expr}})?
+{{- else if eq (printf "%v" $rt) "timestamp" -}}
+{{.Expr}}.to_rfc3339_opts(::chrono::SecondsFormat::AutoSi, true)
+{{- else if eq (printf "%v" $rt) "string" -}}
+::std::string::String::from({{.Expr}}.as_str())
+{{- else -}}
+::std::string::ToString::to_string(&{{.Expr}})
+{{- end -}}
+{{- end -}}
+
+{{- /* clientRestMethod emits the body of a REST client method. */ -}}
+{{- define "clientRestMethod" -}}
+{{- $method := .Method -}}
+{{- $route := MethodCanonicalRoute $method -}}
+{{- $shape := RouteShapeOf $route -}}
+{{- $hasBody := RouteHasBody $route -}}
+{{- $hasBodyFields := RouteHasBodyFields $route -}}
+{{- /* Build map of path param wire names for quick lookup. */ -}}
+{{- $inPath := dict -}}
+{{- range $_, $p := $shape.Params -}}
+  {{- set $inPath $p true -}}
+{{- end -}}
+{{- /* Build list of request fields (succinct struct fields or method inputs). */ -}}
+{{- $reqFields := list -}}
+{{- if and $method.Succinct (eq (len $method.Inputs) 1) -}}
+  {{- $in0 := index $method.Inputs 0 -}}
+  {{- range $_, $field := $in0.Type.Struct.Type.Fields -}}
+    {{- $w := dict -}}
+    {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
+    {{- $fident := dict -}}
+    {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $fident) -}}
+    {{- $reqFields = append $reqFields (dict "Wire" (get $w "v") "Ident" (get $fident "v") "Expr" (printf "req.%s" (get $fident "v")) "Type" $field.Type "Optional" $field.Optional "Arg" $field) -}}
+  {{- end -}}
+{{- else -}}
+  {{- range $_, $in := $method.Inputs -}}
+    {{- $aident := dict -}}
+    {{- template "rustEscape" (dict "Name" $in.Name "Kind" "arg" "Out" $aident) -}}
+    {{- $reqFields = append $reqFields (dict "Wire" $in.Name "Ident" (get $aident "v") "Expr" (get $aident "v") "Type" $in.Type "Optional" $in.Optional "Arg" $in) -}}
+  {{- end -}}
+{{- end -}}
+{{- /* Index request fields by wire name for path expansion. */ -}}
+{{- $byWire := dict -}}
+{{- range $_, $f := $reqFields -}}
+  {{- set $byWire $f.Wire $f -}}
+{{- end -}}
+{{- if $hasBodyFields}}
+        #[derive(::serde::Serialize)]
+        struct WebrpcRestBody<'a> {
+{{- range $_, $f := $reqFields -}}
+{{- if not (exists $inPath $f.Wire)}}
+            #[serde(rename = {{template "rustStr" $f.Wire}}{{if $f.Optional}}, skip_serializing_if = "::std::option::Option::is_none"{{end}})]
+            {{$f.Ident}}: {{if $f.Optional}}::std::option::Option<&'a {{template "rustType" (dict "Type" $f.Type)}}>{{else}}&'a {{template "rustType" (dict "Type" $f.Type)}}{{end}},
+{{- end -}}
+{{- end}}
+        }
+{{- end}}
+{{- if and (not $method.Succinct) (gt (len $method.Outputs) 0)}}
+        #[derive(::serde::Deserialize)]
+        struct WebrpcRet {
+{{- range $_, $out := $method.Outputs}}
+{{- template "rustArgField" (dict "Arg" $out "Mode" "de" "Indent" "            ")}}
+{{- end}}
+        }
+{{- end}}
+        let mut webrpc_path = ::std::string::String::new();
+{{- range $i, $param := $shape.Params}}
+{{- $lit := index $shape.Literals $i}}
+{{- $f := get $byWire $param}}
+        webrpc_path.push_str({{template "rustStr" $lit}});
+{{- if $f.Optional}}
+        let webrpc_pval = match &{{$f.Expr}} {
+            ::std::option::Option::Some(webrpc_v) => {{template "clientRestFormat" (dict "Expr" "webrpc_v" "Type" $f.Type)}},
+            ::std::option::Option::None => ::std::string::String::new(),
+        };
+{{- else}}
+        let webrpc_pval = {{template "clientRestFormat" (dict "Expr" $f.Expr "Type" $f.Type)}};
+{{- end}}
+        webrpc_push_path_param(&mut webrpc_path, {{template "rustStr" $param}}, &webrpc_pval)?;
+{{- end}}
+{{- $lastLit := index $shape.Literals (len $shape.Params)}}
+{{- if $lastLit}}
+        webrpc_path.push_str({{template "rustStr" $lastLit}});
+{{- end}}
+{{- if not $hasBody}}
+{{- $hasQuery := false -}}
+{{- range $_, $f := $reqFields -}}
+  {{- if not (exists $inPath $f.Wire) -}}
+    {{- $hasQuery = true -}}
+  {{- end -}}
+{{- end -}}
+{{- if $hasQuery}}
+        let mut webrpc_has_query = false;
+{{- range $_, $f := $reqFields -}}
+{{- if not (exists $inPath $f.Wire)}}
+{{- $r := dict -}}
+{{- template "rustResolve" (dict "Type" $f.Type "Out" $r) -}}
+{{- $rt := get $r "v" -}}
+{{- if isListType $rt -}}
+{{- if $f.Optional}}
+        if let ::std::option::Option::Some(webrpc_vs) = &{{$f.Expr}} {
+            for webrpc_v in webrpc_vs {
+                webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, {{template "rustStr" $f.Wire}}, &{{template "clientRestFormat" (dict "Expr" "webrpc_v" "Type" $rt.List.Elem)}});
+            }
+        }
+{{- else}}
+        for webrpc_v in &{{$f.Expr}} {
+            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, {{template "rustStr" $f.Wire}}, &{{template "clientRestFormat" (dict "Expr" "webrpc_v" "Type" $rt.List.Elem)}});
+        }
+{{- end -}}
+{{- else -}}
+{{- if $f.Optional}}
+        if let ::std::option::Option::Some(webrpc_v) = &{{$f.Expr}} {
+            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, {{template "rustStr" $f.Wire}}, &{{template "clientRestFormat" (dict "Expr" "webrpc_v" "Type" $f.Type)}});
+        }
+{{- else}}
+        webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, {{template "rustStr" $f.Wire}}, &{{template "clientRestFormat" (dict "Expr" $f.Expr "Type" $f.Type)}});
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end}}
+{{- end -}}
+{{- end}}
+{{- if $hasBodyFields}}
+        let webrpc_req_body = ::serde_json::to_vec(&WebrpcRestBody {
+{{- range $_, $f := $reqFields -}}
+{{- if not (exists $inPath $f.Wire)}}
+            {{$f.Ident}}: {{if $f.Optional}}{{$f.Expr}}.as_ref(){{else}}&{{$f.Expr}}{{end}},
+{{- end -}}
+{{- end}}
+        })
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
+        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), {{gt (len $method.Outputs) 0}}).await?;
+{{- else}}
+        let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, ::std::option::Option::None, {{gt (len $method.Outputs) 0}}).await?;
+{{- end}}
+{{- if eq (len $method.Outputs) 0}}
+        let _ = webrpc_resp;
+        ::std::result::Result::Ok(())
+{{- else if $method.Succinct}}
+{{- $out0 := index $method.Outputs 0}}
+        match webrpc_resp {
+            ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
+            ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
+        }
+{{- else}}
+        match webrpc_resp {
+            ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
+            ::std::option::Option::Some(webrpc_body) => {
+                let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
+{{- if eq (len $method.Outputs) 1}}
+{{- $out0 := index $method.Outputs 0}}
+                ::std::result::Result::Ok(webrpc_ret.{{template "rustIdent" (dict "Name" $out0.Name "Kind" "arg")}})
+{{- else}}
+                ::std::result::Result::Ok(({{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}webrpc_ret.{{template "rustIdent" (dict "Name" $out.Name "Kind" "arg")}}{{end}}))
+{{- end}}
+            }
+        }
+{{- end}}
+{{- end -}}
+
+{{- define "clientRestHelpers" -}}
+{{- $opts := .Opts -}}
+
+fn webrpc_percent_encode(input: &str) -> ::std::string::String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = ::std::string::String::with_capacity(input.len());
+    for b in input.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }
+    }
+    out
+}
+
+fn webrpc_push_path_param(path: &mut ::std::string::String, name: &str, value: &str) -> ::std::result::Result<(), WebrpcError> {
+    if value.is_empty() || value == "." || value == ".." {
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("invalid path param '{name}': {value:?}")));
+    }
+    path.push_str(&webrpc_percent_encode(value));
+    ::std::result::Result::Ok(())
+}
+
+fn webrpc_push_query(path: &mut ::std::string::String, has_query: &mut bool, key: &str, value: &str) {
+    path.push(if *has_query { '&' } else { '?' });
+    *has_query = true;
+    path.push_str(&webrpc_percent_encode(key));
+    path.push('=');
+    path.push_str(&webrpc_percent_encode(value));
+}
+
+fn webrpc_rest_format_enum<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::std::string::String, WebrpcError> {
+    let json = ::serde_json::to_string(value)
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal URL param: {err}")))?;
+    ::serde_json::from_str(&json)
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal URL param: {err}")))
+}
+
+async fn webrpc_call_rest<T: Transport>(
+    transport: &T,
+    method: &str,
+    base_url: &str,
+    path: &str,
+    body: ::std::option::Option<::std::vec::Vec<u8>>,
+    read_body: bool,
+) -> ::std::result::Result<::std::option::Option<::bytes::Bytes>, WebrpcError> {
+    let http_method = ::http::Method::from_bytes(method.as_bytes())
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
+    let uri = webrpc_build_uri(base_url, path)?;
+    let mut builder = ::http::Request::builder()
+        .method(http_method)
+        .uri(uri)
+        .header(::http::header::ACCEPT, "application/json");
+{{- if $opts.webrpcHeader}}
+    builder = builder.header(WEBRPC_HEADER, WEBRPC_HEADER_VALUE);
+{{- end}}
+    let req_body = match body {
+        ::std::option::Option::Some(bytes) => {
+            builder = builder.header(::http::header::CONTENT_TYPE, "application/json");
+            RequestBody { inner: WebrpcRequestBodyInner::Full(::std::option::Option::Some(::bytes::Bytes::from(bytes))) }
+        }
+        ::std::option::Option::None => RequestBody { inner: WebrpcRequestBodyInner::Full(::std::option::Option::None) },
+    };
+    let request = builder
+        .body(req_body)
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
+    let response = transport.send(request).await.map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(err))?;
+    let status = response.status();
+    if status == ::http::StatusCode::NO_CONTENT || status == ::http::StatusCode::RESET_CONTENT {
+        return ::std::result::Result::Ok(::std::option::Option::None);
+    }
+    if !status.is_success() {
+        return ::std::result::Result::Err(webrpc_read_error_response(response).await);
+    }
+    if !read_body {
+        return ::std::result::Result::Ok(::std::option::Option::None);
+    }
+    let bytes = ::http_body_util::BodyExt::collect(response.into_body())
+        .await
+        .map_err(|err| {
+            let err: BoxError = err.into();
+            WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to read response body: {err}"))
+        })?
+        .to_bytes();
+    ::std::result::Result::Ok(::std::option::Option::Some(bytes))
+}
+{{- end -}}
