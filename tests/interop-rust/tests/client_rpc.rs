@@ -284,7 +284,7 @@ async fn bad_base_urls_fail_with_request_failed() {
 }
 
 #[tokio::test]
-async fn zero_output_ignores_any_2xx_body_including_204() {
+async fn zero_output_ignores_any_2xx_body_including_204_and_unreadable_body() {
     for (status, body) in [
         (StatusCode::NO_CONTENT, ""),
         (StatusCode::OK, "not even json"),
@@ -297,6 +297,30 @@ async fn zero_output_ignores_any_2xx_body_including_204() {
             .await
             .expect("zero-output 2xx must succeed");
     }
+
+    // Successful no-output call must not read the response body.
+    let client = api::TestApiClient::new(
+        "http://127.0.0.1:9996",
+        CaptureTransport::body_err(StatusCode::OK, "reset by peer"),
+    );
+    client
+        .get_empty()
+        .await
+        .expect("zero-output 2xx must not fail on unreadable body");
+
+    // Non-2xx no-output call must still read the error body.
+    let client = api::TestApiClient::new(
+        "http://127.0.0.1:9996",
+        CaptureTransport::body_err(StatusCode::INTERNAL_SERVER_ERROR, "reset by peer"),
+    );
+    let err = client.get_empty().await.unwrap_err();
+    assert!(err.is(&api::WebrpcError::WEBRPC_BAD_RESPONSE));
+    assert!(
+        err.cause
+            .as_deref()
+            .unwrap_or("")
+            .starts_with("failed to read response body:")
+    );
 }
 
 #[tokio::test]
@@ -343,12 +367,12 @@ async fn error_table_transport_body_server_and_decode_failures() {
     assert_eq!(err.cause.as_deref(), Some("connection refused"));
     assert_eq!(err.source().unwrap().to_string(), "connection refused");
 
-    // Response body read error -> WEBRPC_BAD_RESPONSE.
+    // Response body read error on a method with outputs -> WEBRPC_BAD_RESPONSE.
     let client = api::TestApiClient::new(
         "http://127.0.0.1:9996",
         CaptureTransport::body_err(StatusCode::OK, "reset by peer"),
     );
-    let err = client.get_empty().await.unwrap_err();
+    let err = client.get_one().await.unwrap_err();
     assert!(err.is(&api::WebrpcError::WEBRPC_BAD_RESPONSE));
     assert!(
         err.cause
@@ -357,7 +381,7 @@ async fn error_table_transport_body_server_and_decode_failures() {
             .starts_with("failed to read response body:")
     );
 
-    // Non-2xx with valid webrpc error (known code).
+    // Non-2xx with valid webrpc error (known code and cause restores source()).
     let server_err = json!({
         "error": "UserNotFound",
         "code": 200,
@@ -373,6 +397,26 @@ async fn error_table_transport_body_server_and_decode_failures() {
     assert!(err.is(&api::WebrpcError::USER_NOT_FOUND));
     assert_eq!(err.kind(), Some(api::WebrpcErrorKind::UserNotFound));
     assert_eq!(err.cause.as_deref(), Some("id 7"));
+    assert_eq!(
+        err.source().map(ToString::to_string).as_deref(),
+        Some("id 7")
+    );
+
+    // Non-2xx without cause leaves source() as None.
+    let server_err_no_cause = json!({
+        "error": "UserNotFound",
+        "code": 200,
+        "msg": "user not found",
+        "status": 404
+    });
+    let client = api::TestApiClient::new(
+        "http://127.0.0.1:9996",
+        CaptureTransport::ok(StatusCode::NOT_FOUND, server_err_no_cause.to_string()),
+    );
+    let err = client.get_one().await.unwrap_err();
+    assert!(err.is(&api::WebrpcError::USER_NOT_FOUND));
+    assert_eq!(err.cause, None);
+    assert!(err.source().is_none());
 
     // Non-2xx with unknown 64-bit code is kept as-is.
     let unknown_err = json!({

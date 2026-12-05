@@ -662,7 +662,7 @@ impl<T: Transport> WireClient<T> {
             #[serde(rename = "wire", deserialize_with = "webrpc_null_as_default")]
             wire: self::WireTypes,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/GetZero", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/GetZero", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
         let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.wire)
     }
@@ -680,7 +680,7 @@ impl<T: Transport> WireClient<T> {
             #[serde(rename = "wire", deserialize_with = "webrpc_null_as_default")]
             wire: self::WireTypes,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/Echo", &WebrpcArgs { wire: &wire }).await?;
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/Echo", &WebrpcArgs { wire: &wire }, true).await?;
         let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.wire)
     }
@@ -688,7 +688,7 @@ impl<T: Transport> WireClient<T> {
         &self,
         req: self::EchoRequest,
     ) -> ::std::result::Result<self::EchoResponse, WebrpcError> {
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/EchoSuccinct", &req).await?;
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/EchoSuccinct", &req, true).await?;
         webrpc_from_json::<::std::option::Option<self::EchoResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn fail(
@@ -700,7 +700,7 @@ impl<T: Transport> WireClient<T> {
             #[serde(rename = "code")]
             code: &'a i64,
         }
-        webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/Fail", &WebrpcArgs { code: &code }).await?;
+        webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/Fail", &WebrpcArgs { code: &code }, false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn new_(
@@ -722,7 +722,7 @@ impl<T: Transport> WireClient<T> {
             #[serde(rename = "node", deserialize_with = "webrpc_null_as_default")]
             node: self::Node,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/New", &WebrpcArgs { t: &t, node: &node }).await?;
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/Wire/New", &WebrpcArgs { t: &t, node: &node }, true).await?;
         let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.t, webrpc_ret.node))
     }
@@ -733,6 +733,7 @@ async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
     base_url: &str,
     path: &str,
     args: &I,
+    read_body: bool,
 ) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
     let body = ::serde_json::to_vec(args).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
     let uri: ::http::Uri = ::std::format!("{base_url}{path}")
@@ -751,6 +752,9 @@ async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
     let response = transport.send(request).await.map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(err))?;
     let status = response.status();
+    if status.is_success() && !read_body {
+        return ::std::result::Result::Ok(::bytes::Bytes::new());
+    }
     let body = ::http_body_util::BodyExt::collect(response.into_body())
         .await
         .map_err(|err| {
@@ -759,7 +763,14 @@ async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
         })?
         .to_bytes();
     if !status.is_success() {
-        let err: WebrpcError = ::serde_json::from_slice(&body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}")))?;
+        let mut err: WebrpcError = ::serde_json::from_slice(&body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}")))?;
+        let err = match err.cause.take() {
+            ::std::option::Option::Some(cause) if !cause.is_empty() => err.with_cause(cause),
+            other => {
+                err.cause = other;
+                err
+            }
+        };
         return ::std::result::Result::Err(err);
     }
     ::std::result::Result::Ok(body)

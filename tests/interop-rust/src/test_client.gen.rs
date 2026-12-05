@@ -436,13 +436,13 @@ impl<T: Transport> TestApiClient<T> {
     pub async fn get_empty(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
-        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetEmpty", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetEmpty", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn get_error(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
-        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetError", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetError", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn get_one(
@@ -453,7 +453,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "one", deserialize_with = "webrpc_null_as_default")]
             one: self::Simple,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetOne", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetOne", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
         let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.one)
     }
@@ -466,7 +466,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "one")]
             one: &'a self::Simple,
         }
-        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/SendOne", &WebrpcArgs { one: &one }).await?;
+        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/SendOne", &WebrpcArgs { one: &one }, false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn get_multi(
@@ -481,7 +481,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "three", deserialize_with = "webrpc_null_as_default")]
             three: self::Simple,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetMulti", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetMulti", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
         let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.one, webrpc_ret.two, webrpc_ret.three))
     }
@@ -500,7 +500,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "three")]
             three: &'a self::Simple,
         }
-        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/SendMulti", &WebrpcArgs { one: &one, two: &two, three: &three }).await?;
+        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/SendMulti", &WebrpcArgs { one: &one, two: &two, three: &three }, false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn get_complex(
@@ -511,7 +511,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "complex", deserialize_with = "webrpc_null_as_default")]
             complex: self::Complex,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetComplex", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetComplex", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
         let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.complex)
     }
@@ -524,7 +524,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "complex")]
             complex: &'a self::Complex,
         }
-        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/SendComplex", &WebrpcArgs { complex: &complex }).await?;
+        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/SendComplex", &WebrpcArgs { complex: &complex }, false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn get_enum_list(
@@ -535,7 +535,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "list", deserialize_with = "webrpc_null_as_default")]
             list: ::std::vec::Vec<self::Status>,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetEnumList", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetEnumList", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
         let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.list)
     }
@@ -547,7 +547,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "map", deserialize_with = "webrpc_null_as_default")]
             map: ::std::collections::BTreeMap<self::Access, u64>,
         }
-        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetEnumMap", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetEnumMap", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
         let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.map)
     }
@@ -561,7 +561,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "code")]
             code: &'a i64,
         }
-        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetSchemaError", &WebrpcArgs { code: &code }).await?;
+        webrpc_call(&self.transport, &self.base_url, "/rpc/TestApi/GetSchemaError", &WebrpcArgs { code: &code }, false).await?;
         ::std::result::Result::Ok(())
     }
 }
@@ -571,6 +571,7 @@ async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
     base_url: &str,
     path: &str,
     args: &I,
+    read_body: bool,
 ) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
     let body = ::serde_json::to_vec(args).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
     let uri: ::http::Uri = ::std::format!("{base_url}{path}")
@@ -589,6 +590,9 @@ async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
     let response = transport.send(request).await.map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(err))?;
     let status = response.status();
+    if status.is_success() && !read_body {
+        return ::std::result::Result::Ok(::bytes::Bytes::new());
+    }
     let body = ::http_body_util::BodyExt::collect(response.into_body())
         .await
         .map_err(|err| {
@@ -597,7 +601,14 @@ async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
         })?
         .to_bytes();
     if !status.is_success() {
-        let err: WebrpcError = ::serde_json::from_slice(&body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}")))?;
+        let mut err: WebrpcError = ::serde_json::from_slice(&body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}")))?;
+        let err = match err.cause.take() {
+            ::std::option::Option::Some(cause) if !cause.is_empty() => err.with_cause(cause),
+            other => {
+                err.cause = other;
+                err
+            }
+        };
         return ::std::result::Result::Err(err);
     }
     ::std::result::Result::Ok(body)
