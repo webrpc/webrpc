@@ -546,18 +546,36 @@ async fn download_content_disposition_forms_missing_header_and_error() {
     assert_eq!(file.size, None);
     assert_eq!(file.body.bytes().await.unwrap().as_ref(), b"raw");
 
-    // 5. Unparseable Content-Disposition -> None.
+    // 5. Unparseable Content-Disposition headers -> None.
+    for bad in [
+        "inline; filename=\"unterminated",
+        "inline; filename=\"first.txt\"; filename=\"second.txt\"",
+        "inline; bare; filename=\"ok.txt\"",
+        "inline; bad key=1; filename=\"ok.txt\"",
+        "; filename=\"ok.txt\"",
+    ] {
+        let cap = CaptureTransport::with_response(
+            StatusCode::OK,
+            vec![(header::CONTENT_DISPOSITION, HeaderValue::from_static(bad))],
+            "raw",
+        );
+        let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
+        let file = client.download("x".into()).await.unwrap();
+        assert_eq!(file.name, None, "header {bad:?} must give None");
+    }
+
+    // 5b. Syntactically valid filename* with bad percent encoding falls back to filename.
     let cap = CaptureTransport::with_response(
         StatusCode::OK,
         vec![(
             header::CONTENT_DISPOSITION,
-            HeaderValue::from_static("inline; filename=\"unterminated"),
+            HeaderValue::from_static("inline; filename=\"fallback.txt\"; filename*=UTF-8''%ZZbad"),
         )],
         "raw",
     );
     let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
     let file = client.download("x".into()).await.unwrap();
-    assert_eq!(file.name, None);
+    assert_eq!(file.name.as_deref(), Some("fallback.txt"));
 
     // 6. Non-2xx error status decoded as WebrpcError with source().
     let err_json = json!({
@@ -582,5 +600,152 @@ async fn download_content_disposition_forms_missing_header_and_error() {
     assert_eq!(
         err.source().map(ToString::to_string).as_deref(),
         Some("missing file")
+    );
+}
+
+#[tokio::test]
+async fn optional_download_and_echo_return_some_file() {
+    // DownloadOpt with zero-byte body still returns Some(file).
+    let cap = CaptureTransport::with_response(
+        StatusCode::OK,
+        vec![(
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_static("inline; filename=\"empty.bin\""),
+        )],
+        "",
+    );
+    let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
+    let file = client
+        .download_opt("empty".into())
+        .await
+        .unwrap()
+        .expect("optional download returns Some");
+    assert_eq!(file.name.as_deref(), Some("empty.bin"));
+    assert_eq!(file.body.bytes().await.unwrap().as_ref(), b"");
+
+    // EchoOpt returns Some(file).
+    let cap = CaptureTransport::with_response(
+        StatusCode::OK,
+        vec![(
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_static("inline; filename=\"echo.bin\""),
+        )],
+        "echoed",
+    );
+    let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
+    let file = client
+        .echo_opt(api::WebrpcFile {
+            name: Some("in.bin".into()),
+            content_type: None,
+            size: None,
+            body: api::FileBody::from_bytes("in"),
+        })
+        .await
+        .unwrap()
+        .expect("optional echo returns Some");
+    assert_eq!(file.name.as_deref(), Some("echo.bin"));
+    assert_eq!(file.body.bytes().await.unwrap().as_ref(), b"echoed");
+}
+
+struct FrameCheckTransport {
+    trailer_count: Arc<Mutex<usize>>,
+    captured_body: Arc<Mutex<Vec<u8>>>,
+    captured_ct: Arc<Mutex<String>>,
+}
+
+impl api::Transport for FrameCheckTransport {
+    type ResponseBody = ChunkBody;
+
+    async fn send(
+        &self,
+        request: Request<api::RequestBody>,
+    ) -> Result<Response<Self::ResponseBody>, api::BoxError> {
+        let (parts, mut body) = request.into_parts();
+        *self.captured_ct.lock().unwrap() = parts
+            .headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_owned();
+        let mut all = Vec::new();
+        while let Some(frame) = body.frame().await {
+            let frame = frame?;
+            if frame.is_trailers() {
+                *self.trailer_count.lock().unwrap() += 1;
+            }
+            if let Ok(data) = frame.into_data() {
+                all.extend_from_slice(&data);
+            }
+        }
+        *self.captured_body.lock().unwrap() = all;
+        let mut chunks = VecDeque::new();
+        chunks.push_back(Ok(Bytes::from_static(br#"{"ok":true}"#)));
+        Ok(Response::new(ChunkBody(chunks)))
+    }
+}
+
+#[tokio::test]
+async fn upload_strips_inner_file_trailers_and_continues_to_next_part() {
+    let trailer_count = Arc::new(Mutex::new(0));
+    let captured_body = Arc::new(Mutex::new(Vec::new()));
+    let captured_ct = Arc::new(Mutex::new(String::new()));
+    let transport = FrameCheckTransport {
+        trailer_count: trailer_count.clone(),
+        captured_body: captured_body.clone(),
+        captured_ct: captured_ct.clone(),
+    };
+    let client = api::ClientFilesClient::new("http://127.0.0.1:9996", transport);
+
+    let mut trailers = HeaderMap::new();
+    trailers.insert(
+        HeaderName::from_static("x-checksum"),
+        HeaderValue::from_static("abc123"),
+    );
+    let trailed_body = http_body_util::Full::new(Bytes::from_static(b"first-part"))
+        .with_trailers(async move { Some(Ok(trailers)) });
+
+    let ok = client
+        .upload_many(vec![
+            api::WebrpcFile {
+                name: Some("first.bin".into()),
+                content_type: None,
+                size: None,
+                body: api::FileBody::from_body(trailed_body),
+            },
+            api::WebrpcFile {
+                name: Some("second.bin".into()),
+                content_type: None,
+                size: None,
+                body: api::FileBody::from_bytes("second-part"),
+            },
+        ])
+        .await
+        .unwrap();
+    assert!(ok);
+    assert_eq!(
+        *trailer_count.lock().unwrap(),
+        0,
+        "RequestBody must not forward inner trailers"
+    );
+
+    let ct = captured_ct.lock().unwrap().clone();
+    let b = boundary_from(&ct);
+    let expected = format!(
+        "--{b}\r\n\
+Content-Disposition: form-data; name=\"json\"\r\n\r\n\
+{{\"files\":[null,null]}}\r\n\
+--{b}\r\n\
+Content-Disposition: form-data; name=\"files\"; filename=\"first.bin\"\r\n\
+Content-Type: application/octet-stream\r\n\r\n\
+first-part\r\n\
+--{b}\r\n\
+Content-Disposition: form-data; name=\"files\"; filename=\"second.bin\"\r\n\
+Content-Type: application/octet-stream\r\n\r\n\
+second-part\r\n\
+--{b}--\r\n"
+    );
+    assert_eq!(
+        captured_body.lock().unwrap().as_slice(),
+        expected.as_bytes()
     );
 }

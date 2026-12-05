@@ -19,4 +19,6 @@ service ClientFiles
   - UploadOptional(opt?: file, list?: []file) => (ok: bool)
   - UploadSuccinct(SuccinctUpload) => (SuccinctUploadResponse)
   - Download(name: string) => (data: file)
+  - DownloadOpt(name: string) => (data?: file)
   - Echo(data: file) => (data: file)
+  - EchoOpt(data: file) => (result?: file)

@@ -229,6 +229,18 @@ fn webrpc_parse_quoted_string(s: &str) -> ::std::option::Option<::std::string::S
     ::std::option::Option::Some(out)
 }
 
+fn webrpc_is_mime_token(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes().all(|b| {
+            b > 0x20
+                && b < 0x7f
+                && !matches!(
+                    b,
+                    b'(' | b')' | b'<' | b'>' | b'@' | b',' | b';' | b':' | b'\\' | b'"' | b'/' | b'[' | b']' | b'?' | b'='
+                )
+        })
+}
+
 fn webrpc_parse_content_disposition(header: &str) -> ::std::option::Option<::std::string::String> {
     let mut segments = ::std::vec::Vec::new();
     let mut start = 0;
@@ -248,46 +260,55 @@ fn webrpc_parse_content_disposition(header: &str) -> ::std::option::Option<::std
             start = idx + 1;
         }
     }
-    if in_quotes {
+    if in_quotes || escaped {
         return ::std::option::Option::None;
     }
     segments.push(&header[start..]);
-    if segments.first().is_none_or(|s| s.trim().is_empty()) {
+    let disp_type = segments.first()?.trim();
+    if !webrpc_is_mime_token(disp_type) {
         return ::std::option::Option::None;
     }
+    let mut seen_keys = ::std::collections::BTreeSet::new();
     let mut ext_name = ::std::option::Option::None;
     let mut plain_name = ::std::option::Option::None;
-    for seg in segments.into_iter().skip(1) {
+    let param_count = segments.len().saturating_sub(1);
+    for (idx, seg) in segments.into_iter().skip(1).enumerate() {
         let seg = seg.trim();
         if seg.is_empty() {
-            continue;
+            if idx + 1 == param_count {
+                continue;
+            }
+            return ::std::option::Option::None;
         }
-        let ::std::option::Option::Some((key, val)) = seg.split_once('=') else {
-            continue;
-        };
+        let (key, val) = seg.split_once('=')?;
         let key = key.trim();
         let val = val.trim();
-        if key.eq_ignore_ascii_case("filename*") {
-            let ::std::option::Option::Some((charset, rest)) = val.split_once('\'') else {
-                continue;
-            };
-            let ::std::option::Option::Some((_lang, encoded)) = rest.split_once('\'') else {
-                continue;
-            };
-            if !charset.eq_ignore_ascii_case("utf-8") && !charset.eq_ignore_ascii_case("utf8") {
-                continue;
+        if !webrpc_is_mime_token(key) {
+            return ::std::option::Option::None;
+        }
+        let key_lower = key.to_ascii_lowercase();
+        if !seen_keys.insert(key_lower.clone()) {
+            return ::std::option::Option::None;
+        }
+        let parsed = if val.starts_with('"') {
+            webrpc_parse_quoted_string(val)?
+        } else {
+            if !webrpc_is_mime_token(val) {
+                return ::std::option::Option::None;
             }
-            if let ::std::option::Option::Some(decoded) = webrpc_percent_decode(encoded) {
+            ::std::string::String::from(val)
+        };
+        if key_lower == "filename*" {
+            if !val.starts_with('"')
+                && let ::std::option::Option::Some((charset, rest)) = parsed.split_once('\'')
+                && let ::std::option::Option::Some((_lang, encoded)) = rest.split_once('\'')
+                && (charset.eq_ignore_ascii_case("utf-8") || charset.eq_ignore_ascii_case("utf8"))
+                && let ::std::option::Option::Some(decoded) = webrpc_percent_decode(encoded)
+            {
                 ext_name = ::std::option::Option::Some(decoded);
             }
-        } else if key.eq_ignore_ascii_case("filename") {
-            if val.starts_with('"') {
-                if let ::std::option::Option::Some(unquoted) = webrpc_parse_quoted_string(val) {
-                    plain_name = ::std::option::Option::Some(unquoted);
-                }
-            } else if !val.is_empty() && !val.bytes().any(|b| b <= b' ' || b == b'"') {
-                plain_name = ::std::option::Option::Some(::std::string::String::from(val));
-            }
+        } else if key_lower == "filename" {
+            plain_name = ::std::option::Option::Some(parsed);
         }
     }
     ext_name.or(plain_name)

@@ -73,7 +73,11 @@ impl ::http_body::Body for RequestBody {
                                 return ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Err(err)));
                             }
                             ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Ok(frame))) => {
-                                return ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Ok(frame)));
+                                if let ::std::result::Result::Ok(data) = frame.into_data()
+                                    && !data.is_empty()
+                                {
+                                    return ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Ok(::http_body::Frame::data(data))));
+                                }
                             }
                             ::std::task::Poll::Ready(::std::option::Option::None) => {
                                 chunks.pop_front();
@@ -178,7 +182,8 @@ impl<T: Transport> {{$service.Name}}Client<T> {
         let mut webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)> = ::std::vec::Vec::with_capacity({{len (MethodFileParts $method)}});
 {{- template "clientFileCollect" (dict "Method" $method)}}
 {{- if $isDownload}}
-        webrpc_call_upload_download(&self.transport, &self.base_url, {{template "rustStr" $path}}, webrpc_json, webrpc_parts).await
+{{- $out0 := index $method.Outputs 0}}
+        webrpc_call_upload_download(&self.transport, &self.base_url, {{template "rustStr" $path}}, webrpc_json, webrpc_parts).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
 {{- else if eq (len $method.Outputs) 0}}
         webrpc_call_upload(&self.transport, &self.base_url, {{template "rustStr" $path}}, webrpc_json, webrpc_parts, false).await?;
         ::std::result::Result::Ok(())
@@ -198,12 +203,13 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- end}}
 {{- end}}
 {{- else if $isDownload}}
+{{- $out0 := index $method.Outputs 0}}
 {{- if eq (len $method.Inputs) 0}}
-        webrpc_call_download(&self.transport, &self.base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await
+        webrpc_call_download(&self.transport, &self.base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
 {{- else if $method.Succinct}}
-        webrpc_call_download(&self.transport, &self.base_url, {{template "rustStr" $path}}, &req).await
+        webrpc_call_download(&self.transport, &self.base_url, {{template "rustStr" $path}}, &req).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
 {{- else}}
-        webrpc_call_download(&self.transport, &self.base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: {{if $in.Optional}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}.as_ref(){{else}}&{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}}{{end}} }).await
+        webrpc_call_download(&self.transport, &self.base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: {{if $in.Optional}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}.as_ref(){{else}}&{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}}{{end}} }).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
 {{- end}}
 {{- else if eq (len $method.Outputs) 0}}
 {{- if eq (len $method.Inputs) 0}}
