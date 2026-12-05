@@ -131,6 +131,11 @@ service Items
 			schema: base + "  - Watch() => stream (item: Item)\n",
 			err:    "rust generator error: streaming is not supported yet (Items.Watch)",
 		},
+		{
+			name:   "route placeholder via go.tag.json",
+			schema: "webrpc = v1\n\nname = rust-client-reject\nversion = v1.0.0\n\nstruct Req\n  - id: uint64\n    + go.tag.json = item_id\n\nstruct Resp\n  - ok: bool\n\nservice Items\n  - Get(Req) => (Resp)\n      + GET /items/{item_id}\n",
+			err:    `rust generator error: route GET /items/{item_id} references path param "item_id", which has no matching field (go.tag.json is ignored; use + json = item_id)`,
+		},
 	}
 
 	for _, tc := range tt {
