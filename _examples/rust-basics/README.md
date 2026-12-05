@@ -8,7 +8,7 @@ with the generated client.
 
 ```sh
 make generate   # regenerate src/example.gen.rs
-make run        # serve on :4242, or on $PORT
+make run        # serve on 127.0.0.1:4242, or on $PORT
 make test       # cargo fmt --check, clippy, and the client against the server
 ```
 

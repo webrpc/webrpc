@@ -9,8 +9,6 @@ server: a trait per service to implement, served by a generated tower
 `Service` over `http` types that mounts in axum, hyper or any other
 tower-based stack.
 
-**Under construction.** This target is being built in phases (issue #580).
-
 ## Usage
 
 ```sh
@@ -69,18 +67,23 @@ one.
     `async fn`s that take a `&RequestContext` (the method, URI, headers and
     extensions of the request) and the arguments, and return
     `Result<_, WebrpcError>`: `()` for no outputs, the value for one, a
-    tuple for several, the response struct for a succinct method.
+    tuple for several, the response struct for a succinct method. Streaming
+    methods take a `<Service><Method>Stream` writer as their last argument
+    and return `Result<(), WebrpcError>`.
   - `ExampleServer<S>`, cheap to clone: `ExampleServer::new(service)`, or
     `from_arc`, then `.with_options(ServerOptions { .. })`. It is a
     `tower_service::Service<http::Request<B>>` that never fails, and
     `handle(request)` serves one request without tower.
-  - `ServerOptions`: `max_body_size` (default 32 MiB) and `on_error`, a hook
-    called with the request and the error before every error response.
+  - `ServerOptions`: `max_body_size` (default 32 MiB), `on_error` (a hook
+    called with the request and the error before every error response), and
+    `keep_alive` (optional timer for streaming keep-alive lines).
 
 - **Client**, with `-client`, for each service `Example`:
   - `ExampleClient<T>`, built with `ExampleClient::new(base_url, transport)`,
     with one `async` method per RPC that takes the arguments and returns
-    `Result<_, WebrpcError>`, shaped as in the trait. A request to
+    `Result<_, WebrpcError>`, shaped as in the trait (or
+    `Result<<Service><Method>Reader<T::ResponseBody>, WebrpcError>` for a
+    streaming method). A request to
     `http://host/rpc/Example/Ping` takes the base URL `http://host`. The
     base URL may have a path. Its query and fragment are dropped and its path
     is cleaned as Go's `url.JoinPath` does: `http://host//api/./v1/` is
@@ -318,8 +321,12 @@ as the JSON body. Any 2xx is success.
 
 ### Streaming
 
-A method with `=> stream (...)` outputs gets a writer as its last argument,
-`<Service><Method>Stream`, and returns once it has sent everything:
+Only output streams (`=> stream (...)`) are supported; stream inputs
+(`stream Foo(...)`) fail generation.
+
+On the server, a method with `=> stream (...)` outputs gets a writer as its
+last argument, `<Service><Method>Stream`, and returns once it has sent
+everything:
 
 ```rust
 async fn countdown(&self, _ctx: &RequestContext, from: u32, mut stream: StreamCountdownStream) -> Result<(), WebrpcError> {
@@ -355,6 +362,17 @@ let options = ServerOptions {
 
 A blank line is then sent every `interval` while the method runs, and none
 after it returns.
+
+On the client, a streaming method returns
+`Result<<Service><Method>Reader<T::ResponseBody>, WebrpcError>`; a non-2xx
+status or transport failure returns an error from the call itself. Call
+`reader.next().await`, which returns `Option<Result<..., WebrpcError>>` shaped
+like the method's outputs (the single value, tuple, succinct response struct,
+or `()` for `=> stream ()`). Blank keep-alive lines are skipped. Each
+non-empty line is checked for `{"webrpcError":...}` before decoding the typed
+item, yielding the server error, `WebrpcBadResponse` on a malformed line or
+error payload, or `WebrpcStreamLost` if the response body fails mid-stream.
+After EOF or any error, `next()` returns `None` and drops the response body.
 
 ## Types
 
@@ -435,6 +453,18 @@ type collides with a generated name.
   service.
 - A panic becomes a `500` only when the crate is built with unwinding panics
   (not `panic = "abort"`).
+- Stream inputs (`stream Foo(...)`) are not supported and fail generation.
+- Succinct direct file inputs (`Echo(file)`) are not supported and fail
+  generation; use a named argument (`Echo(data: file)`).
+- File uploads: a missing required file part is `400 WebrpcBadRequest` (Go
+  passes a nil file). An optional `[]file` that is `None` is sent as `[]`
+  (Go servers refuse a missing one).
+- REST routes: an empty request body is the default request even when the
+  method has required body fields. On a body route, the client leaves the
+  fields bound by the URL out of the JSON body; Go sends the whole request.
+- Base URL: for a base path that cleans to `/`, Go's REST client requests
+  `//items/1` and Rust requests `/items/1`; a malformed percent escape, which
+  Go refuses, is left as it is.
 - REST params: a float in hexadecimal notation is refused, as is an unknown
   enum name, which Go reads as the first member. A path segment that is not
   UTF-8 is not a valid `string`. The error for an invalid param quotes its
@@ -442,15 +472,22 @@ type collides with a generated name.
   character is printed or escaped follows the Rust toolchain's Unicode data,
   so it can differ from Go (combining marks such as U+0301 are escaped where
   Go prints them).
-- Without `KeepAlive`, a stream sends no blank line after the first. Go's
-  server pings every 10 seconds by default.
+- Streaming: without `KeepAlive`, a stream sends no blank line after the
+  first; Go's server pings every 10 seconds by default. The response has no
+  `Connection: keep-alive` header, which Go sends.
 - No wasm targets. actix-web needs the bridge above.
 
 ## Tests
 
 `tests/interop-rust` runs the generated code against the Go reference
-implementation (`webrpc-test`): a generated Rust client against the Go server,
-and the Go client against a generated Rust server, for the `TestApi` and the
-REST `TestApiRest` services of `tests/schema/test.ridl`. It also
-tests the wire format of every type, each step of the server's request
-handling, and the requests the client sends.
+implementation (`webrpc-test` and companion Go harnesses), testing both a
+generated Rust client against the Go server and the Go client against a
+generated Rust server for `TestApi` and `TestApiRest`
+(`tests/schema/test.ridl`), `wire.ridl`, `files.ridl` and `stream.ridl`. It
+also runs Rust-to-Rust loopbacks (`loopback.rs`, `loopback_files.rs`,
+`loopback_rest.rs`, `loopback_stream.rs`), unit and integration suites for
+wire encoding, argument metadata, files, REST, streaming, client and server
+behaviour (`wire.rs`, `argmeta.rs`, `files_types.rs`, `client_rpc.rs`,
+`client_files.rs`, `client_rest.rs`, `client_stream.rs`, `server_rpc.rs`,
+`server_files.rs`, `server_rest.rs`, `server_stream.rs`), and
+dependency-isolation crates (`types-only`, `server-only`, `client-custom`).

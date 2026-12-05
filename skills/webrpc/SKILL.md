@@ -1,6 +1,6 @@
 ---
 name: webrpc
-description: Build typed HTTP APIs with webrpc. Install webrpc-gen, write .ridl schemas, generate Go/TypeScript/JavaScript/Kotlin/Dart/Swift/C#/Python clients and servers or an OpenAPI spec, and use the generated code. Use when working with webrpc, RIDL, webrpc-gen, generated *.gen.go / *.gen.ts files, or designing a webrpc API contract.
+description: Build typed HTTP APIs with webrpc. Install webrpc-gen, write .ridl schemas, generate Go/TypeScript/JavaScript/Kotlin/Dart/Swift/C#/Python/Rust clients and servers or an OpenAPI spec, and use the generated code. Use when working with webrpc, RIDL, webrpc-gen, generated *.gen.go / *.gen.ts files, or designing a webrpc API contract.
 ---
 
 # webrpc
@@ -51,7 +51,7 @@ webrpc-gen -schema=api.ridl -target=typescript -client -out=./web/src/api.gen.ts
 webrpc-gen -schema=api.ridl -target=openapi -out=./openapi.gen.yaml
 ```
 - Built-in targets: `golang`, `typescript`, `javascript`, `kotlin`, `dart`, `swift`,
-  `csharp`, `python`, `openapi`. Servers: golang, typescript, javascript, python.
+  `csharp`, `python`, `rust`, `openapi`. Servers: golang, typescript, javascript, python, rust.
 - Target options follow the target: `-pkg`, `-server`, `-client` for golang, and so on.
   `webrpc-gen -target=<name> -h` lists a target's options.
 - `-service=A,B` generates only some services; `-ignore=@internal` / `-match=@public`
