@@ -187,7 +187,7 @@ fn webrpc_hex_digit(b: u8) -> ::std::option::Option<u8> {
     }
 }
 
-fn webrpc_percent_decode(input: &str) -> ::std::option::Option<::std::string::String> {
+fn webrpc_file_percent_decode(input: &str) -> ::std::option::Option<::std::string::String> {
     let bytes = input.as_bytes();
     let mut out = ::std::vec::Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -304,7 +304,7 @@ fn webrpc_parse_content_disposition(header: &str) -> ::std::option::Option<::std
                 && let ::std::option::Option::Some((charset, rest)) = parsed.split_once('\'')
                 && let ::std::option::Option::Some((_lang, encoded)) = rest.split_once('\'')
                 && (charset.eq_ignore_ascii_case("utf-8") || charset.eq_ignore_ascii_case("utf8"))
-                && let ::std::option::Option::Some(decoded) = webrpc_percent_decode(encoded)
+                && let ::std::option::Option::Some(decoded) = webrpc_file_percent_decode(encoded)
             {
                 ext_name = ::std::option::Option::Some(decoded);
             }

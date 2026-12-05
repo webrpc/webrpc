@@ -707,3 +707,28 @@ service Items
 		})
 	}
 }
+
+func TestRustCombinedFileAndRestHelperNames(t *testing.T) {
+	const src = `webrpc = v1
+
+name = rust-file-rest-combined
+version = v1.0.0
+
+service Mixed
+  - GetItem(id: string) => (name: string)
+      + GET /items/{id}
+  - Download(name: string) => (data: file)
+`
+	out, err := Generate(parseCSharpTestSchema(t, src), "rust", &Config{
+		TemplateOptions: map[string]any{"client": "", "server": ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out.Code, "fn webrpc_percent_decode("); n != 1 {
+		t.Errorf("expected 1 fn webrpc_percent_decode definition, got %d", n)
+	}
+	if n := strings.Count(out.Code, "fn webrpc_file_percent_decode("); n != 1 {
+		t.Errorf("expected 1 fn webrpc_file_percent_decode definition, got %d", n)
+	}
+}
