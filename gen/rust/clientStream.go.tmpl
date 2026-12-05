@@ -13,7 +13,7 @@ where
     B::Error: ::std::convert::Into<BoxError>,
 {
     pub async fn next(&mut self) -> ::std::option::Option<::std::result::Result<{{template "rustReturnType" $method}}, WebrpcError>> {
-{{- if $method.Succinct}}
+{{- if and $method.Succinct (eq (len $method.Outputs) 1)}}
 {{- $out0 := index $method.Outputs 0}}
 {{- $r := dict -}}
 {{- template "rustResolve" (dict "Type" $out0.Type "Out" $r) -}}

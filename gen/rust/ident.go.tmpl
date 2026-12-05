@@ -214,7 +214,7 @@
           {{- exit 1 -}}
         {{- end -}}
       {{- end -}}
-      {{- if $method.Succinct -}}
+      {{- if and $method.Succinct (eq (len $method.Outputs) 1) -}}
         {{- $r := dict -}}
         {{- template "rustResolve" (dict "Type" (index $method.Outputs 0).Type "Out" $r) -}}
         {{- $rt := get $r "v" -}}

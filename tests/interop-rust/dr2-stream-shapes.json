@@ -15,6 +15,13 @@
           "outputs": [
             { "name": "val", "type": "int64", "optional": false }
           ]
+        },
+        {
+          "name": "EmptySuccinctStream",
+          "succinct": true,
+          "streamOutput": true,
+          "inputs": [],
+          "outputs": []
         }
       ]
     }

@@ -859,4 +859,13 @@ async fn dr2_optional_succinct_file_shapes_and_scalar_succinct_stream() {
         );
         assert!(reader.next().await.is_none());
     }
+
+    // Succinct stream with zero outputs falls through to the unit () reader.
+    let transport = ScalarTransport(Mutex::new(Some(vec![data("{}\n"), data("[]\n")])));
+    let client = dr2_stream::Dr2StreamClient::new("http://stream.test", transport);
+    let mut reader = client.empty_succinct_stream().await.expect("open");
+    reader.next().await.unwrap().unwrap();
+    let err = reader.next().await.unwrap().unwrap_err();
+    assert_eq!(err.code, dr2_stream::WebrpcError::WEBRPC_BAD_RESPONSE.code);
+    assert!(reader.next().await.is_none());
 }
