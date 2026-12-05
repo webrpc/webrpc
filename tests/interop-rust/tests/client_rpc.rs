@@ -15,9 +15,7 @@ use serde_json::json;
 #[path = "../src/test_client.gen.rs"]
 mod api;
 
-#[rustfmt::skip]
-#[path = "../src/wire_client.gen.rs"]
-mod wire_api;
+use webrpc_interop_rust::wire as wire_api;
 
 #[derive(Debug)]
 struct CapturedRequest {

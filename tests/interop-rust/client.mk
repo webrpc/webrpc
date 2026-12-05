@@ -4,4 +4,3 @@ FILTER_CLIENT_TEST_SCHEMA = awk 'BEGIN { print "\# Code generated from $(CLIENT_
 generate-client: build
 	$(FILTER_CLIENT_TEST_SCHEMA) $(CLIENT_TEST_SCHEMA) > ./test-client.ridl
 	webrpc-gen -schema=./test-client.ridl -target=rust -client -out=./src/test_client.gen.rs
-	webrpc-gen -schema=./wire.ridl -target=rust -client -out=./src/wire_client.gen.rs
