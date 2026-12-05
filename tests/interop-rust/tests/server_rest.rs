@@ -583,8 +583,34 @@ async fn path_params() {
     call("GET", "/kw/%FF/y", "").await.assert_error(
         400,
         "WebrpcBadRequest",
-        "invalid path param 'type': \"\u{fffd}\" is not a valid string",
+        "invalid path param 'type': \"\\xff\" is not a valid string",
     );
+    // The cause quotes the value as Go's %q does (output of Go's strconv.Quote).
+    for (raw, quoted) in [
+        ("%00", r#""\x00""#),
+        ("a%01b%7F", r#""a\x01b\x7f""#),
+        ("%09%0A%0D%0B%0C%07%08", r#""\t\n\r\v\f\a\b""#),
+        ("%22%5C", r#""\"\\""#),
+        ("%C3%A9%F0%9F%98%80%EF%BF%BD", "\"é😀\u{fffd}\""),
+        (
+            "%C2%A0%E2%80%8B%E3%80%80%C2%AD",
+            r#""\u00a0\u200b\u3000\u00ad""#,
+        ),
+        ("%CC%81a%CC%81", "\"\u{301}a\u{301}\""),
+        (
+            "%EE%80%80%F3%A0%80%81%F4%8F%BF%BF",
+            r#""\ue000\U000e0001\U0010ffff""#,
+        ),
+        ("a%C3%FF", r#""a\xc3\xff""#),
+    ] {
+        call("GET", &format!("/items/{raw}/alias"), "")
+            .await
+            .assert_error(
+                400,
+                "WebrpcBadRequest",
+                &format!("invalid path param 'id': {quoted} is not a valid uint64"),
+            );
+    }
     call(
         "GET",
         "/path/-128/0/1e-3/T/alpha_wire/us-east/2026-01-02T03:04:05%2B01:00",
@@ -644,12 +670,109 @@ async fn path_params() {
             "yesterday",
             "timestamp",
         ),
+        (
+            "/path/1/0/1__0/true/BETA/us-east/2026-01-02T03:04:05Z",
+            "f32",
+            "1__0",
+            "float32",
+        ),
+        (
+            "/path/1/0/1_.5/true/BETA/us-east/2026-01-02T03:04:05Z",
+            "f32",
+            "1_.5",
+            "float32",
+        ),
+        (
+            "/path/1/0/1/true/BETA/us-east/2026-01-02%2003:04:05Z",
+            "at",
+            "2026-01-02 03:04:05Z",
+            "timestamp",
+        ),
     ] {
         call("GET", path, "").await.assert_error(
             400,
             "WebrpcBadRequest",
             &format!("invalid path param '{name}': {raw:?} is not a valid {typ}"),
         );
+    }
+}
+
+#[tokio::test]
+async fn go_parsers() {
+    // Go's strconv.ParseFloat: underscores between digits (Go's output).
+    for (raw, want) in [
+        ("1_0", 10.0),
+        ("1.5_0", 1.5),
+        ("1e1_0", 1e10),
+        ("%2B1_0", 10.0),
+        ("-1_0.0_1", -10.01),
+        ("0_1", 1.0),
+        (".5_0", 0.5),
+        ("1_0.", 10.0),
+    ] {
+        let reply = call("GET", &format!("/scalars?{SCALARS}&f64={raw}&f64=0"), "").await;
+        assert_eq!(reply.status, StatusCode::OK, "{raw}: {:?}", reply.body);
+        let mut got = reply.json();
+        assert_eq!(got["f64"], 2.5, "{raw}");
+        got = call("GET", &format!("/scalars?f64={raw}&{SCALARS}"), "")
+            .await
+            .json();
+        assert_eq!(got["f64"], want, "{raw}");
+    }
+    for raw in ["1__0", "_1", "1_", "1_.5", "1._5", "1e_1", "1_e5"] {
+        call("GET", &format!("/scalars?f64={raw}&{SCALARS}"), "")
+            .await
+            .assert_error(
+                400,
+                "WebrpcBadRequest",
+                &format!("invalid query param 'f64': {raw:?} is not a valid float64"),
+            );
+    }
+
+    // Go's time.Time UnmarshalText (Go's output, in UTC).
+    for (raw, want) in [
+        ("2026-01-02T03:04:05.5Z", "2026-01-02T03:04:05.500Z"),
+        ("2026-01-02T03:04:05,5Z", "2026-01-02T03:04:05.500Z"),
+        ("2026-01-02T3:04:05Z", "2026-01-02T03:04:05Z"),
+        ("2026-01-02T03:04:05%2B01:00", "2026-01-02T02:04:05Z"),
+        ("2026-01-02T03:04:05-00:00", "2026-01-02T03:04:05Z"),
+        ("2026-01-02T03:04:05%2B24:00", "2026-01-01T03:04:05Z"),
+        ("2026-01-02T03:04:05%2B23:60", "2026-01-01T03:04:05Z"),
+        (
+            "2026-01-02T03:04:05.123456789123Z",
+            "2026-01-02T03:04:05.123456789Z",
+        ),
+        ("2024-02-29T00:00:00Z", "2024-02-29T00:00:00Z"),
+        ("0000-01-01T00:00:00Z", "0000-01-01T00:00:00Z"),
+    ] {
+        let got = call("GET", &format!("/scalars?{SCALARS}&optAt={raw}"), "")
+            .await
+            .json();
+        assert_eq!(got["optAt"], want, "{raw}");
+    }
+    for raw in [
+        "2026-01-02 03:04:05Z",
+        "2026-01-02t03:04:05Z",
+        "2026-01-02T03:04:05z",
+        "2026-01-02T03:04:05+0100",
+        "2026-01-02T03:04:60Z",
+        "2026-02-30T00:00:00Z",
+        "2025-02-29T00:00:00Z",
+        "2026-01-02T03:04:05.Z",
+        "2026-01-02T24:00:00Z",
+        "+2026-01-02T03:04:05Z",
+        "02026-01-02T03:04:05Z",
+        "2026-01-02T03:04:05",
+        "2026-1-02T03:04:05Z",
+    ] {
+        let escaped = raw.replace('+', "%2B").replace(' ', "%20");
+        call("GET", &format!("/scalars?{SCALARS}&optAt={escaped}"), "")
+            .await
+            .assert_error(
+                400,
+                "WebrpcBadRequest",
+                &format!("invalid query param 'optAt': {raw:?} is not a valid timestamp"),
+            );
     }
 }
 
@@ -817,14 +940,23 @@ async fn head_on_get() {
     assert_eq!(reply.status, StatusCode::OK);
     assert!(reply.body.is_empty());
     assert_eq!(reply.headers["content-type"], "application/json");
-    // HEAD is not served by other verbs.
+    // HEAD is not served by other verbs. Error responses to HEAD keep their
+    // status and headers, without a body.
     let reply = call("HEAD", "/reset", "").await;
-    reply.assert_error(
-        405,
-        "WebrpcBadMethod",
-        "unsupported HTTP method HEAD (allowed: POST)",
-    );
+    assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED);
     assert_eq!(reply.headers["allow"], "POST");
+    for (path, status) in [
+        ("/reset", 405),
+        ("/items/abc", 400),
+        ("/nope", 404),
+        ("/panic", 500),
+    ] {
+        let reply = call("HEAD", path, "").await;
+        assert_eq!(reply.status.as_u16(), status, "{path}");
+        assert!(reply.body.is_empty(), "{path}: {:?}", reply.body);
+        assert_eq!(reply.headers["content-type"], "application/json", "{path}");
+        assert_eq!(reply.headers["webrpc"], api::WEBRPC_HEADER_VALUE, "{path}");
+    }
 }
 
 #[tokio::test]
@@ -854,6 +986,8 @@ async fn misses() {
         ("PUT", "", "GET, HEAD"),
         ("PATCH", "/search", "GET, HEAD, QUERY"),
         ("GET", "/ServerRest/GetItem", "POST"),
+        // Adjacent params are two segments.
+        ("DELETE", "/kw/a/b", "GET, HEAD"),
     ] {
         let reply = call(method, path, "").await;
         reply.assert_error(
@@ -863,6 +997,12 @@ async fn misses() {
         );
         assert_eq!(reply.headers["allow"], allow, "{method} {path}");
     }
+
+    call("DELETE", "/kw/a", "").await.assert_error(
+        404,
+        "WebrpcBadRoute",
+        "no webrpc method defined for path /api/v2/kw/a",
+    );
 
     // The default path of a method without a route keeps its POST-only cause.
     let reply = call("GET", "/ServerRest/Rpc", "").await;
@@ -971,5 +1111,20 @@ async fn errors_and_hooks() {
         .await;
     assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
     assert_eq!(response.headers()["allow"], "GET, HEAD, PUT");
-    assert_eq!(errors.load(Ordering::SeqCst), 3);
+    // The hook also sees errors answered to HEAD without a body.
+    let response = server
+        .handle(request(Method::HEAD, "/api/v2/reset", ""))
+        .await;
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(response.headers()["allow"], "POST");
+    assert!(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .is_empty()
+    );
+    assert_eq!(errors.load(Ordering::SeqCst), 4);
 }

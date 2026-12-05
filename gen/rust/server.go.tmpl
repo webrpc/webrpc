@@ -203,6 +203,10 @@ impl<S: self::{{$svc}}> {{$svc}}Server<S> {
                 if let ::std::option::Option::Some(allow) = webrpc_allow {
                     response.headers_mut().insert(::http::header::ALLOW, ::http::HeaderValue::from_static(allow));
                 }
+                if ctx.parts.method == ::http::Method::HEAD {
+                    // A response to HEAD has no body (plan section 3.9).
+                    *response.body_mut() = ResponseBody { inner: WebrpcResponseBodyInner::Full(::std::option::Option::None) };
+                }
                 response
 {{- else}}
                 webrpc_error_response(&err)
@@ -303,7 +307,7 @@ fn webrpc_error_response(err: &WebrpcError) -> ::http::Response<ResponseBody> {
 
 {{- if $hasUpload}}{{template "serverUpload" (dict "Repeated" $hasRepeated)}}{{end}}
 {{- if $hasDownload}}{{template "serverDownload"}}{{end}}
-{{- if $hasRest}}{{template "serverRestHelpers"}}{{end}}
+{{- if $hasRest}}{{template "serverRestHelpers" (dict "Uses" .Uses)}}{{end}}
 
 // Runs a service method, turning a panic into WebrpcServerPanic. No unsafe, no runtime.
 async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::std::result::Result<T, WebrpcError>>) -> ::std::result::Result<T, WebrpcError> {
@@ -383,12 +387,19 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 
 {{- /* serverEncodeRet calls a method with outputs (.Call) and ends with an
        expression of type Result<Bytes, WebrpcError>, its JSON response body,
-       followed by .Map. */ -}}
+       followed by .Map. A non-empty .Head is the response a HEAD request
+       returns instead, before the result is serialized. */ -}}
 {{- define "serverEncodeRet" -}}
 {{- $method := .Method -}}
 {{- $call := .Call -}}
 {{- if $method.Succinct}}
                     let webrpc_ret = {{$call}};
+{{- if .Head}}
+                    if ctx.parts.method == ::http::Method::HEAD {
+                        // HEAD sends no body, so the result is not serialized.
+                        return ::std::result::Result::Ok({{.Head}});
+                    }
+{{- end}}
                     webrpc_to_json(&webrpc_ret){{.Map}}
 {{- else}}
                     #[derive(::serde::Serialize)]
@@ -398,6 +409,12 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 {{- end}}
                     }
                     let webrpc_ret = {{$call}};
+{{- if .Head}}
+                    if ctx.parts.method == ::http::Method::HEAD {
+                        // HEAD sends no body, so the result is not serialized.
+                        return ::std::result::Result::Ok({{.Head}});
+                    }
+{{- end}}
                     webrpc_to_json(&WebrpcRet {
 {{- range $i, $arg := $method.Outputs}}
 {{- $a := dict -}}

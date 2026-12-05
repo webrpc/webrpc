@@ -274,20 +274,21 @@ error from the `FileBody` after the headers ends the response body early.
 
 A method with `+ GET /items/{id}` style routes is served on its routes instead
 of its default path, with the same trait method; methods without routes keep
-`POST <basepath><Service>/<Method>`. HEAD is served by GET routes without a
-body. A path that matches no route is a `404 WebrpcBadRoute`, and one that
+`POST <basepath><Service>/<Method>`. HEAD is served by GET routes, and every
+response to HEAD, errors included, has no body. A path that matches no route is a `404 WebrpcBadRoute`, and one that
 another verb serves a `405 WebrpcBadMethod` with an `Allow` header.
 
 Path segments are percent-decoded once, so `%2F` stays inside its param.
 Path and query params are parsed with Go's rules for their type (`strconv`
-for numbers and bools; enums and timestamps as their JSON string), and a
+for numbers and bools, underscores between digits of a float included;
+`time.Time.UnmarshalText` for timestamps; enums as their JSON string), and a
 query param is read from the first of its repeated keys; a list takes them
 all. On POST, PUT, PATCH and QUERY the other arguments are the JSON body,
 where a path param wins over the same field in the body. A body route with
 body fields requires `application/json` for a non-empty body; an empty body
 is the default request. Binding errors are a `400 WebrpcBadRequest` with Go's
 cause, such as `invalid path param 'id': "abc" is not a valid uint64` or
-`missing query param 'limit'`.
+`missing query param 'limit'`, the value quoted as Go's `%q` does.
 
 A route that declares one success code answers with it. On a route that
 declares several (`+ success 200|201`), the handler picks one:

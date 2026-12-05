@@ -1080,6 +1080,10 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
                     };
                     let webrpc_body = {
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::TestApiRest>::list_items(&self.service, &ctx, webrpc_req).await }).await?;
+                    if ctx.parts.method == ::http::Method::HEAD {
+                        // HEAD sends no body, so the result is not serialized.
+                        return ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200], ::std::option::Option::Some(::bytes::Bytes::new())));
+                    }
                     webrpc_to_json(&webrpc_ret)
                     }?;
                     ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200], ::std::option::Option::Some(webrpc_body)))
@@ -1114,7 +1118,7 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
                         num: ::std::option::Option::Some(webrpc_rest_query_one(&webrpc_query, "num", "int64", <i64 as WebrpcRestScalar>::webrpc_parse)?),
                         flag: ::std::option::Option::Some(webrpc_rest_query_one(&webrpc_query, "flag", "bool", <bool as WebrpcRestScalar>::webrpc_parse)?),
                         fl: ::std::option::Option::Some(webrpc_rest_query_one(&webrpc_query, "fl", "float64", <f64 as WebrpcRestScalar>::webrpc_parse)?),
-                        ts: ::std::option::Option::Some(webrpc_rest_query_one(&webrpc_query, "ts", "timestamp", webrpc_rest_text::<::chrono::DateTime<::chrono::Utc>>)?),
+                        ts: ::std::option::Option::Some(webrpc_rest_query_one(&webrpc_query, "ts", "timestamp", webrpc_rest_time)?),
                         status: ::std::option::Option::Some(webrpc_rest_query_one(&webrpc_query, "status", "Status", webrpc_rest_text::<self::Status>)?),
                         tags: webrpc_rest_query_list(&webrpc_query, "tags", "string", <::std::string::String as WebrpcRestScalar>::webrpc_parse, false)?,
                         opt: webrpc_rest_query_opt(&webrpc_query, "opt", "string", <::std::string::String as WebrpcRestScalar>::webrpc_parse)?,
@@ -1126,6 +1130,10 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
                         echo: &'a ::std::string::String,
                     }
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::TestApiRest>::echo_params(&self.service, &ctx, webrpc_args.str.unwrap_or_default(), webrpc_args.num.unwrap_or_default(), webrpc_args.flag.unwrap_or_default(), webrpc_args.fl.unwrap_or_default(), webrpc_args.ts.unwrap_or_default(), webrpc_args.status.unwrap_or_default(), webrpc_args.tags.unwrap_or_default(), webrpc_args.opt).await }).await?;
+                    if ctx.parts.method == ::http::Method::HEAD {
+                        // HEAD sends no body, so the result is not serialized.
+                        return ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200], ::std::option::Option::Some(::bytes::Bytes::new())));
+                    }
                     webrpc_to_json(&WebrpcRet {
                         echo: &webrpc_ret,
                     })
@@ -1153,6 +1161,10 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
                         items: &'a ::std::vec::Vec<self::Item>,
                     }
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::TestApiRest>::find_items(&self.service, &ctx, webrpc_args.q.unwrap_or_default()).await }).await?;
+                    if ctx.parts.method == ::http::Method::HEAD {
+                        // HEAD sends no body, so the result is not serialized.
+                        return ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200], ::std::option::Option::Some(::bytes::Bytes::new())));
+                    }
                     webrpc_to_json(&WebrpcRet {
                         items: &webrpc_ret,
                     })
@@ -1179,6 +1191,10 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
                         status: &'a ::std::string::String,
                     }
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::TestApiRest>::get_item_status(&self.service, &ctx, webrpc_args.id.unwrap_or_default()).await }).await?;
+                    if ctx.parts.method == ::http::Method::HEAD {
+                        // HEAD sends no body, so the result is not serialized.
+                        return ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200], ::std::option::Option::Some(::bytes::Bytes::new())));
+                    }
                     webrpc_to_json(&WebrpcRet {
                         status: &webrpc_ret,
                     })
@@ -1208,6 +1224,10 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
                         path: &'a ::std::string::String,
                     }
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::TestApiRest>::get_child(&self.service, &ctx, webrpc_args.id.unwrap_or_default(), webrpc_args.child_id.unwrap_or_default()).await }).await?;
+                    if ctx.parts.method == ::http::Method::HEAD {
+                        // HEAD sends no body, so the result is not serialized.
+                        return ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200], ::std::option::Option::Some(::bytes::Bytes::new())));
+                    }
                     webrpc_to_json(&WebrpcRet {
                         path: &webrpc_ret,
                     })
@@ -1234,6 +1254,10 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
                         item: &'a self::Item,
                     }
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::TestApiRest>::lookup_item(&self.service, &ctx, webrpc_args.id.unwrap_or_default()).await }).await?;
+                    if ctx.parts.method == ::http::Method::HEAD {
+                        // HEAD sends no body, so the result is not serialized.
+                        return ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200], ::std::option::Option::Some(::bytes::Bytes::new())));
+                    }
                     webrpc_to_json(&WebrpcRet {
                         item: &webrpc_ret,
                     })
@@ -1263,6 +1287,10 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
                     };
                     let webrpc_body = {
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::TestApiRest>::get_item(&self.service, &ctx, webrpc_req).await }).await?;
+                    if ctx.parts.method == ::http::Method::HEAD {
+                        // HEAD sends no body, so the result is not serialized.
+                        return ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200], ::std::option::Option::Some(::bytes::Bytes::new())));
+                    }
                     webrpc_to_json(&webrpc_ret)
                     }?;
                     ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200], ::std::option::Option::Some(webrpc_body)))
@@ -1523,6 +1551,10 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
                 let mut response = webrpc_error_response(&err);
                 if let ::std::option::Option::Some(allow) = webrpc_allow {
                     response.headers_mut().insert(::http::header::ALLOW, ::http::HeaderValue::from_static(allow));
+                }
+                if ctx.parts.method == ::http::Method::HEAD {
+                    // A response to HEAD has no body (plan section 3.9).
+                    *response.body_mut() = ResponseBody { inner: WebrpcResponseBodyInner::Full(::std::option::Option::None) };
                 }
                 response
             }
@@ -2206,12 +2238,21 @@ webrpc_rest_int!(true, i8, i16, i32, i64);
 webrpc_rest_int!(false, u8, u16, u32, u64);
 
 // Go's ParseFloat at the type's size, without hexadecimal floats; NaN and
-// infinities are refused.
+// infinities are refused. Underscores between digits are accepted, as Go's
+// syntax for number literals allows.
 macro_rules! webrpc_rest_float {
     ($($t:ty),*) => {$(
         impl WebrpcRestScalar for $t {
             fn webrpc_parse(raw: &str) -> ::std::option::Option<Self> {
-                raw.parse::<$t>().ok().filter(|v| v.is_finite())
+                let text = if raw.contains('_') {
+                    if !webrpc_go_underscores(raw) {
+                        return ::std::option::Option::None;
+                    }
+                    ::std::borrow::Cow::Owned(raw.replace('_', ""))
+                } else {
+                    ::std::borrow::Cow::Borrowed(raw)
+                };
+                text.parse::<$t>().ok().filter(|v| v.is_finite())
             }
         }
     )*};
@@ -2219,7 +2260,81 @@ macro_rules! webrpc_rest_float {
 
 webrpc_rest_float!(f32, f64);
 
-// Parses an enum or a timestamp param as the JSON string of the same text.
+// Go's strconv.underscoreOK: an underscore only between digits, or between
+// a base prefix and a digit.
+fn webrpc_go_underscores(raw: &str) -> bool {
+    let s = raw.strip_prefix(['+', '-']).unwrap_or(raw).as_bytes();
+    let mut saw = b'^';
+    let mut start = 0;
+    let mut hex = false;
+    if s.len() >= 2 && s[0] == b'0' && matches!(s[1] | 0x20, b'b' | b'o' | b'x') {
+        start = 2;
+        saw = b'0';
+        hex = s[1] | 0x20 == b'x';
+    }
+    for &c in &s[start..] {
+        if c.is_ascii_digit() || (hex && c.is_ascii_hexdigit()) {
+            saw = b'0';
+        } else if c == b'_' {
+            if saw != b'0' {
+                return false;
+            }
+            saw = b'_';
+        } else if saw == b'_' {
+            return false;
+        } else {
+            saw = b'!';
+        }
+    }
+    saw != b'_'
+}
+
+// Go's time.Time UnmarshalText: RFC 3339 with a "T" and an upper-case "Z",
+// and what Go's time.Parse also takes: a one-digit hour, a "," before the
+// fraction, any two-digit offset. Fraction digits past nanoseconds are cut.
+fn webrpc_rest_time(raw: &str) -> ::std::option::Option<::chrono::DateTime<::chrono::Utc>> {
+    fn digits(s: &[u8]) -> ::std::option::Option<u32> {
+        s.iter().try_fold(0u32, |n, &c| c.is_ascii_digit().then(|| n * 10 + u32::from(c - b'0')))
+    }
+    let b = raw.as_bytes();
+    if b.len() < 11 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' {
+        return ::std::option::Option::None;
+    }
+    let date = ::chrono::NaiveDate::from_ymd_opt(i32::try_from(digits(&b[..4])?).ok()?, digits(&b[5..7])?, digits(&b[8..10])?)?;
+    let rest = &b[11..];
+    let hour_len = if rest.len() > 1 && rest[1].is_ascii_digit() { 2 } else { 1 };
+    let hour = digits(rest.get(..hour_len)?)?;
+    let [b':', m1, m2, b':', s1, s2, ref rest @ ..] = rest[hour_len..] else {
+        return ::std::option::Option::None;
+    };
+    let (minute, second) = (digits(&[m1, m2])?, digits(&[s1, s2])?);
+    let mut nanos = 0;
+    let mut rest = rest;
+    if let [b'.' | b',', first, ..] = rest
+        && first.is_ascii_digit()
+    {
+        let count = rest[1..].iter().take_while(|c| c.is_ascii_digit()).count();
+        for i in 0..9 {
+            nanos = nanos * 10 + if i < count { u32::from(rest[1 + i] - b'0') } else { 0 };
+        }
+        rest = &rest[1 + count..];
+    }
+    let offset = match *rest {
+        [b'Z'] => 0,
+        [sign @ (b'+' | b'-'), h1, h2, b':', m1, m2] => {
+            let offset = i64::from(digits(&[h1, h2])? * 3600 + digits(&[m1, m2])? * 60);
+            if sign == b'-' { -offset } else { offset }
+        }
+        _ => return ::std::option::Option::None,
+    };
+    if hour > 23 || minute > 59 || second > 59 {
+        return ::std::option::Option::None;
+    }
+    let local = ::chrono::NaiveDateTime::new(date, ::chrono::NaiveTime::from_hms_nano_opt(hour, minute, second, nanos)?);
+    ::std::option::Option::Some(local.checked_sub_signed(::chrono::TimeDelta::try_seconds(offset)?)?.and_utc())
+}
+
+// Parses an enum param as the JSON string of the same text.
 fn webrpc_rest_text<T: ::serde::de::DeserializeOwned>(raw: &str) -> ::std::option::Option<T> {
     ::serde_json::from_value(::serde_json::Value::String(::std::string::String::from(raw))).ok()
 }
@@ -2324,9 +2439,44 @@ where
 
 // Parses a raw path or query param value (plan section 3.9, step 4).
 fn webrpc_rest_param<T>(kind: &str, name: &str, typ: &str, raw: &[u8], parse: impl ::std::ops::Fn(&str) -> ::std::option::Option<T>) -> ::std::result::Result<T, WebrpcError> {
-    ::std::str::from_utf8(raw).ok().and_then(parse).ok_or_else(|| {
-        WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("invalid {kind} param '{name}': {:?} is not a valid {typ}", ::std::string::String::from_utf8_lossy(raw)))
-    })
+    ::std::str::from_utf8(raw)
+        .ok()
+        .and_then(parse)
+        .ok_or_else(|| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("invalid {kind} param '{name}': {} is not a valid {typ}", webrpc_go_quote(raw))))
+}
+
+// Quotes raw as Go's strconv.Quote (%q) does: printable characters as they
+// are, others and invalid UTF-8 bytes as Go escapes.
+fn webrpc_go_quote(raw: &[u8]) -> ::std::string::String {
+    use ::std::fmt::Write as _;
+    let mut out = ::std::string::String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for chunk in raw.utf8_chunks() {
+        for c in chunk.valid().chars() {
+            let _ = match c {
+                '"' | '\\' => write!(out, "\\{c}"),
+                '\x07' => write!(out, "\\a"),
+                '\x08' => write!(out, "\\b"),
+                '\x0c' => write!(out, "\\f"),
+                '\n' => write!(out, "\\n"),
+                '\r' => write!(out, "\\r"),
+                '\t' => write!(out, "\\t"),
+                '\x0b' => write!(out, "\\v"),
+                ' '..='~' => write!(out, "{c}"),
+                c if c.is_ascii() => write!(out, "\\x{:02x}", u32::from(c)),
+                // Go's unicode.IsPrint and Rust's escape_debug agree on what is
+                // printable; after another character a combining mark is too.
+                c if ['a', c].iter().collect::<::std::string::String>().escape_debug().count() == 2 => write!(out, "{c}"),
+                c if u32::from(c) < 0x10000 => write!(out, "\\u{:04x}", u32::from(c)),
+                c => write!(out, "\\U{:08x}", u32::from(c)),
+            };
+        }
+        for b in chunk.invalid() {
+            let _ = write!(out, "\\x{b:02x}");
+        }
+    }
+    out.push('"');
+    out
 }
 
 // Splits a query string into decoded pairs like Go's url.ParseQuery, which

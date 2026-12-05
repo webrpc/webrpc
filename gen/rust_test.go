@@ -123,7 +123,7 @@ func TestRustServer(t *testing.T) {
 
 // REST routes dispatch on the verb, then on the decoded path segments (plan section 3.9).
 func TestRustServerRest(t *testing.T) {
-	routes := strings.Replace(rustTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}\n      + success 200|203\n  - Count() => (n: uint64)", 1)
+	routes := strings.Replace(rustTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}\n      + success 200|203\n  - Count() => (n: uint64)\n  - Pair(a: string, b: string)\n      + GET /pairs/{a}/{b}", 1)
 	out, err := Generate(parseCSharpTestSchema(t, routes), "rust", &Config{TemplateOptions: map[string]any{"server": ""}})
 	if err != nil {
 		t.Fatal(err)
@@ -137,12 +137,21 @@ func TestRustServerRest(t *testing.T) {
 		"<S as self::Items>::get_item(&self.service, &ctx, webrpc_args.id.unwrap_or_default())",
 		"webrpc_rest_response(&ctx, &[200, 203], ::std::option::Option::Some(webrpc_body))",
 		"(&[\"rpc\", \"items\", \"\"], \"GET, HEAD\"),",
+		// Adjacent params are separate segments in the Allow table too.
+		"(&[\"rpc\", \"pairs\", \"\", \"\"], \"GET, HEAD\"),",
+		// HEAD skips serializing the result, and error responses drop their body.
+		"                    if ctx.parts.method == ::http::Method::HEAD {\n                        // HEAD sends no body, so the result is not serialized.\n                        return ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[200, 203], ::std::option::Option::Some(::bytes::Bytes::new())));\n",
+		"*response.body_mut() = ResponseBody { inner: WebrpcResponseBodyInner::Full(::std::option::Option::None) };",
 		// Methods without routes keep their POST path.
 		"if webrpc_rest_match::<0>(webrpc_segs, webrpc_method == \"POST\", &[\"rpc\", \"Items\", \"Count\"]).is_some() {",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("generated code does not contain:\n%s", want)
 		}
+	}
+	// The timestamp parser needs chrono, which this schema does not use.
+	if strings.Contains(out.Code, "webrpc_rest_time") {
+		t.Error("webrpc_rest_time generated for a schema without timestamps")
 	}
 }
 

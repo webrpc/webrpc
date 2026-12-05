@@ -120,7 +120,7 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 //
 {{template "errors" dict "WebrpcErrors" .WebrpcErrors "Errors" .Errors}}
 {{- if $opts.server}}
-{{template "server" dict "Services" .Services "BasePath" .BasePath "Opts" $opts}}
+{{template "server" dict "Services" .Services "BasePath" .BasePath "Opts" $opts "Uses" $uses}}
 {{- end}}
 {{- if $opts.client}}
 {{template "client" dict "Services" .Services "BasePath" .BasePath "Opts" $opts}}
