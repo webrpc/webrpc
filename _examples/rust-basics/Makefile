@@ -13,7 +13,7 @@ format:
 	go run github.com/webrpc/ridlfmt -w example.ridl
 
 generate: build
-	webrpc-gen -schema=example.ridl -target=rust -server -service=Example -out=./src/example.gen.rs
+	webrpc-gen -schema=example.ridl -target=rust -client -server -service=Example -out=./src/example.gen.rs
 
 run:
 	cargo run --locked

@@ -3,18 +3,20 @@
 The templates used by `webrpc-gen` to code-generate webrpc Rust types, clients
 and servers.
 
-It emits serde types, one `WebrpcError` type, and a framework-agnostic server:
-a trait per service to implement, served by a generated tower `Service` over
-`http` types that mounts in axum, hyper or any other tower-based stack.
+It emits serde types, one `WebrpcError` type, a client over a small
+`Transport` trait (implemented for `reqwest`), and a framework-agnostic
+server: a trait per service to implement, served by a generated tower
+`Service` over `http` types that mounts in axum, hyper or any other
+tower-based stack.
 
 **Under construction.** This target is being built in phases (issue #580).
-`-client` fails with "not supported yet", as do the `file` type, REST routes
-and streaming methods until their phase lands.
+The `file` type, REST routes and streaming methods fail with "not supported
+yet" until their phase lands.
 
 ## Usage
 
 ```sh
-webrpc-gen -schema=example.ridl -target=rust -server -out=./src/example.gen.rs
+webrpc-gen -schema=example.ridl -target=rust -client -server -out=./src/example.gen.rs
 ```
 
 The output is one self-contained module. Declare it with `#[rustfmt::skip]`;
@@ -27,13 +29,14 @@ mod example;
 ```
 
 Generated code requires Rust 1.88+ and edition 2024. See
-[`_examples/rust-basics`](../../_examples/rust-basics) for a complete server.
+[`_examples/rust-basics`](../../_examples/rust-basics) for a complete server
+and client.
 
 ## Options
 
 | webrpc-gen option | Description | Default |
 | --- | --- | --- |
-| `-client` | generate the client (not supported yet) | unset |
+| `-client` | generate the clients and the `Transport` trait | unset |
 | `-server` | generate the service traits and their tower `Service` servers | unset |
 | `-reqwest=false` | omit the `reqwest` transport of the client | `true` |
 | `-webrpcHeader=false` | the client does not send the `Webrpc` header | `true` |
@@ -50,8 +53,10 @@ the schema and options:
 | `chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }` | the schema uses `timestamp` |
 | `bytes = "1"`, `http = "1"`, `http-body = "1"`, `http-body-util = "0.1"` | `-server` or `-client` |
 | `tower-service = "0.3"` | `-server` |
+| `reqwest = { version = "0.13", default-features = false }` | `-client` without `-reqwest=false`; add a TLS feature such as `rustls` for https |
 
-The generated code names no async runtime; your HTTP server brings one.
+The generated code names no async runtime; your HTTP server or client brings
+one.
 
 ## Output
 
@@ -72,8 +77,54 @@ The generated code names no async runtime; your HTTP server brings one.
   - `ServerOptions`: `max_body_size` (default 32 MiB) and `on_error`, a hook
     called with the request and the error before every error response.
 
+- **Client**, with `-client`, for each service `Example`:
+  - `ExampleClient<T>`, built with `ExampleClient::new(base_url, transport)`,
+    with one `async` method per RPC that takes the arguments and returns
+    `Result<_, WebrpcError>`, shaped as in the trait. A request to
+    `http://host/rpc/Example/Ping` takes the base URL `http://host`.
+  - `Transport`, the one method a client needs to send an
+    `http::Request`. It is implemented for `reqwest::Client` unless
+    `-reqwest=false`.
+
 A handler that panics answers `500 WebrpcServerPanic` instead of tearing down
 the connection.
+
+## Calling
+
+```rust
+let client = example::ExampleClient::new("http://localhost:4242", reqwest::Client::new());
+match client.get_user_v2(req).await {
+    Ok(resp) => println!("{}", resp.user.username),
+    Err(err) if err.is(&example::WebrpcError::USER_NOT_FOUND) => println!("no such user"),
+    Err(err) => return Err(err.into()),
+}
+```
+
+The error of a failed call is the server's error, schema errors included, or
+`WebrpcRequestFailed` when the request could not be sent and
+`WebrpcBadResponse` when the response could not be read. Timeouts, TLS,
+proxies and connection pooling are the transport's: configure the
+`reqwest::Client`, or implement `Transport` to add headers or use another
+HTTP client:
+
+```rust
+use example::{BoxError, RequestBody, Transport};
+
+struct WithToken {
+    http: reqwest::Client,
+    token: String,
+}
+
+impl Transport for WithToken {
+    type ResponseBody = reqwest::Body;
+
+    async fn send(&self, mut request: http::Request<RequestBody>) -> Result<http::Response<reqwest::Body>, BoxError> {
+        let value = format!("Bearer {}", self.token).parse()?;
+        request.headers_mut().insert(http::header::AUTHORIZATION, value);
+        self.http.send(request).await
+    }
+}
+```
 
 ## Serving
 
@@ -229,7 +280,8 @@ type collides with a generated name.
 
 - Decoding is stricter than Go's: a missing required field, a `null` scalar,
   string, timestamp or enum, an unknown enum value, a key in the wrong case and
-  a duplicate key are errors. On the server they are `400 WebrpcBadRequest`.
+  a duplicate key are errors. On the server they are `400 WebrpcBadRequest`, on
+  the client `WebrpcBadResponse`.
 - `null` is accepted for a required list, map or struct field, for arguments
   and return values and for a whole succinct request, but not for an element
   nested inside a list or map.
@@ -252,7 +304,8 @@ type collides with a generated name.
 ## Tests
 
 `tests/interop-rust` runs the generated code against the Go reference
-implementation (`webrpc-test`): the Go client against a generated Rust server.
-The interop schema is `tests/schema/test.ridl` without its `file` methods and
-REST service. It also tests the wire format of every type and each step of the
-server's request handling.
+implementation (`webrpc-test`): a generated Rust client against the Go server,
+and the Go client against a generated Rust server. The interop schema is
+`tests/schema/test.ridl` without its `file` methods and REST service. It also
+tests the wire format of every type, each step of the server's request
+handling, and the requests the client sends.

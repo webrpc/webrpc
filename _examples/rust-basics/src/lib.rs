@@ -1,4 +1,5 @@
 //! The Example service of example.ridl, served by the generated server.
+//! tests/example.rs calls it with the generated client.
 
 #[rustfmt::skip]
 #[path = "example.gen.rs"]
