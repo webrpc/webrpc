@@ -32,25 +32,57 @@ for crate in crates/types-only crates/server-only crates/client-custom; do
 done
 
 go build -o "$TMP/wire-go" ./go/wire
-cargo build --locked --bin wire_server
+go build -o "$TMP/files-go" ./go/files
+cargo build --locked --bin wire_server --bin files
+TARGET_DIR=${CARGO_TARGET_DIR:-target}
 
 echo "Rust wire client -> Go wire server"
-"$TMP/wire-go" -port=9999 &
+go_wire_addr=$(new_addr_file go-wire)
+"$TMP/wire-go" -port=0 -addr-file="$go_wire_addr" &
 go_wire_pid=$!
 PIDS="$PIDS $go_wire_pid"
-wait_for_port 9999
-./target/debug/wire_server -client "http://127.0.0.1:9999"
+wait_for_addr_file "$go_wire_pid" "$go_wire_addr"
+go_wire_hostport=$(cat "$go_wire_addr")
+rm -f "$go_wire_addr"
+"$TARGET_DIR/debug/wire_server" -client "http://$go_wire_hostport"
 kill "$go_wire_pid" 2>/dev/null || true
 wait "$go_wire_pid" 2>/dev/null || true
 
 echo "Go wire client -> Rust wire server"
-./target/debug/wire_server 9998 &
+rust_wire_addr=$(new_addr_file rust-wire)
+"$TARGET_DIR/debug/wire_server" 0 -addr-file="$rust_wire_addr" &
 rust_wire_pid=$!
 PIDS="$PIDS $rust_wire_pid"
-wait_for_port 9998
-"$TMP/wire-go" -client -url="http://127.0.0.1:9998"
+wait_for_addr_file "$rust_wire_pid" "$rust_wire_addr"
+rust_wire_hostport=$(cat "$rust_wire_addr")
+rm -f "$rust_wire_addr"
+"$TMP/wire-go" -client -url="http://$rust_wire_hostport"
 kill "$rust_wire_pid" 2>/dev/null || true
 wait "$rust_wire_pid" 2>/dev/null || true
+
+echo "Rust files client -> Go files server"
+go_files_addr=$(new_addr_file go-files)
+"$TMP/files-go" -port=0 -addr-file="$go_files_addr" &
+go_files_pid=$!
+PIDS="$PIDS $go_files_pid"
+wait_for_addr_file "$go_files_pid" "$go_files_addr"
+go_files_hostport=$(cat "$go_files_addr")
+rm -f "$go_files_addr"
+"$TARGET_DIR/debug/files" -client "http://$go_files_hostport"
+kill "$go_files_pid" 2>/dev/null || true
+wait "$go_files_pid" 2>/dev/null || true
+
+echo "Go files client -> Rust files server"
+rust_files_addr=$(new_addr_file rust-files)
+"$TARGET_DIR/debug/files" 0 -addr-file="$rust_files_addr" &
+rust_files_pid=$!
+PIDS="$PIDS $rust_files_pid"
+wait_for_addr_file "$rust_files_pid" "$rust_files_addr"
+rust_files_hostport=$(cat "$rust_files_addr")
+rm -f "$rust_files_addr"
+"$TMP/files-go" -client -url="http://$rust_files_hostport"
+kill "$rust_files_pid" 2>/dev/null || true
+wait "$rust_files_pid" 2>/dev/null || true
 
 if [ -f ./test-server.sh ]; then
     sh ./test-server.sh

@@ -20,8 +20,11 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "==> Go client -> Rust server"
-"$TARGET_DIR/debug/server" 9997 &
+server_addr=$(new_addr_file rust-server)
+"$TARGET_DIR/debug/server" 0 -addr-file="$server_addr" &
 SERVER_PID=$!
-wait_for_port 9997
-"$WEBRPC_TEST" -client -url=http://127.0.0.1:9997
+wait_for_addr_file "$SERVER_PID" "$server_addr"
+server_hostport=$(cat "$server_addr")
+rm -f "$server_addr"
+"$WEBRPC_TEST" -client -url="http://$server_hostport"
 echo "    OK"

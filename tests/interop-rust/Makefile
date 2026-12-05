@@ -13,12 +13,20 @@ build:
 
 generate: build generate-wire generate-server generate-client
 
+COMBINED_TEST_SCHEMA = ../schema/test.ridl
+FILTER_COMBINED_TEST_SCHEMA = awk 'BEGIN { print "\# Code generated from $(COMBINED_TEST_SCHEMA) without its REST service. DO NOT EDIT.\n" } { sub(/[ \t]+$$/, "") } /^service TestApiRest/ {skip = 1; next} skip && /^[a-z]/ {skip = 0} !skip'
+
 generate-wire: build
 	webrpc-gen -schema=./wire.ridl -target=rust -client -server -out=./src/wire.gen.rs
 	webrpc-gen -schema=./naming.ridl -target=rust -client -server -out=./src/naming.gen.rs
 	webrpc-gen -schema=./bigcode.json -target=rust -out=./src/bigcode.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=golang -pkg=main -server -client -out=./go/wire/wire.gen.go
 	webrpc-gen -schema=./stream.ridl -target=golang -pkg=main -server -client -out=./go/stream/stream.gen.go
+	$(FILTER_COMBINED_TEST_SCHEMA) $(COMBINED_TEST_SCHEMA) > ./test-combined.ridl
+	webrpc-gen -schema=./test-combined.ridl -target=rust -client -server -out=./src/combined.gen.rs
+	webrpc-gen -schema=./files.ridl -target=rust -client -server -out=./src/files.gen.rs
+	webrpc-gen -schema=./files.ridl -target=golang -pkg=main -server -client -out=./go/files/files.gen.go
+	webrpc-gen -schema=./server-files.ridl -target=rust -client -server -out=./src/files_shapes.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -out=./crates/types-only/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -server -out=./crates/server-only/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -client -reqwest=false -out=./crates/client-custom/src/wire.gen.rs

@@ -1,19 +1,30 @@
-# Shared shell helpers for test-server.sh and test-client.sh.
-# Ports reserved for interop-rust:
-#   9996: Go TestApi server
-#   9997: Rust TestApi server
-#   9998, 9999: wire, files and stream programs
+# Shared shell helpers for test.sh, test-server.sh and test-client.sh.
+# Every interop server binds port 0 and atomically publishes its bound host:port
+# to a fresh per-invocation -addr-file only after listen/bind succeeds.
 
-wait_for_port() {
+new_addr_file() {
+    f=$(mktemp "$TMP/${1}.XXXXXX.addr")
+    rm -f "$f"
+    printf '%s\n' "$f"
+}
+
+wait_for_addr_file() {
+    pid="$1"
+    file="$2"
     tries=0
-    until nc -z 127.0.0.1 "$1" 2>/dev/null; do
-        tries=$((tries + 1))
-        if [ "$tries" -gt 300 ]; then
-            echo "test server on port $1 did not start" >&2
-            exit 1
+    while [ "$tries" -lt 300 ]; do
+        if [ -s "$file" ]; then
+            return 0
         fi
-        sleep 0.1
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "server pid $pid exited before publishing $file" >&2
+            return 1
+        fi
+        tries=$((tries + 1))
+        sleep 0.05
     done
+    echo "timed out waiting for server pid $pid to publish $file" >&2
+    return 1
 }
 
 expect_rejected() {

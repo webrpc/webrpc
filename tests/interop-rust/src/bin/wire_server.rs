@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::error::Error as StdError;
+use std::fs;
 use std::process::ExitCode;
 
 use chrono::{DateTime, Utc};
@@ -228,12 +229,20 @@ async fn run_client(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-async fn run_server(port: u16) -> Result<(), String> {
+async fn run_server(port: u16, addr_file: Option<&str>) -> Result<(), String> {
     let addr = format!("127.0.0.1:{port}");
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .map_err(|e| format!("bind {addr}: {e}"))?;
-    eprintln!("serving Wire at http://{addr}");
+    let bound = listener
+        .local_addr()
+        .map_err(|e| format!("local_addr: {e}"))?;
+    if let Some(path) = addr_file {
+        let tmp = format!("{path}.tmp");
+        fs::write(&tmp, format!("{bound}\n")).map_err(|e| format!("write {tmp}: {e}"))?;
+        fs::rename(&tmp, path).map_err(|e| format!("rename {tmp} -> {path}: {e}"))?;
+    }
+    eprintln!("serving Wire at http://{bound}");
     let server = wire::WireServer::new(WireService);
     loop {
         let (io, _) = listener
@@ -264,8 +273,29 @@ async fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let port: u16 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(9998);
-    if let Err(err) = run_server(port).await {
+    let mut port: u16 = 9998;
+    let mut addr_file: Option<String> = None;
+    let mut i = 1;
+    while i < args.len() {
+        if let Some(p) = args[i].strip_prefix("-addr-file=") {
+            addr_file = Some(p.to_string());
+            i += 1;
+        } else if args[i] == "-addr-file" {
+            let Some(p) = args.get(i + 1) else {
+                eprintln!("-addr-file requires a path");
+                return ExitCode::FAILURE;
+            };
+            addr_file = Some(p.clone());
+            i += 2;
+        } else if let Ok(p) = args[i].parse::<u16>() {
+            port = p;
+            i += 1;
+        } else {
+            eprintln!("unknown argument: {}", args[i]);
+            return ExitCode::FAILURE;
+        }
+    }
+    if let Err(err) = run_server(port, addr_file.as_deref()).await {
         eprintln!("FAIL: {err}");
         return ExitCode::FAILURE;
     }

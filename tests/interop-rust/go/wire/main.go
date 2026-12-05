@@ -10,6 +10,7 @@ import (
 	"log"
 	"math"
 	"math/big"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -196,7 +197,8 @@ func runClient(url string) error {
 }
 
 func main() {
-	port := flag.Int("port", 9999, "listen port")
+	port := flag.Int("port", 9999, "listen port (0 for ephemeral)")
+	addrFile := flag.String("addr-file", "", "write bound host:port to this file after listen succeeds")
 	isClient := flag.Bool("client", false, "run as client")
 	url := flag.String("url", "", "server URL in client mode")
 	flag.Parse()
@@ -213,9 +215,22 @@ func main() {
 		return
 	}
 
-	addr := fmt.Sprintf("127.0.0.1:%d", *port)
-	log.Printf("serving Wire at http://%s", addr)
-	if err := http.ListenAndServe(addr, NewWireServer(&wireServerImpl{})); err != nil {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	if err != nil {
+		log.Fatal(err)
+	}
+	bound := ln.Addr().String()
+	if *addrFile != "" {
+		tmp := *addrFile + ".tmp"
+		if err := os.WriteFile(tmp, []byte(bound+"\n"), 0600); err != nil {
+			log.Fatal(err)
+		}
+		if err := os.Rename(tmp, *addrFile); err != nil {
+			log.Fatal(err)
+		}
+	}
+	log.Printf("serving Wire at http://%s", bound)
+	if err := http.Serve(ln, NewWireServer(&wireServerImpl{})); err != nil {
 		log.Fatal(err)
 	}
 }

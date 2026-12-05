@@ -236,13 +236,35 @@ impl TestApi for TestServer {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let port: u16 = std::env::args()
-        .nth(1)
-        .ok_or("usage: server <port>")?
-        .parse()?;
+    let args: Vec<String> = std::env::args().collect();
+    let mut port: Option<u16> = None;
+    let mut addr_file: Option<String> = None;
+    let mut i = 1;
+    while i < args.len() {
+        if let Some(p) = args[i].strip_prefix("-addr-file=") {
+            addr_file = Some(p.to_string());
+            i += 1;
+        } else if args[i] == "-addr-file" {
+            let p = args.get(i + 1).ok_or("-addr-file requires a path")?;
+            addr_file = Some(p.clone());
+            i += 2;
+        } else if port.is_none() {
+            port = Some(args[i].parse()?);
+            i += 1;
+        } else {
+            return Err(format!("unknown argument: {}", args[i]).into());
+        }
+    }
+    let port = port.ok_or("usage: server <port> [-addr-file=<path>]")?;
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    let bound = listener.local_addr()?;
+    if let Some(path) = addr_file {
+        let tmp = format!("{path}.tmp");
+        std::fs::write(&tmp, format!("{bound}\n"))?;
+        std::fs::rename(&tmp, &path)?;
+    }
     let server = TestApiServer::new(TestServer);
-    println!("serving TestApi at http://127.0.0.1:{port}");
+    println!("serving TestApi at http://{bound}");
     loop {
         let (stream, _) = listener.accept().await?;
         let service = TowerToHyperService::new(server.clone());
