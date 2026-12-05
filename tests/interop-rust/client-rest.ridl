@@ -26,6 +26,10 @@ struct SkipOnlyRequest
   - hidden: string
     + json = -
 
+struct HiddenOnlyRequest
+  - hidden: string
+    + json = -
+
 struct OkResponse
   - ok: bool
 
@@ -60,6 +64,10 @@ service ClientRest
       + POST /skip/{id}
   - PostSkipOnly(SkipOnlyRequest) => (OkResponse)
       + POST /skip-only/{id}
+  - GetHidden(HiddenOnlyRequest) => (OkResponse)
+      + GET /hidden
+  - PostHidden(HiddenOnlyRequest) => (OkResponse)
+      + POST /hidden
   - PutNode(RestNode) => (OkResponse)
       + PUT /nodes/{id}
   - GetThirteen() => (a1: uint8, a2: uint8, a3: uint8, a4: uint8, a5: uint8, a6: uint8, a7: uint8, a8: uint8, a9: uint8, a10: uint8, a11: uint8, a12: uint8, a13: uint8)

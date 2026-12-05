@@ -873,6 +873,7 @@ impl<T: Transport> TestApiRestClient<T> {
             webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "tags", &::std::string::String::from(webrpc_v.as_str()));
         }
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "limit", &::std::string::ToString::to_string(&req.limit));
+        let _ = &req;
         let webrpc_resp = webrpc_call_rest(&self.transport, "GET", &self.base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),

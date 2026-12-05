@@ -405,6 +405,37 @@ async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
     assert!(req.body.is_empty());
     assert!(req.headers.get(header::CONTENT_TYPE).is_none());
 
+    // Hidden-only succinct GET and POST without path params emit no body, no Content-Type, no query.
+    let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
+    let client =
+        slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
+    client
+        .get_hidden(slug_api::HiddenOnlyRequest {
+            hidden: "secret".into(),
+        })
+        .await
+        .unwrap();
+    let req = cap.take_captured();
+    assert_eq!(req.method, Method::GET);
+    assert_eq!(req.uri.to_string(), "http://127.0.0.1:9996/rpc/hidden");
+    assert!(req.body.is_empty());
+    assert!(req.headers.get(header::CONTENT_TYPE).is_none());
+
+    let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
+    let client =
+        slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
+    client
+        .post_hidden(slug_api::HiddenOnlyRequest {
+            hidden: "secret".into(),
+        })
+        .await
+        .unwrap();
+    let req = cap.take_captured();
+    assert_eq!(req.method, Method::POST);
+    assert_eq!(req.uri.to_string(), "http://127.0.0.1:9996/rpc/hidden");
+    assert!(req.body.is_empty());
+    assert!(req.headers.get(header::CONTENT_TYPE).is_none());
+
     // Recursive fields in succinct PUT preserve required null and optional omission.
     let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
     let client =

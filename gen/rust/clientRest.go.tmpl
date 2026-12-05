@@ -94,6 +94,10 @@ webrpc_rest_format_enum(&{{.Expr}})?
         let mut webrpc_path = ::std::string::String::new();
 {{- range $i, $param := $shape.Params}}
 {{- $lit := index $shape.Literals $i}}
+{{- if not (exists $byWire $param)}}
+  {{- stderrPrintf "rust generator error: route %s %s references path param %q, which has no matching field (go.tag.json is ignored; use + json = %s)\n" $route.Verb $route.Path $param $param -}}
+  {{- exit 1 -}}
+{{- end}}
 {{- $f := get $byWire $param}}
 {{- if and (gt $i 0) (eq $lit "")}}
         webrpc_path.push('/');
@@ -164,6 +168,9 @@ webrpc_rest_format_enum(&{{.Expr}})?
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), {{$isBodyless}}, {{gt (len $method.Outputs) 0}}).await?;
 {{- else}}
+{{- if and $method.Succinct (eq (len $method.Inputs) 1) (eq (len $shape.Params) 0)}}
+        let _ = &req;
+{{- end}}
         let webrpc_resp = webrpc_call_rest(&self.transport, {{template "rustStr" $route.Verb}}, &self.base_url, &webrpc_path, ::std::option::Option::None, {{$isBodyless}}, {{gt (len $method.Outputs) 0}}).await?;
 {{- end}}
 {{- if eq (len $method.Outputs) 0}}
