@@ -138,14 +138,7 @@ pub struct {{$service.Name}}Client<T> {
 
 impl<T: Transport> {{$service.Name}}Client<T> {
     pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
-        let mut base_url: ::std::string::String = base_url.into();
-        if let ::std::option::Option::Some(idx) = base_url.find(['?', '#']) {
-            base_url.truncate(idx);
-        }
-        while base_url.ends_with('/') {
-            base_url.pop();
-        }
-        Self { base_url, transport }
+        Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
 {{- range $_, $method := $service.Methods}}
 {{- $path := printf "%s%s/%s" $basepath $service.Name $method.Name}}
@@ -214,7 +207,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- $out0 := index $method.Outputs 0}}
         webrpc_from_json::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
 {{- else}}
-        let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
+        let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
 {{- if eq (len $method.Outputs) 1}}
 {{- $out0 := index $method.Outputs 0}}
         ::std::result::Result::Ok(webrpc_ret.{{template "rustIdent" (dict "Name" $out0.Name "Kind" "arg")}})
@@ -253,7 +246,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- $out0 := index $method.Outputs 0}}
         webrpc_from_json::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
 {{- else}}
-        let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
+        let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
 {{- if eq (len $method.Outputs) 1}}
 {{- $out0 := index $method.Outputs 0}}
         ::std::result::Result::Ok(webrpc_ret.{{template "rustIdent" (dict "Name" $out0.Name "Kind" "arg")}})
@@ -272,6 +265,79 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- end}}
 {{- end}}
 {{- end}}
+
+// Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
+// the query and fragment are dropped, and the path is escaped and loses its
+// empty, "." and ".." segments and its trailing slash. Routes are appended to
+// the result.
+fn webrpc_base_url(mut base_url: ::std::string::String) -> ::std::string::String {
+    if let ::std::option::Option::Some(idx) = base_url.find(['?', '#']) {
+        base_url.truncate(idx);
+    }
+    // The path starts at the first slash after "scheme://authority".
+    let path_start = base_url.find("://").and_then(|idx| base_url[idx + 3..].find('/').map(|slash| idx + 3 + slash));
+    let ::std::option::Option::Some(path_start) = path_start else {
+        while base_url.ends_with('/') {
+            base_url.pop();
+        }
+        return base_url;
+    };
+    let path = webrpc_escape_path(&base_url[path_start..]);
+    let mut segments: ::std::vec::Vec<&str> = ::std::vec::Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            segment => segments.push(segment),
+        }
+    }
+    let mut cleaned = ::std::string::String::from(&base_url[..path_start]);
+    for segment in segments {
+        cleaned.push('/');
+        cleaned.push_str(segment);
+    }
+    cleaned
+}
+
+// Escapes the path of a base URL as Go's url.URL.EscapedPath does. A path of
+// valid URL characters is kept as written, with its percent escapes. A path
+// with any other character, such as a space or a non-ASCII letter, is decoded
+// and escaped again as a whole. Go refuses a malformed percent escape; this
+// keeps such a path as it is.
+fn webrpc_escape_path(path: &str) -> ::std::string::String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    if path.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:@[]%/".contains(&b)) {
+        return ::std::string::String::from(path);
+    }
+    let hex = |b: ::std::option::Option<&u8>| b.and_then(|b| (*b as char).to_digit(16));
+    let bytes = path.as_bytes();
+    let mut decoded: ::std::vec::Vec<u8> = ::std::vec::Vec::with_capacity(bytes.len());
+    let mut idx = 0;
+    while idx < bytes.len() {
+        if bytes[idx] != b'%' {
+            decoded.push(bytes[idx]);
+            idx += 1;
+        } else if let (::std::option::Option::Some(hi), ::std::option::Option::Some(lo)) = (hex(bytes.get(idx + 1)), hex(bytes.get(idx + 2))) {
+            decoded.push((hi * 16 + lo) as u8);
+            idx += 3;
+        } else {
+            return ::std::string::String::from(path);
+        }
+    }
+    let mut escaped = ::std::string::String::with_capacity(decoded.len());
+    for b in decoded {
+        if b.is_ascii_alphanumeric() || b"-_.~$&+,/:;=@".contains(&b) {
+            escaped.push(b as char);
+        } else {
+            escaped.push('%');
+            escaped.push(HEX[(b >> 4) as usize] as char);
+            escaped.push(HEX[(b & 0x0f) as usize] as char);
+        }
+    }
+    escaped
+}
 
 fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
     let uri: ::http::Uri = ::std::format!("{base_url}{path}")

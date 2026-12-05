@@ -8,6 +8,11 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 use webrpc_interop_rust::wire;
 
+// ArgMeta (../../argmeta.json): arguments and return values with json metas.
+#[rustfmt::skip]
+#[path = "../argmeta.gen.rs"]
+mod argmeta;
+
 fn populated_wire_types() -> wire::WireTypes {
     let ts: DateTime<Utc> = "2026-12-05T08:00:00.123456789Z".parse().unwrap();
     wire::WireTypes {
@@ -133,6 +138,29 @@ impl wire::Wire for WireService {
     }
 }
 
+struct ArgMetaService;
+
+impl argmeta::ArgMeta for ArgMetaService {
+    async fn rename(
+        &self,
+        _ctx: &argmeta::RequestContext,
+        user_id: u64,
+        note: Option<String>,
+        pair: argmeta::Pair,
+    ) -> Result<(String, u32, argmeta::Pair), argmeta::WebrpcError> {
+        let note = note.unwrap_or_else(|| "-".into());
+        Ok((format!("{user_id}:{note}"), note.len() as u32, pair))
+    }
+
+    async fn one(
+        &self,
+        _ctx: &argmeta::RequestContext,
+        first_name: String,
+    ) -> Result<String, argmeta::WebrpcError> {
+        Ok(format!("{first_name}!"))
+    }
+}
+
 async fn run_client(url: &str) -> Result<(), String> {
     let client = wire::WireClient::new(url, reqwest::Client::new());
 
@@ -215,14 +243,43 @@ async fn run_client(url: &str) -> Result<(), String> {
         }
     }
 
-    // Large 64-bit unknown error code 8589934592.
+    // Large 64-bit unknown error code 8589934592. A Go server whose int has 32
+    // bits cannot send it and says so.
     match client.fail(8_589_934_592).await {
         Ok(()) => return Err("Fail(8589934592): expected error".into()),
+        Err(err) if err.name == "CodeTooLargeForInt" => {
+            println!("skipped the large error code: the Go server has a 32-bit int");
+        }
         Err(err) => {
             if err.code != 8_589_934_592 || err.kind().is_some() {
                 return Err(format!("Fail(8589934592) mismatch: {err:?}"));
             }
         }
+    }
+
+    // ArgMeta: the server sees the arguments only if both sides use the json names.
+    let meta = argmeta::ArgMetaClient::new(url, reqwest::Client::new());
+    let pair = argmeta::Pair { a: "a".into() };
+    let renamed = meta
+        .rename(7, Some("hi".into()), pair.clone())
+        .await
+        .map_err(|e| format!("ArgMeta.Rename failed: {e}"))?;
+    if renamed != ("7:hi".to_string(), 2, pair) {
+        return Err(format!("ArgMeta.Rename mismatch: {renamed:?}"));
+    }
+    let renamed = meta
+        .rename(8, None, argmeta::Pair::default())
+        .await
+        .map_err(|e| format!("ArgMeta.Rename without note failed: {e}"))?;
+    if renamed != ("8:-".to_string(), 1, argmeta::Pair::default()) {
+        return Err(format!("ArgMeta.Rename without note mismatch: {renamed:?}"));
+    }
+    let full_name = meta
+        .one("Ada".into())
+        .await
+        .map_err(|e| format!("ArgMeta.One failed: {e}"))?;
+    if full_name != "Ada!" {
+        return Err(format!("ArgMeta.One mismatch: {full_name:?}"));
     }
 
     println!("RUST WIRE CLIENT -> GO WIRE SERVER OK");
@@ -242,14 +299,37 @@ async fn run_server(port: u16, addr_file: Option<&str>) -> Result<(), String> {
         fs::write(&tmp, format!("{bound}\n")).map_err(|e| format!("write {tmp}: {e}"))?;
         fs::rename(&tmp, path).map_err(|e| format!("rename {tmp} -> {path}: {e}"))?;
     }
-    eprintln!("serving Wire at http://{bound}");
-    let server = wire::WireServer::new(WireService);
+    eprintln!("serving Wire and ArgMeta at http://{bound}");
+    let wire_server = wire::WireServer::new(WireService);
+    let meta_server = argmeta::ArgMetaServer::new(ArgMetaService);
     loop {
         let (io, _) = listener
             .accept()
             .await
             .map_err(|e| format!("accept: {e}"))?;
-        let svc = hyper_util::service::TowerToHyperService::new(server.clone());
+        let wire_server = wire_server.clone();
+        let meta_server = meta_server.clone();
+        // One port serves both services: ArgMeta by its path prefix, Wire for the rest.
+        let svc =
+            hyper::service::service_fn(move |request: http::Request<hyper::body::Incoming>| {
+                let wire_server = wire_server.clone();
+                let meta_server = meta_server.clone();
+                async move {
+                    Ok::<_, std::convert::Infallible>(
+                        if request.uri().path().starts_with("/rpc/ArgMeta/") {
+                            meta_server
+                                .handle(request)
+                                .await
+                                .map(http_body_util::Either::Right)
+                        } else {
+                            wire_server
+                                .handle(request)
+                                .await
+                                .map(http_body_util::Either::Left)
+                        },
+                    )
+                }
+            });
         tokio::spawn(async move {
             let _ = hyper::server::conn::http1::Builder::new()
                 .serve_connection(hyper_util::rt::TokioIo::new(io), svc)

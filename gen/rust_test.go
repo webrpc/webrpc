@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -53,23 +54,41 @@ func TestRustGenerate(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"#![allow(dead_code, missing_docs, unreachable_pub)]\n",
-		"pub struct Item {\n",
-		"    #[serde(rename = \"webrpcVersion\")]\n    pub webrpc_version: ::std::string::String,\n",
-		"    #[serde(rename = \"id\")]\n    pub id: u64,\n",
-		"    #[serde(rename = \"type\")]\n    pub r#type: ::std::string::String,\n",
-		"    #[serde(rename = \"self\")]\n    pub self_: ::std::string::String,\n",
-		"    #[serde(rename = \"userID\")]\n    pub user_id: ::std::string::String,\n",
-		"    #[serde(rename = \"tags\", deserialize_with = \"webrpc_null_as_default\")]\n    pub tags: ::std::vec::Vec<::std::string::String>,\n",
-		"    #[serde(rename = \"blob\", deserialize_with = \"webrpc_null_as_default\")]\n    pub blob: Base64Bytes,\n",
-		"    #[serde(rename = \"big\")]\n    pub big: BigInt,\n",
-		"    #[serde(rename = \"nick\", default, skip_serializing_if = \"::std::option::Option::is_none\")]\n    pub nick: ::std::option::Option<::std::string::String>,\n",
+		// Schema names are kept as written, so they need not be camel case.
+		"#![allow(dead_code, missing_docs, unreachable_pub, non_camel_case_types)]\n",
+		// A struct has no serde derive of its own. The derive is on a private copy
+		// of its fields, and the struct's Deserialize reads a JSON object only,
+		// through WebrpcObjectDeserializer.
+		"#[derive(Debug, Clone, PartialEq, Default)]\npub struct Item {\n    pub id: u64,\n    pub r#type: ::std::string::String,\n",
+		"const _: () = {\n    #[derive(::serde::Serialize, ::serde::Deserialize)]\n    #[serde(remote = \"self::Item\", rename = \"Item\")]\n    struct WebrpcDef {\n        #[serde(rename = \"id\")]\n        id: u64,\n",
+		"    impl ::serde::Serialize for self::Item {\n        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {\n            WebrpcDef::serialize(self, serializer)\n",
+		"    impl<'de> ::serde::Deserialize<'de> for self::Item {\n        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {\n            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))\n",
+		"#[derive(Debug, Clone)]\npub struct WebrpcError {\n    pub name: ::std::borrow::Cow<'static, str>,\n",
+		"    #[serde(remote = \"WebrpcError\", rename = \"WebrpcError\")]\n    struct WebrpcDef {\n",
+		"    impl<'de> ::serde::Deserialize<'de> for WebrpcError {\n",
+		"struct WebrpcObjectDeserializer<D>(D);\n",
+		"        self.0.deserialize_map(visitor)\n",
+		"struct WebrpcObjectOnly<T>(T);\n",
+		// An enum has written-out serde impls and reads a JSON string only.
+		"#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]\npub enum Kind {\n    #[default]\n    User,\n    Admin,\n}\n",
+		"        serializer.serialize_str(match self {\n            Self::User => \"USER\",\n            Self::Admin => \"admin\",\n        })\n",
+		"        webrpc_deserialize_enum(\n            deserializer,\n            \"Kind\",\n            &[\"USER\", \"admin\"],\n            &[Self::User, Self::Admin],\n        )\n",
+		"fn webrpc_deserialize_enum<'de, D: ::serde::Deserializer<'de>, T: ::std::marker::Copy>(\n",
+		"    deserializer.deserialize_str(WebrpcEnumVisitor { name, names, values })\n",
+		"        #[serde(rename = \"webrpcVersion\")]\n        webrpc_version: ::std::string::String,\n",
+		"        #[serde(rename = \"id\")]\n        id: u64,\n",
+		"        #[serde(rename = \"type\")]\n        r#type: ::std::string::String,\n",
+		"        #[serde(rename = \"self\")]\n        self_: ::std::string::String,\n",
+		"        #[serde(rename = \"userID\")]\n        user_id: ::std::string::String,\n",
+		"        #[serde(rename = \"tags\", deserialize_with = \"webrpc_null_as_default\")]\n        tags: ::std::vec::Vec<::std::string::String>,\n",
+		"        #[serde(rename = \"blob\", deserialize_with = \"webrpc_null_as_default\")]\n        blob: Base64Bytes,\n",
+		"        #[serde(rename = \"big\")]\n        big: BigInt,\n",
+		"        #[serde(rename = \"nick\", default, skip_serializing_if = \"::std::option::Option::is_none\")]\n        nick: ::std::option::Option<::std::string::String>,\n",
 		// Recursive edges are Option<Box<_>>; a required one has no default.
-		"    #[serde(rename = \"parent\")]\n    pub parent: ::std::option::Option<::std::boxed::Box<self::Node>>,\n",
-		"    #[serde(rename = \"next\", default, skip_serializing_if = \"::std::option::Option::is_none\")]\n    pub next: ::std::option::Option<::std::boxed::Box<self::Node>>,\n",
-		"    #[serde(rename = \"children\", deserialize_with = \"webrpc_null_as_default\")]\n    pub children: ::std::vec::Vec<self::Node>,\n",
+		"        #[serde(rename = \"parent\")]\n        parent: ::std::option::Option<::std::boxed::Box<self::Node>>,\n",
+		"        #[serde(rename = \"next\", default, skip_serializing_if = \"::std::option::Option::is_none\")]\n        next: ::std::option::Option<::std::boxed::Box<self::Node>>,\n",
+		"        #[serde(rename = \"children\", deserialize_with = \"webrpc_null_as_default\")]\n        children: ::std::vec::Vec<self::Node>,\n",
 		// Int-backed enums are strings on the wire, with the json meta as the value.
-		"    #[default]\n    #[serde(rename = \"USER\")]\n    User,\n    #[serde(rename = \"admin\")]\n    Admin,\n",
 		"pub struct BigInt(",
 		"pub struct Base64Bytes(",
 		"    pub const WEBRPC_BAD_REQUEST: Self = Self::new(-4, \"WebrpcBadRequest\", \"bad request\", 400);\n",
@@ -108,6 +127,8 @@ func TestRustServer(t *testing.T) {
 		"impl<S: self::Items> ItemsServer<S> {\n",
 		"            \"/rpc/Items/GetItem\" => {\n",
 		"<S as self::Items>::get_item(&self.service, &ctx, webrpc_args.id)",
+		// The private argument struct is decoded from a JSON object only.
+		"let WebrpcObjectOnly(webrpc_args) = webrpc_read_json::<_, WebrpcObjectOnly<WebrpcArgs>>(body, self.options.max_body_size).await?;",
 		"impl<S, B> ::tower_service::Service<::http::Request<B>> for ItemsServer<S>\n",
 	} {
 		if !strings.Contains(out.Code, want) {
@@ -182,12 +203,13 @@ service Files
 	}
 	for _, want := range []string{
 		"// http-body-util = \"0.1\"\n",
-		"#[derive(Debug, Default, ::serde::Serialize, ::serde::Deserialize)]\npub struct Upload {\n",
-		"    #[serde(rename = \"file\", default)]\n    pub file: WebrpcFile,\n",
-		"    #[serde(rename = \"maybe\", default, skip_serializing_if = \"::std::option::Option::is_none\", skip_deserializing)]\n    pub maybe: ::std::option::Option<WebrpcFile>,\n",
-		"    #[serde(rename = \"files\", deserialize_with = \"webrpc_deserialize_files\")]\n    pub files: ::std::vec::Vec<WebrpcFile>,\n",
-		"    #[serde(rename = \"moreFiles\", default, serialize_with = \"webrpc_serialize_optional_files\", deserialize_with = \"webrpc_deserialize_optional_files\")]\n    pub more_files: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,\n",
-		"#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]\npub struct DownloadRequest {\n",
+		"#[derive(Debug, Default)]\npub struct Upload {\n    pub file: WebrpcFile,\n    pub maybe: ::std::option::Option<WebrpcFile>,\n",
+		"    #[serde(remote = \"self::Upload\", rename = \"Upload\")]\n",
+		"        #[serde(rename = \"file\", default)]\n        file: WebrpcFile,\n",
+		"        #[serde(rename = \"maybe\", default, skip_serializing_if = \"::std::option::Option::is_none\", skip_deserializing)]\n        maybe: ::std::option::Option<WebrpcFile>,\n",
+		"        #[serde(rename = \"files\", deserialize_with = \"webrpc_deserialize_files\")]\n        files: ::std::vec::Vec<WebrpcFile>,\n",
+		"        #[serde(rename = \"moreFiles\", default, serialize_with = \"webrpc_serialize_optional_files\", deserialize_with = \"webrpc_deserialize_optional_files\")]\n        more_files: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,\n",
+		"#[derive(Debug, Clone, PartialEq, Default)]\npub struct DownloadRequest {\n",
 		"pub struct WebrpcFile {\n",
 		"pub struct FileBody {\n",
 	} {
@@ -271,7 +293,189 @@ service Files
 	}
 }
 
+// A service name may start in lower case, so it can be a Rust keyword. The
+// trait is then a raw identifier; the server, the client and the route keep
+// the schema name. (Type and error names start in upper case.)
+func TestRustServiceNamedLikeAKeyword(t *testing.T) {
+	const schema = `
+webrpc = v1
+
+name = rust-test
+version = v1.0.0
+basepath = /rpc
+
+service gen
+  - Ping()
+  - Pong()
+      + GET /pong
+`
+	out, err := Generate(parseCSharpTestSchema(t, schema), "rust", &Config{TemplateOptions: map[string]any{"server": "", "client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A schema without enums has no enum helper.
+	if strings.Contains(out.Code, "webrpc_deserialize_enum") {
+		t.Error("generated code has the enum helper, but the schema has no enum")
+	}
+	for _, want := range []string{
+		"pub trait r#gen: ::std::marker::Send + ::std::marker::Sync + 'static {\n",
+		"pub struct genServer<S> {\n",
+		"impl<S: self::r#gen> genServer<S> {\n",
+		"    S: self::r#gen,\n",
+		"<S as self::r#gen>::ping(&self.service, &ctx)",
+		// A REST route calls through the trait name too.
+		"<S as self::r#gen>::pong(&self.service, &ctx)",
+		// With a REST route in the service, paths are matched by segments.
+		"webrpc_rest_match::<0>(webrpc_segs, webrpc_method == \"POST\", &[\"rpc\", \"gen\", \"Ping\"])",
+		"pub struct genClient<T> {\n",
+		"webrpc_call(&self.transport, &self.base_url, \"/rpc/gen/Ping\", ",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+}
+
+// rustMetaSchema is a JSON schema: only JSON can put a json meta on a method
+// argument. Go names such an argument by its json meta in JSON bodies, and by
+// its schema name in a URL and as a multipart part.
+const rustMetaSchema = `{
+	"webrpc": "v1",
+	"name": "rust-meta",
+	"version": "v1.0.0",
+	"basepath": "/rpc/",
+	"services": [{
+		"name": "Meta",
+		"methods": [
+			{
+				"name": "Update",
+				ROUTES
+				"inputs": [
+					{"name": "userId", "type": "uint64", "optional": false, "meta": [{"json": "user_id"}]},
+					{"name": "displayName", "type": "string", "optional": false, "meta": [{"json": "display_name"}]},
+					{"name": "note", "type": "string", "optional": true, "meta": [{"json": "n"}]},
+					{"name": "secret", "type": "string", "optional": false, "meta": [{"json": "-"}]}
+				],
+				"outputs": [
+					{"name": "fullName", "type": "string", "optional": false, "meta": [{"json": "full_name"}]}
+				]
+			},
+			{
+				"name": "Store",
+				"inputs": [
+					{"name": "docs", "type": "[]file", "optional": false, "meta": [{"json": "documents"}]},
+					{"name": "title", "type": "string", "optional": false}
+				],
+				"outputs": [
+					{"name": "count", "type": "uint32", "optional": false}
+				]
+			}
+		]
+	}]
+}`
+
+func TestRustArgumentJSONNames(t *testing.T) {
+	generate := func(routes string, opts map[string]any) string {
+		t.Helper()
+		s, err := schema.ParseSchemaJSON([]byte(strings.Replace(rustMetaSchema, "ROUTES", routes, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := Generate(s, "rust", &Config{TemplateOptions: opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Code
+	}
+	expect := func(code string, wants ...string) {
+		t.Helper()
+		for _, want := range wants {
+			if !strings.Contains(code, want) {
+				t.Errorf("generated code does not contain:\n%s", want)
+			}
+		}
+	}
+
+	expect(generate("", map[string]any{"server": ""}),
+		"                        #[serde(rename = \"user_id\")]\n                        user_id: u64,\n",
+		"                        #[serde(rename = \"display_name\")]\n                        display_name: ::std::string::String,\n",
+		"                        #[serde(rename = \"n\", default)]\n                        note: ::std::option::Option<::std::string::String>,\n",
+		// json = - keeps the argument off the wire, as Go's json:"-" does.
+		"                        #[serde(skip)]\n                        secret: ::std::string::String,\n",
+		"                        #[serde(rename = \"full_name\")]\n                        full_name: &'a ::std::string::String,\n",
+		// A file argument: the part has the argument name, the JSON key the json name.
+		"                        #[serde(rename = \"documents\", deserialize_with = \"webrpc_deserialize_files\")]\n                        docs: ::std::vec::Vec<WebrpcFile>,\n",
+		"WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &[\"docs\"]).await?;",
+		"webrpc_file_counts(&webrpc_json, &[(\"documents\", ::std::option::Option::None)])?;",
+		"webrpc_args.docs = webrpc_upload.files(\"docs\", 0, webrpc_count).await?;",
+		"let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;",
+	)
+
+	expect(generate("", map[string]any{"client": ""}),
+		"            #[serde(rename = \"user_id\")]\n            user_id: &'a u64,\n",
+		"            #[serde(rename = \"n\", skip_serializing_if = \"::std::option::Option::is_none\")]\n            note: ::std::option::Option<&'a ::std::string::String>,\n",
+		"            #[serde(skip)]\n            secret: &'a ::std::string::String,\n",
+		"            #[serde(rename = \"full_name\")]\n            full_name: ::std::string::String,\n",
+		"            #[serde(rename = \"documents\")]\n            docs: &'a ::std::vec::Vec<WebrpcFile>,\n",
+		"webrpc_parts.extend(docs.into_iter().map(|webrpc_f| (\"docs\", webrpc_f)));",
+		"let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;",
+	)
+
+	// REST: the URL binds the argument by its schema name; the body uses the json names.
+	expect(generate(`"routes": [{"verb": "POST", "path": "/users/{userId}"}],`, map[string]any{"client": ""}),
+		"        struct WebrpcRestBody<'a> {\n            #[serde(rename = \"display_name\")]\n            display_name: &'a ::std::string::String,\n            #[serde(rename = \"n\", skip_serializing_if = \"::std::option::Option::is_none\")]\n            note: ::std::option::Option<&'a ::std::string::String>,\n        }\n",
+		"webrpc_push_path_param(&mut webrpc_path, \"userId\", &webrpc_pval)?;",
+		// The skipped argument is in neither the URL nor the body; it is still used once.
+		"        let _ = &secret;\n        let mut webrpc_path = ::std::string::String::new();\n",
+		"            #[serde(rename = \"full_name\")]\n            full_name: ::std::string::String,\n",
+		"                let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;",
+	)
+
+	// REST server: the private struct of the route keeps the serde attributes.
+	// The argument the path binds is optional and keyed by its json name; the
+	// path parameter itself has the schema name. The body is an object or null.
+	expect(generate(`"routes": [{"verb": "POST", "path": "/users/{userId}"}],`, map[string]any{"server": ""}),
+		"                    struct WebrpcRestArgs {\n                        #[serde(rename = \"user_id\", default)]\n                        user_id: ::std::option::Option<u64>,\n                        #[serde(rename = \"display_name\")]\n                        display_name: ::std::string::String,\n                        #[serde(rename = \"n\", default)]\n                        note: ::std::option::Option<::std::string::String>,\n                        #[serde(skip)]\n                        secret: ::std::string::String,\n                    }\n",
+		"webrpc_rest_param(\"path\", \"userId\", \"uint64\", webrpc_p0, <u64 as WebrpcRestScalar>::webrpc_parse)?",
+		"    webrpc_decode_json::<::std::option::Option<WebrpcObjectOnly<T>>>(&body).map(|args| match args {\n",
+	)
+	// A succinct request struct: its fields come from rustField in wire mode.
+	const succinct = `
+webrpc = v1
+
+name = rust-test
+version = v1.0.0
+basepath = /rpc
+
+struct Inner
+  - displayName: string
+    + json = display_name
+
+struct Wrap
+  - id: uint64
+  - inner: Inner
+  - optInner?: Inner
+    + json = opt_inner
+  - tags: []string
+
+service Wraps
+  - Put(Wrap) => (Wrap)
+      + PUT /wraps/{id}
+`
+	out, err := Generate(parseCSharpTestSchema(t, succinct), "rust", &Config{TemplateOptions: map[string]any{"server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(out.Code,
+		"                    struct WebrpcRestArgs {\n                        #[serde(rename = \"id\", default)]\n                        id: ::std::option::Option<u64>,\n                        #[serde(rename = \"inner\", deserialize_with = \"webrpc_null_as_default\")]\n                        inner: self::Inner,\n                        #[serde(rename = \"opt_inner\", default, skip_serializing_if = \"::std::option::Option::is_none\")]\n                        opt_inner: ::std::option::Option<self::Inner>,\n                        #[serde(rename = \"tags\", deserialize_with = \"webrpc_null_as_default\")]\n                        tags: ::std::vec::Vec<::std::string::String>,\n                    }\n",
+	)
+}
+
 func TestRustLargeErrorCode(t *testing.T) {
+	// The schema keeps an error code in an int.
+	if strconv.IntSize < 64 {
+		t.Skip("an error code above 32 bits needs a 64-bit int")
+	}
 	// The RIDL parser reads error codes with 32 bits; a JSON schema keeps 64.
 	s, err := schema.ParseSchemaJSON([]byte(`{
 		"webrpc": "v1",
@@ -304,7 +508,17 @@ func TestRustErrors(t *testing.T) {
 		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Generate(parseCSharpTestSchema(t, os.Getenv("WEBRPC_TEST_RUST_SCHEMA")), "rust", &Config{TemplateOptions: templateOptions}); err != nil {
+		// A schema that starts with "{" is a JSON schema; any other is RIDL.
+		var s *schema.WebRPCSchema
+		if src := os.Getenv("WEBRPC_TEST_RUST_SCHEMA"); strings.HasPrefix(src, "{") {
+			var err error
+			if s, err = schema.ParseSchemaJSON([]byte(src)); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			s = parseCSharpTestSchema(t, src)
+		}
+		if _, err := Generate(s, "rust", &Config{TemplateOptions: templateOptions}); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(0)
@@ -403,6 +617,16 @@ service Items
 			name:   "stream output named webrpcError",
 			schema: base + "  - Watch() => stream (webrpcError: string)\n",
 			err:    `rust generator error: the stream output webrpcError of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
+		},
+		{
+			name:   "stream output with the json name webrpcError",
+			schema: `{"webrpc": "v1", "name": "rust-test", "version": "v1.0.0", "services": [{"name": "Items", "methods": [{"name": "Watch", "streamOutput": true, "inputs": [], "outputs": [{"name": "failure", "type": "string", "optional": false, "meta": [{"json": "webrpcError"}]}]}]}]}`,
+			err:    `rust generator error: the stream output failure of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
+		},
+		{
+			name:   "service named self",
+			schema: strings.Replace(base, "service Items", "service self", 1),
+			err:    `rust generator error: the service name "self" is a Rust keyword that cannot be a raw identifier`,
 		},
 		{
 			name:   "server route placeholder via go.tag.json",

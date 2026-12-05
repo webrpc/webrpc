@@ -14,7 +14,7 @@
 // http = "1"
 // http-body = "1"
 // http-body-util = "0.1"
-#![allow(dead_code, missing_docs, unreachable_pub)]
+#![allow(dead_code, missing_docs, unreachable_pub, non_camel_case_types)]
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
@@ -32,32 +32,96 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 //
 
 /// Every shape of a file field (plan section 3.8).
-#[derive(Debug, Default, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Default)]
 pub struct Upload {
-    #[serde(rename = "name")]
     pub name: ::std::string::String,
-    #[serde(rename = "file", default)]
     pub file: WebrpcFile,
-    #[serde(rename = "maybe", default, skip_serializing_if = "::std::option::Option::is_none", skip_deserializing)]
     pub maybe: ::std::option::Option<WebrpcFile>,
-    #[serde(rename = "files", deserialize_with = "webrpc_deserialize_files")]
     pub files: ::std::vec::Vec<WebrpcFile>,
-    #[serde(rename = "moreFiles", default, serialize_with = "webrpc_serialize_optional_files", deserialize_with = "webrpc_deserialize_optional_files")]
     pub more_files: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,
 }
 
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::Upload", rename = "Upload")]
+    struct WebrpcDef {
+        #[serde(rename = "name")]
+        name: ::std::string::String,
+        #[serde(rename = "file", default)]
+        file: WebrpcFile,
+        #[serde(rename = "maybe", default, skip_serializing_if = "::std::option::Option::is_none", skip_deserializing)]
+        maybe: ::std::option::Option<WebrpcFile>,
+        #[serde(rename = "files", deserialize_with = "webrpc_deserialize_files")]
+        files: ::std::vec::Vec<WebrpcFile>,
+        #[serde(rename = "moreFiles", default, serialize_with = "webrpc_serialize_optional_files", deserialize_with = "webrpc_deserialize_optional_files")]
+        more_files: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,
+    }
+
+    impl ::serde::Serialize for self::Upload {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::Upload {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
 /// A plain struct next to them keeps every derive.
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Plain {
-    #[serde(rename = "name")]
     pub name: ::std::string::String,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::Plain", rename = "Plain")]
+    struct WebrpcDef {
+        #[serde(rename = "name")]
+        name: ::std::string::String,
+    }
+
+    impl ::serde::Serialize for self::Plain {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::Plain {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct DownloadRequest {
-    #[serde(rename = "name")]
     pub name: ::std::string::String,
 }
+
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::DownloadRequest", rename = "DownloadRequest")]
+    struct WebrpcDef {
+        #[serde(rename = "name")]
+        name: ::std::string::String,
+    }
+
+    impl ::serde::Serialize for self::DownloadRequest {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::DownloadRequest {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
 
 // Go sends null for nil slices, maps and struct pointers: decode it as the
 // default value. A missing field is still an error.
@@ -68,6 +132,40 @@ where
 {
     let value = <::std::option::Option<T> as ::serde::Deserialize>::deserialize(deserializer)?;
     ::std::result::Result::Ok(value.unwrap_or_default())
+}
+
+// Reads a struct from a JSON object only. serde's derived Deserialize also
+// takes an array of the field values in order; Go rejects that. The derive
+// calls deserialize_struct, which lands in deserialize_any here and asks for a
+// map: an array is then an "invalid type" error, and duplicate keys are still
+// errors of the derived visitor. Schema structs and WebrpcError use it in
+// their Deserialize impl, private structs through WebrpcObjectOnly.
+struct WebrpcObjectDeserializer<D>(D);
+
+impl<'de, D: ::serde::Deserializer<'de>> ::serde::Deserializer<'de> for WebrpcObjectDeserializer<D> {
+    type Error = D::Error;
+
+    fn deserialize_any<V: ::serde::de::Visitor<'de>>(self, visitor: V) -> ::std::result::Result<V::Value, Self::Error> {
+        self.0.deserialize_map(visitor)
+    }
+
+    ::serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option unit
+        unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier ignored_any
+    }
+
+    fn is_human_readable(&self) -> bool {
+        self.0.is_human_readable()
+    }
+}// Decodes T, a derived struct private to generated code (the arguments or
+// return values of a method, a REST body, a stream line), from a JSON object
+// only. Where null is legal, wrap it as Option<WebrpcObjectOnly<T>>.
+struct WebrpcObjectOnly<T>(T);
+
+impl<'de, T: ::serde::Deserialize<'de>> ::serde::Deserialize<'de> for WebrpcObjectOnly<T> {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        T::deserialize(WebrpcObjectDeserializer(deserializer)).map(Self)
+    }
 }
 
 //
@@ -271,21 +369,47 @@ fn webrpc_serialize_optional_files<S: ::serde::Serializer, T: ::serde::Serialize
 
 /// A webrpc error: the JSON error envelope of the protocol, plus the source of
 /// its cause. Compare errors with `is` or `kind`.
-#[derive(Debug, Clone, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Clone)]
 pub struct WebrpcError {
-    #[serde(rename = "error", default)]
     pub name: ::std::borrow::Cow<'static, str>,
-    #[serde(rename = "code", default)]
     pub code: i64,
-    #[serde(rename = "msg", default)]
     pub message: ::std::borrow::Cow<'static, str>,
-    #[serde(rename = "cause", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub cause: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "status", default)]
     pub http_status: u16,
-    #[serde(skip)]
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
+
+// The JSON form of WebrpcError, read from an object only (see the structs above).
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "WebrpcError", rename = "WebrpcError")]
+    struct WebrpcDef {
+        #[serde(rename = "error", default)]
+        name: ::std::borrow::Cow<'static, str>,
+        #[serde(rename = "code", default)]
+        code: i64,
+        #[serde(rename = "msg", default)]
+        message: ::std::borrow::Cow<'static, str>,
+        #[serde(rename = "cause", default, skip_serializing_if = "::std::option::Option::is_none")]
+        cause: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "status", default)]
+        http_status: u16,
+        #[serde(skip)]
+        source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
+    }
+
+    impl ::serde::Serialize for WebrpcError {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for WebrpcError {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
 
 /// The known webrpc and schema errors, for exhaustive matching with `WebrpcError::kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

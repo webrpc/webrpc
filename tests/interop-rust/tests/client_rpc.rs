@@ -253,6 +253,104 @@ async fn method_uri_headers_base_url_and_zero_input_body() {
     );
 }
 
+// The base URL path is cleaned as Go's serviceURL does with url.JoinPath. The
+// expected URLs are what a Go client sends for the same base URL.
+#[tokio::test]
+async fn base_url_path_is_cleaned_like_go_join_path() {
+    for (base, want) in [
+        ("http://h", "http://h/rpc/TestApi/GetEmpty"),
+        ("http://h/", "http://h/rpc/TestApi/GetEmpty"),
+        ("http://h//", "http://h/rpc/TestApi/GetEmpty"),
+        ("http://h/api/", "http://h/api/rpc/TestApi/GetEmpty"),
+        // Doubled separators.
+        (
+            "http://h//api//v1//",
+            "http://h/api/v1/rpc/TestApi/GetEmpty",
+        ),
+        (
+            "http://[::1]:9/a//b",
+            "http://[::1]:9/a/b/rpc/TestApi/GetEmpty",
+        ),
+        // Dot segments.
+        (
+            "http://h/api/./v1/.",
+            "http://h/api/v1/rpc/TestApi/GetEmpty",
+        ),
+        ("http://h/api/../v1", "http://h/v1/rpc/TestApi/GetEmpty"),
+        ("http://h/a/b/../../c/", "http://h/c/rpc/TestApi/GetEmpty"),
+        ("http://h/../..", "http://h/rpc/TestApi/GetEmpty"),
+        ("http://h/a/..", "http://h/rpc/TestApi/GetEmpty"),
+        (
+            "https://user:pw@h/x/./y?q=1#f",
+            "https://user:pw@h/x/y/rpc/TestApi/GetEmpty",
+        ),
+        // Not dot segments: three dots, and percent-encoded dots and slashes.
+        ("http://h/a/.../b", "http://h/a/.../b/rpc/TestApi/GetEmpty"),
+        (
+            "http://h/a%2Fb/%2e%2e/c",
+            "http://h/a%2Fb/%2e%2e/c/rpc/TestApi/GetEmpty",
+        ),
+        // A path of valid URL characters is kept as written.
+        (
+            "http://h/a!b(c)*'",
+            "http://h/a!b(c)*'/rpc/TestApi/GetEmpty",
+        ),
+        // Raw text is escaped: a space, non-ASCII letters, other characters.
+        ("http://h/a b", "http://h/a%20b/rpc/TestApi/GetEmpty"),
+        ("http://h/café", "http://h/caf%C3%A9/rpc/TestApi/GetEmpty"),
+        (
+            "http://h/日本/x y",
+            "http://h/%E6%97%A5%E6%9C%AC/x%20y/rpc/TestApi/GetEmpty",
+        ),
+        ("http://h/\"x\"", "http://h/%22x%22/rpc/TestApi/GetEmpty"),
+        (
+            "http://h/a|b^c{d}",
+            "http://h/a%7Cb%5Ec%7Bd%7D/rpc/TestApi/GetEmpty",
+        ),
+        ("http://h/a<b>", "http://h/a%3Cb%3E/rpc/TestApi/GetEmpty"),
+        ("http://h/a\\b", "http://h/a%5Cb/rpc/TestApi/GetEmpty"),
+        (
+            "http://h/a b/../c d/",
+            "http://h/c%20d/rpc/TestApi/GetEmpty",
+        ),
+        // Go then escapes the whole path again: "!" too, and an existing
+        // escape is decoded first, so it comes back in upper case, and %2F
+        // comes back as a slash.
+        ("http://h/a b!", "http://h/a%20b%21/rpc/TestApi/GetEmpty"),
+        (
+            "http://h/a%20b c",
+            "http://h/a%20b%20c/rpc/TestApi/GetEmpty",
+        ),
+        (
+            "http://h/a%c3%a9 b",
+            "http://h/a%C3%A9%20b/rpc/TestApi/GetEmpty",
+        ),
+        ("http://h/a%2Fb c", "http://h/a/b%20c/rpc/TestApi/GetEmpty"),
+    ] {
+        let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "{}"));
+        let client = api::TestApiClient::new(base, SharedCapture(cap.clone()));
+        client.get_empty().await.expect("GetEmpty should succeed");
+        assert_eq!(cap.take_captured().uri.to_string(), want, "base {base:?}");
+    }
+
+    // REST routes are appended to the same cleaned base URL.
+    for (base, want) in [
+        ("http://h//api/./v1/../", "http://h/api/rpc/items/7"),
+        ("http://h/", "http://h/rpc/items/7"),
+    ] {
+        let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "null"));
+        let client = api::TestApiRestClient::new(base, SharedCapture(cap.clone()));
+        client
+            .get_item(api::GetItemRequest {
+                id: 7,
+                ..Default::default()
+            })
+            .await
+            .expect("GetItem should succeed");
+        assert_eq!(cap.take_captured().uri.to_string(), want, "base {base:?}");
+    }
+}
+
 #[tokio::test]
 async fn bad_base_urls_fail_with_request_failed() {
     for bad in [

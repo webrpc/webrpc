@@ -1,16 +1,20 @@
 {{- /* Rust identifiers for schema names (plan section 3.3).
 
    rustEscape converts .Name for .Kind and stores the result in .Out.v:
-     field, arg, method: snakeCase; member: pascalCase; const: snakeCase then upper.
+     field, arg, method: snakeCase; member: pascalCase; const: snakeCase then
+     upper; service: unchanged (a service name may start in lower case, so it
+     can be a keyword; type and error names start in upper case).
    Then: a keyword becomes r#name; self, Self, super, crate and _ get a "_"
-   suffix (they cannot be raw); a method named new becomes new_; an argument
-   named ctx or stream becomes ctx_ or stream_. */ -}}
+   suffix (they cannot be raw; checks refuses them for a service); a method
+   named new becomes new_; an argument named ctx or stream becomes ctx_ or
+   stream_. */ -}}
 {{- define "rustEscape" -}}
   {{- $name := .Name -}}
   {{- if eq .Kind "member" -}}
     {{- $name = pascalCase $name -}}
   {{- else if eq .Kind "const" -}}
     {{- $name = toUpper (snakeCase $name) -}}
+  {{- else if eq .Kind "service" -}}
   {{- else -}}
     {{- $name = snakeCase $name -}}
   {{- end -}}
@@ -34,8 +38,9 @@
   {{- get $out "v" -}}
 {{- end -}}
 
-{{- /* rustWireName stores in .Out.v the JSON name of a struct field: its json
-       meta, or the RIDL name. go.* metas are ignored. */ -}}
+{{- /* rustWireName stores in .Out.v the JSON name of a struct field or of a
+       method argument: its json meta, or the schema name. go.* metas are
+       ignored. */ -}}
 {{- define "rustWireName" -}}
   {{- $name := .Field.Name -}}
   {{- range $_, $meta := .Field.Meta -}}
@@ -96,6 +101,10 @@
   {{- end -}}
   {{- if has $service.Name $reserved -}}
     {{- stderrPrintf "%s generator error: the service name %q collides with a generated Rust name\n" $target $service.Name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if has $service.Name (list "self" "super" "crate" "_") -}}
+    {{- stderrPrintf "%s generator error: the service name %q is a Rust keyword that cannot be a raw identifier\n" $target $service.Name -}}
     {{- exit 1 -}}
   {{- end -}}
   {{- if exists $names $service.Name -}}
@@ -190,7 +199,9 @@
     {{- set $methods $id $method.Name -}}
     {{- if $method.StreamOutput -}}
       {{- range $_, $arg := $method.Outputs -}}
-        {{- if eq $arg.Name "webrpcError" -}}
+        {{- $w := dict -}}
+        {{- template "rustWireName" (dict "Field" $arg "Out" $w) -}}
+        {{- if eq (get $w "v") "webrpcError" -}}
           {{- stderrPrintf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $target $arg.Name $service.Name $method.Name -}}
           {{- exit 1 -}}
         {{- end -}}

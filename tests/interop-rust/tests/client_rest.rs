@@ -280,14 +280,18 @@ async fn handles_201_204_205_and_non_2xx_errors() {
     assert!(req.body.is_empty());
     assert!(req.headers.get(header::CONTENT_TYPE).is_none());
 
-    // 204 on bodyless POST /rpc/items/purge
+    // 204 on POST /rpc/items/purge. A route with a body sends {} when it has
+    // no field for it, as Go does.
     let cap = CaptureTransport::new(StatusCode::NO_CONTENT, "");
     let client = api::TestApiRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
     client.purge_items().await.unwrap();
     let req = cap.take_captured();
     assert_eq!(req.method, Method::POST);
-    assert!(req.body.is_empty());
-    assert!(req.headers.get(header::CONTENT_TYPE).is_none());
+    assert_eq!(req.body.as_ref(), b"{}");
+    assert_eq!(
+        req.headers.get(header::CONTENT_TYPE).unwrap(),
+        "application/json"
+    );
 
     // 205 Reset Content returns default even when method has outputs.
     let cap = CaptureTransport::new(StatusCode::RESET_CONTENT, "");
@@ -389,7 +393,7 @@ async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
         json!({"name": "shown"})
     );
 
-    // Only a skipped field remains -> no body and no Content-Type.
+    // Only a skipped field remains -> the body is {}.
     let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
     let client =
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
@@ -402,10 +406,14 @@ async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
         .unwrap();
     let req = cap.take_captured();
     assert_eq!(req.uri.to_string(), "http://127.0.0.1:9996/rpc/skip-only/6");
-    assert!(req.body.is_empty());
-    assert!(req.headers.get(header::CONTENT_TYPE).is_none());
+    assert_eq!(req.body.as_ref(), b"{}");
+    assert_eq!(
+        req.headers.get(header::CONTENT_TYPE).unwrap(),
+        "application/json"
+    );
 
-    // Hidden-only succinct GET and POST without path params emit no body, no Content-Type, no query.
+    // Hidden-only succinct routes without path params: GET has no body, no
+    // Content-Type and no query; POST sends {}.
     let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
     let client =
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
@@ -433,8 +441,11 @@ async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
     let req = cap.take_captured();
     assert_eq!(req.method, Method::POST);
     assert_eq!(req.uri.to_string(), "http://127.0.0.1:9996/rpc/hidden");
-    assert!(req.body.is_empty());
-    assert!(req.headers.get(header::CONTENT_TYPE).is_none());
+    assert_eq!(req.body.as_ref(), b"{}");
+    assert_eq!(
+        req.headers.get(header::CONTENT_TYPE).unwrap(),
+        "application/json"
+    );
 
     // Recursive fields in succinct PUT preserve required null and optional omission.
     let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);

@@ -16,7 +16,7 @@
 // http-body-util = "0.1"
 // # add a TLS feature such as rustls for https
 // reqwest = { version = "0.13", default-features = false }
-#![allow(dead_code, missing_docs, unreachable_pub)]
+#![allow(dead_code, missing_docs, unreachable_pub, non_camel_case_types)]
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
@@ -33,23 +33,66 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 // Types
 //
 
-#[derive(Debug, Default, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Default)]
 pub struct SuccinctUpload {
-    #[serde(rename = "label")]
     pub label: ::std::string::String,
-    #[serde(rename = "main", default)]
     pub main: WebrpcFile,
-    #[serde(rename = "extra", default, skip_serializing_if = "::std::option::Option::is_none", skip_deserializing)]
     pub extra: ::std::option::Option<WebrpcFile>,
-    #[serde(rename = "attachments", deserialize_with = "webrpc_deserialize_files")]
     pub attachments: ::std::vec::Vec<WebrpcFile>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::SuccinctUpload", rename = "SuccinctUpload")]
+    struct WebrpcDef {
+        #[serde(rename = "label")]
+        label: ::std::string::String,
+        #[serde(rename = "main", default)]
+        main: WebrpcFile,
+        #[serde(rename = "extra", default, skip_serializing_if = "::std::option::Option::is_none", skip_deserializing)]
+        extra: ::std::option::Option<WebrpcFile>,
+        #[serde(rename = "attachments", deserialize_with = "webrpc_deserialize_files")]
+        attachments: ::std::vec::Vec<WebrpcFile>,
+    }
+
+    impl ::serde::Serialize for self::SuccinctUpload {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::SuccinctUpload {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SuccinctUploadResponse {
-    #[serde(rename = "ok")]
     pub ok: bool,
 }
+
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::SuccinctUploadResponse", rename = "SuccinctUploadResponse")]
+    struct WebrpcDef {
+        #[serde(rename = "ok")]
+        ok: bool,
+    }
+
+    impl ::serde::Serialize for self::SuccinctUploadResponse {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::SuccinctUploadResponse {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
 
 // Go sends null for nil slices, maps and struct pointers: decode it as the
 // default value. A missing field is still an error.
@@ -60,6 +103,40 @@ where
 {
     let value = <::std::option::Option<T> as ::serde::Deserialize>::deserialize(deserializer)?;
     ::std::result::Result::Ok(value.unwrap_or_default())
+}
+
+// Reads a struct from a JSON object only. serde's derived Deserialize also
+// takes an array of the field values in order; Go rejects that. The derive
+// calls deserialize_struct, which lands in deserialize_any here and asks for a
+// map: an array is then an "invalid type" error, and duplicate keys are still
+// errors of the derived visitor. Schema structs and WebrpcError use it in
+// their Deserialize impl, private structs through WebrpcObjectOnly.
+struct WebrpcObjectDeserializer<D>(D);
+
+impl<'de, D: ::serde::Deserializer<'de>> ::serde::Deserializer<'de> for WebrpcObjectDeserializer<D> {
+    type Error = D::Error;
+
+    fn deserialize_any<V: ::serde::de::Visitor<'de>>(self, visitor: V) -> ::std::result::Result<V::Value, Self::Error> {
+        self.0.deserialize_map(visitor)
+    }
+
+    ::serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option unit
+        unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier ignored_any
+    }
+
+    fn is_human_readable(&self) -> bool {
+        self.0.is_human_readable()
+    }
+}// Decodes T, a derived struct private to generated code (the arguments or
+// return values of a method, a REST body, a stream line), from a JSON object
+// only. Where null is legal, wrap it as Option<WebrpcObjectOnly<T>>.
+struct WebrpcObjectOnly<T>(T);
+
+impl<'de, T: ::serde::Deserialize<'de>> ::serde::Deserialize<'de> for WebrpcObjectOnly<T> {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        T::deserialize(WebrpcObjectDeserializer(deserializer)).map(Self)
+    }
 }
 
 //
@@ -263,21 +340,47 @@ fn webrpc_serialize_optional_files<S: ::serde::Serializer, T: ::serde::Serialize
 
 /// A webrpc error: the JSON error envelope of the protocol, plus the source of
 /// its cause. Compare errors with `is` or `kind`.
-#[derive(Debug, Clone, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Clone)]
 pub struct WebrpcError {
-    #[serde(rename = "error", default)]
     pub name: ::std::borrow::Cow<'static, str>,
-    #[serde(rename = "code", default)]
     pub code: i64,
-    #[serde(rename = "msg", default)]
     pub message: ::std::borrow::Cow<'static, str>,
-    #[serde(rename = "cause", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub cause: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "status", default)]
     pub http_status: u16,
-    #[serde(skip)]
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
+
+// The JSON form of WebrpcError, read from an object only (see the structs above).
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "WebrpcError", rename = "WebrpcError")]
+    struct WebrpcDef {
+        #[serde(rename = "error", default)]
+        name: ::std::borrow::Cow<'static, str>,
+        #[serde(rename = "code", default)]
+        code: i64,
+        #[serde(rename = "msg", default)]
+        message: ::std::borrow::Cow<'static, str>,
+        #[serde(rename = "cause", default, skip_serializing_if = "::std::option::Option::is_none")]
+        cause: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "status", default)]
+        http_status: u16,
+        #[serde(skip)]
+        source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
+    }
+
+    impl ::serde::Serialize for WebrpcError {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for WebrpcError {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
 
 /// The known webrpc and schema errors, for exhaustive matching with `WebrpcError::kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -483,14 +586,7 @@ pub struct ClientFilesClient<T> {
 
 impl<T: Transport> ClientFilesClient<T> {
     pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
-        let mut base_url: ::std::string::String = base_url.into();
-        if let ::std::option::Option::Some(idx) = base_url.find(['?', '#']) {
-            base_url.truncate(idx);
-        }
-        while base_url.ends_with('/') {
-            base_url.pop();
-        }
-        Self { base_url, transport }
+        Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn upload_direct(
         &self, name: ::std::string::String, data: WebrpcFile,
@@ -512,7 +608,7 @@ impl<T: Transport> ClientFilesClient<T> {
         let mut webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)> = ::std::vec::Vec::with_capacity(1);
         webrpc_parts.extend([("data", data)]);
         let webrpc_body = webrpc_call_upload(&self.transport, &self.base_url, "/rpc/ClientFiles/UploadDirect", webrpc_json, webrpc_parts, true).await?;
-        let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
+        let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.ok)
     }
     pub async fn upload_many(
@@ -533,7 +629,7 @@ impl<T: Transport> ClientFilesClient<T> {
         let mut webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)> = ::std::vec::Vec::with_capacity(1);
         webrpc_parts.extend(files.into_iter().map(|webrpc_f| ("files", webrpc_f)));
         let webrpc_body = webrpc_call_upload(&self.transport, &self.base_url, "/rpc/ClientFiles/UploadMany", webrpc_json, webrpc_parts, true).await?;
-        let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
+        let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.ok)
     }
     pub async fn upload_optional(
@@ -559,7 +655,7 @@ impl<T: Transport> ClientFilesClient<T> {
             webrpc_parts.extend(webrpc_fs.into_iter().map(|webrpc_f| ("list", webrpc_f)));
         }
         let webrpc_body = webrpc_call_upload(&self.transport, &self.base_url, "/rpc/ClientFiles/UploadOptional", webrpc_json, webrpc_parts, true).await?;
-        let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
+        let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.ok)
     }
     pub async fn upload_succinct(
@@ -621,6 +717,79 @@ impl<T: Transport> ClientFilesClient<T> {
         webrpc_parts.extend([("data", data)]);
         webrpc_call_upload_download(&self.transport, &self.base_url, "/rpc/ClientFiles/EchoOpt", webrpc_json, webrpc_parts).await.map(::std::option::Option::Some)
     }
+}
+
+// Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
+// the query and fragment are dropped, and the path is escaped and loses its
+// empty, "." and ".." segments and its trailing slash. Routes are appended to
+// the result.
+fn webrpc_base_url(mut base_url: ::std::string::String) -> ::std::string::String {
+    if let ::std::option::Option::Some(idx) = base_url.find(['?', '#']) {
+        base_url.truncate(idx);
+    }
+    // The path starts at the first slash after "scheme://authority".
+    let path_start = base_url.find("://").and_then(|idx| base_url[idx + 3..].find('/').map(|slash| idx + 3 + slash));
+    let ::std::option::Option::Some(path_start) = path_start else {
+        while base_url.ends_with('/') {
+            base_url.pop();
+        }
+        return base_url;
+    };
+    let path = webrpc_escape_path(&base_url[path_start..]);
+    let mut segments: ::std::vec::Vec<&str> = ::std::vec::Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            segment => segments.push(segment),
+        }
+    }
+    let mut cleaned = ::std::string::String::from(&base_url[..path_start]);
+    for segment in segments {
+        cleaned.push('/');
+        cleaned.push_str(segment);
+    }
+    cleaned
+}
+
+// Escapes the path of a base URL as Go's url.URL.EscapedPath does. A path of
+// valid URL characters is kept as written, with its percent escapes. A path
+// with any other character, such as a space or a non-ASCII letter, is decoded
+// and escaped again as a whole. Go refuses a malformed percent escape; this
+// keeps such a path as it is.
+fn webrpc_escape_path(path: &str) -> ::std::string::String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    if path.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:@[]%/".contains(&b)) {
+        return ::std::string::String::from(path);
+    }
+    let hex = |b: ::std::option::Option<&u8>| b.and_then(|b| (*b as char).to_digit(16));
+    let bytes = path.as_bytes();
+    let mut decoded: ::std::vec::Vec<u8> = ::std::vec::Vec::with_capacity(bytes.len());
+    let mut idx = 0;
+    while idx < bytes.len() {
+        if bytes[idx] != b'%' {
+            decoded.push(bytes[idx]);
+            idx += 1;
+        } else if let (::std::option::Option::Some(hi), ::std::option::Option::Some(lo)) = (hex(bytes.get(idx + 1)), hex(bytes.get(idx + 2))) {
+            decoded.push((hi * 16 + lo) as u8);
+            idx += 3;
+        } else {
+            return ::std::string::String::from(path);
+        }
+    }
+    let mut escaped = ::std::string::String::with_capacity(decoded.len());
+    for b in decoded {
+        if b.is_ascii_alphanumeric() || b"-_.~$&+,/:;=@".contains(&b) {
+            escaped.push(b as char);
+        } else {
+            escaped.push('%');
+            escaped.push(HEX[(b >> 4) as usize] as char);
+            escaped.push(HEX[(b & 0x0f) as usize] as char);
+        }
+    }
+    escaped
 }
 
 fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {

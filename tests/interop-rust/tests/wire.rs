@@ -327,6 +327,194 @@ fn enums_as_strings_map_keys_and_rejections() {
     assert_eq!(decoded, map);
 }
 
+// A generated type has one way in: its Deserialize impl, which reads Go's
+// shape only. There is no other deserialize function on it that a path call
+// or a deserialize_with attribute of a downstream crate could reach.
+#[test]
+fn a_path_call_and_a_deserialize_with_adapter_use_the_checked_deserialize() {
+    use serde::{Deserialize, Serialize};
+
+    fn de(json: &str) -> serde_json::Deserializer<serde_json::de::StrRead<'_>> {
+        serde_json::Deserializer::from_str(json)
+    }
+
+    // Called by path.
+    assert_eq!(
+        wire::Item::deserialize(&mut de(r#"{"id":1,"name":"x"}"#)).unwrap(),
+        wire::Item {
+            id: 1,
+            name: "x".into()
+        }
+    );
+    let msg = wire::Item::deserialize(&mut de(r#"[1,"x"]"#))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        msg.starts_with("invalid type: sequence, expected struct Item"),
+        "{msg}"
+    );
+    assert_eq!(
+        wire::Kind::deserialize(&mut de(r#""ADMIN""#)).unwrap(),
+        wire::Kind::Admin
+    );
+    let msg = wire::Kind::deserialize(&mut de(r#"{"ADMIN":null}"#))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        msg.starts_with("invalid type: map, expected enum Kind"),
+        "{msg}"
+    );
+    assert!(wire::WebrpcError::deserialize(&mut de(r#"{"code":-4}"#)).is_ok());
+    let msg = wire::WebrpcError::deserialize(&mut de(r#"["WebrpcBadRequest",-4]"#))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        msg.starts_with("invalid type: sequence, expected struct WebrpcError"),
+        "{msg}"
+    );
+    assert_eq!(
+        wire::Item::serialize(&wire::Item::default(), serde_json::value::Serializer).unwrap(),
+        json!({"id": 0, "name": ""})
+    );
+    assert_eq!(
+        wire::Kind::serialize(&wire::Kind::User, serde_json::value::Serializer).unwrap(),
+        json!("User")
+    );
+
+    // Named in the deserialize_with attribute of another type.
+    #[derive(Debug, Deserialize)]
+    struct Adapter {
+        #[serde(deserialize_with = "wire::Item::deserialize")]
+        item: wire::Item,
+        #[serde(deserialize_with = "wire::Kind::deserialize")]
+        kind: wire::Kind,
+        #[serde(deserialize_with = "wire::WebrpcError::deserialize")]
+        err: wire::WebrpcError,
+    }
+    let ok: Adapter =
+        serde_json::from_str(r#"{"item":{"id":1,"name":"x"},"kind":"User","err":{"code":7}}"#)
+            .unwrap();
+    assert_eq!((ok.item.id, ok.kind, ok.err.code), (1, wire::Kind::User, 7));
+    for (json, want) in [
+        (
+            r#"{"item":[1,"x"],"kind":"User","err":{}}"#,
+            "expected struct Item",
+        ),
+        (
+            r#"{"item":{"id":1,"name":"x"},"kind":{"User":null},"err":{}}"#,
+            "expected enum Kind",
+        ),
+        (
+            r#"{"item":{"id":1,"name":"x"},"kind":"User","err":["E",7]}"#,
+            "expected struct WebrpcError",
+        ),
+    ] {
+        let msg = serde_json::from_str::<Adapter>(json)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            msg.starts_with("invalid type: ") && msg.contains(want),
+            "{json}: {msg}"
+        );
+    }
+}
+
+// serde's derive also reads a unit variant from an object with the member as
+// its key ({"ADMIN": null}); Go reads an enum from a string only.
+#[test]
+fn enums_decode_from_strings_only() {
+    fn message<T: serde::de::DeserializeOwned + std::fmt::Debug>(json: &str) -> String {
+        serde_json::from_str::<T>(json).unwrap_err().to_string()
+    }
+
+    for json in [
+        r#"{"ADMIN":null}"#,
+        r#"{"ADMIN":[]}"#,
+        r#"{"ADMIN":{}}"#,
+        r#"{"User":null}"#,
+        r#"{}"#,
+        r#"["ADMIN"]"#,
+        "null",
+        "true",
+        "1.5",
+    ] {
+        let msg = message::<wire::Kind>(json);
+        assert!(
+            msg.starts_with("invalid type: ") && msg.contains("expected enum Kind"),
+            "{json}: {msg}"
+        );
+    }
+    let msg = message::<wire::Country>(r#"{"Canada":null}"#);
+    assert!(
+        msg.starts_with("invalid type: map, expected enum Country"),
+        "{msg}"
+    );
+    // An unknown string is still the derive's error, with the known values.
+    let msg = message::<wire::Kind>(r#""UNKNOWN""#);
+    assert!(
+        msg.starts_with("unknown variant `UNKNOWN`, expected `ADMIN` or `User`"),
+        "{msg}"
+    );
+
+    // Every input form of serde_json: a borrowed string, an owned string (an
+    // escape forces one), a reader and a Value.
+    assert_eq!(
+        serde_json::from_str::<wire::Kind>(r#""ADMIN""#).unwrap(),
+        wire::Kind::Admin
+    );
+    assert_eq!(
+        serde_json::from_str::<wire::Kind>(r#""\u0041DMIN""#).unwrap(),
+        wire::Kind::Admin
+    );
+    assert_eq!(
+        serde_json::from_reader::<_, wire::Kind>(&br#""User""#[..]).unwrap(),
+        wire::Kind::User
+    );
+    assert_eq!(
+        serde_json::from_value::<wire::Kind>(json!("User")).unwrap(),
+        wire::Kind::User
+    );
+    assert!(serde_json::from_value::<wire::Kind>(json!({"ADMIN": null})).is_err());
+
+    // In a list, as a map value and as a map key.
+    assert_eq!(
+        serde_json::from_str::<Vec<wire::Kind>>(r#"["ADMIN","User"]"#).unwrap(),
+        vec![wire::Kind::Admin, wire::Kind::User]
+    );
+    assert!(serde_json::from_str::<Vec<wire::Kind>>(r#"["ADMIN",{"User":null}]"#).is_err());
+    assert_eq!(
+        serde_json::from_str::<BTreeMap<String, wire::Country>>(r#"{"a":"USA"}"#).unwrap(),
+        BTreeMap::from([("a".to_string(), wire::Country::Us)])
+    );
+    assert!(
+        serde_json::from_str::<BTreeMap<String, wire::Country>>(r#"{"a":{"USA":null}}"#).is_err()
+    );
+    assert_eq!(
+        serde_json::from_str::<BTreeMap<wire::Kind, u32>>(r#"{"ADMIN":1,"User":2}"#).unwrap(),
+        BTreeMap::from([(wire::Kind::Admin, 1), (wire::Kind::User, 2)])
+    );
+    assert_eq!(
+        serde_json::from_reader::<_, BTreeMap<wire::Kind, u32>>(&br#"{"User":2}"#[..]).unwrap(),
+        BTreeMap::from([(wire::Kind::User, 2)])
+    );
+    let msg = message::<BTreeMap<wire::Kind, u32>>(r#"{"Admin":1}"#);
+    assert!(msg.starts_with("unknown variant `Admin`"), "{msg}");
+
+    // As the field of a struct.
+    let mut value = serde_json::to_value(wire::WireTypes::default()).unwrap();
+    assert!(serde_json::from_value::<wire::WireTypes>(value.clone()).is_ok());
+    value["kind"] = json!({"ADMIN": null});
+    let msg = serde_json::from_value::<wire::WireTypes>(value.clone())
+        .unwrap_err()
+        .to_string();
+    assert!(msg.contains("expected enum Kind"), "{msg}");
+    value["kind"] = json!("User");
+    value["enumMap"] = json!({"User": 3});
+    let decoded = serde_json::from_value::<wire::WireTypes>(value).unwrap();
+    assert_eq!(decoded.kind, wire::Kind::User);
+    assert_eq!(decoded.enum_map, BTreeMap::from([(wire::Kind::User, 3)]));
+}
+
 #[test]
 fn keyword_fields_and_struct_named_t() {
     let kw = wire::Keywords {
@@ -456,4 +644,75 @@ fn error_envelope_bigcode_unknown_code_and_traits() {
     assert_eq!(unknown.code, 8_589_934_592);
     assert_eq!(unknown.name, "FutureError");
     assert_eq!(unknown.kind(), None);
+}
+
+// serde's derived Deserialize would also read a struct from an array of its
+// field values in order. Go rejects that, and so do the generated structs.
+#[test]
+fn structs_and_error_envelopes_decode_from_objects_only() {
+    let item = wire::Item {
+        id: 42,
+        name: "x".into(),
+    };
+    assert_eq!(
+        serde_json::from_str::<wire::Item>(r#"{"id":42,"name":"x"}"#).unwrap(),
+        item
+    );
+    assert_eq!(
+        serde_json::to_string(&item).unwrap(),
+        r#"{"id":42,"name":"x"}"#
+    );
+    for (input, want) in [
+        (
+            r#"[42,"x"]"#,
+            "invalid type: sequence, expected struct Item",
+        ),
+        (r#"[]"#, "invalid type: sequence, expected struct Item"),
+        (r#""x""#, "invalid type: string"),
+        // The checks of the derived visitor still apply.
+        (r#"{"id":1,"id":2,"name":"x"}"#, "duplicate field `id`"),
+        (r#"{"id":1}"#, "missing field `name`"),
+    ] {
+        let err = serde_json::from_str::<wire::Item>(input).unwrap_err();
+        assert!(err.to_string().contains(want), "{input}: {err}");
+    }
+    // The same from a serde_json::Value.
+    assert!(serde_json::from_value::<wire::Item>(json!([42, "x"])).is_err());
+    assert_eq!(
+        serde_json::from_value::<wire::Item>(json!({"id": 42, "name": "x"})).unwrap(),
+        item
+    );
+
+    // Nested structs: a required field, an optional field, a list element, an
+    // alias and a recursive edge.
+    for (key, value) in [
+        ("reqStruct", json!([1, "item"])),
+        ("optStruct", json!([1, "item"])),
+        ("itemsAlias", json!([[2, "two"]])),
+        ("itemAlias", json!([3, "three"])),
+        ("t", json!(["tv"])),
+        ("node", json!([null, []])),
+        ("mutual", json!([null])),
+    ] {
+        let mut v = base_wire_json();
+        v[key] = value;
+        let err = serde_json::from_value::<wire::WireTypes>(v).unwrap_err();
+        assert!(
+            err.to_string().contains("invalid type: sequence"),
+            "{key}: {err}"
+        );
+    }
+    let mut v = base_wire_json();
+    v["node"] = json!({"parent": [null, []], "children": []});
+    assert!(serde_json::from_value::<wire::WireTypes>(v).is_err());
+    assert!(serde_json::from_value::<wire::WireTypes>(base_wire_json()).is_ok());
+
+    // The error envelope.
+    let err = serde_json::from_str::<wire::WebrpcError>(r#"["WireNotFound",1000,"m",null,404]"#)
+        .unwrap_err();
+    assert!(err.to_string().contains("invalid type: sequence"), "{err}");
+    let ok: wire::WebrpcError =
+        serde_json::from_str(r#"{"error":"WireNotFound","code":1000,"msg":"m","status":404}"#)
+            .unwrap();
+    assert!(ok.is(&wire::WebrpcError::WIRE_NOT_FOUND));
 }

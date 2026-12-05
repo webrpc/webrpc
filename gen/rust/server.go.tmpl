@@ -128,6 +128,9 @@ impl ::http_body::Body for ResponseBody {
 {{- range $_, $service := .Services}}
 {{- $svc := $service.Name}}
 {{- $router := RestRouter $service}}
+{{- $tr := dict}}
+{{- template "rustEscape" (dict "Name" $svc "Kind" "service" "Out" $tr)}}
+{{- $trait := get $tr "v"}}
 {{- $anyInputs := false}}
 {{- range $_, $method := $service.Methods}}
 {{- if MethodHasRoute $method}}
@@ -136,7 +139,7 @@ impl ::http_body::Body for ResponseBody {
 {{- end}}
 
 {{- template "rustDoc" (dict "Comments" $service.Comments "Indent" "")}}
-pub trait {{$svc}}: ::std::marker::Send + ::std::marker::Sync + 'static {
+pub trait {{$trait}}: ::std::marker::Send + ::std::marker::Sync + 'static {
 {{- range $_, $method := $service.Methods}}
 {{- template "rustDoc" (dict "Comments" $method.Comments "Indent" "    ")}}
     fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(&self, ctx: &RequestContext{{template "rustParams" $method}}) -> impl ::std::future::Future<Output = ::std::result::Result<{{template "rustReturnType" $method}}, WebrpcError>> + ::std::marker::Send;
@@ -155,7 +158,7 @@ impl<S> ::std::clone::Clone for {{$svc}}Server<S> {
     }
 }
 
-impl<S: self::{{$svc}}> {{$svc}}Server<S> {
+impl<S: self::{{$trait}}> {{$svc}}Server<S> {
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
     }
@@ -178,13 +181,13 @@ impl<S: self::{{$svc}}> {{$svc}}Server<S> {
         let (parts, {{if $anyInputs}}body{{else}}_body{{end}}) = request.into_parts();
         let ctx = RequestContext { parts{{if $hasRest}}, status: ::std::sync::atomic::AtomicU16::new(0){{end}} };
 {{- if $router}}
-{{- template "serverRestDispatch" (dict "Service" $service "Router" $router)}}
+{{- template "serverRestDispatch" (dict "Service" $service "Trait" $trait "Router" $router)}}
 {{- else}}
         let result = match ctx.parts.uri.path() {
 {{- range $_, $method := $service.Methods}}
             {{template "rustStr" (printf "%s%s/%s" $basePath $svc $method.Name)}} => {
                 async {
-{{- template "serverMethodBody" (dict "Method" $method "Service" $svc)}}
+{{- template "serverMethodBody" (dict "Method" $method "Service" $trait)}}
                 }
                 .await
             }
@@ -218,7 +221,7 @@ impl<S: self::{{$svc}}> {{$svc}}Server<S> {
 
 impl<S, B> ::tower_service::Service<::http::Request<B>> for {{$svc}}Server<S>
 where
-    S: self::{{$svc}},
+    S: self::{{$trait}},
     B: ::http_body::Body<Data = ::bytes::Bytes> + ::std::marker::Send + 'static,
     B::Error: ::std::convert::Into<BoxError>,
 {
@@ -361,11 +364,11 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 {{- if $upload}}
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &[{{template "serverPartNames" $method}}]).await?;
-                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+                    let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;
 {{- template "serverBindFiles" (dict "Method" $method)}}
 {{- else}}
                     webrpc_check_rpc_request(&ctx, "application/json")?;
-                    let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
+                    let WebrpcObjectOnly(webrpc_args) = webrpc_read_json::<_, WebrpcObjectOnly<WebrpcArgs>>(body, self.options.max_body_size).await?;
 {{- end}}
 {{- else}}
                     webrpc_check_rpc_request(&ctx, "application/json")?;
@@ -432,16 +435,22 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 {{- end -}}
 
 {{- /* serverPartInfo stores in .Out "field" the struct field of a file
-       part ("" for an argument) and in .Out "wire" its name: the part name,
-       and the JSON key of the field. Names follow rustWireName, as the Rust
-       client and serde do (go.* metas are ignored), rather than
-       FilePart.PartName. A file field of a struct argument is the k-th file
+       part ("" for an argument), in .Out "wire" its part name and in .Out
+       "key" its JSON key. For a field both are its rustWireName, as the Rust
+       client and serde use it (go.* metas are ignored), rather than
+       FilePart.PartName. For an argument the part name is the argument name,
+       as in Go, and the key is its rustWireName. .Out "arg" is the JSON key
+       of the argument. A file field of a struct argument is the k-th file
        or []file field of that struct for its k-th part; .Seen counts them. */ -}}
 {{- define "serverPartInfo" -}}
 {{- $arg := index .Method.Inputs .Part.ArgIndex -}}
+{{- $aw := dict -}}
+{{- template "rustWireName" (dict "Field" $arg "Out" $aw) -}}
+{{- set .Out "arg" (get $aw "v") -}}
 {{- if eq .Part.FieldName "" -}}
   {{- set .Out "field" "" -}}
   {{- set .Out "wire" $arg.Name -}}
+  {{- set .Out "key" (get $aw "v") -}}
 {{- else -}}
   {{- $key := printf "%d" .Part.ArgIndex -}}
   {{- $k := 0 -}}
@@ -461,6 +470,7 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
   {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
   {{- set .Out "field" $field -}}
   {{- set .Out "wire" (get $w "v") -}}
+  {{- set .Out "key" (get $w "v") -}}
 {{- end -}}
 {{- end -}}
 
@@ -490,11 +500,10 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
   {{- $info := dict -}}
   {{- template "serverPartInfo" (dict "Method" $method "Part" $part "Seen" $seen "Out" $info) -}}
   {{- if $part.Repeated -}}
-    {{- $arg := index $method.Inputs $part.ArgIndex -}}
     {{- if or (eq $part.FieldName "") $method.Succinct -}}
-      {{- $paths = append $paths (printf "(%s, ::std::option::Option::None)" (printf "%q" (get $info "wire"))) -}}
+      {{- $paths = append $paths (printf "(%s, ::std::option::Option::None)" (printf "%q" (get $info "key"))) -}}
     {{- else -}}
-      {{- $paths = append $paths (printf "(%s, ::std::option::Option::Some(%s))" (printf "%q" $arg.Name) (printf "%q" (get $info "wire"))) -}}
+      {{- $paths = append $paths (printf "(%s, ::std::option::Option::Some(%s))" (printf "%q" (get $info "arg")) (printf "%q" (get $info "key"))) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

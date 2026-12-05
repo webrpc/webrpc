@@ -82,7 +82,11 @@ one.
   - `ExampleClient<T>`, built with `ExampleClient::new(base_url, transport)`,
     with one `async` method per RPC that takes the arguments and returns
     `Result<_, WebrpcError>`, shaped as in the trait. A request to
-    `http://host/rpc/Example/Ping` takes the base URL `http://host`.
+    `http://host/rpc/Example/Ping` takes the base URL `http://host`. The
+    base URL may have a path. Its query and fragment are dropped and its path
+    is cleaned as Go's `url.JoinPath` does: `http://host//api/./v1/` is
+    `http://host/api/v1`. A path with raw text is escaped as Go escapes it:
+    `http://host/a b/café` is `http://host/a%20b/caf%C3%A9`.
   - `Transport`, the one method a client needs to send an
     `http::Request`. It is implemented for `reqwest::Client` unless
     `-reqwest=false`.
@@ -286,7 +290,9 @@ query param is read from the first of its repeated keys; a list takes them
 all. On POST, PUT, PATCH and QUERY the other arguments are the JSON body,
 where a path param wins over the same field in the body. A body route with
 body fields requires `application/json` for a non-empty body; an empty body
-is the default request. Binding errors are a `400 WebrpcBadRequest` with Go's
+is the default request. The body is a JSON object or `null`. The client
+always sends a body on these routes, `{}` when no argument is left for it,
+as Go does. Binding errors are a `400 WebrpcBadRequest` with Go's
 cause, such as `invalid path param 'id': "abc" is not a valid uint64` or
 `missing query param 'limit'`, the value quoted as Go's `%q` does.
 
@@ -329,18 +335,26 @@ as the JSON body. Any 2xx is success.
 | `file`, `[]file` | `WebrpcFile`, `Vec<WebrpcFile>` |
 | optional `name?: T` | `Option<T>` |
 
-- Structs derive `Debug, Clone, PartialEq, Default` and serde. Fields are
-  `snake_case` and always keep their wire name with `#[serde(rename)]`; only
-  the `json` meta changes it. `go.*` metas are ignored.
+- Structs derive `Debug, Clone, PartialEq, Default` and implement serde's
+  `Serialize` and `Deserialize`. Fields are `snake_case` and always keep
+  their wire name; only the `json` meta changes it. `go.*` metas are ignored. A method argument or
+  return value with a `json` meta (a JSON schema can declare one) has that
+  name in JSON bodies too; in a REST URL and as a multipart part it keeps its
+  schema name, as in Go.
+- A struct, the arguments and the return values of a method, and an error
+  are read from a JSON object only. An array of the values in field order,
+  which serde's derive would also accept, is an error, as in Go. The trait
+  impl is the only `deserialize` function of a generated type.
 - Enums, int-backed or string-backed, are JSON strings on the wire, as Go
-  writes them. The first member is the default.
+  writes them, and are read from a string only. The first member is the
+  default.
 - A struct field on a recursive cycle is `Option<Box<T>>` even when the schema
   marks it required, as Go sends `null` for a nil pointer.
 - A `WebrpcFile` has an optional `name`, `content_type` and `size`, and a
   `FileBody` that is read once with `chunk()` or `bytes()` and is an
   `http_body::Body`. Build one with `FileBody::from_bytes` or
   `FileBody::from_body`. In JSON a file is `null`, and a `[]file` is one
-  `null` per file; an optional `[]file` that is `None` is written as `[]`.  A struct with a file field derives only `Debug`, `Default` and serde.
+  `null` per file; an optional `[]file` that is `None` is written as `[]`.  A struct with a file field derives only `Debug` and `Default`.
 - Errors are one `WebrpcError` struct with an `i64` code and an associated
   constant per webrpc and schema error (`WebrpcError::USER_NOT_FOUND`);
   `kind()` gives a `WebrpcErrorKind` for exhaustive matching.
@@ -350,7 +364,9 @@ as the JSON body. Any 2xx is success.
 Keywords become raw identifiers (`r#type`); `self`, `Self`, `super` and
 `crate` get a `_` suffix. A method named `new` becomes `new_`, and arguments
 named `ctx` or `stream` become `ctx_` and `stream_`; all keep their RIDL
-names on the wire. Generation fails, naming both sides, when two names become
+names on the wire. A service whose name is a keyword has a raw identifier as
+its trait (`r#gen`), while `genServer`, `genClient` and the route keep the
+name. Generation fails, naming both sides, when two names become
 the same Rust identifier, when a type, error or service name starts with
 `Webrpc`, when an argument or method name starts with `webrpc_`, or when a
 type collides with a generated name.

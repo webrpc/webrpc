@@ -20,13 +20,16 @@
     {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
     {{- $id := dict -}}
     {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $id) -}}
-    {{- $fields = append $fields (dict "Wire" (get $w "v") "Ident" (get $id "v") "Type" $field.Type "Optional" $field.Optional "Field" $field "Arg" "") -}}
+    {{- $fields = append $fields (dict "Wire" (get $w "v") "Json" (get $w "v") "Ident" (get $id "v") "Type" $field.Type "Optional" $field.Optional "Field" $field "Arg" "") -}}
   {{- end -}}
 {{- else -}}
   {{- range $_, $arg := $method.Inputs -}}
     {{- $id := dict -}}
     {{- template "rustEscape" (dict "Name" $arg.Name "Kind" "arg" "Out" $id) -}}
-    {{- $fields = append $fields (dict "Wire" $arg.Name "Ident" (get $id "v") "Type" $arg.Type "Optional" $arg.Optional "Field" "" "Arg" $arg) -}}
+    {{- /* An argument binds to the URL by its name, as in Go; in the body its key is its json name. */ -}}
+    {{- $aw := dict -}}
+    {{- template "rustWireName" (dict "Field" $arg "Out" $aw) -}}
+    {{- $fields = append $fields (dict "Wire" $arg.Name "Json" (get $aw "v") "Ident" (get $id "v") "Type" $arg.Type "Optional" $arg.Optional "Field" "" "Arg" $arg) -}}
   {{- end -}}
 {{- end -}}
 {{- $inPath := dict -}}
@@ -161,9 +164,9 @@ webrpc_rest_text::<{{template "rustType" (dict "Type" .Scalar)}}>
             if webrpc_rest_match::<0>(webrpc_segs, {{$cond}}, {{template "serverRestPattern" $entry.Path}}).is_some() {
                 break 'webrpc_route async {
 {{- if $entry.Route}}
-{{- template "serverRestRoute" (dict "Method" $entry.Method "Route" $entry.Route "Service" $service.Name)}}
+{{- template "serverRestRoute" (dict "Method" $entry.Method "Route" $entry.Route "Service" $.Trait)}}
 {{- else}}
-{{- template "serverMethodBody" (dict "Method" $entry.Method "Service" $service.Name)}}
+{{- template "serverMethodBody" (dict "Method" $entry.Method "Service" $.Trait)}}
 {{- end}}
                 }
                 .await;
@@ -173,7 +176,7 @@ webrpc_rest_text::<{{template "rustType" (dict "Type" .Scalar)}}>
 {{- $shape := RouteShapeOf $entry.Route}}
             if let ::std::option::Option::Some([{{range $i, $_ := $shape.Params}}{{if $i}}, {{end}}webrpc_p{{$i}}{{end}}]) = webrpc_rest_match::<{{len $shape.Params}}>(webrpc_segs, {{$cond}}, {{template "serverRestPattern" $entry.Path}}) {
                 break 'webrpc_route async {
-{{- template "serverRestRoute" (dict "Method" $entry.Method "Route" $entry.Route "Service" $service.Name)}}
+{{- template "serverRestRoute" (dict "Method" $entry.Method "Route" $entry.Route "Service" $.Trait)}}
                 }
                 .await;
             }
@@ -227,10 +230,10 @@ webrpc_rest_text::<{{template "rustType" (dict "Type" .Scalar)}}>
                     struct WebrpcRestArgs {
 {{- range $_, $f := $fields}}
 {{- if $f.Bind}}
-                        #[serde(rename = {{template "rustStr" $f.Wire}}, default)]
+                        #[serde({{if eq $f.Json "-"}}skip{{else}}rename = {{template "rustStr" $f.Json}}, default{{end}})]
                         {{$f.Ident}}: ::std::option::Option<{{template "rustType" (dict "Type" $f.Type)}}>,
 {{- else if $f.Field}}
-{{- template "rustField" (dict "Struct" (index $method.Inputs 0).Type.Struct.Type "Field" $f.Field "Indent" "                        ")}}
+{{- template "rustField" (dict "Struct" (index $method.Inputs 0).Type.Struct.Type "Field" $f.Field "Mode" "wire" "Indent" "                        ")}}
 {{- else}}
 {{- template "rustArgField" (dict "Arg" $f.Arg "Mode" "de" "Indent" "                        ")}}
 {{- end}}
@@ -536,7 +539,11 @@ where
     if body.iter().all(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r')) {
         return ::std::result::Result::Ok(T::default());
     }
-    webrpc_decode_json::<::std::option::Option<T>>(&body).map(::std::option::Option::unwrap_or_default)
+    // The body is null or an object, never an array of the values in order.
+    webrpc_decode_json::<::std::option::Option<WebrpcObjectOnly<T>>>(&body).map(|args| match args {
+        ::std::option::Option::Some(WebrpcObjectOnly(args)) => args,
+        ::std::option::Option::None => T::default(),
+    })
 }
 
 // Parses a raw path or query param value (plan section 3.9, step 4).

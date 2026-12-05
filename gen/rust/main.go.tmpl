@@ -36,7 +36,9 @@
 {{- /* Helper types and dependencies this schema needs. */ -}}
 {{- $uses := dict -}}
 {{- range $_, $type := .Types -}}
-  {{- if isStructType $type -}}
+  {{- if isEnumType $type -}}
+    {{- set $uses "enum" true -}}
+  {{- else if isStructType $type -}}
     {{- range $_, $field := $type.Fields -}}
       {{- template "rustScan" (dict "Type" $field.Type "Out" $uses) -}}
     {{- end -}}
@@ -93,7 +95,7 @@
 // # add a TLS feature such as rustls for https
 // reqwest = { version = "0.13", default-features = false }
 {{- end}}
-#![allow(dead_code, missing_docs, unreachable_pub)]
+#![allow(dead_code, missing_docs, unreachable_pub, non_camel_case_types)]
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 

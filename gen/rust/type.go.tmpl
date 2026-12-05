@@ -160,7 +160,8 @@
 
 {{- /* rustArgField prints a field of a private WebrpcArgs (Mode "de") or
        WebrpcRet<'a> (Mode "ser") struct for one method argument, with the
-       serde attributes of plan section 3.4. */ -}}
+       serde attributes of plan section 3.4. The JSON name is the json meta of
+       the argument (a JSON schema can carry one), as for a struct field. */ -}}
 {{- define "rustArgField" -}}
 {{- $arg := .Arg -}}
 {{- $r := dict -}}
@@ -169,8 +170,12 @@
 {{- $fs := dict -}}
 {{- template "rustFileShape" (dict "Type" $arg.Type "Out" $fs) -}}
 {{- $shape := get $fs "v" -}}
-{{- $attrs := printf "rename = %q" $arg.Name -}}
-{{- if eq .Mode "ser" -}}
+{{- $w := dict -}}
+{{- template "rustWireName" (dict "Field" $arg "Out" $w) -}}
+{{- $attrs := printf "rename = %q" (get $w "v") -}}
+{{- if eq (get $w "v") "-" -}}
+  {{- $attrs = "skip" -}}
+{{- else if eq .Mode "ser" -}}
   {{- if and $arg.Optional (eq $shape "files") -}}
     {{- $attrs = printf "%s, serialize_with = \"webrpc_serialize_optional_files\"" $attrs -}}
   {{- else if $arg.Optional -}}

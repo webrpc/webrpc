@@ -17,7 +17,7 @@
 // tower-service = "0.3"
 // multer = "3"
 // futures-core = "0.3"
-#![allow(dead_code, missing_docs, unreachable_pub)]
+#![allow(dead_code, missing_docs, unreachable_pub, non_camel_case_types)]
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
@@ -35,69 +35,185 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 //
 
 /// What a handler saw of an uploaded file.
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Info {
-    #[serde(rename = "name", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "contentType", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub content_type: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "content")]
     pub content: ::std::string::String,
 }
 
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::Info", rename = "Info")]
+    struct WebrpcDef {
+        #[serde(rename = "name", default, skip_serializing_if = "::std::option::Option::is_none")]
+        name: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "contentType", default, skip_serializing_if = "::std::option::Option::is_none")]
+        content_type: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "content")]
+        content: ::std::string::String,
+    }
+
+    impl ::serde::Serialize for self::Info {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::Info {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
 /// Every shape of a file field.
-#[derive(Debug, Default, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Default)]
 pub struct Doc {
-    #[serde(rename = "title")]
     pub title: ::std::string::String,
-    #[serde(rename = "main", default)]
     pub main: WebrpcFile,
-    #[serde(rename = "extra", default, skip_serializing_if = "::std::option::Option::is_none", skip_deserializing)]
     pub extra: ::std::option::Option<WebrpcFile>,
-    #[serde(rename = "attachments", deserialize_with = "webrpc_deserialize_files")]
     pub attachments: ::std::vec::Vec<WebrpcFile>,
-    #[serde(rename = "more", default, serialize_with = "webrpc_serialize_optional_files", deserialize_with = "webrpc_deserialize_optional_files")]
     pub more: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,
 }
 
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::Doc", rename = "Doc")]
+    struct WebrpcDef {
+        #[serde(rename = "title")]
+        title: ::std::string::String,
+        #[serde(rename = "main", default)]
+        main: WebrpcFile,
+        #[serde(rename = "extra", default, skip_serializing_if = "::std::option::Option::is_none", skip_deserializing)]
+        extra: ::std::option::Option<WebrpcFile>,
+        #[serde(rename = "attachments", deserialize_with = "webrpc_deserialize_files")]
+        attachments: ::std::vec::Vec<WebrpcFile>,
+        #[serde(rename = "more", default, serialize_with = "webrpc_serialize_optional_files", deserialize_with = "webrpc_deserialize_optional_files")]
+        more: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,
+    }
+
+    impl ::serde::Serialize for self::Doc {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::Doc {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
 /// Renamed file fields: json renames the wire name, go.tag.json is ignored.
-#[derive(Debug, Default, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Default)]
 pub struct Renamed {
-    #[serde(rename = "title")]
     pub title: ::std::string::String,
-    #[serde(rename = "mainFile", default)]
     pub main: WebrpcFile,
-    #[serde(rename = "docs", default, serialize_with = "webrpc_serialize_optional_files", deserialize_with = "webrpc_deserialize_optional_files")]
     pub docs: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,
-    #[serde(rename = "parts", deserialize_with = "webrpc_deserialize_files")]
     pub parts: ::std::vec::Vec<WebrpcFile>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::Renamed", rename = "Renamed")]
+    struct WebrpcDef {
+        #[serde(rename = "title")]
+        title: ::std::string::String,
+        #[serde(rename = "mainFile", default)]
+        main: WebrpcFile,
+        #[serde(rename = "docs", default, serialize_with = "webrpc_serialize_optional_files", deserialize_with = "webrpc_deserialize_optional_files")]
+        docs: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,
+        #[serde(rename = "parts", deserialize_with = "webrpc_deserialize_files")]
+        parts: ::std::vec::Vec<WebrpcFile>,
+    }
+
+    impl ::serde::Serialize for self::Renamed {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::Renamed {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct RenamedInfo {
-    #[serde(rename = "title")]
     pub title: ::std::string::String,
-    #[serde(rename = "main", deserialize_with = "webrpc_null_as_default")]
     pub main: self::Info,
-    #[serde(rename = "docs", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub docs: ::std::option::Option<::std::vec::Vec<self::Info>>,
-    #[serde(rename = "parts", deserialize_with = "webrpc_null_as_default")]
     pub parts: ::std::vec::Vec<self::Info>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::RenamedInfo", rename = "RenamedInfo")]
+    struct WebrpcDef {
+        #[serde(rename = "title")]
+        title: ::std::string::String,
+        #[serde(rename = "main", deserialize_with = "webrpc_null_as_default")]
+        main: self::Info,
+        #[serde(rename = "docs", default, skip_serializing_if = "::std::option::Option::is_none")]
+        docs: ::std::option::Option<::std::vec::Vec<self::Info>>,
+        #[serde(rename = "parts", deserialize_with = "webrpc_null_as_default")]
+        parts: ::std::vec::Vec<self::Info>,
+    }
+
+    impl ::serde::Serialize for self::RenamedInfo {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::RenamedInfo {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Stored {
-    #[serde(rename = "title")]
     pub title: ::std::string::String,
-    #[serde(rename = "main", deserialize_with = "webrpc_null_as_default")]
     pub main: self::Info,
-    #[serde(rename = "extra", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub extra: ::std::option::Option<self::Info>,
-    #[serde(rename = "attachments", deserialize_with = "webrpc_null_as_default")]
     pub attachments: ::std::vec::Vec<self::Info>,
-    #[serde(rename = "more", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub more: ::std::option::Option<::std::vec::Vec<self::Info>>,
 }
+
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "self::Stored", rename = "Stored")]
+    struct WebrpcDef {
+        #[serde(rename = "title")]
+        title: ::std::string::String,
+        #[serde(rename = "main", deserialize_with = "webrpc_null_as_default")]
+        main: self::Info,
+        #[serde(rename = "extra", default, skip_serializing_if = "::std::option::Option::is_none")]
+        extra: ::std::option::Option<self::Info>,
+        #[serde(rename = "attachments", deserialize_with = "webrpc_null_as_default")]
+        attachments: ::std::vec::Vec<self::Info>,
+        #[serde(rename = "more", default, skip_serializing_if = "::std::option::Option::is_none")]
+        more: ::std::option::Option<::std::vec::Vec<self::Info>>,
+    }
+
+    impl ::serde::Serialize for self::Stored {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for self::Stored {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
 
 // Go sends null for nil slices, maps and struct pointers: decode it as the
 // default value. A missing field is still an error.
@@ -108,6 +224,40 @@ where
 {
     let value = <::std::option::Option<T> as ::serde::Deserialize>::deserialize(deserializer)?;
     ::std::result::Result::Ok(value.unwrap_or_default())
+}
+
+// Reads a struct from a JSON object only. serde's derived Deserialize also
+// takes an array of the field values in order; Go rejects that. The derive
+// calls deserialize_struct, which lands in deserialize_any here and asks for a
+// map: an array is then an "invalid type" error, and duplicate keys are still
+// errors of the derived visitor. Schema structs and WebrpcError use it in
+// their Deserialize impl, private structs through WebrpcObjectOnly.
+struct WebrpcObjectDeserializer<D>(D);
+
+impl<'de, D: ::serde::Deserializer<'de>> ::serde::Deserializer<'de> for WebrpcObjectDeserializer<D> {
+    type Error = D::Error;
+
+    fn deserialize_any<V: ::serde::de::Visitor<'de>>(self, visitor: V) -> ::std::result::Result<V::Value, Self::Error> {
+        self.0.deserialize_map(visitor)
+    }
+
+    ::serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option unit
+        unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier ignored_any
+    }
+
+    fn is_human_readable(&self) -> bool {
+        self.0.is_human_readable()
+    }
+}// Decodes T, a derived struct private to generated code (the arguments or
+// return values of a method, a REST body, a stream line), from a JSON object
+// only. Where null is legal, wrap it as Option<WebrpcObjectOnly<T>>.
+struct WebrpcObjectOnly<T>(T);
+
+impl<'de, T: ::serde::Deserialize<'de>> ::serde::Deserialize<'de> for WebrpcObjectOnly<T> {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        T::deserialize(WebrpcObjectDeserializer(deserializer)).map(Self)
+    }
 }
 
 //
@@ -311,21 +461,47 @@ fn webrpc_serialize_optional_files<S: ::serde::Serializer, T: ::serde::Serialize
 
 /// A webrpc error: the JSON error envelope of the protocol, plus the source of
 /// its cause. Compare errors with `is` or `kind`.
-#[derive(Debug, Clone, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Debug, Clone)]
 pub struct WebrpcError {
-    #[serde(rename = "error", default)]
     pub name: ::std::borrow::Cow<'static, str>,
-    #[serde(rename = "code", default)]
     pub code: i64,
-    #[serde(rename = "msg", default)]
     pub message: ::std::borrow::Cow<'static, str>,
-    #[serde(rename = "cause", default, skip_serializing_if = "::std::option::Option::is_none")]
     pub cause: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "status", default)]
     pub http_status: u16,
-    #[serde(skip)]
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
+
+// The JSON form of WebrpcError, read from an object only (see the structs above).
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = "WebrpcError", rename = "WebrpcError")]
+    struct WebrpcDef {
+        #[serde(rename = "error", default)]
+        name: ::std::borrow::Cow<'static, str>,
+        #[serde(rename = "code", default)]
+        code: i64,
+        #[serde(rename = "msg", default)]
+        message: ::std::borrow::Cow<'static, str>,
+        #[serde(rename = "cause", default, skip_serializing_if = "::std::option::Option::is_none")]
+        cause: ::std::option::Option<::std::string::String>,
+        #[serde(rename = "status", default)]
+        http_status: u16,
+        #[serde(skip)]
+        source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
+    }
+
+    impl ::serde::Serialize for WebrpcError {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for WebrpcError {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+};
 
 /// The known webrpc and schema errors, for exhaustive matching with `WebrpcError::kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -586,7 +762,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                     }
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &["data"]).await?;
-                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+                    let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;
                     webrpc_args.data = webrpc_upload.file("data", 0, true).await?.ok_or_else(|| webrpc_missing_part("data"))?;
                     #[derive(::serde::Serialize)]
                     struct WebrpcRet<'a> {
@@ -612,7 +788,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                     }
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &["data"]).await?;
-                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+                    let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;
                     webrpc_args.data = webrpc_upload.file("data", 0, true).await?.ok_or_else(|| webrpc_missing_part("data"))?;
                     #[derive(::serde::Serialize)]
                     struct WebrpcRet<'a> {
@@ -641,7 +817,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                     }
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &["data"]).await?;
-                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+                    let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;
                     webrpc_args.data = webrpc_upload.file("data", 0, true).await?;
                     #[derive(::serde::Serialize)]
                     struct WebrpcRet<'a> {
@@ -667,7 +843,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                     }
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &["a", "b"]).await?;
-                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+                    let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;
                     webrpc_args.a = webrpc_upload.file("a", 0, false).await?.ok_or_else(|| webrpc_missing_part("a"))?;
                     webrpc_args.b = webrpc_upload.file("b", 1, false).await?.ok_or_else(|| webrpc_missing_part("b"))?;
                     #[derive(::serde::Serialize)]
@@ -695,7 +871,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                     }
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &["files"]).await?;
-                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+                    let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;
                     let webrpc_counts = webrpc_file_counts(&webrpc_json, &[("files", ::std::option::Option::None)])?;
                     let webrpc_count = webrpc_counts[0].ok_or_else(|| webrpc_undeclared_files("files"))?;
                     webrpc_args.files = webrpc_upload.files("files", 0, webrpc_count).await?;
@@ -740,7 +916,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                     }
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &["main", "extra", "attachments", "more"]).await?;
-                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+                    let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;
                     let webrpc_counts = webrpc_file_counts(&webrpc_json, &[("doc", ::std::option::Option::Some("attachments")), ("doc", ::std::option::Option::Some("more"))])?;
                     webrpc_args.doc.get_or_insert_with(::std::default::Default::default);
                     webrpc_args.doc.get_or_insert_with(::std::default::Default::default).main = webrpc_upload.file("main", 0, false).await?.ok_or_else(|| webrpc_missing_part("main"))?;
@@ -793,7 +969,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                     }
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &["mainFile", "docs", "parts"]).await?;
-                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+                    let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;
                     let webrpc_counts = webrpc_file_counts(&webrpc_json, &[("doc", ::std::option::Option::Some("docs")), ("doc", ::std::option::Option::Some("parts"))])?;
                     webrpc_args.doc.main = webrpc_upload.file("mainFile", 0, false).await?.ok_or_else(|| webrpc_missing_part("mainFile"))?;
                     if let ::std::option::Option::Some(webrpc_count) = webrpc_counts[0] {
@@ -828,7 +1004,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                         fail: bool,
                     }
                     webrpc_check_rpc_request(&ctx, "application/json")?;
-                    let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
+                    let WebrpcObjectOnly(webrpc_args) = webrpc_read_json::<_, WebrpcObjectOnly<WebrpcArgs>>(body, self.options.max_body_size).await?;
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::ServerFiles>::get(&self.service, &ctx, webrpc_args.name, webrpc_args.content_type, webrpc_args.size, webrpc_args.fail).await }).await?;
                     webrpc_file_response(webrpc_ret)
                 }
@@ -842,7 +1018,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                         present: bool,
                     }
                     webrpc_check_rpc_request(&ctx, "application/json")?;
-                    let webrpc_args: WebrpcArgs = webrpc_read_json(body, self.options.max_body_size).await?;
+                    let WebrpcObjectOnly(webrpc_args) = webrpc_read_json::<_, WebrpcObjectOnly<WebrpcArgs>>(body, self.options.max_body_size).await?;
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::ServerFiles>::get_maybe(&self.service, &ctx, webrpc_args.present).await }).await?;
                     let webrpc_ret = webrpc_ret.ok_or_else(|| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause("method GetMaybe returned a nil file"))?;
                     webrpc_file_response(webrpc_ret)
@@ -860,7 +1036,7 @@ impl<S: self::ServerFiles> ServerFilesServer<S> {
                     }
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &["data"]).await?;
-                    let mut webrpc_args: WebrpcArgs = webrpc_decode_upload_json(&webrpc_json)?;
+                    let WebrpcObjectOnly(mut webrpc_args) = webrpc_decode_upload_json::<WebrpcObjectOnly<WebrpcArgs>>(&webrpc_json)?;
                     webrpc_args.data = webrpc_upload.file("data", 0, true).await?.ok_or_else(|| webrpc_missing_part("data"))?;
                     let webrpc_ret = webrpc_catch_unwind(async { <S as self::ServerFiles>::echo_maybe(&self.service, &ctx, webrpc_args.keep, webrpc_args.data).await }).await?;
                     let webrpc_ret = webrpc_ret.ok_or_else(|| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause("method EchoMaybe returned a nil file"))?;

@@ -20,7 +20,10 @@ generate-wire: build
 	webrpc-gen -schema=./wire.ridl -target=rust -client -server -out=./src/wire.gen.rs
 	webrpc-gen -schema=./naming.ridl -target=rust -client -server -out=./src/naming.gen.rs
 	webrpc-gen -schema=./bigcode.json -target=rust -out=./src/bigcode.gen.rs
+	webrpc-gen -schema=./argmeta.json -target=rust -client -server -out=./src/argmeta.gen.rs
+	webrpc-gen -schema=./argmeta-rest.json -target=rust -client -server -reqwest=false -out=./src/argmeta_rest.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=golang -pkg=main -server -client -out=./go/wire/wire.gen.go
+	webrpc-gen -schema=./argmeta.json -target=golang -pkg=argmeta -server -client -out=./go/wire/argmeta/argmeta.gen.go
 	webrpc-gen -schema=./stream.ridl -target=golang -pkg=main -server -client -out=./go/stream/stream.gen.go
 	$(FILTER_COMBINED_TEST_SCHEMA) $(COMBINED_TEST_SCHEMA) > ./test-combined.ridl
 	webrpc-gen -schema=./test-combined.ridl -target=rust -client -server -out=./src/combined.gen.rs

@@ -1,5 +1,6 @@
-// Command wire serves the Wire service (../../wire.ridl) and, with -client -url=...,
-// calls a Wire server and checks the round-trip results.
+// Command wire serves the Wire service (../../wire.ridl) and the ArgMeta service
+// (../../argmeta.json) and, with -client -url=..., calls a server of both and
+// checks the round-trip results.
 package main
 
 import (
@@ -13,10 +14,17 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/webrpc/webrpc/tests/interop-rust/go/wire/argmeta"
 )
+
+// largeCode is an error code above 32 bits. WebRPCError.Code is an int, so
+// only a platform with a 64-bit int can send or receive it.
+const largeCode int64 = 8589934592
 
 type wireServerImpl struct{}
 
@@ -43,6 +51,14 @@ func (s *wireServerImpl) Fail(ctx context.Context, code int64) error {
 	if code == 1000 {
 		return ErrWireNotFound.WithCause(errors.New("wire not found"))
 	}
+	if int64(int(code)) != code {
+		// A 32-bit int: the Rust client skips its large-code check on this name.
+		return WebRPCError{
+			Name:       "CodeTooLargeForInt",
+			Message:    "the code does not fit in int on this platform",
+			HTTPStatus: 400,
+		}
+	}
 	return WebRPCError{
 		Name:       "CustomError",
 		Code:       int(code),
@@ -54,6 +70,22 @@ func (s *wireServerImpl) Fail(ctx context.Context, code int64) error {
 
 func (s *wireServerImpl) New(ctx context.Context, t *T, node *Node) (*T, *Node, error) {
 	return t, node, nil
+}
+
+// argMetaServerImpl serves ArgMeta, whose arguments and return values have
+// json metas: the JSON names differ from the schema names.
+type argMetaServerImpl struct{}
+
+func (s *argMetaServerImpl) Rename(ctx context.Context, userId uint64, note *string, pair *argmeta.Pair) (string, uint32, *argmeta.Pair, error) {
+	n := "-"
+	if note != nil {
+		n = *note
+	}
+	return fmt.Sprintf("%d:%s", userId, n), uint32(len(n)), pair, nil
+}
+
+func (s *argMetaServerImpl) One(ctx context.Context, firstName string) (string, error) {
+	return firstName + "!", nil
 }
 
 func populatedWireTypes() *WireTypes {
@@ -131,7 +163,8 @@ func populatedWireTypes() *WireTypes {
 
 func runClient(url string) error {
 	ctx := context.Background()
-	client := NewWireClient(url, &http.Client{Timeout: 10 * time.Second})
+	httpClient := &http.Client{Timeout: 10 * time.Second}
+	client := NewWireClient(url, httpClient)
 
 	// GetZero
 	zero, err := client.GetZero(ctx)
@@ -186,10 +219,37 @@ func runClient(url string) error {
 		return fmt.Errorf("Fail(1000) mismatch: %v", err)
 	}
 
-	// Fail(8589934592)
-	err = client.Fail(ctx, 8589934592)
-	if !errors.As(err, &rpcErr) || rpcErr.Code != 8589934592 {
-		return fmt.Errorf("Fail(8589934592) mismatch: %v", err)
+	// Fail with a code above 32 bits, where int can hold it.
+	if strconv.IntSize == 64 {
+		err = client.Fail(ctx, largeCode)
+		if !errors.As(err, &rpcErr) || int64(rpcErr.Code) != largeCode {
+			return fmt.Errorf("Fail(%d) mismatch: %v", largeCode, err)
+		}
+	}
+
+	// ArgMeta: the server sees the arguments only if both sides use the json names.
+	meta := argmeta.NewArgMetaClient(url, httpClient)
+	note := "hi"
+	name, count, pair, err := meta.Rename(ctx, 7, &note, &argmeta.Pair{A: "a"})
+	if err != nil {
+		return fmt.Errorf("ArgMeta.Rename: %w", err)
+	}
+	if name != "7:hi" || count != 2 || pair == nil || pair.A != "a" {
+		return fmt.Errorf("ArgMeta.Rename mismatch: name=%q count=%d pair=%+v", name, count, pair)
+	}
+	name, count, _, err = meta.Rename(ctx, 8, nil, &argmeta.Pair{})
+	if err != nil {
+		return fmt.Errorf("ArgMeta.Rename without note: %w", err)
+	}
+	if name != "8:-" || count != 1 {
+		return fmt.Errorf("ArgMeta.Rename without note mismatch: name=%q count=%d", name, count)
+	}
+	fullName, err := meta.One(ctx, "Ada")
+	if err != nil {
+		return fmt.Errorf("ArgMeta.One: %w", err)
+	}
+	if fullName != "Ada!" {
+		return fmt.Errorf("ArgMeta.One mismatch: %q", fullName)
 	}
 
 	fmt.Println("GO WIRE CLIENT -> RUST WIRE SERVER OK")
@@ -229,8 +289,11 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	log.Printf("serving Wire at http://%s", bound)
-	if err := http.Serve(ln, NewWireServer(&wireServerImpl{})); err != nil {
+	log.Printf("serving Wire and ArgMeta at http://%s", bound)
+	mux := http.NewServeMux()
+	mux.Handle("/", NewWireServer(&wireServerImpl{}))
+	mux.Handle("/rpc/ArgMeta/", argmeta.NewArgMetaServer(&argMetaServerImpl{}))
+	if err := http.Serve(ln, mux); err != nil {
 		log.Fatal(err)
 	}
 }
