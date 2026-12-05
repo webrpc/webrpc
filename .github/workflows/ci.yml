@@ -63,6 +63,37 @@ jobs:
       - name: Test
         run: make -C tests/interop-python test
 
+  rust:
+    strategy:
+      matrix:
+        rust: ["1.88", "stable"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 20
+      - run: git fetch --tags
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version-file: "go.mod"
+      - name: Set up Rust
+        run: |
+          rustup toolchain install ${{ matrix.rust }} --profile minimal --component rustfmt,clippy
+          rustup default ${{ matrix.rust }}
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tests/interop-rust/target
+          key: ${{ runner.os }}-cargo-${{ matrix.rust }}-${{ hashFiles('**/Cargo.lock') }}
+      - name: Test
+        env:
+          CLIPPY_FLAGS: ${{ matrix.rust == '1.88' && '-D warnings' || '' }}
+        run: make -C tests/interop-rust test
+
   examples:
     runs-on: ubuntu-latest
     steps:

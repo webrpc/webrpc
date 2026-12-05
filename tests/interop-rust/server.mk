@@ -1,0 +1,4 @@
+SERVER_TEST_SCHEMA = ../schema/test.ridl
+FILTER_SERVER_TEST_SCHEMA = awk 'BEGIN { print "\# Code generated from $(SERVER_TEST_SCHEMA) without its file methods and REST service. DO NOT EDIT.\n" } /^service TestApiRest/ {skip = 1; next} skip && /^[a-z]/ {skip = 0} !skip && !/^  - (UploadFile|UploadFiles|DownloadFile|EchoFile)\(/'
+
+generate-server:

@@ -36,6 +36,7 @@ generate: build
 	make -C tests/interop-web generate
 	make -C tests/interop-csharp generate
 	make -C tests/interop-python generate
+	make -C tests/interop-rust generate
 	# Replace webrpc version in all generated files to avoid git conflicts.
 	git grep -l "$(VERSION)" | xargs perl -i -pe "s/\@$(VERSION)//g"
 	perl -i -ne "print unless /$(VERSION)/" tests/schema/test.debug.gen.txt
