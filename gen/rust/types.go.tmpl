@@ -14,8 +14,22 @@ pub enum {{$type.Name}} {
 {{- end}}
 }
 {{- else if isStructType $type}}
+{{- /* A struct with a file field cannot derive Clone or PartialEq. The schema
+       allows files only as top-level fields of method input structs. */ -}}
+{{- $hf := dict -}}
+{{- range $_, $field := $type.Fields -}}
+  {{- $fs := dict -}}
+  {{- template "rustFileShape" (dict "Type" $field.Type "Out" $fs) -}}
+  {{- if get $fs "v" -}}
+    {{- set $hf "v" true -}}
+  {{- end -}}
+{{- end -}}
 {{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
+{{- if exists $hf "v"}}
+#[derive(Debug, Default, ::serde::Serialize, ::serde::Deserialize)]
+{{- else}}
 #[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]
+{{- end}}
 pub struct {{$type.Name}} {
 {{- range $_, $field := $type.Fields}}
 {{- template "rustField" (dict "Struct" $type "Field" $field)}}
@@ -39,9 +53,20 @@ pub type {{$type.Name}} = {{template "rustType" (dict "Type" $type.Type)}};
 {{- $r := dict -}}
 {{- template "rustResolve" (dict "Type" $field.Type "Out" $r) -}}
 {{- $resolved := get $r "v" -}}
+{{- $fs := dict -}}
+{{- template "rustFileShape" (dict "Type" $field.Type "Out" $fs) -}}
+{{- $shape := get $fs "v" -}}
 {{- $attrs := "" -}}
 {{- if eq $wire "-" -}}
   {{- $attrs = "skip" -}}
+{{- else if and $field.Optional (eq $shape "file") -}}
+  {{- $attrs = printf "rename = %q, default, skip_serializing_if = \"::std::option::Option::is_none\", skip_deserializing" $wire -}}
+{{- else if and $field.Optional (eq $shape "files") -}}
+  {{- $attrs = printf "rename = %q, default, serialize_with = \"webrpc_serialize_optional_files\"" $wire -}}
+{{- else if eq $shape "file" -}}
+  {{- $attrs = printf "rename = %q, default" $wire -}}
+{{- else if eq $shape "files" -}}
+  {{- $attrs = printf "rename = %q" $wire -}}
 {{- else if $field.Optional -}}
   {{- $attrs = printf "rename = %q, default, skip_serializing_if = \"::std::option::Option::is_none\"" $wire -}}
 {{- else if get $rec "v" -}}

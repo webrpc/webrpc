@@ -5,3 +5,4 @@ generate-server:
 	$(FILTER_SERVER_TEST_SCHEMA) $(SERVER_TEST_SCHEMA) > ./test-server.ridl
 	webrpc-gen -schema=./test-server.ridl -target=rust -server -out=./src/test_server.gen.rs
 	webrpc-gen -schema=./server-rpc.ridl -target=rust -server -out=./src/server_rpc.gen.rs
+	webrpc-gen -schema=./files-types.ridl -target=rust -out=./src/files_types.gen.rs

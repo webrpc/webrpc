@@ -50,12 +50,31 @@
     {{- else if eq $t "timestamp" -}}::chrono::DateTime<::chrono::Utc>
     {{- else if eq $t "any" -}}::serde_json::Value
     {{- else if eq $t "null" -}}Null
+    {{- else if eq $t "file" -}}WebrpcFile
     {{- else -}}
       {{- stderrPrintf "rust generator error: unsupported type %q\n" $t -}}
       {{- exit 1 -}}
     {{- end -}}
   {{- else -}}
     self::{{$type}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustFileShape stores in .Out.v "file" when the alias-resolved .Type is
+       file, "files" when it is a list of file, and "" otherwise (plan 3.8). */ -}}
+{{- define "rustFileShape" -}}
+  {{- set .Out "v" "" -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- if eq (printf "%v" $t) "file" -}}
+    {{- set .Out "v" "file" -}}
+  {{- else if isListType $t -}}
+    {{- $e := dict -}}
+    {{- template "rustResolve" (dict "Type" $t.List.Elem "Out" $e) -}}
+    {{- if eq (printf "%v" (get $e "v")) "file" -}}
+      {{- set .Out "v" "files" -}}
+    {{- end -}}
   {{- end -}}
 {{- end -}}
 
@@ -147,15 +166,24 @@
 {{- $r := dict -}}
 {{- template "rustResolve" (dict "Type" $arg.Type "Out" $r) -}}
 {{- $resolved := get $r "v" -}}
-{{- $type := "" -}}
+{{- $fs := dict -}}
+{{- template "rustFileShape" (dict "Type" $arg.Type "Out" $fs) -}}
+{{- $shape := get $fs "v" -}}
 {{- $attrs := printf "rename = %q" $arg.Name -}}
 {{- if eq .Mode "ser" -}}
-  {{- if $arg.Optional -}}
+  {{- if and $arg.Optional (eq $shape "files") -}}
+    {{- $attrs = printf "%s, serialize_with = \"webrpc_serialize_optional_files\"" $attrs -}}
+  {{- else if $arg.Optional -}}
     {{- $attrs = printf "%s, skip_serializing_if = \"::std::option::Option::is_none\"" $attrs -}}
   {{- end -}}
 {{- else -}}
-  {{- if $arg.Optional -}}
+  {{- if and $arg.Optional (eq $shape "file") -}}
+    {{- $attrs = printf "%s, default, skip_deserializing" $attrs -}}
+  {{- else if $arg.Optional -}}
     {{- $attrs = printf "%s, default" $attrs -}}
+  {{- else if eq $shape "file" -}}
+    {{- $attrs = printf "%s, default" $attrs -}}
+  {{- else if eq $shape "files" -}}
   {{- else if or (isListType $resolved) (isMapType $resolved) (isStructType $resolved) -}}
     {{- $attrs = printf "%s, deserialize_with = \"webrpc_null_as_default\"" $attrs -}}
   {{- end -}}

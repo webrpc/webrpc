@@ -22,44 +22,15 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* Features neither side supports: stream inputs (never), the file type (until phase 3). */ -}}
+{{- /* Stream inputs are never supported. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if $method.StreamInput -}}
       {{- stderrPrintf "%s generator error: stream input is not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
       {{- exit 1 -}}
     {{- end -}}
-    {{- $uses := dict -}}
-    {{- range $_, $arg := concat $method.Inputs $method.Outputs -}}
-      {{- template "rustScan" (dict "Type" $arg.Type "Out" $uses) -}}
-    {{- end -}}
-    {{- if exists $uses "file" -}}
-      {{- stderrPrintf "%s generator error: the file type is not supported yet (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
-      {{- exit 1 -}}
-    {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- range $_, $type := .Types -}}
-  {{- if isStructType $type -}}
-    {{- range $_, $field := $type.Fields -}}
-      {{- $uses := dict -}}
-      {{- template "rustScan" (dict "Type" $field.Type "Out" $uses) -}}
-      {{- if exists $uses "file" -}}
-        {{- stderrPrintf "%s generator error: the file type is not supported yet (%s.%s)\n" $.WebrpcTarget $type.Name $field.Name -}}
-        {{- exit 1 -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-  {{- if isAliasType $type -}}
-    {{- $uses := dict -}}
-    {{- template "rustScan" (dict "Type" $type.Type "Out" $uses) -}}
-    {{- if exists $uses "file" -}}
-      {{- stderrPrintf "%s generator error: the file type is not supported yet (%s)\n" $.WebrpcTarget $type.Name -}}
-      {{- exit 1 -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-
 {{- template "checks" . -}}
 
 {{- /* Helper types and dependencies this schema needs. */ -}}
@@ -81,6 +52,14 @@
   {{- end -}}
 {{- end -}}
 {{- $http := or $opts.server $opts.client (exists $uses "file") -}}
+{{- $upload := false -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- if MethodHasFileUpload $method -}}
+      {{- $upload = true -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 
 // {{.SchemaName}} {{.SchemaVersion}} {{.SchemaHash}}
 // --
@@ -106,6 +85,10 @@
 {{- if $opts.server}}
 // tower-service = "0.3"
 {{- end}}
+{{- if and $opts.server $upload}}
+// multer = "3"
+// futures-core = "0.3"
+{{- end}}
 {{- if and $opts.client $opts.reqwest}}
 // # add a TLS feature such as rustls for https
 // reqwest = { version = "0.13", default-features = false }
@@ -128,6 +111,9 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 //
 {{- template "types" dict "Types" .Types}}
 {{- template "helpers" dict "Uses" $uses}}
+{{- if exists $uses "file"}}
+{{- template "file"}}
+{{- end}}
 
 //
 // Errors

@@ -122,6 +122,60 @@ func TestRustServer(t *testing.T) {
 	}
 }
 
+// Files generate their types without -client and -server (plan section 3.8).
+func TestRustFileTypes(t *testing.T) {
+	const schema = `
+webrpc = v1
+
+name = rust-files
+version = v1.0.0
+
+struct Upload
+  - file: file
+  - maybe?: file
+  - files: []file
+  - moreFiles?: []file
+
+struct DownloadRequest
+  - id: uint64
+
+service Files
+  - Upload(upload: Upload, extra?: file) => (size: uint64)
+  - Download(DownloadRequest) => (file)
+`
+	out, err := Generate(parseCSharpTestSchema(t, schema), "rust", &Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"// http-body-util = \"0.1\"\n",
+		"#[derive(Debug, Default, ::serde::Serialize, ::serde::Deserialize)]\npub struct Upload {\n",
+		"    #[serde(rename = \"file\", default)]\n    pub file: WebrpcFile,\n",
+		"    #[serde(rename = \"maybe\", default, skip_serializing_if = \"::std::option::Option::is_none\", skip_deserializing)]\n    pub maybe: ::std::option::Option<WebrpcFile>,\n",
+		"    #[serde(rename = \"files\")]\n    pub files: ::std::vec::Vec<WebrpcFile>,\n",
+		"    #[serde(rename = \"moreFiles\", default, serialize_with = \"webrpc_serialize_optional_files\")]\n    pub more_files: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,\n",
+		"#[derive(Debug, Clone, PartialEq, Default, ::serde::Serialize, ::serde::Deserialize)]\npub struct DownloadRequest {\n",
+		"pub struct WebrpcFile {\n",
+		"pub struct FileBody {\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+	if strings.Contains(out.Code, "multer") {
+		t.Error("multer is listed without -server")
+	}
+
+	// A schema without files has no file types.
+	plain, err := Generate(parseCSharpTestSchema(t, rustTestSchema), "rust", &Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain.Code, "WebrpcFile") {
+		t.Error("WebrpcFile generated for a schema without files")
+	}
+}
+
 func TestRustLargeErrorCode(t *testing.T) {
 	// The RIDL parser reads error codes with 32 bits; a JSON schema keeps 64.
 	s, err := schema.ParseSchemaJSON([]byte(`{
@@ -186,14 +240,16 @@ service Items
 			err:  "-pkg=\"api\" is not supported target option\n\nUsage:\n",
 		},
 		{
-			name:   "file field",
-			schema: base + "\nstruct Blob\n  - data: file\n",
-			err:    "rust generator error: the file type is not supported yet (Blob.data)",
+			name:   "server with a file upload",
+			schema: base + "  - Upload(data: file) => (size: uint64)\n",
+			opts:   map[string]any{"server": ""},
+			err:    "rust generator error: file uploads are not supported yet (Items.Upload)",
 		},
 		{
-			name:   "file method",
-			schema: base + "  - Upload(data: file) => (size: uint64)\n",
-			err:    "rust generator error: the file type is not supported yet (Items.Upload)",
+			name:   "server with a file download",
+			schema: strings.Replace(base, "service Items\n", "struct DownloadRequest\n  - id: uint64\n\nservice Items\n", 1) + "  - Download(DownloadRequest) => (file)\n",
+			opts:   map[string]any{"server": ""},
+			err:    "rust generator error: file downloads are not supported yet (Items.Download)",
 		},
 		{
 			name:   "stream input",

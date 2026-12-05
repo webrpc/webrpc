@@ -10,8 +10,9 @@ server: a trait per service to implement, served by a generated tower
 tower-based stack.
 
 **Under construction.** This target is being built in phases (issue #580).
-The `file` type, REST routes and streaming methods fail with "not supported
-yet" until their phase lands.
+With `-client` or `-server`, file uploads and downloads, REST routes and
+streaming methods fail with "not supported yet" until their phase lands. The
+`file` type itself is supported.
 
 ## Usage
 
@@ -51,7 +52,7 @@ the schema and options:
 | `serde = { version = "1", features = ["derive"] }` | always |
 | `serde_json = { version = "1", features = ["float_roundtrip"] }` | always |
 | `chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }` | the schema uses `timestamp` |
-| `bytes = "1"`, `http = "1"`, `http-body = "1"`, `http-body-util = "0.1"` | `-server` or `-client` |
+| `bytes = "1"`, `http = "1"`, `http-body = "1"`, `http-body-util = "0.1"` | `-server` or `-client`, or the schema uses `file` |
 | `tower-service = "0.3"` | `-server` |
 | `reqwest = { version = "0.13", default-features = false }` | `-client` without `-reqwest=false`; add a TLS feature such as `rustls` for https |
 
@@ -253,6 +254,7 @@ a read error, a `400 WebrpcBadRequest`.
 | `null` | `Null` |
 | `[]byte` | `Base64Bytes`, a padded base64 string |
 | `[]T`, `map<K,V>` | `Vec<T>`, `BTreeMap<K, V>` |
+| `file`, `[]file` | `WebrpcFile`, `Vec<WebrpcFile>` |
 | optional `name?: T` | `Option<T>` |
 
 - Structs derive `Debug, Clone, PartialEq, Default` and serde. Fields are
@@ -262,6 +264,12 @@ a read error, a `400 WebrpcBadRequest`.
   writes them. The first member is the default.
 - A struct field on a recursive cycle is `Option<Box<T>>` even when the schema
   marks it required, as Go sends `null` for a nil pointer.
+- A `WebrpcFile` has an optional `name`, `content_type` and `size`, and a
+  `FileBody` that is read once with `chunk()` or `bytes()` and is an
+  `http_body::Body`. Build one with `FileBody::from_bytes` or
+  `FileBody::from_body`. In JSON a file is `null`, and a `[]file` is one
+  `null` per file; an optional `[]file` that is `None` is written as `[]`.
+  A struct with a file field derives only `Debug`, `Default` and serde.
 - Errors are one `WebrpcError` struct with an `i64` code and an associated
   constant per webrpc and schema error (`WebrpcError::USER_NOT_FOUND`);
   `kind()` gives a `WebrpcErrorKind` for exhaustive matching.
