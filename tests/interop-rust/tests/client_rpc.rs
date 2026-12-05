@@ -328,6 +328,11 @@ async fn base_url_path_is_cleaned_like_go_join_path() {
         ("http://h/a%2Fb c", "http://h/a/b%20c/rpc/TestApi/GetEmpty"),
         // Raw query escapes are accepted as in Go's url.Parse.
         ("http://h/p?x=%zz", "http://h/p/rpc/TestApi/GetEmpty"),
+        // Valid IPv6 zone percent escape (%25) is accepted.
+        (
+            "http://[fe80::1%25eth0]/p",
+            "http://[fe80::1%25eth0]/p/rpc/TestApi/GetEmpty",
+        ),
     ] {
         let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "{}"));
         let client = api::TestApiClient::new(base, SharedCapture(cap.clone()));
@@ -367,6 +372,9 @@ async fn bad_base_urls_fail_with_request_failed() {
         "http://user%zz@h/p",
         "http://h/p#%zz",
         "http://user:secretpass@h/p?tok=secrettok#%zz",
+        "http://[fe80::1%zz]/p",
+        "http://[fe80::1%25en%zz]/p",
+        "http://[fe80::1%25en%4]/p",
     ] {
         let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "{}"));
         let client = api::TestApiClient::new(bad, SharedCapture(cap.clone()));

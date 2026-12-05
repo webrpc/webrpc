@@ -710,6 +710,11 @@ service Items
 			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Inner","type":"any"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"Outer","optional":true}]}]}]}`,
 			err:    `rust generator error: succinct stream output of type any is not supported (S.Watch); use a named output`,
 		},
+		{
+			name:   "json schema map alias",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Inner","type":"map<string,string>"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","streamOutput":true,"inputs":[],"outputs":[{"name":"item","type":"Outer"}]}]}]}`,
+			err:    `rust generator error: alias Inner to map type map<string,string> is not supported in JSON schemas`,
+		},
 	}
 
 	for _, tc := range tt {
@@ -760,5 +765,37 @@ service Mixed
 	}
 	if n := strings.Count(out.Code, "fn webrpc_file_percent_decode("); n != 1 {
 		t.Errorf("expected 1 fn webrpc_file_percent_decode definition, got %d", n)
+	}
+}
+
+func TestRustNamedChainedMapAliasStream(t *testing.T) {
+	// Named stream output using chained map aliases in RIDL generates cleanly
+	// (RIDL parses alias underlying map types, unlike JSON schemas).
+	const src = `webrpc = v1
+
+name = chained-map-stream
+version = v1.0.0
+
+type Inner: map<string, string>
+type Outer: Inner
+
+service S
+  - Watch() => stream (item: Outer)
+`
+	out, err := Generate(parseCSharpTestSchema(t, src), "rust", &Config{
+		TemplateOptions: map[string]any{"client": "", "server": ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"pub type Inner = ::std::collections::BTreeMap<::std::string::String, ::std::string::String>;",
+		"pub type Outer = self::Inner;",
+		"pub struct SWatchReader<B>",
+		"pub struct SWatchStream",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
 	}
 }

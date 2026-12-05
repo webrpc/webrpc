@@ -1994,14 +1994,12 @@ fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
     if let ::std::option::Option::Some(query_idx) = base_url.find('?') {
         base_url.truncate(query_idx);
     }
-    // Validate userinfo (before the last '@' in the authority) if present.
+    // Validate percent escapes in the authority (userinfo and host/zone).
     let path_start = if let ::std::option::Option::Some(scheme_idx) = base_url.find("://") {
         let auth_start = scheme_idx + 3;
         let path_start = base_url[auth_start..].find('/').map(|slash| auth_start + slash);
         let authority = &base_url[auth_start..path_start.unwrap_or(base_url.len())];
-        if let ::std::option::Option::Some(at_idx) = authority.rfind('@') {
-            webrpc_validate_percent_escapes(&authority[..at_idx])?;
-        }
+        webrpc_validate_percent_escapes(authority)?;
         path_start
     } else {
         ::std::option::Option::None
