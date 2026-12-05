@@ -51,13 +51,6 @@ impl RequestContext {
         self.status.store(status.as_u16(), ::std::sync::atomic::Ordering::Relaxed);
     }
 {{- end}}
-{{- if $hasStream}}
-
-    // A copy owned by the handler of a streaming method, which outlives handle.
-    fn webrpc_stream_copy(&self) -> Self {
-        Self { parts: ::std::clone::Clone::clone(&self.parts){{if $hasRest}}, status: ::std::sync::atomic::AtomicU16::new(0){{end}} }
-    }
-{{- end}}
 }
 
 /// Hook called with every error a server responds with.
@@ -147,6 +140,8 @@ impl ::http_body::Body for ResponseBody {
 {{- $tr := dict}}
 {{- template "rustEscape" (dict "Name" $svc "Kind" "service" "Out" $tr)}}
 {{- $trait := get $tr "v"}}
+{{- $svcStream := false}}
+{{- range $_, $method := $service.Methods}}{{if $method.StreamOutput}}{{$svcStream = true}}{{end}}{{end}}
 {{- $anyInputs := false}}
 {{- range $_, $method := $service.Methods}}
 {{- if MethodHasRoute $method}}
@@ -201,7 +196,12 @@ impl<S: self::{{$trait}}> {{$svc}}Server<S> {
         B::Error: ::std::convert::Into<BoxError>,
     {
         let (parts, {{if $anyInputs}}body{{else}}_body{{end}}) = request.into_parts();
+{{- if $svcStream}}
+        // A streaming method's response outlives handle and shares the context.
+        let ctx = ::std::sync::Arc::new(RequestContext { parts{{if $hasRest}}, status: ::std::sync::atomic::AtomicU16::new(0){{end}} });
+{{- else}}
         let ctx = RequestContext { parts{{if $hasRest}}, status: ::std::sync::atomic::AtomicU16::new(0){{end}} };
+{{- end}}
 {{- if $router}}
 {{- template "serverRestDispatch" (dict "Service" $service "Trait" $trait "Router" $router)}}
 {{- else}}

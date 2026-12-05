@@ -191,7 +191,8 @@ func TestRustServerStream(t *testing.T) {
 		"    pub keep_alive: ::std::option::Option<KeepAlive>,\n",
 		"pub struct KeepAlive {\n",
 		"    Stream(WebrpcStreamBody),\n",
-		"let webrpc_ctx = ctx.webrpc_stream_copy();",
+		"let webrpc_ctx = ::std::sync::Arc::clone(&ctx);",
+		"webrpc_closer.close_channel();",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("generated code does not contain:\n%s", want)
@@ -203,7 +204,7 @@ func TestRustServerStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, unwanted := range []string{"KeepAlive", "futures-channel", "webrpc_stream_copy"} {
+	for _, unwanted := range []string{"KeepAlive", "futures-channel", "webrpc_closer", "::std::sync::Arc::new(RequestContext"} {
 		if strings.Contains(plain.Code, unwanted) {
 			t.Errorf("%s generated for a schema without streams", unwanted)
 		}

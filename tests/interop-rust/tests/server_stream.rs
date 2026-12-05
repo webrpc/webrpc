@@ -26,6 +26,16 @@ use http_body::Body;
 use http_body_util::{BodyExt, Full};
 use serde_json::{Value, json};
 
+/// A request extension that counts its clones.
+struct Tracker(Arc<AtomicUsize>);
+
+impl Clone for Tracker {
+    fn clone(&self) -> Self {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Tracker(Arc::clone(&self.0))
+    }
+}
+
 /// Sets its flag when dropped.
 struct DropGuard(Arc<AtomicBool>);
 
@@ -123,6 +133,22 @@ impl Stream for Service {
             "stash" => {
                 stream.send(item(1)).await?;
                 *self.stash.lock().unwrap() = Some(stream);
+            }
+            "hook" => {
+                // Keep the writer for the error hook, and fail without an item.
+                *self.stash.lock().unwrap() = Some(stream);
+                return Err(WebrpcError::WEBRPC_ENDPOINT.with_cause("hook"));
+            }
+            "ext" => {
+                // The clones of the request's extension seen by the method.
+                let tracker = ctx.extensions().get::<Tracker>().unwrap();
+                let clones = tracker.0.load(Ordering::SeqCst);
+                stream
+                    .send(WatchResponse {
+                        key: "ext".into(),
+                        seq: u32::try_from(clones).unwrap(),
+                    })
+                    .await?;
             }
             "header" => {
                 let value = ctx.headers()["x-test"].to_str().unwrap().to_string();
@@ -525,6 +551,85 @@ async fn send_after_the_end() {
         panic!("send after the end did not fail");
     };
     assert_eq!(err.code, WebrpcError::WEBRPC_STREAM_FINISHED.code);
+}
+
+#[tokio::test]
+async fn hook_runs_after_the_writer_closes() {
+    let service = Service::default();
+    let stash = Arc::clone(&service.stash);
+    let hook_send = Arc::new(Mutex::new(None));
+    let seen = Arc::clone(&hook_send);
+    let server = StreamServer::new(service).with_options(ServerOptions {
+        on_error: Some(Arc::new(
+            move |_ctx: &RequestContext, _err: &WebrpcError| {
+                // A send from the hook, with the writer the method kept.
+                let mut stream = stash.lock().unwrap().take().unwrap();
+                let mut send = pin!(stream.send(WatchResponse::default()));
+                let mut cx = Context::from_waker(Waker::noop());
+                *seen.lock().unwrap() = Some(send.as_mut().poll(&mut cx));
+            },
+        )),
+        ..ServerOptions::default()
+    });
+    let got = lines(
+        open(&server, "Watch", r#"{"key":"hook","count":0}"#)
+            .await
+            .into_body(),
+    )
+    .await;
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert_eq!(got[0], "\n");
+    assert_eq!(json_line(&got[1])["webrpcError"]["cause"], "hook");
+    let Some(Poll::Ready(Err(err))) = hook_send.lock().unwrap().take() else {
+        panic!("the hook's send did not fail at once");
+    };
+    assert_eq!(err.code, WebrpcError::WEBRPC_STREAM_FINISHED.code);
+}
+
+#[tokio::test]
+async fn busy_stream_still_pings() {
+    let server = StreamServer::new(Service::default()).with_options(ServerOptions {
+        keep_alive: Some(KeepAlive {
+            interval: Duration::from_millis(1),
+            sleep: Arc::new(|interval| Box::pin(tokio::time::sleep(interval))),
+        }),
+        ..ServerOptions::default()
+    });
+    let mut body = open(&server, "Watch", r#"{"key":"busy","count":20}"#)
+        .await
+        .into_body();
+    assert_eq!(next_line(&mut body).await.unwrap(), "\n");
+    assert_eq!(
+        next_line(&mut body).await.unwrap(),
+        "{\"key\":\"busy\",\"seq\":1}\n"
+    );
+    // The method is always ready to send: a due keep-alive still goes out.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let mut blanks = 0;
+    let mut seq = 1;
+    while let Some(line) = next_line(&mut body).await {
+        if line == "\n" {
+            blanks += 1;
+            continue;
+        }
+        seq += 1;
+        assert_eq!(line, format!("{{\"key\":\"busy\",\"seq\":{seq}}}\n"));
+    }
+    assert_eq!(seq, 20);
+    assert!(blanks >= 1, "no keep-alive line among the items");
+}
+
+#[tokio::test]
+async fn the_method_gets_the_original_context() {
+    let clones = Arc::new(AtomicUsize::new(0));
+    let server = StreamServer::new(Service::default());
+    let mut request = request("Watch", r#"{"key":"ext","count":0}"#);
+    request
+        .extensions_mut()
+        .insert(Tracker(Arc::clone(&clones)));
+    let got = lines(server.handle(request).await.into_body()).await;
+    assert_eq!(got[1], "{\"key\":\"ext\",\"seq\":0}\n");
+    assert_eq!(clones.load(Ordering::SeqCst), 0);
 }
 
 #[test]

@@ -58,11 +58,15 @@ impl {{.Service}}{{$method.Name}}Stream {
 {{- $method := .Method}}
                     let webrpc_service = ::std::clone::Clone::clone(&self.service);
                     let webrpc_options = ::std::clone::Clone::clone(&self.options);
-                    let webrpc_ctx = ctx.webrpc_stream_copy();
+                    let webrpc_ctx = ::std::sync::Arc::clone(&ctx);
                     let (webrpc_tx, webrpc_rx) = ::futures_channel::mpsc::channel(0);
+                    // Closes the channel when the method returns, so that a send
+                    // from then on (from the error hook, say) fails.
+                    let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
                     let webrpc_stream = {{.Service}}{{$method.Name}}Stream { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::{{.Service}}>::{{.Name}}(&webrpc_service, &webrpc_ctx{{.Args}}, webrpc_stream).await }).await;
+                        webrpc_closer.close_channel();
                         if let (::std::result::Result::Err(err), ::std::option::Option::Some(on_error)) = (&webrpc_result, &webrpc_options.on_error) {
                             on_error(&webrpc_ctx, err);
                         }
@@ -88,12 +92,15 @@ type WebrpcStreamHandler = ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::
 // The ndjson body of a streaming response (plan section 3.10). It runs the
 // method itself: nothing is spawned, and dropping the body drops the method.
 // Each poll returns at most one line: the initial line, an item, the error
-// line or a keep-alive line.
+// line or a keep-alive line. A keep-alive line that is due goes before the
+// next item when the last line was an item, so a busy stream still pings.
 struct WebrpcStreamBody {
     // The initial line is still to be sent.
     ping: bool,
     // The end has been reached: nothing more is sent.
     done: bool,
+    // The last line was an item.
+    after_item: bool,
     // Only reached through Mutex::get_mut, which never locks: the Mutex makes
     // the Send-only state Sync.
     state: ::std::sync::Mutex<WebrpcStreamState>,
@@ -121,9 +128,9 @@ impl WebrpcStreamBody {
             return line(::bytes::Bytes::from_static(b"\n"));
         }
         let state = self.state.get_mut().unwrap_or_else(::std::sync::PoisonError::into_inner);
-        // Run the method until it waits. When it returns, the keep-alive stops
-        // and the channel closes: items already sent are still read, later
-        // sends fail.
+        // Run the method until it waits. When it returns (its channel is
+        // closed by then), the keep-alive stops: items already sent are still
+        // read.
         if let ::std::option::Option::Some(handler) = &mut state.handler
             && let ::std::task::Poll::Ready(result) = ::std::future::Future::poll(handler.as_mut(), cx)
         {
@@ -134,9 +141,16 @@ impl WebrpcStreamBody {
                 items.close();
             }
         }
+        if self.after_item && webrpc_stream_ping_due(&mut state.keep_alive, cx) {
+            self.after_item = false;
+            return line(::bytes::Bytes::from_static(b"\n"));
+        }
         if let ::std::option::Option::Some(items) = &mut state.items {
             match ::futures_core::Stream::poll_next(::std::pin::Pin::new(items), cx) {
-                ::std::task::Poll::Ready(::std::option::Option::Some(item)) => return line(item),
+                ::std::task::Poll::Ready(::std::option::Option::Some(item)) => {
+                    self.after_item = true;
+                    return line(item);
+                }
                 // The writer is gone; the method may still run.
                 ::std::task::Poll::Ready(::std::option::Option::None) => state.items = ::std::option::Option::None,
                 ::std::task::Poll::Pending => {}
@@ -150,20 +164,31 @@ impl WebrpcStreamBody {
                 ::std::option::Option::None => ::std::task::Poll::Ready(::std::option::Option::None),
             };
         }
-        if let ::std::option::Option::Some((keep_alive, sleep)) = &mut state.keep_alive
-            && ::std::future::Future::poll(sleep.as_mut(), cx).is_ready()
-        {
-            *sleep = (keep_alive.sleep)(keep_alive.interval);
+        if webrpc_stream_ping_due(&mut state.keep_alive, cx) {
+            self.after_item = false;
             return line(::bytes::Bytes::from_static(b"\n"));
         }
         ::std::task::Poll::Pending
     }
 }
 
+// Reports whether the keep-alive sleep has elapsed, and starts the next one
+// when it has.
+fn webrpc_stream_ping_due(keep_alive: &mut ::std::option::Option<(KeepAlive, ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>>)>, cx: &mut ::std::task::Context<'_>) -> bool {
+    let ::std::option::Option::Some((keep_alive, sleep)) = keep_alive else {
+        return false;
+    };
+    if ::std::future::Future::poll(sleep.as_mut(), cx).is_pending() {
+        return false;
+    }
+    *sleep = (keep_alive.sleep)(keep_alive.interval);
+    true
+}
+
 fn webrpc_stream_response(items: ::futures_channel::mpsc::Receiver<::bytes::Bytes>, keep_alive: ::std::option::Option<&KeepAlive>, handler: WebrpcStreamHandler) -> ::http::Response<ResponseBody> {
     let keep_alive = keep_alive.filter(|keep_alive| !keep_alive.interval.is_zero()).map(|keep_alive| (::std::clone::Clone::clone(keep_alive), (keep_alive.sleep)(keep_alive.interval)));
     let state = WebrpcStreamState { handler: ::std::option::Option::Some(handler), items: ::std::option::Option::Some(items), error: ::std::option::Option::None, keep_alive };
-    let body = WebrpcStreamBody { ping: true, done: false, state: ::std::sync::Mutex::new(state) };
+    let body = WebrpcStreamBody { ping: true, done: false, after_item: false, state: ::std::sync::Mutex::new(state) };
     let mut response = ::http::Response::new(ResponseBody { inner: WebrpcResponseBodyInner::Stream(body) });
     let headers = response.headers_mut();
     headers.insert(::http::header::CONTENT_TYPE, ::http::HeaderValue::from_static("application/x-ndjson"));
