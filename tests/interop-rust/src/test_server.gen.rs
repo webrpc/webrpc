@@ -2291,7 +2291,8 @@ fn webrpc_go_underscores(raw: &str) -> bool {
 
 // Go's time.Time UnmarshalText: RFC 3339 with a "T" and an upper-case "Z",
 // and what Go's time.Parse also takes: a one-digit hour, a "," before the
-// fraction, any two-digit offset. Fraction digits past nanoseconds are cut.
+// fraction, an offset up to 24 hours and 60 minutes (+24:60). Fraction digits
+// past nanoseconds are cut.
 fn webrpc_rest_time(raw: &str) -> ::std::option::Option<::chrono::DateTime<::chrono::Utc>> {
     fn digits(s: &[u8]) -> ::std::option::Option<u32> {
         s.iter().try_fold(0u32, |n, &c| c.is_ascii_digit().then(|| n * 10 + u32::from(c - b'0')))
@@ -2322,7 +2323,11 @@ fn webrpc_rest_time(raw: &str) -> ::std::option::Option<::chrono::DateTime<::chr
     let offset = match *rest {
         [b'Z'] => 0,
         [sign @ (b'+' | b'-'), h1, h2, b':', m1, m2] => {
-            let offset = i64::from(digits(&[h1, h2])? * 3600 + digits(&[m1, m2])? * 60);
+            let (hours, minutes) = (digits(&[h1, h2])?, digits(&[m1, m2])?);
+            if hours > 24 || minutes > 60 {
+                return ::std::option::Option::None;
+            }
+            let offset = i64::from(hours * 3600 + minutes * 60);
             if sign == b'-' { -offset } else { offset }
         }
         _ => return ::std::option::Option::None,
