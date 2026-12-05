@@ -9,13 +9,13 @@ basepath = /rpc
 service TestApi
   - GetEmpty()
   - GetError()
-  
+
   - GetOne() => (one: Simple)
   - SendOne(one: Simple)
 
   - GetMulti() => (one: Simple, two: Simple, three: Simple)
   - SendMulti(one: Simple, two: Simple, three: Simple)
-  
+
   - GetComplex() => (complex: Complex)
   - SendComplex(complex: Complex)
 
