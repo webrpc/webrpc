@@ -21,4 +21,6 @@ reqwest = { version = "0.13", default-features = false }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "service"] }
+
+[dev-dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
