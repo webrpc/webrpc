@@ -114,3 +114,52 @@
     {{- template "rustScan" (dict "Type" .Type.Map.Value "Out" .Out) -}}
   {{- end -}}
 {{- end -}}
+
+{{- /* rustParams prints the parameters of a service method after ctx: ", name: Type" per input, or ", req: Type" for a succinct method. */ -}}
+{{- define "rustParams" -}}
+{{- if and .Inputs .Succinct -}}
+, req: {{template "rustType" (dict "Type" (index .Inputs 0).Type)}}
+{{- else -}}
+{{- range $_, $arg := .Inputs -}}
+, {{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{if $arg.Optional}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* rustReturnType prints the success type of a service method (D1): () for no
+       outputs, the type for one output or a succinct method, a tuple otherwise. */ -}}
+{{- define "rustReturnType" -}}
+{{- if not .Outputs -}}
+()
+{{- else if eq (len .Outputs) 1 -}}
+{{- $arg := index .Outputs 0 -}}
+{{if and $arg.Optional (not .Succinct)}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if and $arg.Optional (not .Succinct)}}>{{end}}
+{{- else -}}
+({{range $i, $arg := .Outputs}}{{if $i}}, {{end}}{{if $arg.Optional}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}}{{end}})
+{{- end -}}
+{{- end -}}
+
+{{- /* rustArgField prints a field of a private WebrpcArgs (Mode "de") or
+       WebrpcRet<'a> (Mode "ser") struct for one method argument, with the
+       serde attributes of plan section 3.4. */ -}}
+{{- define "rustArgField" -}}
+{{- $arg := .Arg -}}
+{{- $r := dict -}}
+{{- template "rustResolve" (dict "Type" $arg.Type "Out" $r) -}}
+{{- $resolved := get $r "v" -}}
+{{- $type := "" -}}
+{{- $attrs := printf "rename = %q" $arg.Name -}}
+{{- if eq .Mode "ser" -}}
+  {{- if $arg.Optional -}}
+    {{- $attrs = printf "%s, skip_serializing_if = \"::std::option::Option::is_none\"" $attrs -}}
+  {{- end -}}
+{{- else -}}
+  {{- if $arg.Optional -}}
+    {{- $attrs = printf "%s, default" $attrs -}}
+  {{- else if or (isListType $resolved) (isMapType $resolved) (isStructType $resolved) -}}
+    {{- $attrs = printf "%s, deserialize_with = \"webrpc_null_as_default\"" $attrs -}}
+  {{- end -}}
+{{- end}}
+{{.Indent}}#[serde({{$attrs}})]
+{{.Indent}}{{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{if $arg.Optional}}::std::option::Option<{{end}}{{if eq .Mode "ser"}}&'a {{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}},
+{{- end -}}

@@ -4,9 +4,9 @@ The templates used by `webrpc-gen` to code-generate webrpc Rust types, clients
 and servers.
 
 **Under construction.** This target is being built in phases (issue #580).
-Today it generates the types and errors of a schema. `-client` and `-server`
-fail with "not supported yet", as do the `file` type, REST routes and
-streaming methods until their phase lands.
+Today it generates the types, the errors and the server of a schema.
+`-client` fails with "not supported yet", as do the `file` type, REST routes
+and streaming methods until their phase lands.
 
 ## Usage
 
@@ -31,7 +31,7 @@ the schema and options. Generated code requires Rust 1.88+ and edition 2024.
 | webrpc-gen option | Description | Default |
 | --- | --- | --- |
 | `-client` | generate the client (not supported yet) | unset |
-| `-server` | generate the server (not supported yet) | unset |
+| `-server` | generate the service traits and their tower `Service` servers | unset |
 | `-reqwest=false` | omit the `reqwest` transport of the client | `true` |
 | `-webrpcHeader=false` | the client does not send the `Webrpc` header | `true` |
 

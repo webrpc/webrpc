@@ -18,6 +18,10 @@ name = rust-test
 version = v1.0.0
 basepath = /rpc
 
+# A struct field may start with webrpc: only fields access it.
+struct Version
+  - webrpcVersion: string
+
 enum Kind: uint32
   - USER
   - ADMIN
@@ -51,6 +55,7 @@ func TestRustGenerate(t *testing.T) {
 	for _, want := range []string{
 		"#![allow(dead_code, missing_docs, unreachable_pub)]\n",
 		"pub struct Item {\n",
+		"    #[serde(rename = \"webrpcVersion\")]\n    pub webrpc_version: ::std::string::String,\n",
 		"    #[serde(rename = \"id\")]\n    pub id: u64,\n",
 		"    #[serde(rename = \"type\")]\n    pub r#type: ::std::string::String,\n",
 		"    #[serde(rename = \"self\")]\n    pub self_: ::std::string::String,\n",
@@ -88,6 +93,32 @@ func TestRustGenerate(t *testing.T) {
 	}
 	if again.Code != out.Code {
 		t.Error("generating the same schema twice gave different output")
+	}
+}
+
+func TestRustServer(t *testing.T) {
+	out, err := Generate(parseCSharpTestSchema(t, rustTestSchema), "rust", &Config{TemplateOptions: map[string]any{"server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"// tower-service = \"0.3\"\n",
+		"pub trait Items: ::std::marker::Send + ::std::marker::Sync + 'static {\n",
+		"    fn get_item(&self, ctx: &RequestContext, id: u64) -> impl ::std::future::Future<Output = ::std::result::Result<self::Item, WebrpcError>> + ::std::marker::Send;\n",
+		"impl<S: self::Items> ItemsServer<S> {\n",
+		"            \"/rpc/Items/GetItem\" => {\n",
+		"<S as self::Items>::get_item(&self.service, &ctx, webrpc_args.id)",
+		"impl<S, B> ::tower_service::Service<::http::Request<B>> for ItemsServer<S>\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+
+	// Without -server, features the server does not support yet still generate types.
+	routes := strings.Replace(rustTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}", 1)
+	if _, err := Generate(parseCSharpTestSchema(t, routes), "rust", &Config{}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -160,11 +191,6 @@ service Items
 			err:  "rust generator error: -client is not supported yet",
 		},
 		{
-			name: "server",
-			opts: map[string]any{"server": ""},
-			err:  "rust generator error: -server is not supported yet",
-		},
-		{
 			name:   "file field",
 			schema: base + "\nstruct Blob\n  - data: file\n",
 			err:    "rust generator error: the file type is not supported yet (Blob.data)",
@@ -215,11 +241,6 @@ service Items
 			err:    `rust generator error: the type name "WebrpcThing" starts with Webrpc, which is reserved for generated code`,
 		},
 		{
-			name:   "field named webrpc_",
-			schema: base + "\nstruct Thing\n  - webrpcId: uint64\n",
-			err:    `rust generator error: the field Thing.webrpcId generates the Rust name "webrpc_id", which starts with webrpc_ (reserved for generated code)`,
-		},
-		{
 			name:   "argument named webrpc_",
 			schema: base + "  - Put(webrpc_body: string)\n",
 			err:    `rust generator error: the argument webrpc_body of Items.Put generates the Rust name "webrpc_body", which starts with webrpc_ (reserved for generated code)`,
@@ -248,6 +269,18 @@ service Items
 			name:   "stream output named webrpcError",
 			schema: base + "  - Watch() => stream (webrpcError: string)\n",
 			err:    `rust generator error: the stream output webrpcError of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
+		},
+		{
+			name:   "server with REST routes",
+			schema: base + "  - Lookup(id: uint64) => (item: Item)\n      + GET /items/{id}\n",
+			opts:   map[string]any{"server": ""},
+			err:    "rust generator error: REST routes are not supported yet (Items.Lookup)",
+		},
+		{
+			name:   "server with a streaming method",
+			schema: base + "  - Watch() => stream (id: uint64)\n",
+			opts:   map[string]any{"server": ""},
+			err:    "rust generator error: streaming methods are not supported yet (Items.Watch)",
 		},
 		{
 			name:   "succinct stream output field named webrpcError",

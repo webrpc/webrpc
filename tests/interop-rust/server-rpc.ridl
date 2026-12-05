@@ -1,0 +1,29 @@
+webrpc = v1
+
+name = ServerRpc
+version = v1.0.0
+basepath = /rpc/
+
+# Server-only fixture for tests/server_rpc.rs: what the TestApi schema lacks
+# (a succinct method, optional arguments and outputs, escaped names, panics).
+
+struct EchoRequest
+  - id: uint64
+  - tags: []string
+
+struct EchoResponse
+  - id: uint64
+  - tags: []string
+
+struct Item
+  - name: string
+  - labels: map<string,string>
+
+service ServerRpc
+  - Ping()
+  - Echo(EchoRequest) => (EchoResponse)
+  - Multi(item: Item, n?: int64) => (name: string, item: Item, n?: int64)
+  - One(s: string) => (s: string)
+  - New(ctx: string, stream: string) => (out: string)
+  - Panic(early: bool)
+  - Fail(code: int64)

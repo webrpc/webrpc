@@ -134,10 +134,6 @@
       {{- $out := dict -}}
       {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $out) -}}
       {{- $id := get $out "v" -}}
-      {{- if hasPrefix $id "webrpc_" -}}
-        {{- stderrPrintf "%s generator error: the field %s.%s generates the Rust name %q, which starts with webrpc_ (reserved for generated code)\n" $target $type.Name $field.Name $id -}}
-        {{- exit 1 -}}
-      {{- end -}}
       {{- if exists $seen $id -}}
         {{- stderrPrintf "%s generator error: fields %s.%s and %s.%s both generate the Rust field %q\n" $target $type.Name (get $seen $id) $type.Name $field.Name $id -}}
         {{- exit 1 -}}
