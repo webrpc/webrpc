@@ -1,0 +1,19 @@
+[package]
+name = "rust-basics"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+# The dependencies listed in the header of src/example.gen.rs.
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+bytes = "1"
+http = "1"
+http-body = "1"
+http-body-util = "0.1"
+tower-service = "0.3"
+# The HTTP server of this example.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }

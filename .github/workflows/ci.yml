@@ -88,11 +88,16 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             tests/interop-rust/target
+            _examples/rust-basics/target
           key: ${{ runner.os }}-cargo-${{ matrix.rust }}-${{ hashFiles('**/Cargo.lock') }}
       - name: Test
         env:
           CLIPPY_FLAGS: ${{ matrix.rust == '1.88' && '-D warnings' || '' }}
         run: make -C tests/interop-rust test
+      - name: Test rust-basics
+        env:
+          CLIPPY_FLAGS: ${{ matrix.rust == '1.88' && '-D warnings' || '' }}
+        run: make -C _examples/rust-basics test
 
   examples:
     runs-on: ubuntu-latest
