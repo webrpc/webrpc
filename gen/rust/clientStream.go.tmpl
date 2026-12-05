@@ -15,17 +15,28 @@ where
     pub async fn next(&mut self) -> ::std::option::Option<::std::result::Result<{{template "rustReturnType" $method}}, WebrpcError>> {
 {{- if $method.Succinct}}
 {{- $out0 := index $method.Outputs 0}}
+{{- $r := dict -}}
+{{- template "rustResolve" (dict "Type" $out0.Type "Out" $r) -}}
+{{- if isStructType (get $r "v")}}
         self.inner
-            .next_item(|webrpc_line| {
+            .next_item(false, |webrpc_line| {
                 ::serde_json::from_slice::<::std::option::Option<WebrpcObjectOnly<{{template "rustType" (dict "Type" $out0.Type)}}>>>(webrpc_line)
                     .map(|webrpc_v| webrpc_v.map(|webrpc_o| webrpc_o.0).unwrap_or_default())
             })
             .await
+{{- else}}
+        self.inner
+            .next_item(true, |webrpc_line| {
+                ::serde_json::from_slice::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(webrpc_line)
+                    .map(::std::option::Option::unwrap_or_default)
+            })
+            .await
+{{- end}}
 {{- else if eq (len $method.Outputs) 0}}
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {}
         self.inner
-            .next_item(|webrpc_line| ::serde_json::from_slice::<WebrpcObjectOnly<WebrpcRet>>(webrpc_line).map(|_| ()))
+            .next_item(false, |webrpc_line| ::serde_json::from_slice::<WebrpcObjectOnly<WebrpcRet>>(webrpc_line).map(|_| ()))
             .await
 {{- else}}
         #[derive(::serde::Deserialize)]
@@ -35,7 +46,7 @@ where
 {{- end}}
         }
         self.inner
-            .next_item(|webrpc_line| {
+            .next_item(false, |webrpc_line| {
                 let WebrpcObjectOnly(webrpc_ret): WebrpcObjectOnly<WebrpcRet> = ::serde_json::from_slice(webrpc_line)?;
 {{- if eq (len $method.Outputs) 1}}
 {{- $out0 := index $method.Outputs 0}}
@@ -108,6 +119,7 @@ where
     fn poll_next_line(
         &mut self,
         cx: &mut ::std::task::Context<'_>,
+        allow_non_object: bool,
     ) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::bytes::Bytes, WebrpcError>>> {
         if self.body.is_none() {
             return ::std::task::Poll::Ready(::std::option::Option::None);
@@ -127,7 +139,15 @@ where
                     budget -= 1;
                     continue;
                 }
-                if let ::std::result::Result::Err(err) = webrpc_probe_stream_line(&line) {
+                let should_probe = !allow_non_object
+                    || line
+                        .iter()
+                        .find(|b| !matches!(b, b' ' | b'\t' | b'\r'))
+                        .copied()
+                        == ::std::option::Option::Some(b'{');
+                if should_probe
+                    && let ::std::result::Result::Err(err) = webrpc_probe_stream_line(&line)
+                {
                     self.finish();
                     return ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Err(err)));
                 }
@@ -173,11 +193,15 @@ where
         }
     }
 
-    async fn next_item<T, F>(&mut self, decode: F) -> ::std::option::Option<::std::result::Result<T, WebrpcError>>
+    async fn next_item<T, F>(
+        &mut self,
+        allow_non_object: bool,
+        decode: F,
+    ) -> ::std::option::Option<::std::result::Result<T, WebrpcError>>
     where
         F: ::std::ops::FnOnce(&[u8]) -> ::std::result::Result<T, ::serde_json::Error>,
     {
-        let line = match ::std::future::poll_fn(|cx| self.poll_next_line(cx)).await? {
+        let line = match ::std::future::poll_fn(|cx| self.poll_next_line(cx, allow_non_object)).await? {
             ::std::result::Result::Ok(line) => line,
             ::std::result::Result::Err(err) => return ::std::option::Option::Some(::std::result::Result::Err(err)),
         };

@@ -12,17 +12,18 @@
     {{- template "rustEscape" (dict "Name" $in.Name "Kind" "arg" "Out" $out) -}}
     {{- $argIdent = get $out "v" -}}
   {{- end -}}
+  {{- $argOpt := and $in.Optional (not $method.Succinct) -}}
   {{- $fs := dict -}}
   {{- template "rustFileShape" (dict "Type" $in.Type "Out" $fs) -}}
   {{- $shape := get $fs "v" -}}
   {{- if eq $shape "file" -}}
-    {{- if $in.Optional}}
+    {{- if $argOpt}}
         webrpc_parts.extend({{$argIdent}}.map(|webrpc_f| ({{template "rustStr" $in.Name}}, webrpc_f)));
     {{- else}}
         webrpc_parts.extend([({{template "rustStr" $in.Name}}, {{$argIdent}})]);
     {{- end -}}
   {{- else if eq $shape "files" -}}
-    {{- if $in.Optional}}
+    {{- if $argOpt}}
         if let ::std::option::Option::Some(webrpc_fs) = {{$argIdent}} {
             webrpc_parts.extend(webrpc_fs.into_iter().map(|webrpc_f| ({{template "rustStr" $in.Name}}, webrpc_f)));
         }
@@ -39,10 +40,10 @@
       {{- end -}}
     {{- end -}}
     {{- if $hasFieldFiles -}}
-      {{- if $in.Optional}}
+      {{- if $argOpt}}
         if let ::std::option::Option::Some(webrpc_s) = {{$argIdent}} {
       {{- end -}}
-      {{- $owner := ternary $in.Optional "webrpc_s" $argIdent -}}
+      {{- $owner := ternary $argOpt "webrpc_s" $argIdent -}}
       {{- range $_, $field := $in.Type.Struct.Type.Fields -}}
         {{- $ffs := dict -}}
         {{- template "rustFileShape" (dict "Type" $field.Type "Out" $ffs) -}}
@@ -71,7 +72,7 @@
           {{- end -}}
         {{- end -}}
       {{- end -}}
-      {{- if $in.Optional}}
+      {{- if $argOpt}}
         }
       {{- end -}}
     {{- end -}}

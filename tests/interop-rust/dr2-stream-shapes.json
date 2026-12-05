@@ -1,0 +1,22 @@
+{
+  "webrpc": "v1",
+  "name": "dr2-stream-shapes",
+  "version": "v1.0.0",
+  "basepath": "/rpc",
+  "services": [
+    {
+      "name": "Dr2Stream",
+      "methods": [
+        {
+          "name": "ScalarStream",
+          "succinct": true,
+          "streamOutput": true,
+          "inputs": [],
+          "outputs": [
+            { "name": "val", "type": "int64", "optional": false }
+          ]
+        }
+      ]
+    }
+  ]
+}

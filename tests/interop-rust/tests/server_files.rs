@@ -604,9 +604,9 @@ async fn declared_counts() {
     assert_eq!(reply.json()["infos"].as_array().unwrap().len(), 2);
 
     // A succinct optional []file declared as null or left out binds no parts.
-    for more in [json!(null), Value::Null] {
+    for more in [Some(Value::Null), None] {
         let mut json = json!({"title": "t", "attachments": []});
-        if !more.is_null() {
+        if let Some(more) = more {
             json["more"] = more;
         }
         let body = multipart(vec![json_part(json), file("main", "M"), file("more", "R")]);
@@ -863,6 +863,7 @@ async fn limits() {
         let got: Value = serde_json::from_slice(&body).unwrap();
         match mode {
             "none" => assert_eq!(got["read"], 0),
+            "all" => assert_eq!(got["read"], 210, "{mode}: {got}"),
             _ => assert!(got["read"].as_u64().unwrap() > 0, "{mode}: {got}"),
         }
         assert_eq!(got.get("error").is_some(), error, "{mode}: {got}");

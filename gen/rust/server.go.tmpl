@@ -401,7 +401,7 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 {{- template "serverStreamCall" (dict "Method" $method "Service" $.Service "Svc" $.Svc "Name" (get $mid "v") "Args" $args)}}
 {{- else if MethodHasFileDownload $method}}
                     let webrpc_ret = {{$call}};
-{{- if (index $method.Outputs 0).Optional}}
+{{- if and (index $method.Outputs 0).Optional (not $method.Succinct)}}
                     let webrpc_ret = webrpc_ret.ok_or_else(|| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause({{template "rustStr" (printf "method %s returned a nil file" $method.Name)}}))?;
 {{- end}}
                     webrpc_file_response(webrpc_ret)

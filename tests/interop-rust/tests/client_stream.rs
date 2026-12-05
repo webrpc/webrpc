@@ -15,6 +15,14 @@ use http_body_util::BodyExt;
 #[path = "../src/stream_client.gen.rs"]
 mod api;
 
+#[rustfmt::skip]
+#[path = "../src/dr2_file_shapes.gen.rs"]
+mod dr2_files;
+
+#[rustfmt::skip]
+#[path = "../src/dr2_stream_shapes.gen.rs"]
+mod dr2_stream;
+
 fn assert_send_sync_unpin<T: Send + Sync + Unpin>() {}
 
 #[derive(Debug)]
@@ -560,24 +568,26 @@ async fn json_arrays_are_rejected_at_both_levels_of_probe() {
     );
     assert!(reader.next().await.is_none());
 
-    // 2. Array-valued webrpcError must fail with WEBRPC_BAD_RESPONSE, never decode an error.
-    let transport = ScriptTransport::ok(vec![
-        data("{\"webrpcError\":[0,\"E\",\"m\",\"\",500]}\n"),
-        data("{}\n"),
-    ]);
-    let client = api::StreamClient::new("http://stream.test", transport);
-    let mut reader = client.pulse(1).await.expect("open");
-    let err = reader.next().await.unwrap().unwrap_err();
-    assert_eq!(err.code, api::WebrpcError::WEBRPC_BAD_RESPONSE.code);
-    assert!(
-        err.cause
-            .as_deref()
-            .unwrap_or("")
-            .starts_with("reading stream: "),
-        "unexpected cause: {:?}",
-        err.cause
-    );
-    assert!(reader.next().await.is_none());
+    // 2. Empty-array and positional-array webrpcError must fail with WEBRPC_BAD_RESPONSE.
+    for payload in [
+        "{\"webrpcError\":[]}\n",
+        "{\"webrpcError\":[0,\"E\",\"m\",\"\",500]}\n",
+    ] {
+        let transport = ScriptTransport::ok(vec![data(payload), data("{}\n")]);
+        let client = api::StreamClient::new("http://stream.test", transport);
+        let mut reader = client.pulse(1).await.expect("open");
+        let err = reader.next().await.unwrap().unwrap_err();
+        assert_eq!(err.code, api::WebrpcError::WEBRPC_BAD_RESPONSE.code);
+        assert!(
+            err.cause
+                .as_deref()
+                .unwrap_or("")
+                .starts_with("reading stream: "),
+            "unexpected cause for {payload:?}: {:?}",
+            err.cause
+        );
+        assert!(reader.next().await.is_none());
+    }
 
     // 3. Top-level array containing an error object must fail with WEBRPC_BAD_RESPONSE, never code 777.
     let transport = ScriptTransport::ok(vec![data(
@@ -783,4 +793,70 @@ async fn terminal_finish_releases_body_immediately() {
     // Body must already be dropped even though `reader` is still alive.
     assert!(dropped.load(Ordering::SeqCst));
     assert!(reader.next().await.is_none());
+}
+
+#[tokio::test]
+async fn dr2_optional_succinct_file_shapes_and_scalar_succinct_stream() {
+    // Compile-check both JSON optional succinct file shapes (client + server).
+    assert_send_sync_unpin::<dr2_files::RequestBody>();
+    assert_send_sync_unpin::<dr2_files::ResponseBody>();
+    assert_send_sync_unpin::<dr2_stream::Dr2StreamScalarStreamReader<ScriptBody>>();
+
+    struct ScalarTransport(Mutex<Option<Vec<ScriptItem>>>);
+    impl dr2_stream::Transport for ScalarTransport {
+        type ResponseBody = ScriptBody;
+
+        fn send(
+            &self,
+            _request: http::Request<dr2_stream::RequestBody>,
+        ) -> impl Future<Output = Result<http::Response<Self::ResponseBody>, dr2_stream::BoxError>> + Send
+        {
+            let items = self.0.lock().unwrap().take().unwrap_or_default();
+            async move {
+                Ok(http::Response::builder()
+                    .status(StatusCode::OK)
+                    .body(ScriptBody::new(items))?)
+            }
+        }
+    }
+
+    // Scalar succinct stream: reads 42, null (-> 0), then terminal webrpcError, then None.
+    let transport = ScalarTransport(Mutex::new(Some(vec![
+        data("\n"),
+        data("42\n"),
+        data("null\n"),
+        data(
+            "{\"webrpcError\":{\"name\":\"WebrpcInternalError\",\"code\":-7,\"msg\":\"boom\",\"cause\":\"stop\",\"status\":500}}\n",
+        ),
+        data("99\n"),
+    ])));
+    let client = dr2_stream::Dr2StreamClient::new("http://stream.test", transport);
+    let mut reader = client.scalar_stream().await.expect("open");
+    assert_eq!(reader.next().await.unwrap().unwrap(), 42);
+    assert_eq!(reader.next().await.unwrap().unwrap(), 0);
+    let err = reader.next().await.unwrap().unwrap_err();
+    assert_eq!(
+        err.code,
+        dr2_stream::WebrpcError::WEBRPC_INTERNAL_ERROR.code
+    );
+    assert_eq!(err.cause.as_deref(), Some("stop"));
+    assert!(reader.next().await.is_none());
+
+    // Malformed error object on scalar succinct stream still fails probe with WEBRPC_BAD_RESPONSE.
+    for bad in ["{\"webrpcError\":[]}\n", "{\"webrpcError\":\"invalid\"}\n"] {
+        let transport = ScalarTransport(Mutex::new(Some(vec![data(bad)])));
+        let client = dr2_stream::Dr2StreamClient::new("http://stream.test", transport);
+        let mut reader = client.scalar_stream().await.expect("open");
+        let err = reader.next().await.unwrap().unwrap_err();
+        assert_eq!(err.code, dr2_stream::WebrpcError::WEBRPC_BAD_RESPONSE.code);
+        assert!(
+            err.cause
+                .as_deref()
+                .unwrap_or("")
+                .starts_with("reading stream: "),
+            "unexpected cause for {bad:?}: {:?}",
+            err.cause
+        );
+        assert!(reader.next().await.is_none());
+    }
 }

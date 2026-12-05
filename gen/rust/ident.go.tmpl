@@ -197,6 +197,14 @@
       {{- exit 1 -}}
     {{- end -}}
     {{- set $methods $id $method.Name -}}
+    {{- if and $method.Succinct (gt (len $method.Inputs) 0) -}}
+      {{- $fs := dict -}}
+      {{- template "rustFileShape" (dict "Type" (index $method.Inputs 0).Type "Out" $fs) -}}
+      {{- if ne (get $fs "v") "" -}}
+        {{- stderrPrintf "%s generator error: succinct direct file input is not supported (%s.%s); use a named argument such as %s(data: file)\n" $target $service.Name $method.Name $method.Name -}}
+        {{- exit 1 -}}
+      {{- end -}}
+    {{- end -}}
     {{- if $method.StreamOutput -}}
       {{- range $_, $arg := $method.Outputs -}}
         {{- $w := dict -}}

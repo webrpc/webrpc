@@ -24,6 +24,7 @@ struct StoredAvatar {
 /// Implements the Example service trait that webrpc-gen generated.
 #[derive(Default)]
 pub struct ExampleService {
+    // Unbounded in-memory demo store; not for production use.
     avatars: Mutex<BTreeMap<u64, StoredAvatar>>,
 }
 
