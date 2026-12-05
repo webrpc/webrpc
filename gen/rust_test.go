@@ -186,11 +186,6 @@ service Items
 			err:  "-pkg=\"api\" is not supported target option\n\nUsage:\n",
 		},
 		{
-			name: "client",
-			opts: map[string]any{"client": ""},
-			err:  "rust generator error: -client is not supported yet",
-		},
-		{
 			name:   "file field",
 			schema: base + "\nstruct Blob\n  - data: file\n",
 			err:    "rust generator error: the file type is not supported yet (Blob.data)",

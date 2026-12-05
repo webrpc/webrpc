@@ -1,5 +1,222 @@
 {{- define "client" -}}
-{{- /* Phase 2 (T2.2) replaces this stub with the client (plan section 3.7). */ -}}
-{{- stderrPrintf "rust generator error: -client is not supported yet\n" -}}
-{{- exit 1 -}}
+{{- $basepath := .BasePath -}}
+{{- $opts := .Opts -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- if MethodHasRoute $method -}}
+      {{- stderrPrintf "rust generator error: REST routes are not supported yet (%s.%s)\n" $service.Name $method.Name -}}
+      {{- exit 1 -}}
+    {{- end -}}
+    {{- if or (MethodHasFileUpload $method) (MethodHasFileDownload $method) -}}
+      {{- stderrPrintf "rust generator error: file uploads and downloads are not supported yet (%s.%s)\n" $service.Name $method.Name -}}
+      {{- exit 1 -}}
+    {{- end -}}
+    {{- if $method.StreamOutput -}}
+      {{- stderrPrintf "rust generator error: streaming is not supported yet (%s.%s)\n" $service.Name $method.Name -}}
+      {{- exit 1 -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+//
+// Client
+//
+
+/// Request body of the generated clients: Send + Sync + Unpin.
+pub struct RequestBody {
+    inner: ::std::option::Option<::bytes::Bytes>,
+}
+
+impl ::http_body::Body for RequestBody {
+    type Data = ::bytes::Bytes;
+    type Error = BodyError;
+
+    fn poll_frame(
+        self: ::std::pin::Pin<&mut Self>,
+        _cx: &mut ::std::task::Context<'_>,
+    ) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::http_body::Frame<Self::Data>, Self::Error>>> {
+        ::std::task::Poll::Ready(self.get_mut().inner.take().map(|data| ::std::result::Result::Ok(::http_body::Frame::data(data))))
+    }
+
+    fn size_hint(&self) -> ::http_body::SizeHint {
+        ::http_body::SizeHint::with_exact(self.inner.as_ref().map_or(0, |data| data.len() as u64))
+    }
+}
+
+/// Sends the HTTP requests of the generated clients.
+pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
+    type ResponseBody: ::http_body::Body<Data = ::bytes::Bytes, Error: ::std::convert::Into<BoxError>> + ::std::marker::Send + 'static;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
+}
+{{- if $opts.reqwest}}
+
+impl Transport for ::reqwest::Client {
+    type ResponseBody = ::reqwest::Body;
+
+    async fn send(&self, request: ::http::Request<RequestBody>) -> ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError> {
+        let request = ::reqwest::Request::try_from(request.map(::reqwest::Body::wrap))?;
+        let response = self.execute(request).await?;
+        ::std::result::Result::Ok(::http::Response::from(response))
+    }
+}
+{{- end}}
+{{- range $_, $service := .Services}}
+
+{{- template "rustDoc" (dict "Comments" $service.Comments "Indent" "")}}
+#[derive(Clone)]
+pub struct {{$service.Name}}Client<T> {
+    base_url: ::std::string::String,
+    transport: T,
+}
+
+impl<T: Transport> {{$service.Name}}Client<T> {
+    pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
+        let mut base_url: ::std::string::String = base_url.into();
+        if let ::std::option::Option::Some(idx) = base_url.find(['?', '#']) {
+            base_url.truncate(idx);
+        }
+        while base_url.ends_with('/') {
+            base_url.pop();
+        }
+        Self { base_url, transport }
+    }
+{{- range $_, $method := $service.Methods}}
+{{- $path := printf "%s%s/%s" $basepath $service.Name $method.Name}}
+
+{{- template "rustDoc" (dict "Comments" $method.Comments "Indent" "    ")}}
+    pub async fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(
+        &self
+{{- if and $method.Succinct (eq (len $method.Inputs) 1) -}}
+{{- $in0 := index $method.Inputs 0}},
+        req: {{if $in0.Optional}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $in0.Type)}}{{if $in0.Optional}}>{{end}}
+{{- else -}}
+{{- range $_, $in := $method.Inputs}},
+        {{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: {{if $in.Optional}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $in.Type)}}{{if $in.Optional}}>{{end}}
+{{- end -}}
+{{- end}},
+    ) -> ::std::result::Result<
+{{- if eq (len $method.Outputs) 0 -}}
+()
+{{- else if eq (len $method.Outputs) 1 -}}
+{{- $out0 := index $method.Outputs 0 -}}
+{{if $out0.Optional}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $out0.Type)}}{{if $out0.Optional}}>{{end}}
+{{- else -}}
+({{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}{{if $out.Optional}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $out.Type)}}{{if $out.Optional}}>{{end}}{{end}})
+{{- end}}, WebrpcError> {
+{{- if and (not $method.Succinct) (gt (len $method.Inputs) 0)}}
+        #[derive(::serde::Serialize)]
+        struct WebrpcArgs<'a> {
+{{- range $_, $in := $method.Inputs}}
+{{- if $in.Optional}}
+            #[serde(rename = {{template "rustStr" $in.Name}}, skip_serializing_if = "::std::option::Option::is_none")]
+            {{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: &'a ::std::option::Option<{{template "rustType" (dict "Type" $in.Type)}}>,
+{{- else}}
+            #[serde(rename = {{template "rustStr" $in.Name}})]
+            {{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: &'a {{template "rustType" (dict "Type" $in.Type)}},
+{{- end}}
+{{- end}}
+        }
+{{- end}}
+{{- if and (not $method.Succinct) (gt (len $method.Outputs) 0)}}
+        #[derive(::serde::Deserialize)]
+        struct WebrpcRet {
+{{- range $_, $out := $method.Outputs}}
+{{- $r := dict -}}
+{{- template "rustResolve" (dict "Type" $out.Type "Out" $r) -}}
+{{- $resolved := get $r "v" -}}
+{{- if $out.Optional}}
+            #[serde(rename = {{template "rustStr" $out.Name}}, default)]
+            {{template "rustIdent" (dict "Name" $out.Name "Kind" "arg")}}: ::std::option::Option<{{template "rustType" (dict "Type" $out.Type)}}>,
+{{- else if or (isListType $resolved) (isMapType $resolved) (isStructType $resolved)}}
+            #[serde(rename = {{template "rustStr" $out.Name}}, deserialize_with = "webrpc_null_as_default")]
+            {{template "rustIdent" (dict "Name" $out.Name "Kind" "arg")}}: {{template "rustType" (dict "Type" $out.Type)}},
+{{- else}}
+            #[serde(rename = {{template "rustStr" $out.Name}})]
+            {{template "rustIdent" (dict "Name" $out.Name "Kind" "arg")}}: {{template "rustType" (dict "Type" $out.Type)}},
+{{- end}}
+{{- end}}
+        }
+{{- end}}
+{{- if eq (len $method.Outputs) 0}}
+{{- if eq (len $method.Inputs) 0}}
+        webrpc_call(&self.transport, &self.base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+{{- else if $method.Succinct}}
+        webrpc_call(&self.transport, &self.base_url, {{template "rustStr" $path}}, &req).await?;
+{{- else}}
+        webrpc_call(&self.transport, &self.base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: &{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}} }).await?;
+{{- end}}
+        ::std::result::Result::Ok(())
+{{- else}}
+{{- if eq (len $method.Inputs) 0}}
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+{{- else if $method.Succinct}}
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, {{template "rustStr" $path}}, &req).await?;
+{{- else}}
+        let webrpc_body = webrpc_call(&self.transport, &self.base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: &{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}} }).await?;
+{{- end}}
+{{- if $method.Succinct}}
+{{- $out0 := index $method.Outputs 0}}
+{{- if $out0.Optional}}
+        webrpc_from_json::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(&webrpc_body)
+{{- else}}
+        webrpc_from_json::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
+{{- end}}
+{{- else}}
+        let webrpc_ret: WebrpcRet = webrpc_from_json(&webrpc_body)?;
+{{- if eq (len $method.Outputs) 1}}
+{{- $out0 := index $method.Outputs 0}}
+        ::std::result::Result::Ok(webrpc_ret.{{template "rustIdent" (dict "Name" $out0.Name "Kind" "arg")}})
+{{- else}}
+        ::std::result::Result::Ok(({{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}webrpc_ret.{{template "rustIdent" (dict "Name" $out.Name "Kind" "arg")}}{{end}}))
+{{- end}}
+{{- end}}
+{{- end}}
+    }
+{{- end}}
+}
+{{- end}}
+
+async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+    transport: &T,
+    base_url: &str,
+    path: &str,
+    args: &I,
+) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
+    let body = ::serde_json::to_vec(args).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
+    let uri: ::http::Uri = ::std::format!("{base_url}{path}")
+        .parse()
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
+    if uri.scheme().is_none() || uri.authority().is_none() {
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause("could not build request: base URL must include scheme and host"));
+    }
+    let request = ::http::Request::builder()
+        .method(::http::Method::POST)
+        .uri(uri)
+        .header(::http::header::ACCEPT, "application/json")
+        .header(::http::header::CONTENT_TYPE, "application/json")
+{{- if $opts.webrpcHeader}}
+        .header(WEBRPC_HEADER, WEBRPC_HEADER_VALUE)
+{{- end}}
+        .body(RequestBody { inner: ::std::option::Option::Some(::bytes::Bytes::from(body)) })
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
+    let response = transport.send(request).await.map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(err))?;
+    let status = response.status();
+    let body = ::http_body_util::BodyExt::collect(response.into_body())
+        .await
+        .map_err(|err| {
+            let err: BoxError = err.into();
+            WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to read response body: {err}"))
+        })?
+        .to_bytes();
+    if !status.is_success() {
+        let err: WebrpcError = ::serde_json::from_slice(&body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}")))?;
+        return ::std::result::Result::Err(err);
+    }
+    ::std::result::Result::Ok(body)
+}
+
+fn webrpc_from_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
+    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal JSON response body: {err}")))
+}
 {{- end -}}

@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")"
+ROOT=${ROOT:-$(cd ../.. && pwd)}
+OWN_TMP=""
+if [ -z "${TMP:-}" ]; then
+    TMP=$(mktemp -d "${TMPDIR:-/tmp}/webrpc-rust-client.XXXXXX")
+    OWN_TMP="$TMP"
+fi
+WEBRPC_TEST=${WEBRPC_TEST:-"$TMP/webrpc-test"}
+PIDS=""
+
+cleanup() {
+    for pid in $PIDS; do kill "$pid" 2>/dev/null || true; done
+    if [ -n "$OWN_TMP" ]; then rm -rf "$OWN_TMP"; fi
+}
+trap cleanup EXIT INT TERM
+
+. ./test-lib.sh
+
+if [ ! -x "$WEBRPC_TEST" ]; then
+    go build -o "$WEBRPC_TEST" "$ROOT/cmd/webrpc-test"
+fi
+
+GO_SERVER_PORT=9996
+
+echo "Rust client -> Go server"
+"$WEBRPC_TEST" -server -port=$GO_SERVER_PORT -timeout=10m &
+PIDS="$PIDS $!"
+wait_for_port $GO_SERVER_PORT
+cargo run --locked --bin client -- "http://127.0.0.1:$GO_SERVER_PORT"
