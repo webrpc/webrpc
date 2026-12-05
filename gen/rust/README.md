@@ -10,10 +10,8 @@ server: a trait per service to implement, served by a generated tower
 tower-based stack.
 
 **Under construction.** This target is being built in phases (issue #580).
-With `-client`, file uploads and downloads fail with "not supported yet"
-until their phase lands, and so do REST routes and streaming methods with
-`-client` or `-server`. The `file` type itself is supported, and so are
-file uploads and downloads with `-server`.
+Streaming methods fail with "not supported yet" with `-client` or `-server`
+until their phase lands.
 
 ## Usage
 
@@ -144,8 +142,9 @@ impl Example for MyService {
 }
 ```
 
-The server answers `POST <basepath><Service>/<Method>` only: mount it under
-that prefix.
+The server answers `POST <basepath><Service>/<Method>`, and the REST routes
+of its methods (see [REST routes](#rest-routes)): mount it under that prefix,
+or as a fallback when routes leave the prefix.
 
 ### axum
 
@@ -222,7 +221,8 @@ The server reads at most `ServerOptions::max_body_size` bytes of a request
 body (32 MiB by default) and answers `400 WebrpcBadRequest` beyond that. It is
 the only setting that raises the limit: axum's `DefaultBodyLimit` applies to
 axum extractors, not to this service. A method without inputs never reads the
-body, so the limit bounds what the server reads, not what a peer may send.
+body unless a REST route gives it one, so the limit bounds what the server
+reads, not what a peer may send.
 
 To refuse large or slow requests outright, put tower middleware in front of
 the service, for example with `tower-http` (features `limit`, `timeout`):
@@ -269,6 +269,46 @@ its `content_type` (default `application/octet-stream`),
 `X-Content-Type-Options: nosniff`, `Content-Length` when `size` is set,
 and `Content-Disposition: inline` with the file's `name` when it has one. An
 error from the `FileBody` after the headers ends the response body early.
+
+### REST routes
+
+A method with `+ GET /items/{id}` style routes is served on its routes instead
+of its default path, with the same trait method; methods without routes keep
+`POST <basepath><Service>/<Method>`. HEAD is served by GET routes without a
+body. A path that matches no route is a `404 WebrpcBadRoute`, and one that
+another verb serves a `405 WebrpcBadMethod` with an `Allow` header.
+
+Path segments are percent-decoded once, so `%2F` stays inside its param.
+Path and query params are parsed with Go's rules for their type (`strconv`
+for numbers and bools; enums and timestamps as their JSON string), and a
+query param is read from the first of its repeated keys; a list takes them
+all. On POST, PUT, PATCH and QUERY the other arguments are the JSON body,
+where a path param wins over the same field in the body. A body route with
+body fields requires `application/json` for a non-empty body; an empty body
+is the default request. Binding errors are a `400 WebrpcBadRequest` with Go's
+cause, such as `invalid path param 'id': "abc" is not a valid uint64` or
+`missing query param 'limit'`.
+
+A route that declares one success code answers with it. On a route that
+declares several (`+ success 200|201`), the handler picks one:
+
+```rust
+async fn upsert_item(&self, ctx: &RequestContext, item: Item) -> Result<Item, WebrpcError> {
+    if self.insert(&item) {
+        ctx.set_status(http::StatusCode::CREATED);
+    }
+    Ok(item)
+}
+```
+
+A status outside the declared set falls back to the first declared one. A
+method with an empty response on a route that declares 204 or 205 never sends
+a body or `Content-Type`, whatever the status; otherwise an empty response
+is `{}`.
+
+The client calls a method's first route: path params percent-encoded, the
+other fields as query params on GET and DELETE (repeated keys for lists) or
+as the JSON body. Any 2xx is success.
 
 ## Types
 
@@ -339,14 +379,16 @@ type collides with a generated name.
   service.
 - A panic becomes a `500` only when the crate is built with unwinding panics
   (not `panic = "abort"`).
+- REST params: a float in hexadecimal notation is refused, as is an unknown
+  enum name, which Go reads as the first member. A path segment that is not
+  UTF-8 is not a valid `string`.
 - No wasm targets. actix-web needs the bridge above.
 
 ## Tests
 
 `tests/interop-rust` runs the generated code against the Go reference
 implementation (`webrpc-test`): a generated Rust client against the Go server,
-and the Go client against a generated Rust server. The interop schema is
-`tests/schema/test.ridl` without its REST service, and without its `file`
-methods on the client side. It also
+and the Go client against a generated Rust server, for the `TestApi` and the
+REST `TestApiRest` services of `tests/schema/test.ridl`. It also
 tests the wire format of every type, each step of the server's request
 handling, and the requests the client sends.

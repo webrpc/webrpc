@@ -3,8 +3,10 @@
 {{- $hasUpload := false -}}
 {{- $hasRepeated := false -}}
 {{- $hasDownload := false -}}
+{{- $hasRest := false -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
+    {{- if MethodHasRoute $method}}{{$hasRest = true}}{{end -}}
     {{- if MethodHasFileUpload $method}}{{$hasUpload = true}}{{end -}}
     {{- range $_, $part := MethodFileParts $method}}{{if $part.Repeated}}{{$hasRepeated = true}}{{end}}{{end -}}
     {{- if MethodHasFileDownload $method}}{{$hasDownload = true}}{{end -}}
@@ -14,10 +16,6 @@
 {{- /* Features the server does not support yet (plan section 4.1). */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
-    {{- if MethodHasRoute $method -}}
-      {{- stderrPrintf "rust generator error: REST routes are not supported yet (%s.%s)\n" $service.Name $method.Name -}}
-      {{- exit 1 -}}
-    {{- end -}}
     {{- if $method.StreamOutput -}}
       {{- stderrPrintf "rust generator error: streaming methods are not supported yet (%s.%s)\n" $service.Name $method.Name -}}
       {{- exit 1 -}}
@@ -31,6 +29,9 @@
 /// Request data a service method can read: method, URI, headers and extensions.
 pub struct RequestContext {
     parts: ::http::request::Parts,
+{{- if $hasRest}}
+    status: ::std::sync::atomic::AtomicU16,
+{{- end}}
 }
 
 impl RequestContext {
@@ -49,6 +50,15 @@ impl RequestContext {
     pub fn extensions(&self) -> &::http::Extensions {
         &self.parts.extensions
     }
+{{- if $hasRest}}
+
+    /// Selects the success status of a REST route that declares several
+    /// (`+ success 200|201`). A status outside the route's declared set is
+    /// ignored, and so is the call on any other route.
+    pub fn set_status(&self, status: ::http::StatusCode) {
+        self.status.store(status.as_u16(), ::std::sync::atomic::Ordering::Relaxed);
+    }
+{{- end}}
 }
 
 /// Hook called with every error a server responds with.
@@ -117,8 +127,13 @@ impl ::http_body::Body for ResponseBody {
 }
 {{- range $_, $service := .Services}}
 {{- $svc := $service.Name}}
+{{- $router := RestRouter $service}}
 {{- $anyInputs := false}}
-{{- range $_, $method := $service.Methods}}{{if $method.Inputs}}{{$anyInputs = true}}{{end}}{{end}}
+{{- range $_, $method := $service.Methods}}
+{{- if MethodHasRoute $method}}
+{{- range $_, $route := $method.Routes}}{{if RouteHasBody $route}}{{$anyInputs = true}}{{end}}{{end}}
+{{- else if $method.Inputs}}{{$anyInputs = true}}{{end}}
+{{- end}}
 
 {{- template "rustDoc" (dict "Comments" $service.Comments "Indent" "")}}
 pub trait {{$svc}}: ::std::marker::Send + ::std::marker::Sync + 'static {
@@ -161,7 +176,10 @@ impl<S: self::{{$svc}}> {{$svc}}Server<S> {
         B::Error: ::std::convert::Into<BoxError>,
     {
         let (parts, {{if $anyInputs}}body{{else}}_body{{end}}) = request.into_parts();
-        let ctx = RequestContext { parts };
+        let ctx = RequestContext { parts{{if $hasRest}}, status: ::std::sync::atomic::AtomicU16::new(0){{end}} };
+{{- if $router}}
+{{- template "serverRestDispatch" (dict "Service" $service "Router" $router)}}
+{{- else}}
         let result = match ctx.parts.uri.path() {
 {{- range $_, $method := $service.Methods}}
             {{template "rustStr" (printf "%s%s/%s" $basePath $svc $method.Name)}} => {
@@ -173,13 +191,22 @@ impl<S: self::{{$svc}}> {{$svc}}Server<S> {
 {{- end}}
             path => ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_ROUTE.with_cause(::std::format!("no webrpc method defined for path {path}"))),
         };
+{{- end}}
         match result {
             ::std::result::Result::Ok(response) => response,
             ::std::result::Result::Err(err) => {
                 if let ::std::option::Option::Some(on_error) = &self.options.on_error {
                     on_error(&ctx, &err);
                 }
+{{- if $router}}
+                let mut response = webrpc_error_response(&err);
+                if let ::std::option::Option::Some(allow) = webrpc_allow {
+                    response.headers_mut().insert(::http::header::ALLOW, ::http::HeaderValue::from_static(allow));
+                }
+                response
+{{- else}}
                 webrpc_error_response(&err)
+{{- end}}
             }
         }
     }
@@ -211,6 +238,10 @@ fn webrpc_check_rpc_request(ctx: &RequestContext, media: &str) -> ::std::result:
     if ctx.parts.method != ::http::Method::POST {
         return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_METHOD.with_cause(::std::format!("unsupported HTTP method {} (only POST is allowed)", ctx.parts.method)));
     }
+    webrpc_check_content_type(ctx, media)
+}
+
+fn webrpc_check_content_type(ctx: &RequestContext, media: &str) -> ::std::result::Result<(), WebrpcError> {
     let content_type = ctx.parts.headers.get(::http::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).unwrap_or("");
     let media_type = content_type.split(';').next().unwrap_or("").trim();
     if !media_type.eq_ignore_ascii_case(media) {
@@ -226,10 +257,19 @@ where
     B::Error: ::std::convert::Into<BoxError>,
     T: ::serde::de::DeserializeOwned,
 {
+    webrpc_decode_json(&webrpc_read_body(body, limit).await?)
+}
+
+// Reads at most limit bytes of the body.
+async fn webrpc_read_body<B>(body: B, limit: usize) -> ::std::result::Result<::bytes::Bytes, WebrpcError>
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes>,
+    B::Error: ::std::convert::Into<BoxError>,
+{
     let collected = ::http_body_util::BodyExt::collect(::http_body_util::Limited::new(body, limit))
         .await
         .map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to read request data: {err}")))?;
-    webrpc_decode_json(&collected.to_bytes())
+    ::std::result::Result::Ok(collected.to_bytes())
 }
 
 fn webrpc_decode_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
@@ -263,6 +303,7 @@ fn webrpc_error_response(err: &WebrpcError) -> ::http::Response<ResponseBody> {
 
 {{- if $hasUpload}}{{template "serverUpload" (dict "Repeated" $hasRepeated)}}{{end}}
 {{- if $hasDownload}}{{template "serverDownload"}}{{end}}
+{{- if $hasRest}}{{template "serverRestHelpers"}}{{end}}
 
 // Runs a service method, turning a panic into WebrpcServerPanic. No unsafe, no runtime.
 async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::std::result::Result<T, WebrpcError>>) -> ::std::result::Result<T, WebrpcError> {
@@ -335,9 +376,20 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 {{- else if not $method.Outputs}}
                     {{$call}};
                     ::std::result::Result::Ok(webrpc_json_response(::http::StatusCode::OK, ::bytes::Bytes::from_static(b"{}")))
-{{- else if $method.Succinct}}
+{{- else}}
+{{- template "serverEncodeRet" (dict "Method" $method "Call" $call "Map" ".map(|body| webrpc_json_response(::http::StatusCode::OK, body))")}}
+{{- end}}
+{{- end -}}
+
+{{- /* serverEncodeRet calls a method with outputs (.Call) and ends with an
+       expression of type Result<Bytes, WebrpcError>, its JSON response body,
+       followed by .Map. */ -}}
+{{- define "serverEncodeRet" -}}
+{{- $method := .Method -}}
+{{- $call := .Call -}}
+{{- if $method.Succinct}}
                     let webrpc_ret = {{$call}};
-                    webrpc_to_json(&webrpc_ret).map(|body| webrpc_json_response(::http::StatusCode::OK, body))
+                    webrpc_to_json(&webrpc_ret){{.Map}}
 {{- else}}
                     #[derive(::serde::Serialize)]
                     struct WebrpcRet<'a> {
@@ -356,7 +408,9 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
                         {{get $a "v"}}: {{$v}},
 {{- end}}
                     })
-                    .map(|body| webrpc_json_response(::http::StatusCode::OK, body))
+{{- if .Map}}
+                    {{.Map}}
+{{- end}}
 {{- end}}
 {{- end -}}
 

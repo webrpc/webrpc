@@ -1,0 +1,499 @@
+{{- /* serverRestFields stores in .Out "fields" the request fields of route
+       .Route of .Method (plan section 3.9): the fields of a succinct request
+       struct or the method arguments, each a dict with Wire, Ident, Type,
+       Optional, Field (struct field) or Arg, and Bind: "path" for a path
+       param, "query" for a field of a route without a body, "" for a body
+       field. A bound field also has Repeated, Bytes, Scalar (the resolved
+       scalar or list element type) and TypeName (its name in binding errors).
+       Names follow rustWireName, as the Rust client and serde do, so a field
+       with the wire name "-" is never bound. .Out "bound" and "query" report
+       any bound field and any query param. */ -}}
+{{- define "serverRestFields" -}}
+{{- $method := .Method -}}
+{{- $route := .Route -}}
+{{- $shape := RouteShapeOf $route -}}
+{{- $hasBody := RouteHasBody $route -}}
+{{- $fields := list -}}
+{{- if and $method.Succinct (eq (len $method.Inputs) 1) -}}
+  {{- range $_, $field := (index $method.Inputs 0).Type.Struct.Type.Fields -}}
+    {{- $w := dict -}}
+    {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
+    {{- $id := dict -}}
+    {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $id) -}}
+    {{- $fields = append $fields (dict "Wire" (get $w "v") "Ident" (get $id "v") "Type" $field.Type "Optional" $field.Optional "Field" $field "Arg" "") -}}
+  {{- end -}}
+{{- else -}}
+  {{- range $_, $arg := $method.Inputs -}}
+    {{- $id := dict -}}
+    {{- template "rustEscape" (dict "Name" $arg.Name "Kind" "arg" "Out" $id) -}}
+    {{- $fields = append $fields (dict "Wire" $arg.Name "Ident" (get $id "v") "Type" $arg.Type "Optional" $arg.Optional "Field" "" "Arg" $arg) -}}
+  {{- end -}}
+{{- end -}}
+{{- $inPath := dict -}}
+{{- range $_, $p := $shape.Params}}{{set $inPath $p true}}{{end -}}
+{{- $matched := dict -}}
+{{- set .Out "bound" false -}}
+{{- set .Out "query" false -}}
+{{- range $_, $f := $fields -}}
+  {{- $bind := "" -}}
+  {{- if eq $f.Wire "-" -}}
+  {{- else if exists $inPath $f.Wire -}}
+    {{- $bind = "path" -}}
+    {{- set $matched $f.Wire true -}}
+  {{- else if not $hasBody -}}
+    {{- $bind = "query" -}}
+    {{- set $.Out "query" true -}}
+  {{- end -}}
+  {{- set $f "Bind" $bind -}}
+  {{- if $bind -}}
+    {{- set $.Out "bound" true -}}
+    {{- $r := dict -}}
+    {{- template "rustResolve" (dict "Type" $f.Type "Out" $r) -}}
+    {{- $t := get $r "v" -}}
+    {{- $b := dict -}}
+    {{- template "rustIsBytes" (dict "Type" $t "Out" $b) -}}
+    {{- set $f "Bytes" (get $b "v") -}}
+    {{- set $f "Repeated" (isListType $t) -}}
+    {{- if isListType $t -}}
+      {{- $e := dict -}}
+      {{- template "rustResolve" (dict "Type" $t.List.Elem "Out" $e) -}}
+      {{- $t = get $e "v" -}}
+    {{- end -}}
+    {{- set $f "Scalar" $t -}}
+    {{- set $f "TypeName" (printf "%v" $t) -}}
+  {{- end -}}
+{{- end -}}
+{{- range $_, $p := $shape.Params -}}
+  {{- if not (exists $matched $p) -}}
+    {{- stderrPrintf "rust generator error: route %s %s references path param %q, which has no matching field (go.tag.json is ignored; use + json = %s)\n" $route.Verb $route.Path $p $p -}}
+    {{- exit 1 -}}
+  {{- end -}}
+{{- end -}}
+{{- set .Out "fields" $fields -}}
+{{- end -}}
+
+{{- /* serverRestBind prints the value of bound field .Field (plan section
+       3.9, step 4), an Option: from its path param, webrpc_p<i> for its
+       index in .Shape, or from webrpc_query. */ -}}
+{{- define "serverRestBind" -}}
+{{- $f := .Field -}}
+{{- $name := $f.Wire -}}
+{{- if eq $f.Bind "path" -}}
+{{- $pi := 0 -}}
+{{- range $i, $p := .Shape.Params}}{{if eq $p $f.Wire}}{{$pi = $i}}{{end}}{{end -}}
+::std::option::Option::Some(webrpc_rest_param("path", {{template "rustStr" $name}}, {{template "rustStr" $f.TypeName}}, webrpc_p{{$pi}}, {{template "serverRestParser" $f}})?)
+{{- else if $f.Repeated -}}
+webrpc_rest_query_list(&webrpc_query, {{template "rustStr" $name}}, {{template "rustStr" $f.TypeName}}, {{template "serverRestParser" $f}}, {{$f.Optional}})?{{if $f.Bytes}}.map(Base64Bytes::from){{end}}
+{{- else if $f.Optional -}}
+webrpc_rest_query_opt(&webrpc_query, {{template "rustStr" $name}}, {{template "rustStr" $f.TypeName}}, {{template "serverRestParser" $f}})?
+{{- else -}}
+::std::option::Option::Some(webrpc_rest_query_one(&webrpc_query, {{template "rustStr" $name}}, {{template "rustStr" $f.TypeName}}, {{template "serverRestParser" $f}})?)
+{{- end -}}
+{{- end -}}
+
+{{- /* serverRestParser prints the parser of a bound field's scalar: Go's
+       strconv rules for numbers, bools and strings, and the JSON string
+       decoding of the type for enums and timestamps. */ -}}
+{{- define "serverRestParser" -}}
+{{- if or (isEnumType .Scalar) (eq .TypeName "timestamp") -}}
+webrpc_rest_text::<{{template "rustType" (dict "Type" .Scalar)}}>
+{{- else -}}
+<{{template "rustType" (dict "Type" .Scalar)}} as WebrpcRestScalar>::webrpc_parse
+{{- end -}}
+{{- end -}}
+
+{{- /* serverRestPattern prints the segments of a route path as a Rust slice:
+       literal segments, and "" for each param. */ -}}
+{{- define "serverRestPattern" -}}
+{{- $path := trimPrefix . "/" -}}
+&[
+{{- if $path -}}
+{{- range $i, $seg := splitList "/" $path -}}
+{{- if $i}}, {{end -}}
+{{- if hasPrefix $seg "{"}}""{{else}}{{template "rustStr" $seg}}{{end -}}
+{{- end -}}
+{{- end -}}
+]
+{{- end -}}
+
+{{- /* serverRestDispatch computes result, the outcome of a request to a
+       service with REST routes (plan section 3.9, step 1), from the router
+       plan .Router: on the verb, then on the decoded path segments. Static
+       routes are tried before param routes, the most specific first. A miss
+       is 405 with the Allow value of the plan, or 404; webrpc_allow carries
+       that value to the error response. */ -}}
+{{- define "serverRestDispatch" -}}
+{{- $service := .Service -}}
+{{- $router := .Router}}
+        let webrpc_method = ctx.parts.method.as_str();
+        let webrpc_segs = webrpc_rest_segments(ctx.parts.uri.path());
+        let webrpc_segs = webrpc_segs.as_deref();
+        let mut webrpc_allow = ::std::option::Option::None;
+        let result = 'webrpc_route: {
+{{- range $_, $verb := $router.Verbs}}
+{{- $cond := printf "webrpc_method == %q" $verb.Verb}}
+{{- if eq $verb.Verb "GET"}}{{$cond = "matches!(webrpc_method, \"GET\" | \"HEAD\")"}}{{end}}
+{{- range $_, $entry := $verb.Statics}}
+            if webrpc_rest_match::<0>(webrpc_segs, {{$cond}}, {{template "serverRestPattern" $entry.Path}}).is_some() {
+                break 'webrpc_route async {
+{{- if $entry.Route}}
+{{- template "serverRestRoute" (dict "Method" $entry.Method "Route" $entry.Route "Service" $service.Name)}}
+{{- else}}
+{{- template "serverMethodBody" (dict "Method" $entry.Method "Service" $service.Name)}}
+{{- end}}
+                }
+                .await;
+            }
+{{- end}}
+{{- range $_, $entry := $verb.Params}}
+{{- $shape := RouteShapeOf $entry.Route}}
+            if let ::std::option::Option::Some([{{range $i, $_ := $shape.Params}}{{if $i}}, {{end}}webrpc_p{{$i}}{{end}}]) = webrpc_rest_match::<{{len $shape.Params}}>(webrpc_segs, {{$cond}}, {{template "serverRestPattern" $entry.Path}}) {
+                break 'webrpc_route async {
+{{- template "serverRestRoute" (dict "Method" $entry.Method "Route" $entry.Route "Service" $service.Name)}}
+                }
+                .await;
+            }
+{{- end}}
+{{- end}}
+            let (webrpc_err, webrpc_allowed) = webrpc_rest_miss(
+                &ctx,
+                webrpc_segs,
+                &[
+{{- range $_, $case := $router.Allow}}
+{{- range $_, $path := $case.Paths}}
+                    ({{template "serverRestPattern" $path}}, {{template "rustStr" $case.Allow}}),
+{{- end}}
+{{- end}}
+{{- range $_, $case := $router.Shapes}}
+{{- $path := ""}}
+{{- range $i, $lit := $case.Shape.Literals}}
+{{- $path = printf "%s%s" $path $lit}}
+{{- if lt $i (len $case.Shape.Params)}}{{$path = printf "%s{%s}" $path (index $case.Shape.Params $i)}}{{end}}
+{{- end}}
+                    ({{template "serverRestPattern" $path}}, {{template "rustStr" $case.Allow}}),
+{{- end}}
+                ],
+                &[{{range $i, $path := $router.RPC}}{{if $i}}, {{end}}{{template "serverRestPattern" $path}}{{end}}],
+            );
+            webrpc_allow = webrpc_allowed;
+            ::std::result::Result::Err(webrpc_err)
+        };
+{{- end -}}
+
+{{- /* serverRestRoute: the async block of one REST route. It evaluates to
+       Result<Response<ResponseBody>, WebrpcError> (plan section 3.9, steps
+       2 to 6). Path params are bound from webrpc_p0, webrpc_p1, ... */ -}}
+{{- define "serverRestRoute" -}}
+{{- $method := .Method -}}
+{{- $route := .Route -}}
+{{- $mid := dict -}}
+{{- template "rustEscape" (dict "Name" $method.Name "Kind" "method" "Out" $mid) -}}
+{{- $info := dict -}}
+{{- template "serverRestFields" (dict "Method" $method "Route" $route "Out" $info) -}}
+{{- $fields := get $info "fields" -}}
+{{- $shape := RouteShapeOf $route -}}
+{{- $hasBody := RouteHasBody $route -}}
+{{- $succinct := and $method.Succinct (eq (len $method.Inputs) 1) -}}
+{{- $bodyless := false -}}
+{{- if MethodHasEmptyResponse $method -}}
+  {{- range $_, $code := RouteSuccessCodes $route -}}
+    {{- if or (eq $code 204) (eq $code 205)}}{{$bodyless = true}}{{end -}}
+  {{- end -}}
+{{- end -}}
+{{- $codes := "" -}}
+{{- range $i, $code := RouteSuccessCodes $route}}{{$codes = printf "%s%s%d" $codes (ternary (gt $i 0) ", " "") $code}}{{end -}}
+{{- $mut := ternary (get $info "bound") "mut " "" -}}
+{{- if or $method.Inputs $hasBody}}
+                    #[derive(::std::default::Default, ::serde::Deserialize)]
+                    struct WebrpcRestArgs {
+{{- range $_, $f := $fields}}
+{{- if $f.Bind}}
+                        #[serde(rename = {{template "rustStr" $f.Wire}}, default)]
+                        {{$f.Ident}}: ::std::option::Option<{{template "rustType" (dict "Type" $f.Type)}}>,
+{{- else if $f.Field}}
+{{- template "rustField" (dict "Struct" (index $method.Inputs 0).Type.Struct.Type "Field" $f.Field "Indent" "                        ")}}
+{{- else}}
+{{- template "rustArgField" (dict "Arg" $f.Arg "Mode" "de" "Indent" "                        ")}}
+{{- end}}
+{{- end}}
+                    }
+{{- end}}
+{{- if get $info "query"}}
+                    let webrpc_query = webrpc_rest_query(ctx.parts.uri.query());
+{{- end}}
+{{- if $hasBody}}
+                    let {{if $method.Inputs}}{{$mut}}webrpc_args{{else}}_{{end}}: WebrpcRestArgs = webrpc_rest_body(&ctx, body, {{RouteHasBodyFields $route}}, self.options.max_body_size).await?;
+{{- range $_, $f := $fields}}
+{{- if $f.Bind}}
+                    webrpc_args.{{$f.Ident}} = {{template "serverRestBind" (dict "Field" $f "Shape" $shape)}};
+{{- end}}
+{{- end}}
+{{- else if $method.Inputs}}
+                    // Without a body every field but a json=- one is in the URL.
+                    let webrpc_args = WebrpcRestArgs {
+{{- range $_, $f := $fields}}
+{{- if $f.Bind}}
+                        {{$f.Ident}}: {{template "serverRestBind" (dict "Field" $f "Shape" $shape)}},
+{{- else}}
+                        {{$f.Ident}}: ::std::default::Default::default(),
+{{- end}}
+{{- end}}
+                    };
+{{- end}}
+{{- $args := "" -}}
+{{- if $succinct}}
+                    let webrpc_req = {{template "rustType" (dict "Type" (index $method.Inputs 0).Type)}} {
+{{- range $_, $f := $fields}}
+                        {{$f.Ident}}: webrpc_args.{{$f.Ident}}{{if and $f.Bind (not $f.Optional)}}.unwrap_or_default(){{end}},
+{{- end}}
+                    };
+{{- $args = ", webrpc_req" -}}
+{{- else -}}
+{{- range $_, $f := $fields -}}
+{{- $args = printf "%s, webrpc_args.%s%s" $args $f.Ident (ternary (and (ne $f.Bind "") (not $f.Optional)) ".unwrap_or_default()" "") -}}
+{{- end -}}
+{{- end -}}
+{{- $call := printf "webrpc_catch_unwind(async { <S as self::%s>::%s(&self.service, &ctx%s).await }).await?" .Service (get $mid "v") $args}}
+{{- if $bodyless}}
+{{- if $method.Outputs}}
+                    let _ = {{$call}};
+{{- else}}
+                    {{$call}};
+{{- end}}
+                    ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[{{$codes}}], ::std::option::Option::None))
+{{- else if not $method.Outputs}}
+                    {{$call}};
+                    ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[{{$codes}}], ::std::option::Option::Some(::bytes::Bytes::from_static(b"{}"))))
+{{- else}}
+                    let webrpc_body = {
+{{- template "serverEncodeRet" (dict "Method" $method "Call" $call "Map" "")}}
+                    }?;
+                    ::std::result::Result::Ok(webrpc_rest_response(&ctx, &[{{$codes}}], ::std::option::Option::Some(webrpc_body)))
+{{- end}}
+{{- end -}}
+
+{{- define "serverRestHelpers" }}
+
+/// Parses a path or query param of a scalar type with Go's strconv rules.
+trait WebrpcRestScalar: ::std::marker::Sized {
+    fn webrpc_parse(raw: &str) -> ::std::option::Option<Self>;
+}
+
+impl WebrpcRestScalar for ::std::string::String {
+    fn webrpc_parse(raw: &str) -> ::std::option::Option<Self> {
+        ::std::option::Option::Some(::std::string::String::from(raw))
+    }
+}
+
+impl WebrpcRestScalar for bool {
+    fn webrpc_parse(raw: &str) -> ::std::option::Option<Self> {
+        match raw {
+            "1" | "t" | "T" | "TRUE" | "true" | "True" => ::std::option::Option::Some(true),
+            "0" | "f" | "F" | "FALSE" | "false" | "False" => ::std::option::Option::Some(false),
+            _ => ::std::option::Option::None,
+        }
+    }
+}
+
+// Go's ParseInt and ParseUint in base 10: an optional sign (ParseInt only),
+// then decimal digits, in range of the type.
+macro_rules! webrpc_rest_int {
+    ($signed:expr, $($t:ty),*) => {$(
+        impl WebrpcRestScalar for $t {
+            fn webrpc_parse(raw: &str) -> ::std::option::Option<Self> {
+                if !$signed && raw.starts_with('+') {
+                    return ::std::option::Option::None;
+                }
+                raw.parse().ok()
+            }
+        }
+    )*};
+}
+
+webrpc_rest_int!(true, i8, i16, i32, i64);
+webrpc_rest_int!(false, u8, u16, u32, u64);
+
+// Go's ParseFloat at the type's size, without hexadecimal floats; NaN and
+// infinities are refused.
+macro_rules! webrpc_rest_float {
+    ($($t:ty),*) => {$(
+        impl WebrpcRestScalar for $t {
+            fn webrpc_parse(raw: &str) -> ::std::option::Option<Self> {
+                raw.parse::<$t>().ok().filter(|v| v.is_finite())
+            }
+        }
+    )*};
+}
+
+webrpc_rest_float!(f32, f64);
+
+// Parses an enum or a timestamp param as the JSON string of the same text.
+fn webrpc_rest_text<T: ::serde::de::DeserializeOwned>(raw: &str) -> ::std::option::Option<T> {
+    ::serde_json::from_value(::serde_json::Value::String(::std::string::String::from(raw))).ok()
+}
+
+// Splits a request path into percent-decoded segments, so an escaped "/"
+// stays inside its segment. None when an escape is invalid: no route matches.
+fn webrpc_rest_segments(path: &str) -> ::std::option::Option<::std::vec::Vec<::std::vec::Vec<u8>>> {
+    let path = path.strip_prefix('/')?;
+    if path.is_empty() {
+        return ::std::option::Option::Some(::std::vec::Vec::new());
+    }
+    path.split('/').map(|seg| webrpc_percent_decode(seg, false)).collect()
+}
+
+// Decodes %XX escapes, and "+" as a space in a query (Go's url.PathUnescape
+// and url.QueryUnescape). None when an escape is invalid.
+fn webrpc_percent_decode(s: &str, plus_as_space: bool) -> ::std::option::Option<::std::vec::Vec<u8>> {
+    let bytes = s.as_bytes();
+    let mut out = ::std::vec::Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' => {
+                let hi = char::from(*bytes.get(i + 1)?).to_digit(16)?;
+                let lo = char::from(*bytes.get(i + 2)?).to_digit(16)?;
+                out.push((hi << 4 | lo) as u8);
+                i += 3;
+            }
+            b'+' if plus_as_space => {
+                out.push(b' ');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    ::std::option::Option::Some(out)
+}
+
+// Matches the path segments against a route pattern, where "" is a param,
+// when verb is true. Returns the param values in order.
+fn webrpc_rest_match<'a, const N: usize>(segs: ::std::option::Option<&'a [::std::vec::Vec<u8>]>, verb: bool, pattern: &[&str]) -> ::std::option::Option<[&'a [u8]; N]> {
+    let segs = segs.filter(|segs| verb && webrpc_rest_matches(segs, pattern))?;
+    let mut params: [&'a [u8]; N] = [&[]; N];
+    for (param, (seg, _)) in params.iter_mut().zip(segs.iter().zip(pattern).filter(|(_, lit)| lit.is_empty())) {
+        *param = seg.as_slice();
+    }
+    ::std::option::Option::Some(params)
+}
+
+fn webrpc_rest_matches(segs: &[::std::vec::Vec<u8>], pattern: &[&str]) -> bool {
+    segs.len() == pattern.len()
+        && segs.iter().zip(pattern).all(|(seg, lit)| if lit.is_empty() { !seg.is_empty() } else { seg.as_slice() == lit.as_bytes() })
+}
+
+// Answers a request no route matched: 405 with the Allow value of the first
+// entry of allow that matches the path, or 404. The default paths of methods
+// without routes (rpc) keep their "only POST" cause.
+fn webrpc_rest_miss(
+    ctx: &RequestContext,
+    segs: ::std::option::Option<&[::std::vec::Vec<u8>]>,
+    allow: &[(&[&str], &'static str)],
+    rpc: &[&[&str]],
+) -> (WebrpcError, ::std::option::Option<&'static str>) {
+    let found = segs.and_then(|segs| allow.iter().find(|(pattern, _)| webrpc_rest_matches(segs, pattern)).map(|(_, allowed)| (segs, *allowed)));
+    let ::std::option::Option::Some((segs, allowed)) = found else {
+        return (WebrpcError::WEBRPC_BAD_ROUTE.with_cause(::std::format!("no webrpc method defined for path {}", ctx.parts.uri.path())), ::std::option::Option::None);
+    };
+    let method = &ctx.parts.method;
+    let cause = if rpc.iter().any(|pattern| webrpc_rest_matches(segs, pattern)) {
+        ::std::format!("unsupported HTTP method {method} (only POST is allowed)")
+    } else {
+        ::std::format!("unsupported HTTP method {method} (allowed: {allowed})")
+    };
+    (WebrpcError::WEBRPC_BAD_METHOD.with_cause(cause), ::std::option::Option::Some(allowed))
+}
+
+// Reads the JSON body of a REST route (plan section 3.9, step 3). A request
+// without a body, with only whitespace or with null gives the default
+// arguments, as Go's zero value; a route with body fields requires
+// application/json for any other body.
+async fn webrpc_rest_body<B, T>(ctx: &RequestContext, body: B, check_type: bool, limit: usize) -> ::std::result::Result<T, WebrpcError>
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes>,
+    B::Error: ::std::convert::Into<BoxError>,
+    T: ::serde::de::DeserializeOwned + ::std::default::Default,
+{
+    if ::http_body::Body::is_end_stream(&body) || ::http_body::Body::size_hint(&body).exact() == ::std::option::Option::Some(0) {
+        return ::std::result::Result::Ok(T::default());
+    }
+    if check_type {
+        webrpc_check_content_type(ctx, "application/json")?;
+    }
+    let body = webrpc_read_body(body, limit).await?;
+    if body.iter().all(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r')) {
+        return ::std::result::Result::Ok(T::default());
+    }
+    webrpc_decode_json::<::std::option::Option<T>>(&body).map(::std::option::Option::unwrap_or_default)
+}
+
+// Parses a raw path or query param value (plan section 3.9, step 4).
+fn webrpc_rest_param<T>(kind: &str, name: &str, typ: &str, raw: &[u8], parse: impl ::std::ops::Fn(&str) -> ::std::option::Option<T>) -> ::std::result::Result<T, WebrpcError> {
+    ::std::str::from_utf8(raw).ok().and_then(parse).ok_or_else(|| {
+        WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("invalid {kind} param '{name}': {:?} is not a valid {typ}", ::std::string::String::from_utf8_lossy(raw)))
+    })
+}
+
+// Splits a query string into decoded pairs like Go's url.ParseQuery, which
+// skips pairs with a ";" or an invalid escape.
+fn webrpc_rest_query(query: ::std::option::Option<&str>) -> ::std::vec::Vec<(::std::vec::Vec<u8>, ::std::vec::Vec<u8>)> {
+    let mut pairs = ::std::vec::Vec::new();
+    for pair in query.unwrap_or("").split('&') {
+        if pair.is_empty() || pair.contains(';') {
+            continue;
+        }
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if let (::std::option::Option::Some(key), ::std::option::Option::Some(value)) = (webrpc_percent_decode(key, true), webrpc_percent_decode(value, true)) {
+            pairs.push((key, value));
+        }
+    }
+    pairs
+}
+
+fn webrpc_rest_query_values<'a>(query: &'a [(::std::vec::Vec<u8>, ::std::vec::Vec<u8>)], name: &'a str) -> impl ::std::iter::Iterator<Item = &'a [u8]> + 'a {
+    query.iter().filter(move |(key, _)| key.as_slice() == name.as_bytes()).map(|(_, value)| value.as_slice())
+}
+
+// A required query param: its first value.
+fn webrpc_rest_query_one<T>(query: &[(::std::vec::Vec<u8>, ::std::vec::Vec<u8>)], name: &str, typ: &str, parse: impl ::std::ops::Fn(&str) -> ::std::option::Option<T>) -> ::std::result::Result<T, WebrpcError> {
+    match webrpc_rest_query_values(query, name).next() {
+        ::std::option::Option::Some(raw) => webrpc_rest_param("query", name, typ, raw, parse),
+        ::std::option::Option::None => ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("missing query param '{name}'"))),
+    }
+}
+
+// An optional query param: its first value, None when absent.
+fn webrpc_rest_query_opt<T>(query: &[(::std::vec::Vec<u8>, ::std::vec::Vec<u8>)], name: &str, typ: &str, parse: impl ::std::ops::Fn(&str) -> ::std::option::Option<T>) -> ::std::result::Result<::std::option::Option<T>, WebrpcError> {
+    webrpc_rest_query_values(query, name).next().map(|raw| webrpc_rest_param("query", name, typ, raw, parse)).transpose()
+}
+
+// A list query param: one element per repeated key. An absent required list
+// is empty, an absent optional one None.
+fn webrpc_rest_query_list<T>(query: &[(::std::vec::Vec<u8>, ::std::vec::Vec<u8>)], name: &str, typ: &str, parse: impl ::std::ops::Fn(&str) -> ::std::option::Option<T>, optional: bool) -> ::std::result::Result<::std::option::Option<::std::vec::Vec<T>>, WebrpcError> {
+    let list = webrpc_rest_query_values(query, name).map(|raw| webrpc_rest_param("query", name, typ, raw, &parse)).collect::<::std::result::Result<::std::vec::Vec<T>, WebrpcError>>()?;
+    ::std::result::Result::Ok(if list.is_empty() && optional { ::std::option::Option::None } else { ::std::option::Option::Some(list) })
+}
+
+// The success response of a REST route (plan section 3.9, steps 5 and 6): the
+// status set with RequestContext::set_status when it is one of codes, else
+// the first of codes. A bodyless route (body None) sends no body and no
+// Content-Type; HEAD sends no body.
+fn webrpc_rest_response(ctx: &RequestContext, codes: &[u16], body: ::std::option::Option<::bytes::Bytes>) -> ::http::Response<ResponseBody> {
+    let selected = ctx.status.load(::std::sync::atomic::Ordering::Relaxed);
+    let code = if codes.contains(&selected) { selected } else { codes[0] };
+    let status = ::http::StatusCode::from_u16(code).unwrap_or(::http::StatusCode::OK);
+    match body {
+        ::std::option::Option::Some(_) if ctx.parts.method == ::http::Method::HEAD => webrpc_json_response(status, ::bytes::Bytes::new()),
+        ::std::option::Option::Some(body) => webrpc_json_response(status, body),
+        ::std::option::Option::None => {
+            let mut response = ::http::Response::new(ResponseBody { inner: WebrpcResponseBodyInner::Full(::std::option::Option::None) });
+            *response.status_mut() = status;
+            response.headers_mut().insert(::http::HeaderName::from_static("webrpc"), ::http::HeaderValue::from_static(WEBRPC_HEADER_VALUE));
+            response
+        }
+    }
+}
+{{- end -}}

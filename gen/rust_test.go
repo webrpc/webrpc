@@ -115,10 +115,34 @@ func TestRustServer(t *testing.T) {
 		}
 	}
 
-	// Without -server, features the server does not support yet still generate types.
-	routes := strings.Replace(rustTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}", 1)
-	if _, err := Generate(parseCSharpTestSchema(t, routes), "rust", &Config{}); err != nil {
+	// A schema without REST routes has no status in RequestContext.
+	if strings.Contains(out.Code, "set_status") || strings.Contains(out.Code, "AtomicU16") {
+		t.Error("generated code without REST routes has set_status")
+	}
+}
+
+// REST routes dispatch on the verb, then on the decoded path segments (plan section 3.9).
+func TestRustServerRest(t *testing.T) {
+	routes := strings.Replace(rustTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}\n      + success 200|203\n  - Count() => (n: uint64)", 1)
+	out, err := Generate(parseCSharpTestSchema(t, routes), "rust", &Config{TemplateOptions: map[string]any{"server": ""}})
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"    status: ::std::sync::atomic::AtomicU16,\n",
+		"    pub fn set_status(&self, status: ::http::StatusCode) {\n",
+		"let ctx = RequestContext { parts, status: ::std::sync::atomic::AtomicU16::new(0) };",
+		"if let ::std::option::Option::Some([webrpc_p0]) = webrpc_rest_match::<1>(webrpc_segs, matches!(webrpc_method, \"GET\" | \"HEAD\"), &[\"rpc\", \"items\", \"\"]) {",
+		"                        id: ::std::option::Option::Some(webrpc_rest_param(\"path\", \"id\", \"uint64\", webrpc_p0, <u64 as WebrpcRestScalar>::webrpc_parse)?),\n",
+		"<S as self::Items>::get_item(&self.service, &ctx, webrpc_args.id.unwrap_or_default())",
+		"webrpc_rest_response(&ctx, &[200, 203], ::std::option::Option::Some(webrpc_body))",
+		"(&[\"rpc\", \"items\", \"\"], \"GET, HEAD\"),",
+		// Methods without routes keep their POST path.
+		"if webrpc_rest_match::<0>(webrpc_segs, webrpc_method == \"POST\", &[\"rpc\", \"Items\", \"Count\"]).is_some() {",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
 	}
 }
 
@@ -372,10 +396,10 @@ service Items
 			err:    `rust generator error: the stream output webrpcError of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
 		},
 		{
-			name:   "server with REST routes",
-			schema: base + "  - Lookup(id: uint64) => (item: Item)\n      + GET /items/{id}\n",
+			name:   "server route placeholder via go.tag.json",
+			schema: base + "  - Lookup(LookupRequest) => (Item)\n      + GET /items/{item_id}\n\nstruct LookupRequest\n  - id: uint64\n    + go.tag.json = item_id\n",
 			opts:   map[string]any{"server": ""},
-			err:    "rust generator error: REST routes are not supported yet (Items.Lookup)",
+			err:    `rust generator error: route GET /items/{item_id} references path param "item_id", which has no matching field (go.tag.json is ignored; use + json = item_id)`,
 		},
 		{
 			name:   "server with a streaming method",

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The Go TestApi client against the Rust TestApi server (lane A).
+# The Go TestApi and TestApiRest clients against the Rust servers (lane A).
 set -eu
 
 cd "$(dirname "$0")"
@@ -27,4 +27,16 @@ wait_for_addr_file "$SERVER_PID" "$server_addr"
 server_hostport=$(cat "$server_addr")
 rm -f "$server_addr"
 "$WEBRPC_TEST" -client -url="http://$server_hostport"
+echo "    OK"
+kill "$SERVER_PID" 2>/dev/null || true
+wait "$SERVER_PID" 2>/dev/null || true
+
+echo "==> Go REST client -> Rust REST server"
+rest_addr=$(new_addr_file rust-rest-server)
+"$TARGET_DIR/debug/server" -rest 0 -addr-file="$rest_addr" &
+SERVER_PID=$!
+wait_for_addr_file "$SERVER_PID" "$rest_addr"
+rest_hostport=$(cat "$rest_addr")
+rm -f "$rest_addr"
+"$WEBRPC_TEST" -client -rest -url="http://$rest_hostport"
 echo "    OK"

@@ -907,6 +907,10 @@ fn webrpc_check_rpc_request(ctx: &RequestContext, media: &str) -> ::std::result:
     if ctx.parts.method != ::http::Method::POST {
         return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_METHOD.with_cause(::std::format!("unsupported HTTP method {} (only POST is allowed)", ctx.parts.method)));
     }
+    webrpc_check_content_type(ctx, media)
+}
+
+fn webrpc_check_content_type(ctx: &RequestContext, media: &str) -> ::std::result::Result<(), WebrpcError> {
     let content_type = ctx.parts.headers.get(::http::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).unwrap_or("");
     let media_type = content_type.split(';').next().unwrap_or("").trim();
     if !media_type.eq_ignore_ascii_case(media) {
@@ -922,10 +926,19 @@ where
     B::Error: ::std::convert::Into<BoxError>,
     T: ::serde::de::DeserializeOwned,
 {
+    webrpc_decode_json(&webrpc_read_body(body, limit).await?)
+}
+
+// Reads at most limit bytes of the body.
+async fn webrpc_read_body<B>(body: B, limit: usize) -> ::std::result::Result<::bytes::Bytes, WebrpcError>
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes>,
+    B::Error: ::std::convert::Into<BoxError>,
+{
     let collected = ::http_body_util::BodyExt::collect(::http_body_util::Limited::new(body, limit))
         .await
         .map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to read request data: {err}")))?;
-    webrpc_decode_json(&collected.to_bytes())
+    ::std::result::Result::Ok(collected.to_bytes())
 }
 
 fn webrpc_decode_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {

@@ -76,7 +76,9 @@ pub type {{$type.Name}} = {{template "rustType" (dict "Type" $type.Type)}};
 {{- else -}}
   {{- $attrs = printf "rename = %q" $wire -}}
 {{- end -}}
-{{- template "rustDoc" (dict "Comments" $field.Comments "Indent" "    ")}}
-    #[serde({{$attrs}})]
-    pub {{template "rustIdent" (dict "Name" $field.Name "Kind" "field")}}: {{if or $field.Optional (get $rec "v")}}::std::option::Option<{{end}}{{if get $rec "v"}}::std::boxed::Box<{{end}}{{template "rustType" (dict "Type" $field.Type)}}{{if get $rec "v"}}>{{end}}{{if or $field.Optional (get $rec "v")}}>{{end}},
+{{- $indent := "    " -}}
+{{- if exists . "Indent"}}{{$indent = .Indent}}{{end -}}
+{{- template "rustDoc" (dict "Comments" $field.Comments "Indent" $indent)}}
+{{$indent}}#[serde({{$attrs}})]
+{{$indent}}pub {{template "rustIdent" (dict "Name" $field.Name "Kind" "field")}}: {{if or $field.Optional (get $rec "v")}}::std::option::Option<{{end}}{{if get $rec "v"}}::std::boxed::Box<{{end}}{{template "rustType" (dict "Type" $field.Type)}}{{if get $rec "v"}}>{{end}}{{if or $field.Optional (get $rec "v")}}>{{end}},
 {{- end -}}
