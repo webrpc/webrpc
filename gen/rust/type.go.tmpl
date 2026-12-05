@@ -78,6 +78,82 @@
   {{- end -}}
 {{- end -}}
 
+{{- /* rustHasEnumKeyMap stores in .Out.v whether .Type holds a map keyed by an
+       enum, inside lists and maps at any depth (aliases resolved). A struct
+       reads its own fields, so the search stops at one. */ -}}
+{{- define "rustHasEnumKeyMap" -}}
+  {{- set .Out "v" false -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- $b := dict -}}
+  {{- template "rustIsBytes" (dict "Type" $t "Out" $b) -}}
+  {{- if get $b "v" -}}
+  {{- else if and (isListType $t) $t.List -}}
+    {{- template "rustHasEnumKeyMap" (dict "Type" $t.List.Elem "Out" .Out) -}}
+  {{- else if and (isMapType $t) $t.Map -}}
+    {{- $k := dict -}}
+    {{- template "rustResolve" (dict "Type" $t.Map.Key "Out" $k) -}}
+    {{- if isEnumType (get $k "v") -}}
+      {{- set .Out "v" true -}}
+    {{- else -}}
+      {{- template "rustHasEnumKeyMap" (dict "Type" $t.Map.Value "Out" .Out) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustShape prints the WebrpcShape that reads .Type: WebrpcEnumMapOf for a
+       map keyed by an enum, WebrpcVecOf and WebrpcMapOf for the lists and maps
+       that hold one, and WebrpcPlain for every other type. */ -}}
+{{- define "rustShape" -}}
+  {{- $h := dict -}}
+  {{- template "rustHasEnumKeyMap" (dict "Type" .Type "Out" $h) -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- if not (get $h "v") -}}
+    WebrpcPlain<{{template "rustType" (dict "Type" .Type)}}>
+  {{- else if isListType $t -}}
+    WebrpcVecOf<{{template "rustShape" (dict "Type" $t.List.Elem)}}>
+  {{- else -}}
+    {{- $k := dict -}}
+    {{- template "rustResolve" (dict "Type" $t.Map.Key "Out" $k) -}}
+    {{- if isEnumType (get $k "v")}}WebrpcEnumMapOf{{else}}WebrpcMapOf{{end}}<{{template "rustType" (dict "Type" $t.Map.Key)}}, {{template "rustShape" (dict "Type" $t.Map.Value)}}>
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustTopType prints the type that a whole JSON value of .Type is decoded
+       as: the Rust type, or WebrpcShaped around it when it holds a map keyed by
+       an enum. rustTopUnwrap prints the closure that takes the value out of the
+       Option of that type, null being the default. */ -}}
+{{- define "rustTopType" -}}
+  {{- $h := dict -}}
+  {{- template "rustHasEnumKeyMap" (dict "Type" .Type "Out" $h) -}}
+  {{- if get $h "v" -}}
+    WebrpcShaped<{{template "rustType" (dict "Type" .Type)}}, {{template "rustShape" (dict "Type" .Type)}}>
+  {{- else -}}
+    {{- template "rustType" (dict "Type" .Type) -}}
+  {{- end -}}
+{{- end -}}
+
+{{- define "rustTopValue" -}}
+  {{- $h := dict -}}
+  {{- template "rustHasEnumKeyMap" (dict "Type" .Type "Out" $h) -}}
+  {{- if get $h "v" -}}
+    .0
+  {{- end -}}
+{{- end -}}
+
+{{- define "rustTopUnwrap" -}}
+  {{- $h := dict -}}
+  {{- template "rustHasEnumKeyMap" (dict "Type" .Type "Out" $h) -}}
+  {{- if get $h "v" -}}
+    |webrpc_v| webrpc_v.unwrap_or_default().0
+  {{- else -}}
+    ::std::option::Option::unwrap_or_default
+  {{- end -}}
+{{- end -}}
+
 {{- /* rustFileShape stores in .Out.v "file" when the alias-resolved .Type is
        file, "files" when it is a list of file, and "" otherwise (plan 3.8). */ -}}
 {{- define "rustFileShape" -}}
@@ -147,6 +223,11 @@
     {{- end -}}
     {{- template "rustScan" (dict "Type" .Type.List.Elem "Out" .Out) -}}
   {{- else if and (isMapType .Type) .Type.Map -}}
+    {{- $k := dict -}}
+    {{- template "rustResolve" (dict "Type" .Type.Map.Key "Out" $k) -}}
+    {{- if isEnumType (get $k "v") -}}
+      {{- set .Out "enumKeyMap" true -}}
+    {{- end -}}
     {{- template "rustScan" (dict "Type" .Type.Map.Key "Out" .Out) -}}
     {{- template "rustScan" (dict "Type" .Type.Map.Value "Out" .Out) -}}
   {{- end -}}
@@ -213,7 +294,15 @@
   {{- else if or (isListType $resolved) (isMapType $resolved) (isStructType $resolved) -}}
     {{- $attrs = printf "%s, deserialize_with = \"webrpc_null_as_default\"" $attrs -}}
   {{- end -}}
+{{- end -}}
+{{- /* A type that holds a map keyed by an enum is read through its WebrpcShape,
+       null being None or the default as above. */ -}}
+{{- $hs := dict -}}
+{{- template "rustHasEnumKeyMap" (dict "Type" $arg.Type "Out" $hs) -}}
+{{- $shaped := and (get $hs "v") (eq .Mode "de") (ne (get $w "v") "-") (eq $shape "") -}}
+{{- if and $shaped (not $arg.Optional) -}}
+  {{- $attrs = printf "rename = %q" (get $w "v") -}}
 {{- end}}
-{{.Indent}}#[serde({{$attrs}})]
+{{.Indent}}#[serde({{$attrs}}{{if $shaped}}, deserialize_with = "<{{if $arg.Optional}}WebrpcOptOf{{else}}WebrpcOrDefault{{end}}<{{template "rustShape" (dict "Type" $arg.Type)}}> as WebrpcShape>::webrpc_decode"{{end}})]
 {{.Indent}}{{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{if $arg.Optional}}::std::option::Option<{{end}}{{if eq .Mode "ser"}}&'a {{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}},
 {{- end -}}

@@ -27,8 +27,8 @@ where
 {{- else}}
         self.inner
             .next_item(true, |webrpc_line| {
-                ::serde_json::from_slice::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(webrpc_line)
-                    .map(::std::option::Option::unwrap_or_default)
+                ::serde_json::from_slice::<::std::option::Option<{{template "rustTopType" (dict "Type" $out0.Type)}}>>(webrpc_line)
+                    .map({{template "rustTopUnwrap" (dict "Type" $out0.Type)}})
             })
             .await
 {{- end}}

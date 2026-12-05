@@ -138,10 +138,18 @@ pub type {{$type.Name}} = {{template "rustType" (dict "Type" $type.Type)}};
 {{- else -}}
   {{- $attrs = printf "rename = %q" $wire -}}
 {{- end -}}
+{{- /* A type that holds a map keyed by an enum is read through its WebrpcShape,
+       null being None or the default as above. */ -}}
+{{- $hs := dict -}}
+{{- template "rustHasEnumKeyMap" (dict "Type" $field.Type "Out" $hs) -}}
+{{- $shaped := and (get $hs "v") (ne $wire "-") (eq $shape "") -}}
+{{- if and $shaped (not $field.Optional) -}}
+  {{- $attrs = printf "rename = %q" $wire -}}
+{{- end -}}
 {{- if eq .Mode "wire"}}
 {{- $indent := "        " -}}
 {{- if exists . "Indent"}}{{$indent = .Indent}}{{end}}
-{{$indent}}#[serde({{$attrs}})]
+{{$indent}}#[serde({{$attrs}}{{if $shaped}}, deserialize_with = "<{{if $field.Optional}}WebrpcOptOf{{else}}WebrpcOrDefault{{end}}<{{template "rustShape" (dict "Type" $field.Type)}}> as WebrpcShape>::webrpc_decode"{{end}})]
 {{$indent}}{{template "rustIdent" (dict "Name" $field.Name "Kind" "field")}}: {{template "rustFieldType" (dict "Field" $field "Rec" (get $rec "v"))}},
 {{- else}}
 {{- template "rustDoc" (dict "Comments" $field.Comments "Indent" "    ")}}

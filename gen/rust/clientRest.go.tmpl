@@ -192,7 +192,7 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- $out0 := index $method.Outputs 0}}
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
-            ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
+            ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<{{template "rustTopType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map({{template "rustTopUnwrap" (dict "Type" $out0.Type)}}),
         }
 {{- else}}
         match webrpc_resp {

@@ -407,7 +407,10 @@ After EOF or any error, `next()` returns `None` and drops the response body.
   default, and the empty string `""` is read as the first member, in JSON
   and in a REST param: Go writes `""` for an enum that was never set when it
   is string-backed or has no member with the value 0. Rust writes the first
-  member back, so a round trip turns `""` into its name.
+  member back, so a round trip turns `""` into its name. In a map keyed by an
+  enum, Go keeps `""` and the first member's name as two keys; they are one
+  member in Rust, so a map with both is a decode error, wherever the map is.
+  A key written twice keeps its last value, as in any map and as in Go.
 - A struct field on a recursive cycle is `Option<Box<T>>` even when the schema
   marks it required, as Go sends `null` for a nil pointer.
 - A `WebrpcFile` has an optional `name`, `content_type` and `size`, and a

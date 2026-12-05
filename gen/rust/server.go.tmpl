@@ -366,12 +366,12 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
                     webrpc_check_rpc_request(&ctx, "multipart/form-data")?;
                     let (mut webrpc_upload, webrpc_json) = WebrpcUpload::begin(&ctx, body, self.options.max_body_size, &[{{template "serverPartNames" $method}}]).await?;
                     // A succinct request can arrive as a top-level null: decode it as the default.
-                    let mut webrpc_req = webrpc_decode_upload_json::<::std::option::Option<{{template "rustType" (dict "Type" (index $method.Inputs 0).Type)}}>>(&webrpc_json)?.unwrap_or_default();
+                    let mut webrpc_req = webrpc_decode_upload_json::<::std::option::Option<{{template "rustTopType" (dict "Type" (index $method.Inputs 0).Type)}}>>(&webrpc_json)?.unwrap_or_default(){{template "rustTopValue" (dict "Type" (index $method.Inputs 0).Type)}};
 {{- template "serverBindFiles" (dict "Method" $method)}}
 {{- else}}
                     webrpc_check_rpc_request(&ctx, "application/json")?;
                     // A succinct request can arrive as a top-level null: decode it as the default.
-                    let webrpc_req = webrpc_read_json::<_, ::std::option::Option<{{template "rustType" (dict "Type" (index $method.Inputs 0).Type)}}>>(body, self.options.max_body_size).await?.unwrap_or_default();
+                    let webrpc_req = webrpc_read_json::<_, ::std::option::Option<{{template "rustTopType" (dict "Type" (index $method.Inputs 0).Type)}}>>(body, self.options.max_body_size).await?.unwrap_or_default(){{template "rustTopValue" (dict "Type" (index $method.Inputs 0).Type)}};
 {{- end}}
 {{- $args = ", webrpc_req" -}}
 {{- else if $method.Inputs}}

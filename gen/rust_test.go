@@ -75,6 +75,7 @@ func TestRustGenerate(t *testing.T) {
 		"        webrpc_deserialize_enum(\n            deserializer,\n            \"Kind\",\n            &[\"USER\", \"admin\"],\n            &[Self::User, Self::Admin],\n        )\n",
 		"fn webrpc_deserialize_enum<'de, D: ::serde::Deserializer<'de>, T: ::std::marker::Copy>(\n",
 		"    deserializer.deserialize_str(WebrpcEnumVisitor { name, names, values })\n",
+		// A schema without a map keyed by an enum has no WebrpcShape helpers.
 		// "" is the first member: Go writes it for an enum that was never set.
 		"                ::std::option::Option::None if v.is_empty() && !self.values.is_empty() => ::std::result::Result::Ok(self.values[0]),\n",
 		"        #[serde(rename = \"webrpcVersion\")]\n        webrpc_version: ::std::string::String,\n",
@@ -102,7 +103,8 @@ func TestRustGenerate(t *testing.T) {
 	}
 
 	// Helper types are generated only when the schema needs them.
-	for _, unwanted := range []string{"pub struct Null", "chrono"} {
+	// The schema has an enum, but no map keyed by one.
+	for _, unwanted := range []string{"pub struct Null", "chrono", "WebrpcShape"} {
 		if strings.Contains(out.Code, unwanted) {
 			t.Errorf("generated code contains %q", unwanted)
 		}
@@ -795,6 +797,70 @@ service S
 		"pub type Outer = self::Inner;",
 		"pub struct SWatchReader<B>",
 		"pub struct SWatchStream",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+}
+
+// A map keyed by an enum is read through its WebrpcShape, which refuses ""
+// next to the first member's name, wherever the map is.
+func TestRustEnumKeyedMaps(t *testing.T) {
+	const src = `webrpc = v1
+
+name = enum-maps
+version = v1.0.0
+
+enum Color: string
+  - Red
+  - Blue
+
+enum Level: uint32
+  - Low = 1
+  - High = 2
+
+type Counts: map<Level,uint32>
+type CountsAgain: Counts
+
+struct Maps
+  - byColor: map<Color,uint32>
+  - opt?: map<Level,string>
+  - nested: []map<string,map<Color,uint32>>
+  - aliased: CountsAgain
+  - plain: map<string,Color>
+  - blob: []byte
+  - colors: []Color
+
+service S
+  - Get(byColor: map<Color,uint32>, opt?: CountsAgain) => (byColor: map<Color,uint32>)
+  - Watch() => stream (item: Counts)
+`
+	out, err := Generate(parseCSharpTestSchema(t, src), "rust", &Config{
+		TemplateOptions: map[string]any{"client": "", "server": ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const decode = " as WebrpcShape>::webrpc_decode\")]\n"
+	for _, want := range []string{
+		"trait WebrpcShape<'de> {\n",
+		"struct WebrpcEnumMapOf<K, S>(::std::marker::PhantomData<(K, S)>);\n",
+		// A required map reads null as its default, an optional one as None.
+		"        #[serde(rename = \"byColor\", deserialize_with = \"<WebrpcOrDefault<WebrpcEnumMapOf<self::Color, WebrpcPlain<u32>>>" + decode + "        by_color: ::std::collections::BTreeMap<self::Color, u32>,\n",
+		"        #[serde(rename = \"opt\", default, skip_serializing_if = \"::std::option::Option::is_none\", deserialize_with = \"<WebrpcOptOf<WebrpcEnumMapOf<self::Level, WebrpcPlain<::std::string::String>>>" + decode,
+		// Inside a list and a map keyed by a string, and behind two aliases.
+		"        #[serde(rename = \"nested\", deserialize_with = \"<WebrpcOrDefault<WebrpcVecOf<WebrpcMapOf<::std::string::String, WebrpcEnumMapOf<self::Color, WebrpcPlain<u32>>>>>" + decode,
+		"        #[serde(rename = \"aliased\", deserialize_with = \"<WebrpcOrDefault<WebrpcEnumMapOf<self::Level, WebrpcPlain<u32>>>" + decode,
+		// Other fields are read as before.
+		"        #[serde(rename = \"plain\", deserialize_with = \"webrpc_null_as_default\")]\n",
+		"        #[serde(rename = \"blob\", deserialize_with = \"webrpc_null_as_default\")]\n",
+		"        #[serde(rename = \"colors\", deserialize_with = \"webrpc_null_as_default\")]\n",
+		// Arguments, return values and stream items.
+		"                        #[serde(rename = \"opt\", default, deserialize_with = \"<WebrpcOptOf<WebrpcEnumMapOf<self::Level, WebrpcPlain<u32>>>" + decode + "                        opt: ::std::option::Option<self::CountsAgain>,\n",
+		"            #[serde(rename = \"item\", deserialize_with = \"<WebrpcOrDefault<WebrpcEnumMapOf<self::Level, WebrpcPlain<u32>>>" + decode + "            item: self::Counts,\n",
+		// Serializing does not go through a shape.
+		"            #[serde(rename = \"byColor\")]\n            by_color: &'a ::std::collections::BTreeMap<self::Color, u32>,\n",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("generated code does not contain:\n%s", want)

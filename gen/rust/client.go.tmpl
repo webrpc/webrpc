@@ -206,7 +206,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
         let webrpc_body = webrpc_call_upload(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, webrpc_json, webrpc_parts, true).await?;
 {{- if $method.Succinct}}
 {{- $out0 := index $method.Outputs 0}}
-        webrpc_from_json::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
+        webrpc_from_json::<::std::option::Option<{{template "rustTopType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map({{template "rustTopUnwrap" (dict "Type" $out0.Type)}})
 {{- else}}
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
 {{- if eq (len $method.Outputs) 1}}
@@ -245,7 +245,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- end}}
 {{- if $method.Succinct}}
 {{- $out0 := index $method.Outputs 0}}
-        webrpc_from_json::<::std::option::Option<{{template "rustType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
+        webrpc_from_json::<::std::option::Option<{{template "rustTopType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map({{template "rustTopUnwrap" (dict "Type" $out0.Type)}})
 {{- else}}
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
 {{- if eq (len $method.Outputs) 1}}

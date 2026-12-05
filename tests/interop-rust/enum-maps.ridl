@@ -1,0 +1,40 @@
+webrpc = v1
+
+name = enum-maps
+version = v0.1.0
+basepath = /rpc
+
+# Maps keyed by an enum. Every enum reads "" as its first member, so a map with
+# "" and that member's name as keys has no Rust value and is refused.
+
+enum Color: string
+  - Red
+  - Blue
+
+# No member has the value 0.
+enum Level: uint32
+  - Low = 1
+  - High = 2
+
+enum Kind: uint32
+  - Plain
+  - Fancy
+
+type LevelCounts: map<Level,uint32>
+
+struct Maps
+  - byColor: map<Color,uint32>
+  - byLevel: map<Level,uint32>
+  - optByKind?: map<Kind,string>
+  - nested: []map<string,map<Color,uint32>>
+  - aliased: LevelCounts
+  - inner: map<Color,map<Level,uint32>>
+  - plain: map<string,uint32>
+
+service EnumMaps
+  - Fields(byColor: map<Color,uint32>, byLevel?: map<Level,uint32>, nested: []map<string,map<Kind,uint32>>) => (byColor: map<Color,uint32>, byLevel?: map<Level,uint32>, nested: []map<string,map<Kind,uint32>>)
+  - Succinct(Maps) => (Maps)
+  - Put(id: uint64, byColor: map<Color,uint32>, byLevel?: map<Level,uint32>) => (byColor: map<Color,uint32>, byLevel?: map<Level,uint32>)
+      + PUT /maps/{id}
+  - Items(n: uint32) => stream (byColor: map<Color,uint32>, byLevel?: map<Level,uint32>)
+  - SuccinctItems(Maps) => stream (Maps)

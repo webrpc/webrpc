@@ -465,7 +465,7 @@ const _: () = {
     #[derive(::serde::Serialize, ::serde::Deserialize)]
     #[serde(remote = "self::EnumData", rename = "EnumData")]
     struct WebrpcDef {
-        #[serde(rename = "dict", deserialize_with = "webrpc_null_as_default")]
+        #[serde(rename = "dict", deserialize_with = "<WebrpcOrDefault<WebrpcEnumMapOf<self::Access, WebrpcPlain<u64>>> as WebrpcShape>::webrpc_decode")]
         dict: ::std::collections::BTreeMap<self::Access, u64>,
         #[serde(rename = "list", deserialize_with = "webrpc_null_as_default")]
         list: ::std::vec::Vec<self::Status>,
@@ -552,6 +552,193 @@ fn webrpc_deserialize_enum<'de, D: ::serde::Deserializer<'de>, T: ::std::marker:
     }
 
     deserializer.deserialize_str(WebrpcEnumVisitor { name, names, values })
+}
+
+// A map keyed by an enum is read by WebrpcEnumMapOf, which refuses "" next to
+// the key it stands for. A WebrpcShape says how to read a type that holds such
+// a map: WebrpcVecOf, WebrpcMapOf, WebrpcOptOf and WebrpcOrDefault are the
+// lists, maps and optional values around it, WebrpcPlain every other type.
+trait WebrpcShape<'de> {
+    type Value;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error>;
+}
+
+struct WebrpcPlain<T>(::std::marker::PhantomData<T>);
+
+impl<'de, T: ::serde::Deserialize<'de>> WebrpcShape<'de> for WebrpcPlain<T> {
+    type Value = T;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<T, D::Error> {
+        T::deserialize(deserializer)
+    }
+}
+
+struct WebrpcShapeSeed<S>(::std::marker::PhantomData<S>);
+
+impl<'de, S: WebrpcShape<'de>> ::serde::de::DeserializeSeed<'de> for WebrpcShapeSeed<S> {
+    type Value = S::Value;
+
+    fn deserialize<D: ::serde::Deserializer<'de>>(self, deserializer: D) -> ::std::result::Result<S::Value, D::Error> {
+        S::webrpc_decode(deserializer)
+    }
+}
+
+struct WebrpcVecOf<S>(::std::marker::PhantomData<S>);
+
+impl<'de, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcVecOf<S> {
+    type Value = ::std::vec::Vec<S::Value>;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_seq(WebrpcVecOf::<S>(::std::marker::PhantomData))
+    }
+}
+
+impl<'de, S: WebrpcShape<'de>> ::serde::de::Visitor<'de> for WebrpcVecOf<S> {
+    type Value = ::std::vec::Vec<S::Value>;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("a sequence")
+    }
+
+    fn visit_seq<A: ::serde::de::SeqAccess<'de>>(self, mut seq: A) -> ::std::result::Result<Self::Value, A::Error> {
+        let mut out = ::std::vec::Vec::new();
+        while let ::std::option::Option::Some(value) = seq.next_element_seed(WebrpcShapeSeed::<S>(::std::marker::PhantomData))? {
+            out.push(value);
+        }
+        ::std::result::Result::Ok(out)
+    }
+}
+
+struct WebrpcMapOf<K, S>(::std::marker::PhantomData<(K, S)>);
+
+impl<'de, K: ::serde::Deserialize<'de> + ::std::cmp::Ord, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcMapOf<K, S> {
+    type Value = ::std::collections::BTreeMap<K, S::Value>;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_map(WebrpcMapOf::<K, S>(::std::marker::PhantomData))
+    }
+}
+
+impl<'de, K: ::serde::Deserialize<'de> + ::std::cmp::Ord, S: WebrpcShape<'de>> ::serde::de::Visitor<'de> for WebrpcMapOf<K, S> {
+    type Value = ::std::collections::BTreeMap<K, S::Value>;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("a map")
+    }
+
+    fn visit_map<A: ::serde::de::MapAccess<'de>>(self, mut map: A) -> ::std::result::Result<Self::Value, A::Error> {
+        let mut out = ::std::collections::BTreeMap::new();
+        while let ::std::option::Option::Some(key) = map.next_key::<K>()? {
+            out.insert(key, map.next_value_seed(WebrpcShapeSeed::<S>(::std::marker::PhantomData))?);
+        }
+        ::std::result::Result::Ok(out)
+    }
+}
+
+struct WebrpcEnumMapOf<K, S>(::std::marker::PhantomData<(K, S)>);
+
+impl<'de, K: ::serde::Deserialize<'de> + ::std::cmp::Ord + ::std::marker::Copy, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcEnumMapOf<K, S> {
+    type Value = ::std::collections::BTreeMap<K, S::Value>;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_map(WebrpcEnumMapOf::<K, S>(::std::marker::PhantomData))
+    }
+}
+
+impl<'de, K: ::serde::Deserialize<'de> + ::std::cmp::Ord + ::std::marker::Copy, S: WebrpcShape<'de>> ::serde::de::Visitor<'de> for WebrpcEnumMapOf<K, S> {
+    type Value = ::std::collections::BTreeMap<K, S::Value>;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("a map")
+    }
+
+    // An enum reads the key "" as its first member (webrpc_deserialize_enum).
+    // Go keeps "" and that member's name as two keys, so a map with both has no
+    // Rust value: it is an error, in either order. A key that is written twice
+    // keeps its last value, as in any other map and as in Go.
+    fn visit_map<A: ::serde::de::MapAccess<'de>>(self, mut map: A) -> ::std::result::Result<Self::Value, A::Error> {
+        let mut out = ::std::collections::BTreeMap::new();
+        let mut empty = ::std::option::Option::None;
+        while let ::std::option::Option::Some(raw) = map.next_key::<::std::string::String>()? {
+            let key = K::deserialize(::serde::de::value::StrDeserializer::<A::Error>::new(&raw))?;
+            let same = if raw.is_empty() {
+                empty.is_none() && out.contains_key(&key)
+            } else {
+                empty == ::std::option::Option::Some(key)
+            };
+            if same {
+                return ::std::result::Result::Err(<A::Error as ::serde::de::Error>::custom(
+                    "duplicate map key after normalization: \"\" is the first member of the enum, which is another key of the map",
+                ));
+            }
+            if raw.is_empty() {
+                empty = ::std::option::Option::Some(key);
+            }
+            out.insert(key, map.next_value_seed(WebrpcShapeSeed::<S>(::std::marker::PhantomData))?);
+        }
+        ::std::result::Result::Ok(out)
+    }
+}
+
+struct WebrpcOptOf<S>(::std::marker::PhantomData<S>);
+
+impl<'de, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcOptOf<S> {
+    type Value = ::std::option::Option<S::Value>;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_option(WebrpcOptOf::<S>(::std::marker::PhantomData))
+    }
+}
+
+impl<'de, S: WebrpcShape<'de>> ::serde::de::Visitor<'de> for WebrpcOptOf<S> {
+    type Value = ::std::option::Option<S::Value>;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("option")
+    }
+
+    fn visit_none<E: ::serde::de::Error>(self) -> ::std::result::Result<Self::Value, E> {
+        ::std::result::Result::Ok(::std::option::Option::None)
+    }
+
+    fn visit_unit<E: ::serde::de::Error>(self) -> ::std::result::Result<Self::Value, E> {
+        ::std::result::Result::Ok(::std::option::Option::None)
+    }
+
+    fn visit_some<D: ::serde::Deserializer<'de>>(self, deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        S::webrpc_decode(deserializer).map(::std::option::Option::Some)
+    }
+}
+
+// Go sends null for a nil slice or map: the default value, as in
+// webrpc_null_as_default.
+struct WebrpcOrDefault<S>(::std::marker::PhantomData<S>);
+
+impl<'de, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcOrDefault<S>
+where
+    S::Value: ::std::default::Default,
+{
+    type Value = S::Value;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        WebrpcOptOf::<S>::webrpc_decode(deserializer).map(::std::option::Option::unwrap_or_default)
+    }
+}
+
+// A whole JSON value of type T, read through the shape S.
+struct WebrpcShaped<T, S>(T, ::std::marker::PhantomData<S>);
+
+impl<T: ::std::default::Default, S> ::std::default::Default for WebrpcShaped<T, S> {
+    fn default() -> Self {
+        WebrpcShaped(T::default(), ::std::marker::PhantomData)
+    }
+}
+
+impl<'de, T, S: WebrpcShape<'de, Value = T>> ::serde::Deserialize<'de> for WebrpcShaped<T, S> {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        S::webrpc_decode(deserializer).map(|value| WebrpcShaped(value, ::std::marker::PhantomData))
+    }
 }
 
 // Decodes T, a derived struct private to generated code (the arguments or
@@ -1186,7 +1373,7 @@ impl<T: Transport> TestApiClient<T> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
-            #[serde(rename = "map", deserialize_with = "webrpc_null_as_default")]
+            #[serde(rename = "map", deserialize_with = "<WebrpcOrDefault<WebrpcEnumMapOf<self::Access, WebrpcPlain<u64>>> as WebrpcShape>::webrpc_decode")]
             map: ::std::collections::BTreeMap<self::Access, u64>,
         }
         let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/GetEnumMap", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
