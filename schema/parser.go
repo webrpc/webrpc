@@ -21,6 +21,11 @@ func ParseSchemaJSON(jsondata []byte) (*WebRPCSchema, error) {
 		return schema, err
 	}
 
+	err = schema.validateBasePath(`"basepath": "/v1"`, `"basepath": "/rpc"`)
+	if err != nil {
+		return schema, err
+	}
+
 	return schema, nil
 }
 

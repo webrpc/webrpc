@@ -31,6 +31,15 @@ type Parser struct {
 	root     string
 	fsys     fs.FS
 	warnings []string
+
+	// basePaths holds the basepath declared by each imported file, which
+	// must match the root's when the root declares one.
+	basePaths []importedBasePath
+}
+
+type importedBasePath struct {
+	file     string
+	basePath string
 }
 
 func NewParser(fsys fs.FS, root, path string) *Parser {
@@ -44,6 +53,16 @@ func NewParser(fsys fs.FS, root, path string) *Parser {
 }
 
 func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
+	// A root parser starts each Parse afresh, so a reused parser sees the
+	// files as they are now: no imports, warnings or basepaths are kept from
+	// a previous call.
+	if p.parent == nil {
+		p.imports = graph.New(p.path)
+		p.cache = make(map[string]*schema.WebRPCSchema)
+		p.warnings = nil
+		p.basePaths = nil
+	}
+
 	s, err := p.parse()
 	if err != nil {
 		return nil, err
@@ -61,6 +80,23 @@ func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 	err = s.Validate()
 	if err != nil {
 		return nil, err
+	}
+
+	// Only the root's basepath counts. When the root declares one, an
+	// imported file may omit it or declare the same one, compared after
+	// Validate normalizes both. When it doesn't, imports' basepaths are
+	// ignored, and a schema with services fails ValidateBasePath.
+	if p.parent == nil {
+		if err := s.ValidateBasePath(); err != nil {
+			return nil, err
+		}
+		if s.BasePath != "" {
+			for _, imported := range p.basePaths {
+				if imported.basePath != s.BasePath {
+					return nil, fmt.Errorf("schema error: basepath '%s' in %s conflicts with basepath '%s' in %s; a schema has a single basepath", imported.basePath, imported.file, s.BasePath, filepath.Join(p.root, p.path))
+				}
+			}
+		}
 	}
 
 	return s, nil
@@ -193,6 +229,10 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 			}
 			// The child's warnings carry their own file:line prefix.
 			p.warnings = append(p.warnings, parser.warnings...)
+			if basePath := p.cache[importPath].BasePath; basePath != "" {
+				p.basePaths = append(p.basePaths, importedBasePath{file: filepath.Join(p.root, importPath), basePath: basePath})
+			}
+			p.basePaths = append(p.basePaths, parser.basePaths...)
 		}
 
 		members := []string{}

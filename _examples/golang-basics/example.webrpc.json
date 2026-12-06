@@ -1,172 +1,650 @@
 {
-	"webrpc": "v1",
-	"name": "example",
-	"version": "v0.0.1",
-	"types": [
-		{
-			"name": "Kind",
-			"kind": "enum",
-			"type": "uint32",
-			"fields": [
-				{
-					"name": "USER",
-					"value": "0"
-				},
-				{
-					"name": "ADMIN",
-					"value": "1"
-				}
-			]
-		},
-		{
-			"name": "Empty",
-			"kind": "struct",
-			"fields": []
-		},
-		{
-			"name": "User",
-			"kind": "struct",
-			"fields": [
-				{
-					"name": "ID",
-					"type": "uint64",
-					"optional": false,
-					"meta": [
-						{
-							"json": "id"
-						},
-						{
-							"go.tag.db": "id"
-						}
-					]
-				},
-				{
-					"name": "username",
-					"type": "string",
-					"optional": false,
-					"meta": [
-						{
-							"json": "USERNAME"
-						},
-						{
-							"go.tag.db": "username"
-						}
-					]
-				},
-				{
-					"name": "role",
-					"type": "string",
-					"optional": false,
-					"meta": [
-						{
-							"go.tag.db": "-"
-						}
-					]
-				},
-				{
-					"name": "createdAt",
-					"type": "timestamp",
-					"optional": true,
-					"meta": [
-						{
-							"json": "created_at"
-						},
-						{
-							"go.tag.json": "created_at,omitempty"
-						},
-						{
-							"go.tag.db": "created_at"
-						}
-					]
-				}
-			]
-		},
-		{
-			"name": "ComplexType",
-			"kind": "struct",
-			"fields": [
-				{
-					"name": "meta",
-					"type": "map<string,any>"
-				},
-				{
-					"name": "metaNestedExample",
-					"type": "map<string,map<string,uint32>>"
-				},
-				{
-					"name": "namesList",
-					"type": "[]string"
-				},
-				{
-					"name": "numsList",
-					"type": "[]int64"
-				},
-				{
-					"name": "doubleArray",
-					"type": "[][]string"
-				},
-				{
-					"name": "listOfMaps",
-					"type": "[]map<string,uint32>"
-				},
-				{
-					"name": "listOfUsers",
-					"type": "[]User"
-				},
-				{
-					"name": "mapOfUsers",
-					"type": "map<string,User>"
-				},
-				{
-					"name": "user",
-					"type": "User"
-				}
-			]
-		}
-	],
-	"services": [
-		{
-			"name": "ExampleService",
-			"methods": [
-				{
-					"name": "Ping",
-					"inputs": [],
-					"outputs": []
-				},
-				{
-					"name": "Status",
-					"inputs": [],
-					"outputs": [
-						{
-							"name": "status",
-							"type": "bool"
-						}
-					]
-				},
-				{
-					"name": "GetUser",
-					"inputs": [
-						{
-							"name": "header",
-							"type": "map<string,string>"
-						},
-						{
-							"name": "userID",
-							"type": "uint64"
-						}
-					],
-					"outputs": [
-						{
-							"name": "code",
-							"type": "uint32"
-						},
-						{
-							"name": "user",
-							"type": "User"
-						}
-					]
-				}
-			]
-		}
-	]
+ "webrpc": "v1",
+ "name": "example",
+ "version": "v1.0.0",
+ "basepath": "/v1/",
+ "types": [
+  {
+   "kind": "enum",
+   "name": "Kind",
+   "type": "uint32",
+   "fields": [
+    {
+     "name": "User",
+     "value": "0",
+     "meta": [
+      {
+       "json": "USER"
+      }
+     ]
+    },
+    {
+     "name": "Admin",
+     "value": "1",
+     "meta": [
+      {
+       "json": "ADMIN"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "enum",
+   "name": "Intent",
+   "type": "string",
+   "fields": [
+    {
+     "name": "openSession",
+     "value": "openSession"
+    },
+    {
+     "name": "closeSession",
+     "value": "closeSession"
+    },
+    {
+     "name": "validateSession",
+     "value": "validateSession"
+    }
+   ]
+  },
+  {
+   "kind": "enum",
+   "name": "ProtocolVersion",
+   "type": "string",
+   "fields": [
+    {
+     "name": "v1",
+     "value": "v1"
+    },
+    {
+     "name": "v1_5",
+     "value": "v1.5"
+    }
+   ]
+  },
+  {
+   "kind": "enum",
+   "name": "Country",
+   "type": "string",
+   "fields": [
+    {
+     "name": "US",
+     "value": "United States"
+    },
+    {
+     "name": "CA",
+     "value": "Canada"
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "Empty"
+  },
+  {
+   "kind": "struct",
+   "name": "User",
+   "fields": [
+    {
+     "name": "id",
+     "type": "uint64",
+     "meta": [
+      {
+       "json": "id"
+      },
+      {
+       "go.field.name": "ID"
+      },
+      {
+       "go.tag.db": "id"
+      }
+     ]
+    },
+    {
+     "name": "username",
+     "type": "string",
+     "meta": [
+      {
+       "json": "USERNAME"
+      },
+      {
+       "go.tag.db": "username"
+      }
+     ]
+    },
+    {
+     "name": "role",
+     "type": "string",
+     "meta": [
+      {
+       "go.tag.db": "-"
+      }
+     ]
+    },
+    {
+     "name": "kind",
+     "type": "Kind",
+     "meta": [
+      {
+       "json": "kind"
+      }
+     ]
+    },
+    {
+     "name": "intent",
+     "type": "Intent",
+     "meta": [
+      {
+       "json": "intent"
+      }
+     ]
+    }
+   ],
+   "comments": [
+    "User struct",
+    "",
+    "More information about user struct"
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "SearchFilter",
+   "fields": [
+    {
+     "name": "q",
+     "type": "string"
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "Version",
+   "fields": [
+    {
+     "name": "webrpcVersion",
+     "type": "string"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "string"
+    },
+    {
+     "name": "schemaHash",
+     "type": "string"
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "ComplexType",
+   "fields": [
+    {
+     "name": "meta",
+     "type": "map<string,any>"
+    },
+    {
+     "name": "metaNestedExample",
+     "type": "map<string,map<string,uint32>>"
+    },
+    {
+     "name": "namesList",
+     "type": "[]string"
+    },
+    {
+     "name": "numsList",
+     "type": "[]int64"
+    },
+    {
+     "name": "doubleArray",
+     "type": "[][]string"
+    },
+    {
+     "name": "listOfMaps",
+     "type": "[]map<string,uint32>"
+    },
+    {
+     "name": "listOfUsers",
+     "type": "[]User"
+    },
+    {
+     "name": "mapOfUsers",
+     "type": "map<string,User>"
+    },
+    {
+     "name": "user",
+     "type": "User"
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "GetUserRequest",
+   "fields": [
+    {
+     "name": "userId",
+     "type": "uint64",
+     "meta": [
+      {
+       "go.field.name": "UserID"
+      }
+     ]
+    },
+    {
+     "name": "prefs",
+     "type": "map<string,string>"
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "GetUserResponse",
+   "fields": [
+    {
+     "name": "code",
+     "type": "uint32"
+    },
+    {
+     "name": "user",
+     "type": "User"
+    },
+    {
+     "name": "profile",
+     "type": "string"
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "UploadAvatarRequest",
+   "fields": [
+    {
+     "name": "userId",
+     "type": "uint64"
+    },
+    {
+     "name": "avatar",
+     "type": "file"
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "UploadAvatarResponse",
+   "fields": [
+    {
+     "name": "size",
+     "type": "uint64"
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "DownloadAvatarRequest",
+   "fields": [
+    {
+     "name": "userId",
+     "type": "uint64"
+    }
+   ]
+  }
+ ],
+ "errors": [
+  {
+   "code": 1000,
+   "name": "UserNotFound",
+   "message": "User not found",
+   "httpStatus": 404
+  },
+  {
+   "code": 2000,
+   "name": "Unauthorized",
+   "message": "Unauthorized access",
+   "httpStatus": 401
+  },
+  {
+   "code": 3000,
+   "name": "PermissionDenied",
+   "message": "Permission denied",
+   "httpStatus": 403
+  }
+ ],
+ "services": [
+  {
+   "name": "Example",
+   "methods": [
+    {
+     "name": "Ping",
+     "annotations": {
+      "internal": {
+       "annotationType": "internal",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [],
+     "outputs": []
+    },
+    {
+     "name": "Status",
+     "annotations": {
+      "internal": {
+       "annotationType": "internal",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [],
+     "outputs": [
+      {
+       "name": "status",
+       "type": "bool",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "Version",
+     "annotations": {
+      "internal": {
+       "annotationType": "internal",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [],
+     "outputs": [
+      {
+       "name": "version",
+       "type": "Version",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "GetUser",
+     "annotations": {
+      "deprecated": {
+       "annotationType": "deprecated",
+       "value": "Use GetUserV2 instead."
+      },
+      "internal": {
+       "annotationType": "internal",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "succinct": true,
+     "inputs": [
+      {
+       "name": "getUserRequest",
+       "type": "GetUserRequest",
+       "optional": false
+      }
+     ],
+     "outputs": [
+      {
+       "name": "getUserResponse",
+       "type": "GetUserResponse",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "GetUserV2",
+     "annotations": {
+      "auth": {
+       "annotationType": "auth",
+       "value": "X-Access-Key,S2S,Cookies"
+      },
+      "public": {
+       "annotationType": "public",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "succinct": true,
+     "inputs": [
+      {
+       "name": "getUserRequest",
+       "type": "GetUserRequest",
+       "optional": false
+      }
+     ],
+     "outputs": [
+      {
+       "name": "getUserResponse",
+       "type": "GetUserResponse",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "FindUser",
+     "annotations": {
+      "public": {
+       "annotationType": "public",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [
+      {
+       "name": "s",
+       "type": "SearchFilter",
+       "optional": false
+      }
+     ],
+     "outputs": [
+      {
+       "name": "name",
+       "type": "string",
+       "optional": false
+      },
+      {
+       "name": "user",
+       "type": "User",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "GetIntents",
+     "annotations": {
+      "public": {
+       "annotationType": "public",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [],
+     "outputs": [
+      {
+       "name": "intents",
+       "type": "[]Intent",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "CountIntents",
+     "annotations": {
+      "public": {
+       "annotationType": "public",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [
+      {
+       "name": "userId",
+       "type": "uint64",
+       "optional": false
+      }
+     ],
+     "outputs": [
+      {
+       "name": "count",
+       "type": "map<Intent,uint32>",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "UploadAvatar",
+     "annotations": {},
+     "comments": [],
+     "succinct": true,
+     "inputs": [
+      {
+       "name": "uploadAvatarRequest",
+       "type": "UploadAvatarRequest",
+       "optional": false
+      }
+     ],
+     "outputs": [
+      {
+       "name": "uploadAvatarResponse",
+       "type": "UploadAvatarResponse",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "DownloadAvatar",
+     "annotations": {},
+     "comments": [],
+     "succinct": true,
+     "inputs": [
+      {
+       "name": "downloadAvatarRequest",
+       "type": "DownloadAvatarRequest",
+       "optional": false
+      }
+     ],
+     "outputs": [
+      {
+       "name": "file",
+       "type": "file",
+       "optional": false
+      }
+     ]
+    }
+   ],
+   "comments": []
+  },
+  {
+   "name": "ExampleV2",
+   "methods": [
+    {
+     "name": "Ping",
+     "annotations": {},
+     "comments": [],
+     "inputs": [],
+     "outputs": []
+    },
+    {
+     "name": "Status",
+     "annotations": {},
+     "comments": [],
+     "inputs": [],
+     "outputs": [
+      {
+       "name": "status",
+       "type": "bool",
+       "optional": false
+      }
+     ]
+    }
+   ],
+   "comments": []
+  },
+  {
+   "name": "Admin",
+   "methods": [
+    {
+     "name": "AuthOld",
+     "annotations": {
+      "deprecated": {
+       "annotationType": "deprecated",
+       "value": "Use Auth instead."
+      },
+      "public": {
+       "annotationType": "public",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [],
+     "outputs": [
+      {
+       "name": "jwt",
+       "type": "string",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "Auth",
+     "annotations": {
+      "public": {
+       "annotationType": "public",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [],
+     "outputs": [
+      {
+       "name": "jwt",
+       "type": "string",
+       "optional": false
+      },
+      {
+       "name": "role",
+       "type": "string",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "Status",
+     "annotations": {
+      "internal": {
+       "annotationType": "internal",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [],
+     "outputs": [
+      {
+       "name": "status",
+       "type": "bool",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "Version",
+     "annotations": {
+      "internal": {
+       "annotationType": "internal",
+       "value": ""
+      }
+     },
+     "comments": [],
+     "inputs": [],
+     "outputs": [
+      {
+       "name": "version",
+       "type": "Version",
+       "optional": false
+      }
+     ]
+    }
+   ],
+   "comments": []
+  }
+ ]
 }

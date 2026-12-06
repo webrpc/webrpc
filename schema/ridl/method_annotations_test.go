@@ -42,13 +42,13 @@ func parseStringWithWarnings(src string) (*schema.WebRPCSchema, []string, error)
 const annotationsRIDLHeader = `webrpc = v1
 name = example
 version = v0.0.1
+basepath = /rpc
 
 struct PingRequest
   - x: uint64
 
 struct PingResponse
   - status: bool
-
 `
 
 func TestRIDLMethodAnnotationsNewSyntax(t *testing.T) {
@@ -424,6 +424,7 @@ func TestRIDLImportedFileWarnings(t *testing.T) {
 		"main.ridl": {Data: []byte(`webrpc = v1
 name = example
 version = v0.0.1
+basepath = /rpc
 
 import
 - types.ridl

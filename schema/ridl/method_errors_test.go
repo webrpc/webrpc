@@ -24,6 +24,7 @@ func TestMethodErrorsKeyword_JsonSchemaSupport(t *testing.T) {
   "webrpc": "v1",
   "name": "JsonMethodErrorsTest",
   "version": "v1.0.0",
+  "basepath": "/rpc",
   "types": [
     {
       "kind": "struct",
@@ -100,6 +101,7 @@ func TestMethodErrorsOption(t *testing.T) {
 
 name = MethodErrorsOptionTest
 version = v1.0.0
+basepath = /rpc
 
 error 1 ErrOne   "one"   HTTP 400
 error 2 ErrTwo   "two"   HTTP 409
@@ -220,6 +222,7 @@ func TestMethodErrorsClauseRejected(t *testing.T) {
 
 name = MethodErrorsClauseTest
 version = v1.0.0
+basepath = /rpc
 
 error 1 ErrOne "one" HTTP 400
 error 2 ErrTwo "two" HTTP 409

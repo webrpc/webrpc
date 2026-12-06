@@ -146,6 +146,7 @@ func TestRIDLRouteAfterErrorsOption(t *testing.T) {
 	s, err := parseRouteRIDL(t, `webrpc = v1
 name = example
 version = v0.0.1
+basepath = /rpc
 
 error 100 NotFound "not found" HTTP 404
 

@@ -133,16 +133,16 @@ non-nil pointers to empty strings, objects, and collections.
 Declare routes under a method in RIDL with `+ VERB /path` lines:
 
 ```ridl
-basepath = /api
+basepath = /v1
 
 service Users
   - GetUser(GetUserRequest) => (GetUserResponse)
       + GET /users/{id}
 ```
 
-The full route is `{basepath}{route.path}`, here `GET /api/users/{id}`. Route paths are absolute.
+The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route paths are absolute.
 
-- Declaring any route replaces the method's default RPC path. The old `/api/Users/GetUser` path returns 404.
+- Declaring any route replaces the method's default RPC path. The old `/v1/Users/GetUser` path returns 404.
 - To keep the default RPC path, list it as a route: `+ POST /Users/GetUser`.
 - A method can have several routes. The server registers every one of them.
 - A duplicate verb and path is a generation error.
@@ -166,7 +166,7 @@ The full route is `{basepath}{route.path}`, here `GET /api/users/{id}`. Route pa
 - A bad path param returns 400, e.g. `invalid path param 'id'`.
 - A missing required query param returns 400, e.g. `missing query param 'limit'`.
 - Integer params are range-checked per type. `int8` value `300` returns 400.
-- `WebrpcMethods()` keys routed methods by their ServeMux pattern, e.g. `GET /api/users/{id}`.
+- `WebrpcMethods()` keys routed methods by their ServeMux pattern, e.g. `GET /v1/users/{id}`.
   Mount them on `http.ServeMux` (Go 1.23+) or chi v5.2.3+. Older chi treats the key as a literal path.
   The generated server itself no longer routes through `http.ServeMux`: services with routes get a
   method-first `switch` in `ServeHTTP` and one self-contained handler field per route, so an external

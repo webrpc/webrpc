@@ -1,120 +1,177 @@
 {
-	"webrpc": "v1",
-	"name": "hello-api",
-	"version": "v0.0.1",
-	"types": [
-		{
-			"name": "Kind",
-			"kind": "enum",
-			"type": "uint32",
-			"fields": [
-				{
-					"name": "USER",
-					"value": "1"
-				},
-				{
-					"name": "ADMIN",
-					"value": "2"
-				}
-			]
-		},
-		{
-			"name": "Empty",
-			"kind": "struct",
-			"fields": []
-		},
-		{
-			"name": "GetUserRequest",
-			"kind": "struct",
-			"fields": [
-				{
-					"name": "userID",
-					"type": "uint64",
-					"optional": false
-				}
-			]
-		},
-		{
-			"name": "User",
-			"kind": "struct",
-			"fields": [
-				{
-					"name": "ID",
-					"type": "uint64",
-					"optional": false,
-					"meta": [
-						{
-							"json": "id"
-						},
-						{
-							"go.tag.db": "id"
-						}
-					]
-				},
-				{
-					"name": "username",
-					"type": "string",
-					"optional": false,
-					"meta": [
-						{
-							"json": "USERNAME"
-						},
-						{
-							"go.tag.db": "username"
-						}
-					]
-				},
-				{
-					"name": "role",
-					"type": "Kind",
-					"optional": false
-				},
-				{
-					"name": "createdAt",
-					"type": "timestamp",
-					"optional": true,
-					"meta": [
-						{
-							"json": "created_at,omitempty"
-						},
-						{
-							"go.tag.db": "created_at"
-						}
-					]
-				}
-			]
-		}
-	],
-	"services": [
-		{
-			"name": "Example",
-			"methods": [
-				{
-					"name": "Ping",
-					"inputs": [],
-					"outputs": [
-						{
-							"name": "",
-							"type": "bool"
-						}
-					]
-				},
-				{
-					"name": "GetUser",
-					"inputs": [
-						{
-							"name": "req",
-							"type": "GetUserRequest"
-						}
-					],
-					"outputs": [
-						{
-							"name": "",
-							"type": "User"
-						}
-					]
-				}
-			]
-		}
-	]
+ "webrpc": "v1",
+ "name": "hello-webrpc",
+ "version": "v1.0.0",
+ "basepath": "/v1/",
+ "types": [
+  {
+   "kind": "enum",
+   "name": "Kind",
+   "type": "uint32",
+   "fields": [
+    {
+     "name": "USER",
+     "value": "1"
+    },
+    {
+     "name": "ADMIN",
+     "value": "2"
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "User",
+   "fields": [
+    {
+     "name": "ID",
+     "type": "uint64",
+     "meta": [
+      {
+       "json": "id"
+      },
+      {
+       "go.tag.db": "id"
+      }
+     ]
+    },
+    {
+     "name": "username",
+     "type": "string",
+     "meta": [
+      {
+       "json": "USERNAME"
+      },
+      {
+       "go.tag.db": "username"
+      }
+     ]
+    },
+    {
+     "name": "role",
+     "type": "Kind"
+    },
+    {
+     "name": "meta",
+     "type": "map<string,any>"
+    },
+    {
+     "name": "internalID",
+     "type": "uint64",
+     "meta": [
+      {
+       "json": "-"
+      }
+     ]
+    },
+    {
+     "name": "createdAt",
+     "type": "timestamp",
+     "optional": true,
+     "meta": [
+      {
+       "json": "created_at"
+      },
+      {
+       "go.tag.json": "created_at,omitempty"
+      },
+      {
+       "go.tag.db": "created_at"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "struct",
+   "name": "Page",
+   "fields": [
+    {
+     "name": "num",
+     "type": "uint32"
+    }
+   ]
+  }
+ ],
+ "errors": [
+  {
+   "code": 1000,
+   "name": "UserNotFound",
+   "message": "User not found",
+   "httpStatus": 400
+  }
+ ],
+ "services": [
+  {
+   "name": "Example",
+   "methods": [
+    {
+     "name": "Ping",
+     "annotations": {
+      "deprecated": {
+       "annotationType": "deprecated",
+       "value": "Use /ping endpoint instead."
+      }
+     },
+     "comments": [],
+     "inputs": [],
+     "outputs": [
+      {
+       "name": "status",
+       "type": "bool",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "GetUser",
+     "annotations": {},
+     "comments": [
+      "GetUser returns a user by ID."
+     ],
+     "inputs": [
+      {
+       "name": "userID",
+       "type": "uint64",
+       "optional": false
+      }
+     ],
+     "outputs": [
+      {
+       "name": "user",
+       "type": "User",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "name": "FindUsers",
+     "annotations": {},
+     "comments": [
+      "FindUsers returns a list of users matching given search query."
+     ],
+     "inputs": [
+      {
+       "name": "q",
+       "type": "string",
+       "optional": false
+      }
+     ],
+     "outputs": [
+      {
+       "name": "page",
+       "type": "Page",
+       "optional": false
+      },
+      {
+       "name": "users",
+       "type": "[]User",
+       "optional": false
+      }
+     ]
+    }
+   ],
+   "comments": []
+  }
+ ]
 }

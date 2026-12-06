@@ -14,6 +14,7 @@ func parseFileTestSchema(t *testing.T, types string, methods string) (*WebRPCSch
 		"webrpc": "v1",
 		"name": "example",
 		"version": "v0.0.1",
+		"basepath": "/rpc",
 		"types": [%s],
 		"services": [
 			{

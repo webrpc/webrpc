@@ -13,6 +13,7 @@ func TestSchema(t *testing.T) {
 		"webrpc": "v1",
 		"name": "example",
 		"version": "v0.0.1",
+		"basepath": "/rpc",
 		"types": [
 			{
 				"kind": "enum",
@@ -306,6 +307,21 @@ func TestBasePathValidation(t *testing.T) {
 		}`
 		_, err := ParseSchemaJSON([]byte(schemaJSON))
 		assert.Error(t, err)
+	})
+
+	t.Run("required with services", func(t *testing.T) {
+		schemaJSON := `{
+			"webrpc": "v1",
+			"name": "example",
+			"version": "v0.0.1",
+			"types": [],
+			"errors": [],
+			"services": [
+				{ "name": "Example", "methods": [ { "name": "Ping", "inputs": [], "outputs": [] } ] }
+			]
+		}`
+		_, err := ParseSchemaJSON([]byte(schemaJSON))
+		assert.EqualError(t, err, `schema error: basepath is required when a schema defines services. Add "basepath": "/v1" (recommended for new services), or "basepath": "/rpc" to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.`)
 	})
 }
 

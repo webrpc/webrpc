@@ -94,7 +94,7 @@ one.
     `Result<<Service><Method>Reader<T::ResponseBody>, WebrpcError>` for a
     streaming method). Each method's doc comment is its schema comment, or
     its route and errors when it has none. A request to
-    `http://host/rpc/Example/Ping` takes the base URL `http://host`. The
+    `http://host/v1/Example/Ping` takes the base URL `http://host`. The
     base URL may have a path. Its query and fragment are dropped and its path
     is cleaned as Go's `url.JoinPath` does: `http://host//api/./v1/` is
     `http://host/api/v1`. A path with raw text is escaped as Go escapes it:
@@ -187,8 +187,8 @@ with its code and HTTP status; `with_cause` adds a message for this case.
 The server answers `POST <basepath><Service>/<Method>`, and the REST routes
 of its methods (see [REST routes](#rest-routes)): mount it under that prefix,
 or as a fallback when routes leave the prefix. The prefix is the schema's
-`basepath`, `/rpc/` when it is unset; rust-basics sets `/v1/`, so the
-snippets mount `/v1/Example/{*method}`.
+`basepath`; rust-basics sets `/v1/`, so the snippets mount
+`/v1/Example/{*method}`.
 
 ### axum
 

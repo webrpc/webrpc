@@ -11,6 +11,7 @@ func TestSchemaBigIntFieldsByType(t *testing.T) {
 		"webrpc": "v1",
 		"name": "example",
 		"version": "v0.0.1",
+		"basepath": "/rpc",
 		"types": [
 			{
 				"kind": "enum",

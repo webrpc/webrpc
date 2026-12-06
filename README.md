@@ -117,7 +117,7 @@ error 1000 RateLimited     "too many requests"   HTTP 429
 error 1001 DatabaseDown    "service outage"      HTTP 503
 ```
 
-Note: `basepath` defaults to `/rpc/` when services are defined (and will be required in a future release). `version` will also be required when services are defined.
+Note: `basepath` and `version` are required when a schema defines services. Use `basepath = /v1` for new schemas, as above; `basepath = /rpc`, `/` or any other prefix also works.
 
 Generate webrpc Go server+client code:
 

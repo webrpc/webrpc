@@ -64,6 +64,136 @@ func TestRIDLHeader(t *testing.T) {
 	}
 }
 
+func TestRIDLBasepathRequired(t *testing.T) {
+	t.Run("services without basepath", func(t *testing.T) {
+		_, err := parseString(`
+webrpc = v1
+name = example
+version = v1.0.0
+
+service Example
+  - Ping()
+`)
+		assert.EqualError(t, err, "schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.")
+	})
+
+	t.Run("no services, no basepath", func(t *testing.T) {
+		s, err := parseString(`
+webrpc = v1
+name = types
+
+struct User
+  - id: uint64
+`)
+		require.NoError(t, err)
+		assert.Equal(t, "", s.BasePath)
+	})
+}
+
+func TestRIDLImportBasepath(t *testing.T) {
+	services := func(basepath string) string {
+		return "webrpc = v1\nname = services\nversion = v1.0.0\n" + basepath + "\nservice Example\n  - Ping()\n"
+	}
+	main := func(basepath string) string {
+		return "webrpc = v1\nname = main\nversion = v1.0.0\n" + basepath + "\nimport\n  - services.ridl\n"
+	}
+	// A types-only root importing one type from a file with its own basepath.
+	typesRoot := "webrpc = v1\nname = main\n\nimport types.ridl\n  - User\n"
+	types := "webrpc = v1\nname = types\nbasepath = /shared\n\nstruct User\n  - id: uint64\n"
+	// services.ridl without a basepath, importing nested.ridl.
+	servicesImportingNested := "webrpc = v1\nname = services\nversion = v1.0.0\n\nimport\n  - nested.ridl\n\nservice Example\n  - Ping()\n"
+	nested := func(basepath string) string {
+		return "webrpc = v1\nname = nested\n" + basepath + "\n\nstruct Item\n  - id: uint64\n"
+	}
+
+	tt := []struct {
+		name         string
+		main         string
+		imports      string
+		nested       string
+		err          string
+		wantBasePath string
+		wantServices int
+	}{
+		{name: "import without basepath", main: main("basepath = /v1"), imports: services(""), wantBasePath: "/v1/", wantServices: 1},
+		{
+			name:    "imported services, root without basepath",
+			main:    main(""),
+			imports: services("basepath = /v1"),
+			err:     "schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.",
+		},
+		{name: "import with the same basepath", main: main("basepath = /v1"), imports: services("basepath = /v1/"), wantBasePath: "/v1/", wantServices: 1},
+		{
+			name:    "import with a different basepath",
+			main:    main("basepath = /v1"),
+			imports: services("basepath = /v2"),
+			err:     "schema error: basepath '/v2/' in /services.ridl conflicts with basepath '/v1/' in /main.ridl; a schema has a single basepath",
+		},
+		{name: "root without basepath, no services, import with basepath", main: typesRoot, wantBasePath: ""},
+		{
+			name:    "nested import with a different basepath",
+			main:    main("basepath = /v1"),
+			imports: servicesImportingNested,
+			nested:  nested("basepath = /v2"),
+			err:     "schema error: basepath '/v2/' in /nested.ridl conflicts with basepath '/v1/' in /main.ridl; a schema has a single basepath",
+		},
+		{
+			name:         "nested import with the same basepath",
+			main:         main("basepath = /v1"),
+			imports:      servicesImportingNested,
+			nested:       nested("basepath = /v1/"),
+			wantBasePath: "/v1/",
+			wantServices: 1,
+		},
+	}
+
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			fsys := fstest.MapFS{
+				"main.ridl":     {Data: []byte(tc.main)},
+				"services.ridl": {Data: []byte(tc.imports)},
+				"types.ridl":    {Data: []byte(types)},
+				"nested.ridl":   {Data: []byte(tc.nested)},
+			}
+			s, err := NewParser(fsys, "/", "main.ridl").Parse()
+			if tc.err != "" {
+				assert.EqualError(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantBasePath, s.BasePath)
+			assert.Len(t, s.Services, tc.wantServices)
+		})
+	}
+}
+
+// A reused Parser reads the files again: an import removed since the last
+// Parse no longer counts, and a changed import is checked again.
+func TestRIDLParserReuse(t *testing.T) {
+	fsys := fstest.MapFS{
+		"main.ridl":     {Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\nbasepath = /v1\n\nimport\n  - services.ridl\n")},
+		"services.ridl": {Data: []byte("webrpc = v1\nname = services\nversion = v1.0.0\nbasepath = /v2\n\nservice Example\n  - Ping()\n")},
+	}
+	p := NewParser(fsys, "/", "main.ridl")
+
+	_, err := p.Parse()
+	require.ErrorContains(t, err, "conflicts with basepath '/v1/'")
+
+	fsys["main.ridl"] = &fstest.MapFile{Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\nbasepath = /v1\n\nservice Local\n  - Ping()\n")}
+	s, err := p.Parse()
+	require.NoError(t, err)
+	require.Len(t, s.Services, 1)
+	assert.Equal(t, "Local", s.Services[0].Name)
+
+	fsys["main.ridl"] = &fstest.MapFile{Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\nbasepath = /v2\n\nimport\n  - services.ridl\n")}
+	_, err = p.Parse()
+	require.NoError(t, err)
+
+	fsys["services.ridl"] = &fstest.MapFile{Data: []byte("webrpc = v1\nname = services\nversion = v1.0.0\nbasepath = /v3\n\nservice Example\n  - Ping()\n")}
+	_, err = p.Parse()
+	require.ErrorContains(t, err, "basepath '/v3/' in /services.ridl conflicts")
+}
+
 func TestRIDLBasepathAndServiceSlash(t *testing.T) {
 	buf := `
 webrpc = v1
@@ -175,6 +305,7 @@ func TestRIDLImportsDiamondErrors(t *testing.T) {
 		"schema/main.ridl": {Data: []byte(`
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = main
 
 			import
@@ -789,6 +920,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
   name = hello-webrpc
 
   service Pinger
@@ -805,6 +937,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
           name = hello-webrpc
 
           service Simple
@@ -834,6 +967,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
     name = hello-webrpc
 
     service Simple
@@ -857,6 +991,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
     name = hello-webrpc
 
     service Simple
@@ -874,6 +1009,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
           name = hello-webrpc
 
 					struct GetArticleRequest
@@ -1043,6 +1179,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			struct UploadReportRequest
@@ -1074,6 +1211,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1088,6 +1226,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1102,6 +1241,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			struct Payload
@@ -1122,6 +1262,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			struct Payload
@@ -1139,6 +1280,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1153,6 +1295,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1167,6 +1310,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			type Upload: file
@@ -1183,6 +1327,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1198,6 +1343,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			struct DownloadAvatarRequest
@@ -1220,6 +1366,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1236,6 +1383,7 @@ func TestRIDLTypeAliasUsage(t *testing.T) {
 	input := `
 		webrpc = v1
 		version = v0.1.0
+		basepath = /rpc
 		name = test
 
 		type Banana: string
