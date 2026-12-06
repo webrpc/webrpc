@@ -53,12 +53,12 @@ window, run some raw curl commands:
 
 *Request:*
 ```
-curl -v -X POST -H "Content-Type: application/json" -v -d '{"userID":1234}' http://localhost:4242/rpc/ExampleService/GetUser
+curl -v -X POST -H "Content-Type: application/json" -d '{"userId":42}' http://localhost:4242/v1/Example/GetUserV2
 ```
 
 *Response:*
 ```
-{"id":1234,"USERNAME":"hihi"}
+{"code":200,"user":{"id":42,"USERNAME":"hihi","role":"","kind":"ADMIN","intent":"openSession"},"profile":"https://www.google.com/images/john-doe.jpg"}
 ```
 
 
