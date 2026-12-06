@@ -51,6 +51,7 @@ the schema and options:
 | `tower-service = "0.3"` | `-server` |
 | `multer = "3"`, `futures-core = "0.3"` | `-server` and a method uploads a file |
 | `futures-channel = "0.3"`, `futures-core = "0.3"` | `-server` and a method streams |
+| `futures-core = "0.3"` | `-client` and a method streams |
 | `reqwest = { version = "0.13", default-features = false }` | `-client` without `-reqwest=false`; add a TLS feature such as `rustls` for https |
 
 The generated code names no async runtime; your HTTP server or client brings

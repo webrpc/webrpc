@@ -191,6 +191,22 @@ async fn fragmented_coalesced_keepalive_and_request_headers() {
 }
 
 #[tokio::test]
+async fn reader_is_a_stream() {
+    let transport = ScriptTransport::ok(vec![data(
+        "\n{\"n\":2,\"at\":\"2026-01-01T00:00:02Z\"}\n{\"n\":1,\"at\":\"2026-01-01T00:00:01Z\"}\n",
+    )]);
+    let client = api::StreamClient::new("http://stream.test/", transport);
+    let mut reader = client.countdown(2).await.expect("open countdown");
+    let mut seen = Vec::new();
+    while let Some(item) =
+        std::future::poll_fn(|cx| futures_core::Stream::poll_next(Pin::new(&mut reader), cx)).await
+    {
+        seen.push(item.unwrap().0);
+    }
+    assert_eq!(seen, [2, 1]);
+}
+
+#[tokio::test]
 async fn request_wire_format_for_args_and_zero_args() {
     let transport = ScriptTransport::ok(vec![data("\n")]);
     let client = api::StreamClient::new("http://stream.test", transport);

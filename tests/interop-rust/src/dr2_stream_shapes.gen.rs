@@ -945,13 +945,30 @@ where
     B: ::http_body::Body<Data = ::bytes::Bytes> + ::std::marker::Send + 'static,
     B::Error: ::std::convert::Into<BoxError>,
 {
+    /// The next item; None after the last one, and after an error.
     pub async fn next(&mut self) -> ::std::option::Option<::std::result::Result<i64, WebrpcError>> {
+        ::std::future::poll_fn(|cx| self.poll_item(cx)).await
+    }
+
+    fn poll_item(&mut self, cx: &mut ::std::task::Context<'_>) -> ::std::task::Poll<::std::option::Option<::std::result::Result<i64, WebrpcError>>> {
         self.inner
-            .next_item(true, |webrpc_line| {
+            .poll_item(cx, true, |webrpc_line| {
                 ::serde_json::from_slice::<::std::option::Option<i64>>(webrpc_line)
                     .map(::std::option::Option::unwrap_or_default)
             })
-            .await
+    }
+}
+
+/// The items as a `futures_core::Stream`, for stream combinators.
+impl<B> ::futures_core::Stream for Dr2StreamScalarStreamReader<B>
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes> + ::std::marker::Send + 'static,
+    B::Error: ::std::convert::Into<BoxError>,
+{
+    type Item = ::std::result::Result<i64, WebrpcError>;
+
+    fn poll_next(self: ::std::pin::Pin<&mut Self>, cx: &mut ::std::task::Context<'_>) -> ::std::task::Poll<::std::option::Option<Self::Item>> {
+        self.get_mut().poll_item(cx)
     }
 }
 
@@ -970,12 +987,29 @@ where
     B: ::http_body::Body<Data = ::bytes::Bytes> + ::std::marker::Send + 'static,
     B::Error: ::std::convert::Into<BoxError>,
 {
+    /// The next item; None after the last one, and after an error.
     pub async fn next(&mut self) -> ::std::option::Option<::std::result::Result<(), WebrpcError>> {
+        ::std::future::poll_fn(|cx| self.poll_item(cx)).await
+    }
+
+    fn poll_item(&mut self, cx: &mut ::std::task::Context<'_>) -> ::std::task::Poll<::std::option::Option<::std::result::Result<(), WebrpcError>>> {
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {}
         self.inner
-            .next_item(false, |webrpc_line| ::serde_json::from_slice::<WebrpcObjectOnly<WebrpcRet>>(webrpc_line).map(|_| ()))
-            .await
+            .poll_item(cx, false, |webrpc_line| ::serde_json::from_slice::<WebrpcObjectOnly<WebrpcRet>>(webrpc_line).map(|_| ()))
+    }
+}
+
+/// The items as a `futures_core::Stream`, for stream combinators.
+impl<B> ::futures_core::Stream for Dr2StreamEmptySuccinctStreamReader<B>
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes> + ::std::marker::Send + 'static,
+    B::Error: ::std::convert::Into<BoxError>,
+{
+    type Item = ::std::result::Result<(), WebrpcError>;
+
+    fn poll_next(self: ::std::pin::Pin<&mut Self>, cx: &mut ::std::task::Context<'_>) -> ::std::task::Poll<::std::option::Option<Self::Item>> {
+        self.get_mut().poll_item(cx)
     }
 }
 
@@ -1314,27 +1348,21 @@ where
         }
     }
 
-    async fn next_item<T, F>(
+    fn poll_item<T>(
         &mut self,
+        cx: &mut ::std::task::Context<'_>,
         allow_non_object: bool,
-        decode: F,
-    ) -> ::std::option::Option<::std::result::Result<T, WebrpcError>>
-    where
-        F: ::std::ops::FnOnce(&[u8]) -> ::std::result::Result<T, ::serde_json::Error>,
-    {
-        let line = match ::std::future::poll_fn(|cx| self.poll_next_line(cx, allow_non_object)).await? {
-            ::std::result::Result::Ok(line) => line,
-            ::std::result::Result::Err(err) => return ::std::option::Option::Some(::std::result::Result::Err(err)),
+        decode: impl ::std::ops::FnOnce(&[u8]) -> ::std::result::Result<T, ::serde_json::Error>,
+    ) -> ::std::task::Poll<::std::option::Option<::std::result::Result<T, WebrpcError>>> {
+        let line = match ::std::task::ready!(self.poll_next_line(cx, allow_non_object)) {
+            ::std::option::Option::None => return ::std::task::Poll::Ready(::std::option::Option::None),
+            ::std::option::Option::Some(::std::result::Result::Err(err)) => return ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Err(err))),
+            ::std::option::Option::Some(::std::result::Result::Ok(line)) => line,
         };
-        match decode(&line) {
-            ::std::result::Result::Ok(item) => ::std::option::Option::Some(::std::result::Result::Ok(item)),
-            ::std::result::Result::Err(err) => {
-                self.finish();
-                ::std::option::Option::Some(::std::result::Result::Err(
-                    WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("reading stream: {err}")),
-                ))
-            }
-        }
+        ::std::task::Poll::Ready(::std::option::Option::Some(decode(&line).map_err(|err| {
+            self.finish();
+            WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("reading stream: {err}"))
+        })))
     }
 }
 

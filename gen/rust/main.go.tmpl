@@ -97,7 +97,7 @@
 {{- if and $opts.server $stream}}
 // futures-channel = "0.3"
 {{- end}}
-{{- if and $opts.server (or $upload $stream)}}
+{{- if or (and $opts.server (or $upload $stream)) (and $opts.client $stream)}}
 // futures-core = "0.3"
 {{- end}}
 {{- if and $opts.client $opts.reqwest}}

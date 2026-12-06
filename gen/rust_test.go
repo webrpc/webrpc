@@ -889,6 +889,7 @@ service S
 		"pub type Inner = ::std::collections::BTreeMap<::std::string::String, ::std::string::String>;",
 		"pub type Outer = self::Inner;",
 		"pub struct SWatchReader<B>",
+		"impl<B> ::futures_core::Stream for SWatchReader<B>\n",
 		"pub struct SWatchWriter",
 	} {
 		if !strings.Contains(out.Code, want) {
