@@ -20,6 +20,10 @@ struct String
 
 service Naming
   - New(ctx: string, stream: string, self: string, type: string, s: S, b: B, opt: Option, str: String) => (s: S, b: B, opt: Option, str: String)
+  - OldWithNote() => (ok: bool)
+    + @deprecated = "Use New instead."
+  - OldBare() => (ok: bool)
+    + @deprecated
 
 # A service name may start in lower case, so it can be a Rust keyword. Type
 # and error names start in upper case.

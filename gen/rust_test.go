@@ -804,6 +804,57 @@ service S
 	}
 }
 
+func TestRustDeprecated(t *testing.T) {
+	const src = `webrpc = v1
+
+name = rust-deprecated
+version = v1.0.0
+
+service Api
+  - Current() => (ok: bool)
+  - OldRpc() => (ok: bool)
+    + @deprecated = "Use Current instead."
+  - OldBare() => (ok: bool)
+    + @deprecated
+  - OldRest(id: string) => (ok: bool)
+    + GET /old/{id}
+    + @deprecated = "Use Current"
+  - OldStream() => stream (n: uint32)
+    + @deprecated = "No longer streamed"
+`
+	out, err := Generate(parseCSharpTestSchema(t, src), "rust", &Config{
+		TemplateOptions: map[string]any{"client": "", "server": ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		// Server trait methods
+		"    #[deprecated(note = \"Use Current instead.\")]\n    fn old_rpc(",
+		"    #[deprecated]\n    fn old_bare(",
+		"    #[deprecated(note = \"Use Current\")]\n    fn old_rest(",
+		"    #[deprecated(note = \"No longer streamed\")]\n    fn old_stream(",
+		// Client methods
+		"    #[deprecated(note = \"Use Current instead.\")]\n    pub async fn old_rpc(",
+		"    #[deprecated]\n    pub async fn old_bare(",
+		"    #[deprecated(note = \"Use Current\")]\n    pub async fn old_rest(",
+		"    #[deprecated(note = \"No longer streamed\")]\n    pub async fn old_stream(",
+		// Generated server dispatch suppresses the deprecation lint (RPC, REST, streaming)
+		"#[allow(deprecated)] <S as self::Api>::old_rpc(&self.service, &ctx).await",
+		"#[allow(deprecated)] <S as self::Api>::old_bare(&self.service, &ctx).await",
+		"#[allow(deprecated)] <S as self::Api>::old_rest(&self.service, &ctx, webrpc_args.id.unwrap_or_default()).await",
+		"#[allow(deprecated)] <S as self::Api>::old_stream(&webrpc_service, &webrpc_ctx, webrpc_stream).await",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+	// Non-deprecated method must not carry #[deprecated] or #[allow(deprecated)].
+	if strings.Contains(out.Code, "#[allow(deprecated)] <S as self::Api>::current(") {
+		t.Errorf("non-deprecated method current should not have #[allow(deprecated)]")
+	}
+}
+
 // A map keyed by an enum is read through its WebrpcShape, which refuses ""
 // next to the first member's name, wherever the map is.
 func TestRustEnumKeyedMaps(t *testing.T) {

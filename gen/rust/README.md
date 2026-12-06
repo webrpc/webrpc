@@ -96,6 +96,11 @@ one.
 A handler that panics answers `500 WebrpcServerPanic` instead of tearing down
 the connection.
 
+Methods annotated `@deprecated` get `#[deprecated(note = "...")]` (or bare
+`#[deprecated]` when the annotation has no value) on both the client and the
+server trait. Generated server dispatch carries `#[allow(deprecated)]`, so
+implementing and serving the method stays warning-free under `-D warnings`.
+
 ## Calling
 
 ```rust

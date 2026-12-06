@@ -59,8 +59,9 @@ async fn deprecated_user_endpoint() {
         user_id: 42,
         prefs: BTreeMap::from([("a".to_owned(), "1".to_owned())]),
     };
+    #[expect(deprecated)]
     let err = client().await.get_user(req).await.unwrap_err();
-    assert!(err.is(&WebrpcError::WEBRPC_BAD_REQUEST), "{err}");
+    assert!(err.is(&WebrpcError::WEBRPC_ENDPOINT), "{err}");
 }
 
 #[tokio::test]

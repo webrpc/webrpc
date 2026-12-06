@@ -275,7 +275,8 @@ webrpc_rest_text::<{{template "rustType" (dict "Type" .Scalar)}}>
 {{- $args = printf "%s, webrpc_args.%s%s" $args $f.Ident (ternary (and (ne $f.Bind "") (not $f.Optional)) ".unwrap_or_default()" "") -}}
 {{- end -}}
 {{- end -}}
-{{- $call := printf "webrpc_catch_unwind(async { <S as self::%s>::%s(&self.service, &ctx%s).await }).await?" .Service (get $mid "v") $args}}
+{{- $allow := ""}}{{- if index $method.Annotations "deprecated"}}{{- $allow = "#[allow(deprecated)] "}}{{- end}}
+{{- $call := printf "webrpc_catch_unwind(async { %s<S as self::%s>::%s(&self.service, &ctx%s).await }).await?" $allow .Service (get $mid "v") $args}}
 {{- if $bodyless}}
 {{- if $method.Outputs}}
                     let _ = {{$call}};

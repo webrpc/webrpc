@@ -164,6 +164,18 @@ impl naming::Naming for NamingApi {
         str.v = format!("{}:ok", str.v);
         Ok((s, b, opt, str))
     }
+
+    // Implementing deprecated trait methods must not warn under -D warnings.
+    async fn old_with_note(
+        &self,
+        _ctx: &naming::RequestContext,
+    ) -> Result<bool, naming::WebrpcError> {
+        Ok(true)
+    }
+
+    async fn old_bare(&self, _ctx: &naming::RequestContext) -> Result<bool, naming::WebrpcError> {
+        Ok(true)
+    }
 }
 
 fn assert_send_sync_unpin<T: Send + Sync + Unpin>() {}
@@ -419,4 +431,35 @@ async fn service_named_like_a_keyword_loopback() {
     assert_eq!(resp.status(), 200);
     let body: serde_json::Value = serde_json::from_slice(&resp.bytes().await.unwrap()).unwrap();
     assert_eq!(body, json!({"match": "pong:raw"}));
+}
+
+#[tokio::test]
+async fn deprecated_methods_warn_on_call_and_serve_cleanly() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = naming::NamingServer::new(NamingApi);
+    tokio::spawn(async move {
+        loop {
+            let Ok((io, _)) = listener.accept().await else {
+                break;
+            };
+            let svc = hyper_util::service::TowerToHyperService::new(server.clone());
+            tokio::spawn(async move {
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(hyper_util::rt::TokioIo::new(io), svc)
+                    .await;
+            });
+        }
+    });
+    let client = naming::NamingClient::new(format!("http://{addr}"), reqwest::Client::new());
+
+    // #[expect(deprecated)] fails compilation under -D warnings if the
+    // generated methods do not emit the deprecated lint.
+    #[expect(deprecated)]
+    let ok_note = client.old_with_note().await.unwrap();
+    assert!(ok_note);
+
+    #[expect(deprecated)]
+    let ok_bare = client.old_bare().await.unwrap();
+    assert!(ok_bare);
 }

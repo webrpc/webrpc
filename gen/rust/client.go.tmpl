@@ -147,6 +147,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- $isDownload := MethodHasFileDownload $method}}
 
 {{- template "rustDoc" (dict "Comments" $method.Comments "Indent" "    ")}}
+{{- template "rustDeprecated" (dict "Method" $method "Indent" "    ")}}
     pub async fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(
         &self{{template "rustParams" $method}},
     ) -> ::std::result::Result<{{if $method.StreamOutput}}{{$service.Name}}{{$method.Name}}Reader<T::ResponseBody>{{else}}{{template "rustReturnType" $method}}{{end}}, WebrpcError> {

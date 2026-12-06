@@ -52,7 +52,7 @@ impl Example for ExampleService {
         ctx: &RequestContext,
         _req: GetUserRequest,
     ) -> Result<GetUserResponse, WebrpcError> {
-        Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(format!(
+        Err(WebrpcError::WEBRPC_ENDPOINT.with_cause(format!(
             "endpoint {} has been deprecated in favor of GetUserV2",
             ctx.uri().path()
         )))

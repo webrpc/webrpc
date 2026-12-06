@@ -64,6 +64,15 @@
   {{- end -}}
 {{- end -}}
 
+{{- /* rustDeprecated prints a #[deprecated] attribute for a method annotated
+       @deprecated, indented by .Indent. */ -}}
+{{- define "rustDeprecated" -}}
+  {{- $deprecated := index .Method.Annotations "deprecated" -}}
+  {{- if $deprecated }}
+{{.Indent}}#[deprecated{{if $deprecated.Value}}(note = {{template "rustStr" $deprecated.Value}}){{end}}]
+  {{- end -}}
+{{- end -}}
+
 {{- /* checks fails generation, naming both sides, when schema names cannot
        become distinct Rust names or would collide with generated code
        (plan section 3.3, rule 5). */ -}}

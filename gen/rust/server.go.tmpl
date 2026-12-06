@@ -153,6 +153,7 @@ impl ::http_body::Body for ResponseBody {
 pub trait {{$trait}}: ::std::marker::Send + ::std::marker::Sync + 'static {
 {{- range $_, $method := $service.Methods}}
 {{- template "rustDoc" (dict "Comments" $method.Comments "Indent" "    ")}}
+{{- template "rustDeprecated" (dict "Method" $method "Indent" "    ")}}
     fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(&self, ctx: &RequestContext{{template "rustParams" $method}}{{if $method.StreamOutput}}, stream: {{$svc}}{{$method.Name}}Stream{{end}}) -> impl ::std::future::Future<Output = ::std::result::Result<{{if $method.StreamOutput}}(){{else}}{{template "rustReturnType" $method}}{{end}}, WebrpcError>> + ::std::marker::Send;
 {{- end}}
 }
@@ -396,7 +397,8 @@ async fn webrpc_catch_unwind<T>(future: impl ::std::future::Future<Output = ::st
 {{- else}}
                     webrpc_check_rpc_request(&ctx, "application/json")?;
 {{- end}}
-{{- $call := printf "webrpc_catch_unwind(async { <S as self::%s>::%s(&self.service, &ctx%s).await }).await?" $.Service (get $mid "v") $args}}
+{{- $allow := ""}}{{- if index $method.Annotations "deprecated"}}{{- $allow = "#[allow(deprecated)] "}}{{- end}}
+{{- $call := printf "webrpc_catch_unwind(async { %s<S as self::%s>::%s(&self.service, &ctx%s).await }).await?" $allow $.Service (get $mid "v") $args}}
 {{- if $method.StreamOutput}}
 {{- template "serverStreamCall" (dict "Method" $method "Service" $.Service "Svc" $.Svc "Name" (get $mid "v") "Args" $args)}}
 {{- else if MethodHasFileDownload $method}}

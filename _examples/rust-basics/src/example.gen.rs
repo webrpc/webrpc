@@ -1175,6 +1175,7 @@ pub trait Example: ::std::marker::Send + ::std::marker::Sync + 'static {
     fn ping(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
     fn status(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<bool, WebrpcError>> + ::std::marker::Send;
     fn version(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<self::Version, WebrpcError>> + ::std::marker::Send;
+    #[deprecated(note = "Use GetUserV2 instead.")]
     fn get_user(&self, ctx: &RequestContext, req: self::GetUserRequest) -> impl ::std::future::Future<Output = ::std::result::Result<self::GetUserResponse, WebrpcError>> + ::std::marker::Send;
     fn get_user_v2(&self, ctx: &RequestContext, req: self::GetUserRequest) -> impl ::std::future::Future<Output = ::std::result::Result<self::GetUserResponse, WebrpcError>> + ::std::marker::Send;
     fn find_user(&self, ctx: &RequestContext, s: self::SearchFilter) -> impl ::std::future::Future<Output = ::std::result::Result<(::std::string::String, self::User), WebrpcError>> + ::std::marker::Send;
@@ -1264,7 +1265,7 @@ impl<S: self::Example> ExampleServer<S> {
                     webrpc_check_rpc_request(&ctx, "application/json")?;
                     // A succinct request can arrive as a top-level null: decode it as the default.
                     let webrpc_req = webrpc_read_json::<_, ::std::option::Option<self::GetUserRequest>>(body, self.options.max_body_size).await?.unwrap_or_default();
-                    let webrpc_ret = webrpc_catch_unwind(async { <S as self::Example>::get_user(&self.service, &ctx, webrpc_req).await }).await?;
+                    let webrpc_ret = webrpc_catch_unwind(async { #[allow(deprecated)] <S as self::Example>::get_user(&self.service, &ctx, webrpc_req).await }).await?;
                     webrpc_to_json(&webrpc_ret).map(|body| webrpc_json_response(::http::StatusCode::OK, body))
                 }
                 .await
@@ -2067,6 +2068,7 @@ impl<T: Transport> ExampleClient<T> {
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.version)
     }
+    #[deprecated(note = "Use GetUserV2 instead.")]
     pub async fn get_user(
         &self, req: self::GetUserRequest,
     ) -> ::std::result::Result<self::GetUserResponse, WebrpcError> {
