@@ -1,0 +1,35 @@
+webrpc = v1
+
+name = files
+version = v0.1.0
+basepath = /rpc
+
+struct FileEcho
+  - name: string
+  - content: []byte
+
+struct SuccinctUploadRequest
+  - label: string
+  - count: uint32
+  - primary: file
+    + json = primaryFile
+  - optional?: file
+  - extras: []file
+
+struct SuccinctUploadResponse
+  - label: string
+  - count: uint32
+  - primary: FileEcho
+  - optional?: FileEcho
+  - extras: []FileEcho
+
+struct Wrapper
+  - tag: string
+  - doc: file
+    + json = docFile
+
+service Files
+  - UploadSuccinct(SuccinctUploadRequest) => (SuccinctUploadResponse)
+  - UploadWrapped(wrapper: Wrapper) => (tag: string, doc: FileEcho)
+  - UploadOptional(note: string, data?: file) => (note: string, file?: FileEcho)
+  - UploadOptionalList(files?: []file) => (files: []FileEcho)

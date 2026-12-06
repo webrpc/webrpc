@@ -68,26 +68,27 @@ func New{{$ServiceNameClient}}(addr string, client HTTPClient) {{$ServiceNameCli
 }
 
 {{- range $i, $method := $service.Methods -}}
+{{- $argNames := dict -}}{{- template "goArgNames" dict "Args" $method.Inputs "KeywordMap" $keywordMap "Out" $argNames -}}
 
 {{ if eq $method.StreamOutput false }}
 {{- if $method.Succinct }}
 {{- $input := index $method.Inputs 0 }}
 {{- $output := index $method.Outputs 0 }}
 
-func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context, {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}} {{template "field" dict "Name" $input.Name "Type" $input.Type "Optional" $input.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $input.Meta "Succinct" $method.Succinct}}) ({{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}, error) {
+func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context, {{get $argNames $input.Name}} {{template "field" dict "Name" $input.Name "Type" $input.Type "Optional" $input.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $input.Meta "Succinct" $method.Succinct}}) ({{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}, error) {
 	{{- if MethodHasFileDownload $method }}
 	{{- if MethodHasFileUpload $method }}
 	parts := []filePart{}
 	{{- range $_, $part := MethodFileParts $method }}
 	{{- if $part.Repeated }}
-	parts = append(parts, filePart{name: "{{$part.PartName}}", files: {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}.{{$part.FieldName}}})
+	parts = append(parts, filePart{name: "{{$part.PartName}}", files: {{get $argNames $input.Name}}.{{$part.FieldName}}})
 	{{- else }}
-	parts = append(parts, filePart{name: "{{$part.PartName}}", files: []*{{$typePrefix}}WebrpcFile{ {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}.{{$part.FieldName}} }})
+	parts = append(parts, filePart{name: "{{$part.PartName}}", files: []*{{$typePrefix}}WebrpcFile{ {{get $argNames $input.Name}}.{{$part.FieldName}} }})
 	{{- end }}
 	{{- end }}
-	resp, err := doHTTPUploadRequestRaw(ctx, c.client, c.urls[{{$i}}], {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}, parts, nil)
+	resp, err := doHTTPUploadRequestRaw(ctx, c.client, c.urls[{{$i}}], {{get $argNames $input.Name}}, parts, nil)
 	{{- else }}
-	resp, err := doHTTPRequestRaw(ctx, c.client, c.urls[{{$i}}], {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}, nil)
+	resp, err := doHTTPRequestRaw(ctx, c.client, c.urls[{{$i}}], {{get $argNames $input.Name}}, nil)
 	{{- end }}
 	if err != nil {
 		if resp != nil {
@@ -103,18 +104,17 @@ func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context, {{$input.
 	parts := []filePart{}
 	{{- range $_, $part := MethodFileParts $method }}
 	{{- if $part.Repeated }}
-	parts = append(parts, filePart{name: "{{$part.PartName}}", files: {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}.{{$part.FieldName}}})
+	parts = append(parts, filePart{name: "{{$part.PartName}}", files: {{get $argNames $input.Name}}.{{$part.FieldName}}})
 	{{- else }}
-	parts = append(parts, filePart{name: "{{$part.PartName}}", files: []*{{$typePrefix}}WebrpcFile{ {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}.{{$part.FieldName}} }})
+	parts = append(parts, filePart{name: "{{$part.PartName}}", files: []*{{$typePrefix}}WebrpcFile{ {{get $argNames $input.Name}}.{{$part.FieldName}} }})
 	{{- end }}
 	{{- end }}
-	err := doHTTPUploadRequest(ctx, c.client, c.urls[{{$i}}], {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}, parts, &out)
+	err := doHTTPUploadRequest(ctx, c.client, c.urls[{{$i}}], {{get $argNames $input.Name}}, parts, &out)
 	{{- else }}
 	{{- if MethodHasRoute $method }}
-	{{- $inKw := "" }}{{ if index $keywordMap $input.Name }}{{ $inKw = "_" }}{{ end }}
-	{{- template "clientRestCall" dict "Method" $method "KeywordMap" $keywordMap "Json" $json "In" (printf "%s%s" $input.Name $inKw) "Out" "&out" }}
+	{{- template "clientRestCall" dict "Method" $method "ArgNames" $argNames "Json" $json "In" (get $argNames $input.Name) "Out" "&out" }}
 	{{- else }}
-	err := doHTTPRequest(ctx, c.client, c.urls[{{$i}}], {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}, &out)
+	err := doHTTPRequest(ctx, c.client, c.urls[{{$i}}], {{get $argNames $input.Name}}, &out)
 	{{- end }}
 	{{- end }}
 	return out, err
@@ -122,7 +122,7 @@ func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context, {{$input.
 }
 {{- else }}
 
-func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context{{range $_, $input := $method.Inputs}}, {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}} {{template "field" dict "Name" $input.Name "Type" $input.Type "Optional" $input.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $input.Meta "Succinct" $method.Succinct}}{{end}}) {{if len $method.Outputs}}({{end}}{{range $i, $output := $method.Outputs}}{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{if lt $i (len $method.Outputs)}}, {{end}}{{end}}error{{if len $method.Outputs}}){{end}} {
+func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context{{range $_, $input := $method.Inputs}}, {{get $argNames $input.Name}} {{template "field" dict "Name" $input.Name "Type" $input.Type "Optional" $input.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $input.Meta "Succinct" $method.Succinct}}{{end}}) {{if len $method.Outputs}}({{end}}{{range $i, $output := $method.Outputs}}{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{if lt $i (len $method.Outputs)}}, {{end}}{{end}}error{{if len $method.Outputs}}){{end}} {
 	{{- $inputVar := "nil" -}}
 	{{- $outputVar := "nil" -}}
 	{{- if $method.Inputs | len }}
@@ -131,7 +131,7 @@ func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context{{range $_,
 	{{- range $i, $input := $method.Inputs}}
 		Arg{{$i}} {{template "field" dict "Name" $input.Name "Type" $input.Type "Optional" $input.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $input.Meta "JsonTags" true}}
 	{{- end}}
-	}{ {{- range $i, $input := $method.Inputs}}{{if gt $i 0}}, {{end}}{{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}{{end}}}{{ "\n" }}
+	}{ {{- range $i, $input := $method.Inputs}}{{if gt $i 0}}, {{end}}{{get $argNames $input.Name}}{{end}}}{{ "\n" }}
 	{{- end}}
 	{{- if and ($method.Outputs | len) (not (MethodHasFileDownload $method))}}
 	{{- $outputVar = "&out"}}
@@ -146,16 +146,16 @@ func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context{{range $_,
 	{{- range $_, $part := MethodFileParts $method }}
 	{{- if eq $part.FieldName "" }}
 	{{- if $part.Repeated }}
-	parts = append(parts, filePart{name: "{{$part.PartName}}", files: {{$part.ArgName}}{{if index $keywordMap $part.ArgName}}_{{end}}})
+	parts = append(parts, filePart{name: "{{$part.PartName}}", files: {{get $argNames $part.ArgName}}})
 	{{- else }}
-	parts = append(parts, filePart{name: "{{$part.PartName}}", files: []*{{$typePrefix}}WebrpcFile{ {{$part.ArgName}}{{if index $keywordMap $part.ArgName}}_{{end}} }})
+	parts = append(parts, filePart{name: "{{$part.PartName}}", files: []*{{$typePrefix}}WebrpcFile{ {{get $argNames $part.ArgName}} }})
 	{{- end }}
 	{{- else }}
-	if {{$part.ArgName}}{{if index $keywordMap $part.ArgName}}_{{end}} != nil {
+	if {{get $argNames $part.ArgName}} != nil {
 		{{- if $part.Repeated }}
-		parts = append(parts, filePart{name: "{{$part.PartName}}", files: {{$part.ArgName}}{{if index $keywordMap $part.ArgName}}_{{end}}.{{$part.FieldName}}})
+		parts = append(parts, filePart{name: "{{$part.PartName}}", files: {{get $argNames $part.ArgName}}.{{$part.FieldName}}})
 		{{- else }}
-		parts = append(parts, filePart{name: "{{$part.PartName}}", files: []*{{$typePrefix}}WebrpcFile{ {{$part.ArgName}}{{if index $keywordMap $part.ArgName}}_{{end}}.{{$part.FieldName}} }})
+		parts = append(parts, filePart{name: "{{$part.PartName}}", files: []*{{$typePrefix}}WebrpcFile{ {{get $argNames $part.ArgName}}.{{$part.FieldName}} }})
 		{{- end }}
 	}
 	{{- end }}
@@ -187,7 +187,7 @@ func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context{{range $_,
 	return fileFromResponse(resp), nil
 	{{- else }}
 	{{- if MethodHasRoute $method }}
-	{{- template "clientRestCall" dict "Method" $method "KeywordMap" $keywordMap "Json" $json "In" $inputVar "Out" $outputVar }}
+	{{- template "clientRestCall" dict "Method" $method "ArgNames" $argNames "Json" $json "In" $inputVar "Out" $outputVar }}
 	{{- else }}
 	err := doHTTPRequest(ctx, c.client, c.urls[{{$i}}], {{$inputVar}}, {{$outputVar}})
 	{{- end }}
@@ -199,18 +199,18 @@ func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context{{range $_,
 
 {{- else }}
 
-func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context{{range $_, $input := $method.Inputs}}, {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}} {{template "field" dict "Name" $input.Name "Type" $input.Type "Optional" $input.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $input.Meta "Succinct" $method.Succinct}}{{end}}) ({{$method.Name}}StreamReader, error) {
+func (c *{{$serviceNameClient}}) {{$method.Name}}(ctx context.Context{{range $_, $input := $method.Inputs}}, {{get $argNames $input.Name}} {{template "field" dict "Name" $input.Name "Type" $input.Type "Optional" $input.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $input.Meta "Succinct" $method.Succinct}}{{end}}) ({{$method.Name}}StreamReader, error) {
 	{{- $inputVar := "nil" -}}
 	{{- if $method.Inputs | len }}
 	{{- if $method.Succinct }}
-	{{- $inputVar = (index $method.Inputs 0).Name -}}
+	{{- $inputVar = get $argNames (index $method.Inputs 0).Name -}}
 	{{- else }}
 	{{- $inputVar = "in"}}
 	in := struct {
 	{{- range $i, $input := $method.Inputs}}
 		Arg{{$i}} {{template "field" dict "Name" $input.Name "Type" $input.Type "Optional" $input.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $input.Meta "JsonTags" true}}
 	{{- end}}
-	}{ {{- range $i, $input := $method.Inputs}}{{if gt $i 0}}, {{end}}{{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}}{{end}}}{{ "\n" }}
+	}{ {{- range $i, $input := $method.Inputs}}{{if gt $i 0}}, {{end}}{{get $argNames $input.Name}}{{end}}}{{ "\n" }}
 	{{- end}}
 	{{- end}}
 	resp, err := doHTTPRequestRaw(ctx, c.client, c.urls[{{$i}}], {{$inputVar}}, nil)
@@ -347,7 +347,7 @@ func NewClient(addr string, client HTTPClient) *Client {
 
 {{- define "clientRestCall"}}
 {{- $method := .Method }}
-{{- $keywordMap := .KeywordMap }}
+{{- $argNames := .ArgNames }}
 {{- $route := MethodCanonicalRoute $method }}
 {{- $routePath := RoutePath $route }}
 var ub restURL
@@ -355,8 +355,7 @@ var ub restURL
 {{- $expr := "" }}
 {{- $matchCustom := "" }}
 {{- if $method.Succinct }}
-{{- $inKw := "" }}{{ if index $keywordMap (index $method.Inputs 0).Name }}{{ $inKw = "_" }}{{ end }}
-{{- $inName := printf "%s%s" (index $method.Inputs 0).Name $inKw }}
+{{- $inName := get $argNames (index $method.Inputs 0).Name }}
 {{- range $_, $f := (index $method.Inputs 0).Type.Struct.Type.Fields }}
 {{- $jn := $f.Name }}
 {{- $gn := firstLetterToUpper $f.Name }}
@@ -372,8 +371,7 @@ var ub restURL
 {{- else }}
 {{- range $_, $in := $method.Inputs }}
 {{- if eq $in.Name $param.Name }}
-{{- $argKw := "" }}{{ if index $keywordMap $in.Name }}{{ $argKw = "_" }}{{ end }}
-{{- $expr = printf "%s%s" $in.Name $argKw }}
+{{- $expr = get $argNames $in.Name }}
 {{- range $_, $meta := $in.Meta }}{{ if exists $meta "go.field.type" }}{{ $matchCustom = get $meta "go.field.type" }}{{ end }}{{ end }}
 {{- end }}
 {{- end }}

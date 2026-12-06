@@ -62,10 +62,13 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 		return fmt.Errorf("schema error: type must be one of 'enum', 'struct', or 'alias' for '%s'", typName)
 	}
 
-	// For aliases, validate the underlying type is set and return early
+	// For aliases, parse the underlying type if unresolved (e.g. from JSON) and return early
 	if t.Kind == TypeKind_Alias {
 		if t.Type == nil {
 			return fmt.Errorf("schema error: alias '%s' must have an underlying type", typName)
+		}
+		if t.Type.Type == T_Unknown {
+			return t.Type.Parse(schema)
 		}
 		return nil
 	}

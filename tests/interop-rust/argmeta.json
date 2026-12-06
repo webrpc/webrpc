@@ -1,0 +1,115 @@
+{
+  "webrpc": "v1",
+  "name": "argmeta",
+  "version": "v0.1.0",
+  "basepath": "/rpc/",
+  "types": [
+    {
+      "kind": "struct",
+      "name": "Pair",
+      "fields": [
+        {
+          "name": "a",
+          "type": "string"
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "services": [
+    {
+      "name": "ArgMeta",
+      "methods": [
+        {
+          "name": "Rename",
+          "annotations": {},
+          "comments": [],
+          "inputs": [
+            {
+              "name": "userId",
+              "type": "uint64",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "user_id"
+                }
+              ]
+            },
+            {
+              "name": "note",
+              "type": "string",
+              "optional": true,
+              "meta": [
+                {
+                  "json": "n"
+                }
+              ]
+            },
+            {
+              "name": "pair",
+              "type": "Pair",
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "name": "displayName",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "display_name"
+                }
+              ]
+            },
+            {
+              "name": "count",
+              "type": "uint32",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "c"
+                }
+              ]
+            },
+            {
+              "name": "pair",
+              "type": "Pair",
+              "optional": false
+            }
+          ]
+        },
+        {
+          "name": "One",
+          "annotations": {},
+          "comments": [],
+          "inputs": [
+            {
+              "name": "firstName",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "first_name"
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "name": "fullName",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "full_name"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "comments": []
+    }
+  ]
+}

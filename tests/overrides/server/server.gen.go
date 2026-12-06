@@ -179,19 +179,19 @@ func (s *restOverridesService) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			s.restIndex(w, r)
 		default:
 			if restTail, ok := strings.CutSuffix(path, "/half"); ok {
-				if factor, ok := restSeg1(restTail, "/scale/"); ok {
-					r.SetPathValue("factor", factor)
+				if p0, ok := restSeg1(restTail, "/scale/"); ok {
+					r.SetPathValue("factor", p0)
 					s.restScaleGet(w, r)
 					return
 				}
 			}
-			if lbl, ok := restSeg1(path, "/by/"); ok {
-				r.SetPathValue("lbl", lbl)
+			if p0, ok := restSeg1(path, "/by/"); ok {
+				r.SetPathValue("lbl", p0)
 				s.restSearch(w, r)
 				return
 			}
-			if factor, ok := restSeg1(path, "/scale/"); ok {
-				r.SetPathValue("factor", factor)
+			if p0, ok := restSeg1(path, "/scale/"); ok {
+				r.SetPathValue("factor", p0)
 				s.restScale(w, r)
 				return
 			}
