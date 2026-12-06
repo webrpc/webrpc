@@ -1,36 +1,38 @@
-import { beforeEach, test, expect, vi } from "vitest";
+import { afterEach, test, expect, vi } from "vitest";
 
 import {
   WebrpcError,
   Chat,
-  SubscribeMessagesReturn,
+  Fetch,
+  SubscribeMessagesResponse,
   Message,
   WebrpcServerPanicError,
-  WebrpcRequestFailedError,
   WebrpcStreamLostError,
-} from "../src/rpc";
+} from "../src/rpc.gen";
 
 const data = [
   {
     id: 1,
+    username: "John",
     text: "Hello",
-    authorName: "John",
-    createdAt: new Date().toDateString(),
+    createdAt: new Date().toISOString(),
   },
   {
     id: 2,
+    username: "Joe",
     text: "Hi",
-    authorName: "Joe",
-    createdAt: new Date().toDateString(),
+    createdAt: new Date().toISOString(),
   },
   {
     id: 3,
+    username: "John",
     text: "How are you?",
-    authorName: "John",
-    createdAt: new Date().toDateString(),
+    createdAt: new Date().toISOString(),
   },
 ] satisfies Message[];
 
+// createMockFetch returns a fetch that answers with an NDJSON stream of data,
+// one {"message": ...} line per item, or with body and status when given.
 function createMockFetch(
   {
     status,
@@ -39,7 +41,7 @@ function createMockFetch(
     closeStream,
   }: {
     status?: number;
-    body?: any;
+    body?: BodyInit;
     errorAfter?: number;
     closeStream?: boolean;
   } = {
@@ -48,8 +50,8 @@ function createMockFetch(
     errorAfter: undefined,
     closeStream: true,
   }
-) {
-  return function mockFetch(input: RequestInfo | URL, init?: RequestInit) {
+): Fetch {
+  return function mockFetch() {
     const stream = new ReadableStream({
       start(controller) {
         data.forEach((item) => {
@@ -61,7 +63,7 @@ function createMockFetch(
 
         if (errorAfter) {
           setTimeout(() => {
-            controller.error();
+            controller.error(new Error("connection reset"));
           }, errorAfter);
         } else if (closeStream) {
           controller.close();
@@ -69,10 +71,8 @@ function createMockFetch(
       },
     });
 
-    body = body || stream;
-
     return Promise.resolve(
-      new Response(body, {
+      new Response(body ?? stream, {
         status,
         headers: {
           "Content-Type": "application/x-ndjson",
@@ -82,104 +82,89 @@ function createMockFetch(
   };
 }
 
-let onMessage = (msg: any) => {};
-let onError = (err: WebrpcError) => {};
+const req = { username: "John" };
+const onMessage = () => {};
+const onError = () => {};
 
-beforeEach(() => {
-  onMessage = (msg: any) => {};
-  onError = (err: WebrpcError) => {};
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 test("call onOpen right before opening stream", async () => {
-  const mockFetch = createMockFetch();
-  const api = new Chat("", mockFetch);
+  const api = new Chat("", createMockFetch());
 
   const onOpen = vi.fn();
-  await api.subscribeMessages(
-    { serverTimeoutSec: 10 },
-    { onOpen, onMessage, onError }
-  );
+  await api.subscribeMessages(req, { onOpen, onMessage, onError }).closed;
 
   expect(onOpen).toHaveBeenCalled();
 });
 
 test("call onMessage with correct data", async () => {
-  const mockFetch = createMockFetch();
-  const api = new Chat("", mockFetch);
+  const api = new Chat("", createMockFetch());
 
-  let messages: Message[] = [];
-  const onMessage = (msg: SubscribeMessagesReturn) => {
+  const messages: Message[] = [];
+  const onMessage = (msg: SubscribeMessagesResponse) => {
     messages.push(msg.message);
   };
-  await api.subscribeMessages({ serverTimeoutSec: 10 }, { onMessage, onError });
+  await api.subscribeMessages(req, { onMessage, onError }).closed;
 
   expect(messages).toEqual(data);
 });
 
 test("call onClose when stream is done", async () => {
-  const mockFetch = createMockFetch();
-  const api = new Chat("", mockFetch);
+  const api = new Chat("", createMockFetch());
 
   const onClose = vi.fn();
-
-  await api.subscribeMessages(
-    { serverTimeoutSec: 10 },
-    { onMessage, onError, onClose }
-  );
+  await api.subscribeMessages(req, { onMessage, onError, onClose }).closed;
 
   expect(onClose).toHaveBeenCalled();
 });
 
 test("call onError with WebrpcServerPanicError on server panic", async () => {
-  const mockFetch = createMockFetch({
-    status: 500,
-    body: JSON.stringify({ code: -6 }),
-  });
+  const api = new Chat(
+    "",
+    createMockFetch({ status: 500, body: JSON.stringify({ code: -6 }) })
+  );
 
-  const api = new Chat("", mockFetch);
   let error: WebrpcError | undefined;
-
   const onError = (err: WebrpcError) => {
     error = err;
   };
+  await api.subscribeMessages(req, { onMessage, onError }).closed;
 
-  await api.subscribeMessages({ serverTimeoutSec: 10 }, { onMessage, onError });
-
-  expect(error).toEqual(new WebrpcServerPanicError());
+  expect(error).toBeInstanceOf(WebrpcServerPanicError);
 });
 
 test("call onError with WebrpcStreamLostError on stream error", async () => {
-  const mockFetch = createMockFetch({ errorAfter: 100 });
-  const api = new Chat("", mockFetch);
-  let error: WebrpcError | undefined;
+  const api = new Chat("", createMockFetch({ errorAfter: 100 }));
 
+  let error: WebrpcError | undefined;
   const onError = (err: WebrpcError) => {
     error = err;
   };
+  await api.subscribeMessages(req, { onMessage, onError }).closed;
 
-  await api.subscribeMessages({ serverTimeoutSec: 10 }, { onMessage, onError });
-
-  expect(error).toEqual(new WebrpcStreamLostError());
+  expect(error).toBeInstanceOf(WebrpcStreamLostError);
 });
 
-test(
-  "call onError with WebrpcStreamLostError on stream timeout",
-  async () => {
-    const mockFetch = createMockFetch({ closeStream: false });
-    const api = new Chat("", mockFetch);
-    let error: WebrpcError | undefined;
+test("call onError with WebrpcStreamLostError on stream timeout", async () => {
+  // The client gives up on a stream after 11s without data or a heartbeat.
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  const api = new Chat("", createMockFetch({ closeStream: false }));
 
-    const onError = (err: WebrpcError) => {
-      console.log("onError()", err);
-      error = err;
-    };
+  let received = 0;
+  const onMessage = () => {
+    received++;
+  };
+  let error: WebrpcError | undefined;
+  const onError = (err: WebrpcError) => {
+    error = err;
+  };
+  const { closed } = api.subscribeMessages(req, { onMessage, onError });
 
-    await api.subscribeMessages(
-      { serverTimeoutSec: 10 },
-      { onMessage, onError }
-    );
+  await vi.waitFor(() => expect(received).toBe(data.length));
+  vi.advanceTimersByTime(22 * 1000);
+  await closed;
 
-    expect(error).toEqual(new WebrpcStreamLostError());
-  },
-  20 * 1000
-);
+  expect(error).toBeInstanceOf(WebrpcStreamLostError);
+});
