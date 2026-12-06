@@ -119,6 +119,13 @@ mod snippets {
         axum::serve(listener, app).await
     }
 
+    // README "axum": fallback mounting for services with REST routes.
+    fn serve_axum_fallback() {
+        let server = ExampleServer::new(MyService);
+        let app = axum::Router::new().fallback_service(server);
+        let _: axum::Router = app;
+    }
+
     // README "Request size and middleware", SKILL "Options".
     fn options() -> axum::Router {
         let options = ServerOptions::default()
