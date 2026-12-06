@@ -26,7 +26,9 @@ mod example;
 
 Generated code requires Rust 1.88+ and edition 2024. See
 [`_examples/rust-basics`](../../_examples/rust-basics) for a complete server
-and client.
+and client. The snippets below use its schema, and
+`_examples/rust-basics/tests/doc_snippets.rs` compiles them; a snippet marked
+`sketch` is partial or needs another schema or crate.
 
 ## Options
 
@@ -109,6 +111,7 @@ implementing and serving the method stays warning-free under `-D warnings`.
 
 ```rust
 let client = example::ExampleClient::new("http://localhost:4242", reqwest::Client::new());
+let req = example::GetUserRequest { user_id: 1, ..Default::default() };
 match client.get_user_v2(&req).await {
     Ok(resp) => println!("{}", resp.user.username),
     Err(err) if err.is(&example::WebrpcError::USER_NOT_FOUND) => println!("no such user"),
@@ -153,7 +156,7 @@ impl Transport for WithToken {
 ## Serving
 
 ```rust
-use example::{Example, ExampleServer, GetUserRequest, GetUserResponse, RequestContext, WebrpcError};
+use example::{Example, ExampleServer, GetUserRequest, GetUserResponse, RequestContext, User, WebrpcError};
 
 struct MyService;
 
@@ -163,12 +166,14 @@ impl Example for MyService {
     }
 
     async fn get_user_v2(&self, _ctx: &RequestContext, req: GetUserRequest) -> Result<GetUserResponse, WebrpcError> {
-        let user = self.find(req.user_id).ok_or_else(|| {
-            WebrpcError::USER_NOT_FOUND.with_cause(format!("no user {}", req.user_id))
-        })?;
-        Ok(GetUserResponse { user, ..GetUserResponse::default() })
+        if req.user_id == 911 {
+            return Err(WebrpcError::USER_NOT_FOUND.with_cause(format!("no user {}", req.user_id)));
+        }
+        let user = User { id: req.user_id, ..Default::default() };
+        Ok(GetUserResponse { user, ..Default::default() })
     }
-    // ...
+
+    // sketch: the trait's other methods go here too.
 }
 ```
 
@@ -183,7 +188,7 @@ or as a fallback when routes leave the prefix.
 
 ```rust
 let server = ExampleServer::new(MyService);
-let app = axum::Router::new().route_service("/rpc/Example/{*method}", server);
+let app = axum::Router::new().route_service("/v1/Example/{*method}", server);
 let listener = tokio::net::TcpListener::bind("127.0.0.1:4242").await?;
 axum::serve(listener, app).await
 ```
@@ -194,6 +199,7 @@ With `hyper` (features `server`, `http1`) and `hyper-util` (features
 `tokio`, `service`):
 
 ```rust
+// sketch: needs hyper and hyper-util, which rust-basics does not use.
 use hyper_util::rt::TokioIo;
 use hyper_util::service::TowerToHyperService;
 
@@ -217,6 +223,7 @@ actix-web 4 uses `http` 0.2 types and a request body that is not `Send`,
 so it needs a bridge that rebuilds the request and buffers its body:
 
 ```rust
+// sketch: needs actix-web, which rust-basics does not use.
 use actix_web::{App, HttpRequest, HttpResponse, HttpServer, web};
 use http_body_util::{BodyDataStream, Full};
 
@@ -261,8 +268,8 @@ fn ctx() -> RequestContext {
 
 #[tokio::test]
 async fn unknown_user() {
-    let req = GetUserRequest { user_id: 911, ..GetUserRequest::default() };
-    let err = MyService::default().get_user_v2(&ctx(), req).await.unwrap_err();
+    let req = GetUserRequest { user_id: 911, ..Default::default() };
+    let err = MyService.get_user_v2(&ctx(), req).await.unwrap_err();
     assert!(err.is(&WebrpcError::USER_NOT_FOUND));
 }
 ```
@@ -274,9 +281,17 @@ calls the server over HTTP in `tests/example.rs`.
 ### Request size and middleware
 
 The server reads at most `ServerOptions::max_body_size` bytes of a request
-body (32 MiB by default) and answers `400 WebrpcBadRequest` beyond that:
-`ExampleServer::new(service).with_options(ServerOptions::default().max_body_size(64 << 20))`. It is
-the only setting that raises the limit: axum's `DefaultBodyLimit` applies to
+body (32 MiB by default) and answers `400 WebrpcBadRequest` beyond that. Set it,
+and the error hook, with `ServerOptions`:
+
+```rust
+let options = ServerOptions::default()
+    .max_body_size(64 << 20)
+    .on_error(|ctx, err| eprintln!("{} {}: {err}", ctx.method(), ctx.uri().path()));
+let server = ExampleServer::new(MyService).with_options(options);
+```
+
+`max_body_size` is the only setting that raises the limit: axum's `DefaultBodyLimit` applies to
 axum extractors, not to this service. A method without inputs never reads the
 body unless a REST route gives it one, so the limit bounds what the server
 reads, not what a peer may send.
@@ -285,6 +300,7 @@ To refuse large or slow requests outright, put tower middleware in front of
 the service, for example with `tower-http` (features `limit`, `timeout`):
 
 ```rust
+// sketch: needs tower-http, which rust-basics does not use.
 let app = axum::Router::new()
     .route_service("/rpc/Example/{*method}", server)
     .layer(tower_http::limit::RequestBodyLimitLayer::new(1 << 20))
@@ -301,21 +317,30 @@ a read error, a `400 WebrpcBadRequest`.
 ### File uploads and downloads
 
 ```rust
-// Client: an argument holding a file is passed by value.
+// An argument holding a file is passed by value.
+let png = std::fs::read("me.png")?;
 let avatar = WebrpcFile::from_bytes(png).with_name("me.png").with_content_type("image/png");
 client.upload_avatar(UploadAvatarRequest { user_id: 7, avatar }).await?;
 let file = client.download_avatar(&DownloadAvatarRequest { user_id: 7 }).await?;
 let data = file.body.bytes().await?;
+println!("{} bytes of {:?}", data.len(), file.content_type);
+```
 
-// Server: read an upload to its end, return a download.
-async fn upload_avatar(&self, _ctx: &RequestContext, req: UploadAvatarRequest) -> Result<UploadAvatarResponse, WebrpcError> {
-    let data = req.avatar.body.bytes().await.map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(err.to_string()))?;
-    Ok(UploadAvatarResponse { size: data.len() as u64 })
-}
+```rust
+impl Example for MyService {
+    // Read an upload to its end before using it.
+    async fn upload_avatar(&self, _ctx: &RequestContext, req: UploadAvatarRequest) -> Result<UploadAvatarResponse, WebrpcError> {
+        let data = req.avatar.body.bytes().await.map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(err))?;
+        Ok(UploadAvatarResponse { size: data.len() as u64 })
+    }
 
-async fn download_avatar(&self, _ctx: &RequestContext, req: DownloadAvatarRequest) -> Result<WebrpcFile, WebrpcError> {
-    let data: bytes::Bytes = self.avatar(req.user_id)?;
-    Ok(WebrpcFile::from_bytes(data).with_content_type("image/png"))
+    async fn download_avatar(&self, _ctx: &RequestContext, req: DownloadAvatarRequest) -> Result<WebrpcFile, WebrpcError> {
+        let data = std::fs::read(format!("avatars/{}.png", req.user_id))
+            .map_err(|err| WebrpcError::USER_NOT_FOUND.with_cause(err))?;
+        Ok(WebrpcFile::from_bytes(data).with_content_type("image/png"))
+    }
+
+    // sketch: the trait's other methods go here too.
 }
 ```
 
@@ -372,6 +397,7 @@ A route that declares one success code answers with it. On a route that
 declares several (`+ success 200|201`), the handler picks one:
 
 ```rust
+// sketch: a method with `+ success 200|201` routes, which rust-basics does not have.
 async fn upsert_item(&self, ctx: &RequestContext, item: Item) -> Result<Item, WebrpcError> {
     if self.insert(&item) {
         ctx.set_status(http::StatusCode::CREATED);
@@ -399,6 +425,7 @@ last argument, `<Service><Method>Writer`, and returns once it has sent
 everything. `send` borrows its arguments as client methods do:
 
 ```rust
+// sketch: from tests/interop-rust/stream.ridl; rust-basics has no streams.
 async fn countdown(&self, _ctx: &RequestContext, from: u32, mut stream: StreamCountdownWriter) -> Result<(), WebrpcError> {
     for n in (1..=from).rev() {
         stream.send(n, Utc::now()).await?;
@@ -421,6 +448,7 @@ fails only when the item does not serialize (`WebrpcBadResponse`), or with
 Keep-alive lines need a timer from your runtime:
 
 ```rust
+// sketch: for a schema with streaming methods.
 let options = ServerOptions::default().keep_alive(KeepAlive::new(Duration::from_secs(10), tokio::time::sleep));
 ```
 
@@ -432,6 +460,7 @@ On the client, a streaming method returns
 status or transport failure returns an error from the call itself:
 
 ```rust
+// sketch: from tests/interop-rust/stream.ridl.
 let mut reader = client.countdown(3).await?;
 while let Some(item) = reader.next().await {
     let (n, at) = item?;
