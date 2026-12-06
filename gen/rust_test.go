@@ -1089,6 +1089,51 @@ service S2
 	}
 }
 
+func TestRustServerNoTower(t *testing.T) {
+	const src = `webrpc = v1
+
+name = rust-no-tower
+version = v1.0.0
+
+service Api
+  - Ping() => (ok: bool)
+  - GetItem(id: string) => (name: string)
+      + GET /items/{id}
+  - Upload(data: file) => (data: file)
+  - Watch() => stream (n: uint32)
+`
+	withTower, err := Generate(parseCSharpTestSchema(t, src), "rust", &Config{
+		TemplateOptions: map[string]any{"server": ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"// tower-service = \"0.3\"\n",
+		"impl<S, B> ::tower_service::Service<::http::Request<B>> for ApiServer<S>",
+		"pub async fn handle<B>(&self, request: ::http::Request<B>) -> ::http::Response<ResponseBody>",
+	} {
+		if !strings.Contains(withTower.Code, want) {
+			t.Errorf("default -server output does not contain:\n%s", want)
+		}
+	}
+
+	noTower, err := Generate(parseCSharpTestSchema(t, src), "rust", &Config{
+		TemplateOptions: map[string]any{"server": "", "tower": "false"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(noTower.Code, "pub async fn handle<B>(&self, request: ::http::Request<B>) -> ::http::Response<ResponseBody>") {
+		t.Errorf("-tower=false output missing handle()")
+	}
+	for _, unwanted := range []string{"tower_service", "tower-service"} {
+		if strings.Contains(noTower.Code, unwanted) {
+			t.Errorf("-tower=false output must not contain %q", unwanted)
+		}
+	}
+}
+
 // A map keyed by an enum is read through its WebrpcShape, which refuses ""
 // next to the first member's name, wherever the map is.
 func TestRustEnumKeyedMaps(t *testing.T) {

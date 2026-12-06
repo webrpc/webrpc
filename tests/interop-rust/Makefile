@@ -33,6 +33,7 @@ generate-wire: build
 	webrpc-gen -schema=./enum-map-shapes.json -target=rust -client -server -reqwest=false -out=./src/enum_map_shapes.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -out=./crates/types-only/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -server -out=./crates/server-only/src/wire.gen.rs
+	webrpc-gen -schema=./wire.ridl -target=rust -server -tower=false -out=./crates/server-no-tower/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -client -reqwest=false -out=./crates/client-custom/src/wire.gen.rs
 
 test: build

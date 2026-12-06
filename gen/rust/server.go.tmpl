@@ -240,7 +240,7 @@ pub trait {{$trait}}: ::std::marker::Send + ::std::marker::Sync + 'static {
 {{- end}}
 {{- end}}
 
-/// Serves `{{$svc}}` on any HTTP server: a tower `Service` over `http` types.
+/// Serves `{{$svc}}` on any HTTP server{{if $.Opts.tower}}: a tower `Service` over `http` types.{{else}} over `http` types via `handle`.{{end}}
 pub struct {{$svc}}Server<S> {
     service: ::std::sync::Arc<S>,
     options: ::std::sync::Arc<ServerOptions>,
@@ -327,6 +327,7 @@ impl<S: self::{{$trait}}> {{$svc}}Server<S> {
         }
     }
 }
+{{- if $.Opts.tower}}
 
 impl<S, B> ::tower_service::Service<::http::Request<B>> for {{$svc}}Server<S>
 where
@@ -347,6 +348,7 @@ where
         ::std::boxed::Box::pin(async move { ::std::result::Result::Ok(server.handle(request).await) })
     }
 }
+{{- end}}
 {{- end}}
 
 // Steps 1 to 4 of a request: the method, then the media type of the body.

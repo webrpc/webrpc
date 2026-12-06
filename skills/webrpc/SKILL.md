@@ -154,6 +154,7 @@ axum::serve(listener, app).await
       .on_error(|ctx, err| eprintln!("{} {}: {err}", ctx.method(), ctx.uri().path()));
   let server = ExampleServer::new(MyService).with_options(options);
   ```
+- Without tower (`-tower=false`): drops `tower-service`; call `server.handle(req).await` from hyper or any framework.
 - Unit-test a method without a server:
   ```rust
   fn ctx() -> RequestContext {

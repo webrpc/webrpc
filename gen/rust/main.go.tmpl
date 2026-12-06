@@ -5,6 +5,7 @@
 {{- set $opts "client" (ternary (in .Opts.client "" "true") true false) -}}
 {{- set $opts "server" (ternary (in .Opts.server "" "true") true false) -}}
 {{- set $opts "reqwest" (ternary (eq (default .Opts.reqwest "true") "false") false true) -}}
+{{- set $opts "tower" (ternary (eq (default .Opts.tower "true") "false") false true) -}}
 {{- set $opts "webrpcHeader" (ternary (eq (default .Opts.webrpcHeader "true") "false") false true) -}}
 
 {{- /* Print help on -help. */ -}}
@@ -88,7 +89,7 @@
 // http-body = "1"
 // http-body-util = "0.1"
 {{- end}}
-{{- if $opts.server}}
+{{- if and $opts.server $opts.tower}}
 // tower-service = "0.3"
 {{- end}}
 {{- if and $opts.server $upload}}

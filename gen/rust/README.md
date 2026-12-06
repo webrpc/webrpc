@@ -37,6 +37,7 @@ and client. The snippets below use its schema, and
 | `-client` | generate the clients and the `Transport` trait | unset |
 | `-server` | generate the service traits and their tower `Service` servers | unset |
 | `-reqwest=false` | omit the `reqwest` transport of the client | `true` |
+| `-tower=false` | omit the `tower_service::Service` impl on generated servers | `true` |
 | `-webrpcHeader=false` | the client does not send the `Webrpc` header | `true` |
 
 ## Dependencies
@@ -50,7 +51,7 @@ the schema and options:
 | `serde_json = { version = "1", features = ["float_roundtrip"] }` | always |
 | `chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }` | the schema uses `timestamp` |
 | `bytes = "1"`, `http = "1"`, `http-body = "1"`, `http-body-util = "0.1"` | `-server` or `-client`, or the schema uses `file` |
-| `tower-service = "0.3"` | `-server` |
+| `tower-service = "0.3"` | `-server` without `-tower=false` |
 | `multer = "3"`, `futures-core = "0.3"` | `-server` and a method uploads a file |
 | `futures-channel = "0.3"`, `futures-core = "0.3"` | `-server` and a method streams |
 | `futures-core = "0.3"` | `-client` and a method streams |
@@ -75,9 +76,9 @@ one.
     methods take a `<Service><Method>Writer` as their last argument
     and return `Result<(), WebrpcError>`.
   - `ExampleServer<S>`, cheap to clone: `ExampleServer::new(service)`, or
-    `from_arc`, then `.with_options(options)`. It is a
-    `tower_service::Service<http::Request<B>>` that never fails, and
-    `handle(request)` serves one request without tower.
+    `from_arc`, then `.with_options(options)`. It implements
+    `tower_service::Service<http::Request<B>>` (unless `-tower=false`) and
+    never fails, and `handle(request)` serves one request without tower.
   - `ServerOptions`: `max_body_size` (default 32 MiB), `on_error` (a hook
     called with the request and the error before every error response), and
     `keep_alive` (optional timer for streaming keep-alive lines), each set
@@ -216,6 +217,18 @@ loop {
         }
     });
 }
+```
+
+With `-tower=false`, drop `tower-service` from `Cargo.toml` and call
+`server.handle(req)` directly from hyper or any other HTTP server:
+
+```rust
+// sketch: needs hyper, which rust-basics does not use.
+let server = ExampleServer::new(MyService);
+let svc = hyper::service::service_fn(move |req: http::Request<hyper::body::Incoming>| {
+    let server = server.clone();
+    async move { Ok::<_, std::convert::Infallible>(server.handle(req).await) }
+});
 ```
 
 ### actix-web
@@ -609,4 +622,4 @@ wire encoding, argument metadata, files, REST, streaming, client and server
 behaviour (`wire.rs`, `argmeta.rs`, `files_types.rs`, `client_rpc.rs`,
 `client_files.rs`, `client_rest.rs`, `client_stream.rs`, `server_rpc.rs`,
 `server_files.rs`, `server_rest.rs`, `server_stream.rs`), and
-dependency-isolation crates (`types-only`, `server-only`, `client-custom`).
+dependency-isolation crates (`types-only`, `server-only`, `server-no-tower`, `client-custom`).

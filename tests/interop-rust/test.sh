@@ -26,10 +26,11 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- $CLIPPY_FLAGS
 cargo test --locked
 
-for crate in crates/types-only crates/server-only crates/client-custom; do
+for crate in crates/types-only crates/server-only crates/server-no-tower crates/client-custom; do
     echo "dependency isolation: $crate"
     (cd "$crate" && cargo check --locked)
 done
+(cd crates/server-no-tower && cargo fmt --check && cargo clippy --locked --all-targets -- $CLIPPY_FLAGS && cargo test --locked)
 
 go build -o "$TMP/wire-go" ./go/wire
 go build -o "$TMP/files-go" ./go/files
