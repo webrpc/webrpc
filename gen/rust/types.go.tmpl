@@ -1,10 +1,4 @@
 {{- define "types" -}}
-{{- $structs := dict -}}
-{{- range $_, $type := .Types -}}
-  {{- if isStructType $type -}}
-    {{- set $structs $type.Name $type -}}
-  {{- end -}}
-{{- end -}}
 {{- range $_, $type := .Types}}
 {{if isEnumType $type}}
 {{- $isIntEnum := ne $type.Type.Expr "string"}}
@@ -83,7 +77,7 @@ impl<'de> ::serde::Deserialize<'de> for self::{{$type.Name}} {
 {{- $eqHash := dict "v" true -}}
 {{- $visited := dict $type.Name true -}}
 {{- range $_, $field := $type.Fields -}}
-  {{- template "rustCanEqHash" (dict "Type" $field.Type "Structs" $structs "Visited" $visited "Out" $eqHash) -}}
+  {{- template "rustCanEqHash" (dict "Type" $field.Type "Visited" $visited "Out" $eqHash) -}}
 {{- end -}}
 {{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
 {{- if exists $hf "v"}}

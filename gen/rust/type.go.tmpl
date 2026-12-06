@@ -146,8 +146,7 @@
 
 {{- /* rustCanEqHash sets .Out.v to false if .Type contains float32, float64,
        any, or file at any depth (through lists, maps, aliases and structs).
-       Callers initialize .Out.v = true and pass .Structs and a shared
-       .Visited dict. */ -}}
+       Callers initialize .Out.v = true and pass a shared .Visited dict. */ -}}
 {{- define "rustCanEqHash" -}}
   {{- if get .Out "v" -}}
     {{- $r := dict -}}
@@ -157,22 +156,15 @@
     {{- if in $s "float32" "float64" "any" "file" -}}
       {{- set .Out "v" false -}}
     {{- else if and (isListType $t) $t.List -}}
-      {{- template "rustCanEqHash" (dict "Type" $t.List.Elem "Structs" .Structs "Visited" .Visited "Out" .Out) -}}
+      {{- template "rustCanEqHash" (dict "Type" $t.List.Elem "Visited" .Visited "Out" .Out) -}}
     {{- else if and (isMapType $t) $t.Map -}}
-      {{- template "rustCanEqHash" (dict "Type" $t.Map.Key "Structs" .Structs "Visited" .Visited "Out" .Out) -}}
-      {{- template "rustCanEqHash" (dict "Type" $t.Map.Value "Structs" .Structs "Visited" .Visited "Out" .Out) -}}
+      {{- template "rustCanEqHash" (dict "Type" $t.Map.Key "Visited" .Visited "Out" .Out) -}}
+      {{- template "rustCanEqHash" (dict "Type" $t.Map.Value "Visited" .Visited "Out" .Out) -}}
     {{- else if isStructType $t -}}
       {{- if not (exists .Visited $t.Struct.Name) -}}
         {{- set .Visited $t.Struct.Name true -}}
         {{- range $_, $field := $t.Struct.Type.Fields -}}
-          {{- template "rustCanEqHash" (dict "Type" $field.Type "Structs" $.Structs "Visited" $.Visited "Out" $.Out) -}}
-        {{- end -}}
-      {{- end -}}
-    {{- else if and .Structs (exists .Structs $s) -}}
-      {{- if not (exists .Visited $s) -}}
-        {{- set .Visited $s true -}}
-        {{- range $_, $field := (get .Structs $s).Fields -}}
-          {{- template "rustCanEqHash" (dict "Type" $field.Type "Structs" $.Structs "Visited" $.Visited "Out" $.Out) -}}
+          {{- template "rustCanEqHash" (dict "Type" $field.Type "Visited" $.Visited "Out" $.Out) -}}
         {{- end -}}
       {{- end -}}
     {{- end -}}
