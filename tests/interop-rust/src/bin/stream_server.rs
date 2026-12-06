@@ -7,7 +7,6 @@
 #[path = "../stream_server.gen.rs"]
 mod api;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use api::{
@@ -194,13 +193,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::fs::write(&tmp, format!("{bound}\n"))?;
         std::fs::rename(&tmp, &path)?;
     }
-    let server = StreamServer::new(StreamService).with_options(ServerOptions {
-        keep_alive: Some(KeepAlive {
-            interval: Duration::from_secs(10),
-            sleep: Arc::new(|interval| Box::pin(tokio::time::sleep(interval))),
-        }),
-        ..ServerOptions::default()
-    });
+    let server = StreamServer::new(StreamService).with_options(
+        ServerOptions::default()
+            .keep_alive(KeepAlive::new(Duration::from_secs(10), tokio::time::sleep)),
+    );
     println!("serving Stream at http://{bound}");
     loop {
         let (stream, _) = listener.accept().await?;

@@ -245,3 +245,14 @@ async fn body_error_source_delegates() {
     let source = std::error::Error::source(&body_err).expect("source should delegate");
     assert_eq!(source.to_string(), "inner cause");
 }
+
+#[test]
+fn webrpc_file_from_bytes() {
+    let file = WebrpcFile::from_bytes(&b"hello"[..])
+        .with_name("a.txt")
+        .with_content_type("text/plain");
+    assert_eq!(file.name.as_deref(), Some("a.txt"));
+    assert_eq!(file.content_type.as_deref(), Some("text/plain"));
+    assert_eq!(file.size, Some(5));
+    assert_eq!(file.body.size_hint().exact(), Some(5));
+}

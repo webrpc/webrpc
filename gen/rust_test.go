@@ -157,7 +157,8 @@ func TestRustServerRest(t *testing.T) {
 	for _, want := range []string{
 		"    status: ::std::sync::atomic::AtomicU16,\n",
 		"    pub fn set_status(&self, status: ::http::StatusCode) {\n",
-		"let ctx = RequestContext { parts, status: ::std::sync::atomic::AtomicU16::new(0) };",
+		"        Self { parts, status: ::std::sync::atomic::AtomicU16::new(0) }\n",
+		"let ctx = RequestContext::from(parts);",
 		"if let ::std::option::Option::Some([webrpc_p0]) = webrpc_rest_match::<1>(webrpc_segs, matches!(webrpc_method, \"GET\" | \"HEAD\"), &[\"rpc\", \"items\", \"\"]) {",
 		"                        id: ::std::option::Option::Some(webrpc_rest_param(\"path\", \"id\", \"uint64\", webrpc_p0, <u64 as WebrpcRestScalar>::webrpc_parse)?),\n",
 		"<S as self::Items>::get_item(&self.service, &ctx, webrpc_args.id.unwrap_or_default())",
@@ -195,6 +196,10 @@ func TestRustServerStream(t *testing.T) {
 		"        id: u64,\n        label: ::std::option::Option<&str>,\n    ) -> ::std::result::Result<(), WebrpcError> {",
 		"    pub keep_alive: ::std::option::Option<KeepAlive>,\n",
 		"pub struct KeepAlive {\n",
+		"    pub fn new<F, Fut>(interval: ::std::time::Duration, sleep: F) -> Self\n",
+		"    pub fn keep_alive(mut self, keep_alive: KeepAlive) -> Self {\n",
+		"    pub fn on_error(mut self, hook: impl ::std::ops::Fn(&RequestContext, &WebrpcError)",
+		"impl ::std::convert::From<::http::request::Parts> for RequestContext {\n",
 		"    Stream(WebrpcStreamBody),\n",
 		"let webrpc_ctx = ::std::sync::Arc::clone(&ctx);",
 		"webrpc_closer.close_channel();",
@@ -251,6 +256,8 @@ service Files
 		"        #[serde(rename = \"moreFiles\", default, serialize_with = \"webrpc_serialize_optional_files\", deserialize_with = \"webrpc_deserialize_optional_files\")]\n        more_files: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,\n",
 		"#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]\npub struct DownloadRequest {\n",
 		"pub struct WebrpcFile {\n",
+		"    pub fn from_bytes(bytes: impl ::std::convert::Into<::bytes::Bytes>) -> Self {\n",
+		"    pub fn with_name(mut self, name: impl ::std::convert::Into<::std::string::String>) -> Self {\n",
 		"pub struct FileBody {\n",
 	} {
 		if !strings.Contains(out.Code, want) {

@@ -225,13 +225,7 @@ impl api::Transport for InProcess {
 }
 
 fn keep_alive(interval: Duration) -> ServerOptions {
-    ServerOptions {
-        keep_alive: Some(KeepAlive {
-            interval,
-            sleep: Arc::new(|interval| Box::pin(tokio::time::sleep(interval))),
-        }),
-        ..ServerOptions::default()
-    }
+    ServerOptions::default().keep_alive(KeepAlive::new(interval, tokio::time::sleep))
 }
 
 async fn serve(server: StreamServer<StreamService>) -> std::net::SocketAddr {

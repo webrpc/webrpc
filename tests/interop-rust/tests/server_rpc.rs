@@ -318,10 +318,7 @@ async fn request_body() {
 
 #[tokio::test]
 async fn body_limit() {
-    let options = ServerOptions {
-        max_body_size: 10,
-        ..ServerOptions::default()
-    };
+    let options = ServerOptions::default().max_body_size(10);
     let server = server().with_options(options);
 
     // {"s":"12"} is 10 bytes: at the limit.
@@ -382,14 +379,11 @@ async fn panics() {
 async fn on_error_is_called_once_per_error() {
     let calls = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&calls);
-    let options = ServerOptions {
-        on_error: Some(Arc::new(move |ctx: &RequestContext, err: &WebrpcError| {
-            assert!(ctx.uri().path().starts_with("/rpc/"));
-            assert!(err.code != 0 || err.cause.is_some());
-            seen.fetch_add(1, Ordering::SeqCst);
-        })),
-        ..ServerOptions::default()
-    };
+    let options = ServerOptions::default().on_error(move |ctx, err| {
+        assert!(ctx.uri().path().starts_with("/rpc/"));
+        assert!(err.code != 0 || err.cause.is_some());
+        seen.fetch_add(1, Ordering::SeqCst);
+    });
     let server = server().with_options(options);
 
     post(&server, "/rpc/ServerRpc/Ping", b"{}").await;
@@ -509,4 +503,19 @@ async fn request_context_debug_does_not_leak_headers_or_query() {
         !dbg.contains("SECRET_QUERY"),
         "Debug leaked query token: {dbg}"
     );
+}
+
+// A service method is a plain async function: call it without a server.
+#[tokio::test]
+async fn method_without_a_server() {
+    let (parts, ()) = Request::builder()
+        .method(Method::POST)
+        .uri("/rpc/ServerRpc/One")
+        .header("user-agent", "unit")
+        .body(())
+        .unwrap()
+        .into_parts();
+    let ctx = RequestContext::from(parts);
+    let got = Service.one(&ctx, "hi".to_owned()).await.unwrap();
+    assert_eq!(got, "hi POST /rpc/ServerRpc/One unit");
 }

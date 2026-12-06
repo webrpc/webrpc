@@ -798,6 +798,33 @@ pub struct WebrpcFile {
     pub body: FileBody,
 }
 
+impl WebrpcFile {
+    /// A file with this content; `size` is its length.
+    pub fn from_bytes(bytes: impl ::std::convert::Into<::bytes::Bytes>) -> Self {
+        let bytes: ::bytes::Bytes = bytes.into();
+        Self {
+            name: ::std::option::Option::None,
+            content_type: ::std::option::Option::None,
+            size: ::std::option::Option::Some(bytes.len() as u64),
+            body: FileBody::from_bytes(bytes),
+        }
+    }
+
+    /// Sets the file name.
+    #[must_use]
+    pub fn with_name(mut self, name: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.name = ::std::option::Option::Some(name.into());
+        self
+    }
+
+    /// Sets the media type.
+    #[must_use]
+    pub fn with_content_type(mut self, content_type: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.content_type = ::std::option::Option::Some(content_type.into());
+        self
+    }
+}
+
 impl ::serde::Serialize for WebrpcFile {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
         serializer.serialize_none()
@@ -1238,6 +1265,15 @@ impl RequestContext {
     }
 }
 
+/// Builds the context the server gives a service method from the parts of a
+/// request, so that a unit test can call the method directly:
+/// `RequestContext::from(http::Request::new(()).into_parts().0)`.
+impl ::std::convert::From<::http::request::Parts> for RequestContext {
+    fn from(parts: ::http::request::Parts) -> Self {
+        Self { parts, status: ::std::sync::atomic::AtomicU16::new(0) }
+    }
+}
+
 /// Hook called with every error a server responds with.
 pub type ErrorHook = ::std::sync::Arc<dyn ::std::ops::Fn(&RequestContext, &WebrpcError) + ::std::marker::Send + ::std::marker::Sync>;
 
@@ -1261,6 +1297,22 @@ impl ::std::fmt::Debug for ServerOptions {
         let mut d = f.debug_struct("ServerOptions");
         d.field("max_body_size", &self.max_body_size);
         d.finish_non_exhaustive()
+    }
+}
+
+impl ServerOptions {
+    /// Sets the largest request body the server reads, in bytes.
+    #[must_use]
+    pub fn max_body_size(mut self, max_body_size: usize) -> Self {
+        self.max_body_size = max_body_size;
+        self
+    }
+
+    /// Sets the hook called with every error the server responds with.
+    #[must_use]
+    pub fn on_error(mut self, hook: impl ::std::ops::Fn(&RequestContext, &WebrpcError) + ::std::marker::Send + ::std::marker::Sync + 'static) -> Self {
+        self.on_error = ::std::option::Option::Some(::std::sync::Arc::new(hook));
+        self
     }
 }
 
@@ -1371,7 +1423,7 @@ impl<S: self::TestApi> TestApiServer<S> {
         B::Error: ::std::convert::Into<BoxError>,
     {
         let (parts, body) = request.into_parts();
-        let ctx = RequestContext { parts, status: ::std::sync::atomic::AtomicU16::new(0) };
+        let ctx = RequestContext::from(parts);
         let result = match ctx.parts.uri.path() {
             "/rpc/TestApi/GetEmpty" => {
                 async {
@@ -1710,7 +1762,7 @@ impl<S: self::TestApiRest> TestApiRestServer<S> {
         B::Error: ::std::convert::Into<BoxError>,
     {
         let (parts, body) = request.into_parts();
-        let ctx = RequestContext { parts, status: ::std::sync::atomic::AtomicU16::new(0) };
+        let ctx = RequestContext::from(parts);
         let webrpc_method = ctx.parts.method.as_str();
         let webrpc_segs = webrpc_rest_segments(ctx.parts.uri.path());
         let webrpc_segs = webrpc_segs.as_deref();

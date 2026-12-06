@@ -6,12 +6,12 @@
 pub mod example;
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use example::{
-    DownloadAvatarRequest, Example, ExampleServer, FileBody, GetUserRequest, GetUserResponse,
-    Intent, Kind, RequestContext, SearchFilter, ServerOptions, UploadAvatarRequest,
-    UploadAvatarResponse, User, Version, WebrpcError, WebrpcFile,
+    DownloadAvatarRequest, Example, ExampleServer, GetUserRequest, GetUserResponse, Intent, Kind,
+    RequestContext, SearchFilter, ServerOptions, UploadAvatarRequest, UploadAvatarResponse, User,
+    Version, WebrpcError, WebrpcFile,
 };
 
 /// An uploaded avatar, kept in memory.
@@ -141,8 +141,7 @@ impl Example for ExampleService {
         Ok(WebrpcFile {
             name: avatar.name.clone(),
             content_type: avatar.content_type.clone(),
-            size: Some(avatar.data.len() as u64),
-            body: FileBody::from_bytes(avatar.data.clone()),
+            ..WebrpcFile::from_bytes(avatar.data.clone())
         })
     }
 
@@ -162,12 +161,9 @@ impl Example for ExampleService {
 /// The HTTP routes of the example: the generated server is one tower
 /// `Service`, mounted under its path prefix.
 pub fn router() -> axum::Router {
-    router_with_options(ServerOptions {
-        on_error: Some(Arc::new(|ctx: &RequestContext, err: &WebrpcError| {
-            eprintln!("{} {}: {err}", ctx.method(), ctx.uri().path());
-        })),
-        ..ServerOptions::default()
-    })
+    router_with_options(ServerOptions::default().on_error(|ctx, err| {
+        eprintln!("{} {}: {err}", ctx.method(), ctx.uri().path());
+    }))
 }
 
 /// The routes with the given server options, such as a larger
@@ -178,4 +174,35 @@ pub fn router_with_options(options: ServerOptions) -> axum::Router {
     axum::Router::new()
         .route("/", axum::routing::get(|| async { "." }))
         .route_service("/v1/Example/{*method}", server)
+}
+
+// Service methods are plain async functions: a unit test calls them directly,
+// with a RequestContext built from the parts of a request.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx() -> RequestContext {
+        let (parts, ()) = http::Request::new(()).into_parts();
+        RequestContext::from(parts)
+    }
+
+    #[tokio::test]
+    async fn get_user_v2() {
+        let service = ExampleService::default();
+
+        let req = GetUserRequest {
+            user_id: 7,
+            ..GetUserRequest::default()
+        };
+        let resp = service.get_user_v2(&ctx(), req).await.unwrap();
+        assert_eq!(resp.user.id, 7);
+
+        let req = GetUserRequest {
+            user_id: 911,
+            ..GetUserRequest::default()
+        };
+        let err = service.get_user_v2(&ctx(), req).await.unwrap_err();
+        assert!(err.is(&WebrpcError::USER_NOT_FOUND));
+    }
 }

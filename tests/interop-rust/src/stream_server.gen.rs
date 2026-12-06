@@ -695,6 +695,15 @@ impl RequestContext {
     }
 }
 
+/// Builds the context the server gives a service method from the parts of a
+/// request, so that a unit test can call the method directly:
+/// `RequestContext::from(http::Request::new(()).into_parts().0)`.
+impl ::std::convert::From<::http::request::Parts> for RequestContext {
+    fn from(parts: ::http::request::Parts) -> Self {
+        Self { parts }
+    }
+}
+
 /// Hook called with every error a server responds with.
 pub type ErrorHook = ::std::sync::Arc<dyn ::std::ops::Fn(&RequestContext, &WebrpcError) + ::std::marker::Send + ::std::marker::Sync>;
 
@@ -722,6 +731,29 @@ impl ::std::fmt::Debug for ServerOptions {
         d.field("max_body_size", &self.max_body_size);
         d.field("keep_alive", &self.keep_alive);
         d.finish_non_exhaustive()
+    }
+}
+
+impl ServerOptions {
+    /// Sets the largest request body the server reads, in bytes.
+    #[must_use]
+    pub fn max_body_size(mut self, max_body_size: usize) -> Self {
+        self.max_body_size = max_body_size;
+        self
+    }
+
+    /// Sets the hook called with every error the server responds with.
+    #[must_use]
+    pub fn on_error(mut self, hook: impl ::std::ops::Fn(&RequestContext, &WebrpcError) + ::std::marker::Send + ::std::marker::Sync + 'static) -> Self {
+        self.on_error = ::std::option::Option::Some(::std::sync::Arc::new(hook));
+        self
+    }
+
+    /// Sends keep-alive lines on streaming responses.
+    #[must_use]
+    pub fn keep_alive(mut self, keep_alive: KeepAlive) -> Self {
+        self.keep_alive = ::std::option::Option::Some(keep_alive);
+        self
     }
 }
 
@@ -1078,7 +1110,7 @@ impl<S: self::Stream> StreamServer<S> {
     {
         let (parts, body) = request.into_parts();
         // A streaming method's response outlives handle and shares the context.
-        let ctx = ::std::sync::Arc::new(RequestContext { parts });
+        let ctx = ::std::sync::Arc::new(RequestContext::from(parts));
         let result = match ctx.parts.uri.path() {
             "/rpc/Stream/Countdown" => {
                 async {
@@ -1394,14 +1426,30 @@ fn webrpc_error_response(err: &WebrpcError) -> ::http::Response<ResponseBody> {
     response
 }
 
+/// The timer of `KeepAlive`: returns a future that completes after the given
+/// duration.
+pub type SleepFn = ::std::sync::Arc<dyn ::std::ops::Fn(::std::time::Duration) -> ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>> + ::std::marker::Send + ::std::marker::Sync>;
+
 /// Keep-alive lines of streaming responses: a bare newline every interval
-/// while the method runs, none after it returns. sleep returns a future that
-/// completes after the given duration, from the host's runtime, for example
-/// `Arc::new(|d| Box::pin(tokio::time::sleep(d)))`. A zero interval sends none.
+/// while the method runs, none after it returns. A zero interval sends none.
 #[derive(Clone)]
 pub struct KeepAlive {
+    /// Time between keep-alive lines.
     pub interval: ::std::time::Duration,
-    pub sleep: ::std::sync::Arc<dyn ::std::ops::Fn(::std::time::Duration) -> ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>> + ::std::marker::Send + ::std::marker::Sync>,
+    /// The timer, from the host's runtime.
+    pub sleep: SleepFn,
+}
+
+impl KeepAlive {
+    /// A keep-alive line every `interval`, timed by `sleep`, the sleep function
+    /// of the host's runtime: `KeepAlive::new(Duration::from_secs(10), tokio::time::sleep)`.
+    pub fn new<F, Fut>(interval: ::std::time::Duration, sleep: F) -> Self
+    where
+        F: ::std::ops::Fn(::std::time::Duration) -> Fut + ::std::marker::Send + ::std::marker::Sync + 'static,
+        Fut: ::std::future::Future<Output = ()> + ::std::marker::Send + 'static,
+    {
+        Self { interval, sleep: ::std::sync::Arc::new(move |interval| ::std::boxed::Box::pin(sleep(interval))) }
+    }
 }
 
 impl ::std::fmt::Debug for KeepAlive {

@@ -80,14 +80,30 @@ impl {{.Service}}{{$method.Name}}Writer {
 
 {{- define "serverStreamHelpers" }}
 
+/// The timer of `KeepAlive`: returns a future that completes after the given
+/// duration.
+pub type SleepFn = ::std::sync::Arc<dyn ::std::ops::Fn(::std::time::Duration) -> ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>> + ::std::marker::Send + ::std::marker::Sync>;
+
 /// Keep-alive lines of streaming responses: a bare newline every interval
-/// while the method runs, none after it returns. sleep returns a future that
-/// completes after the given duration, from the host's runtime, for example
-/// `Arc::new(|d| Box::pin(tokio::time::sleep(d)))`. A zero interval sends none.
+/// while the method runs, none after it returns. A zero interval sends none.
 #[derive(Clone)]
 pub struct KeepAlive {
+    /// Time between keep-alive lines.
     pub interval: ::std::time::Duration,
-    pub sleep: ::std::sync::Arc<dyn ::std::ops::Fn(::std::time::Duration) -> ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>> + ::std::marker::Send + ::std::marker::Sync>,
+    /// The timer, from the host's runtime.
+    pub sleep: SleepFn,
+}
+
+impl KeepAlive {
+    /// A keep-alive line every `interval`, timed by `sleep`, the sleep function
+    /// of the host's runtime: `KeepAlive::new(Duration::from_secs(10), tokio::time::sleep)`.
+    pub fn new<F, Fut>(interval: ::std::time::Duration, sleep: F) -> Self
+    where
+        F: ::std::ops::Fn(::std::time::Duration) -> Fut + ::std::marker::Send + ::std::marker::Sync + 'static,
+        Fut: ::std::future::Future<Output = ()> + ::std::marker::Send + 'static,
+    {
+        Self { interval, sleep: ::std::sync::Arc::new(move |interval| ::std::boxed::Box::pin(sleep(interval))) }
+    }
 }
 
 impl ::std::fmt::Debug for KeepAlive {

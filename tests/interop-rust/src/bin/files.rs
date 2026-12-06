@@ -85,12 +85,9 @@ impl api::Files for FilesService {
 }
 
 fn make_file(name: &str, data: &'static [u8]) -> api::WebrpcFile {
-    api::WebrpcFile {
-        name: Some(name.into()),
-        content_type: Some("application/octet-stream".into()),
-        size: Some(data.len() as u64),
-        body: api::FileBody::from_bytes(data),
-    }
+    api::WebrpcFile::from_bytes(data)
+        .with_name(name)
+        .with_content_type("application/octet-stream")
 }
 
 fn expect_echo(label: &str, got: &api::FileEcho, name: &str, content: &[u8]) -> Result<(), String> {

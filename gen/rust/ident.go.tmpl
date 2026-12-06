@@ -135,7 +135,7 @@
        (plan section 3.3, rule 5). */ -}}
 {{- define "checks" -}}
 {{- $target := .WebrpcTarget -}}
-{{- $reserved := list "Self" "BoxError" "BodyError" "BigInt" "ParseBigIntError" "Base64Bytes" "Null" "FileBody" "RequestContext" "ServerOptions" "ErrorHook" "KeepAlive" "ResponseBody" "RequestBody" "Transport" -}}
+{{- $reserved := list "Self" "BoxError" "BodyError" "BigInt" "ParseBigIntError" "Base64Bytes" "Null" "FileBody" "RequestContext" "ServerOptions" "ErrorHook" "KeepAlive" "SleepFn" "ResponseBody" "RequestBody" "Transport" -}}
 
 {{- /* Type, error and service names. */ -}}
 {{- $names := dict -}}

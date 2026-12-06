@@ -274,6 +274,33 @@ pub struct WebrpcFile {
     pub body: FileBody,
 }
 
+impl WebrpcFile {
+    /// A file with this content; `size` is its length.
+    pub fn from_bytes(bytes: impl ::std::convert::Into<::bytes::Bytes>) -> Self {
+        let bytes: ::bytes::Bytes = bytes.into();
+        Self {
+            name: ::std::option::Option::None,
+            content_type: ::std::option::Option::None,
+            size: ::std::option::Option::Some(bytes.len() as u64),
+            body: FileBody::from_bytes(bytes),
+        }
+    }
+
+    /// Sets the file name.
+    #[must_use]
+    pub fn with_name(mut self, name: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.name = ::std::option::Option::Some(name.into());
+        self
+    }
+
+    /// Sets the media type.
+    #[must_use]
+    pub fn with_content_type(mut self, content_type: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.content_type = ::std::option::Option::Some(content_type.into());
+        self
+    }
+}
+
 impl ::serde::Serialize for WebrpcFile {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
         serializer.serialize_none()

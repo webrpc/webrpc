@@ -303,6 +303,15 @@ impl RequestContext {
     }
 }
 
+/// Builds the context the server gives a service method from the parts of a
+/// request, so that a unit test can call the method directly:
+/// `RequestContext::from(http::Request::new(()).into_parts().0)`.
+impl ::std::convert::From<::http::request::Parts> for RequestContext {
+    fn from(parts: ::http::request::Parts) -> Self {
+        Self { parts }
+    }
+}
+
 /// Hook called with every error a server responds with.
 pub type ErrorHook = ::std::sync::Arc<dyn ::std::ops::Fn(&RequestContext, &WebrpcError) + ::std::marker::Send + ::std::marker::Sync>;
 
@@ -326,6 +335,22 @@ impl ::std::fmt::Debug for ServerOptions {
         let mut d = f.debug_struct("ServerOptions");
         d.field("max_body_size", &self.max_body_size);
         d.finish_non_exhaustive()
+    }
+}
+
+impl ServerOptions {
+    /// Sets the largest request body the server reads, in bytes.
+    #[must_use]
+    pub fn max_body_size(mut self, max_body_size: usize) -> Self {
+        self.max_body_size = max_body_size;
+        self
+    }
+
+    /// Sets the hook called with every error the server responds with.
+    #[must_use]
+    pub fn on_error(mut self, hook: impl ::std::ops::Fn(&RequestContext, &WebrpcError) + ::std::marker::Send + ::std::marker::Sync + 'static) -> Self {
+        self.on_error = ::std::option::Option::Some(::std::sync::Arc::new(hook));
+        self
     }
 }
 
@@ -416,7 +441,7 @@ impl<S: self::ArgMeta> ArgMetaServer<S> {
         B::Error: ::std::convert::Into<BoxError>,
     {
         let (parts, body) = request.into_parts();
-        let ctx = RequestContext { parts };
+        let ctx = RequestContext::from(parts);
         let result = match ctx.parts.uri.path() {
             "/rpc/ArgMeta/Rename" => {
                 async {

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use rust_basics::example::{
-    DownloadAvatarRequest, ExampleClient, FileBody, GetUserRequest, Intent, Kind, SearchFilter,
+    DownloadAvatarRequest, ExampleClient, GetUserRequest, Intent, Kind, SearchFilter,
     ServerOptions, UploadAvatarRequest, User, WebrpcError, WebrpcErrorKind, WebrpcFile,
 };
 
@@ -23,13 +23,9 @@ async fn serve(router: axum::Router, timeout: Duration) -> ExampleClient<reqwest
 }
 
 fn avatar(content: impl Into<bytes::Bytes>) -> WebrpcFile {
-    let content = content.into();
-    WebrpcFile {
-        name: Some("me.png".to_owned()),
-        content_type: Some("image/png".to_owned()),
-        size: Some(content.len() as u64),
-        body: FileBody::from_bytes(content),
-    }
+    WebrpcFile::from_bytes(content)
+        .with_name("me.png")
+        .with_content_type("image/png")
 }
 
 #[tokio::test]
@@ -187,10 +183,7 @@ async fn large_streaming_upload() {
     let err = client.upload_avatar(req).await.unwrap_err();
     assert!(err.is(&WebrpcError::WEBRPC_BAD_REQUEST), "{err}");
 
-    let options = ServerOptions {
-        max_body_size: SIZE + (1 << 20),
-        ..ServerOptions::default()
-    };
+    let options = ServerOptions::default().max_body_size(SIZE + (1 << 20));
     let client = serve(rust_basics::router_with_options(options), timeout).await;
     let req = UploadAvatarRequest {
         user_id: 1,
