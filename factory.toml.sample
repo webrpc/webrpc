@@ -38,11 +38,11 @@ notes = "Second developer: builds assigned tickets in parallel in its own worktr
 harness = "codex"
 model = "gpt-6-luna"
 thinking = "high"
-notes = "Reviews each ticket's exact commit and architects' plans. Read-only: never commits or publishes."
+notes = "Reviews each ticket's exact commit with codegenie (see FACTORY.md Review), verifies every finding, and gives a verdict. Also reviews architects' plans. Read-only: never commits or publishes."
 
 [members.reviewer-2]
 role = "reviewer"
 harness = "codex"
-model = "gpt-6.2-sol"
-thinking = "medium"
-notes = "Deep-lane reviewer: runs codegenie on normal-level ticket heads against their base, verifies every finding before reporting, and gives a verdict. Read-only: never commits or publishes."
+model = "gpt-6-luna"
+thinking = "high"
+notes = "Reviews each ticket's exact commit with Codex's review (codex review, the /review engine; see FACTORY.md Review), verifies every finding, and gives a verdict. Read-only: never commits or publishes."
