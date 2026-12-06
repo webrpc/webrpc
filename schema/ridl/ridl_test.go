@@ -100,11 +100,17 @@ func TestRIDLImportBasepath(t *testing.T) {
 	// A types-only root importing one type from a file with its own basepath.
 	typesRoot := "webrpc = v1\nname = main\n\nimport types.ridl\n  - User\n"
 	types := "webrpc = v1\nname = types\nbasepath = /shared\n\nstruct User\n  - id: uint64\n"
+	// services.ridl without a basepath, importing nested.ridl.
+	servicesImportingNested := "webrpc = v1\nname = services\nversion = v1.0.0\n\nimport\n  - nested.ridl\n\nservice Example\n  - Ping()\n"
+	nested := func(basepath string) string {
+		return "webrpc = v1\nname = nested\n" + basepath + "\n\nstruct Item\n  - id: uint64\n"
+	}
 
 	tt := []struct {
 		name         string
 		main         string
 		imports      string
+		nested       string
 		err          string
 		wantBasePath string
 		wantServices int
@@ -124,6 +130,21 @@ func TestRIDLImportBasepath(t *testing.T) {
 			err:     "schema error: basepath '/v2/' in /services.ridl conflicts with basepath '/v1/' in /main.ridl; a schema has a single basepath",
 		},
 		{name: "root without basepath, no services, import with basepath", main: typesRoot, wantBasePath: ""},
+		{
+			name:    "nested import with a different basepath",
+			main:    main("basepath = /v1"),
+			imports: servicesImportingNested,
+			nested:  nested("basepath = /v2"),
+			err:     "schema error: basepath '/v2/' in /nested.ridl conflicts with basepath '/v1/' in /main.ridl; a schema has a single basepath",
+		},
+		{
+			name:         "nested import with the same basepath",
+			main:         main("basepath = /v1"),
+			imports:      servicesImportingNested,
+			nested:       nested("basepath = /v1/"),
+			wantBasePath: "/v1/",
+			wantServices: 1,
+		},
 	}
 
 	for _, tc := range tt {
@@ -132,6 +153,7 @@ func TestRIDLImportBasepath(t *testing.T) {
 				"main.ridl":     {Data: []byte(tc.main)},
 				"services.ridl": {Data: []byte(tc.imports)},
 				"types.ridl":    {Data: []byte(types)},
+				"nested.ridl":   {Data: []byte(tc.nested)},
 			}
 			s, err := NewParser(fsys, "/", "main.ridl").Parse()
 			if tc.err != "" {
