@@ -1,0 +1,556 @@
+{{- define "client" -}}
+{{- $basepath := .BasePath -}}
+{{- $opts := .Opts -}}
+{{- $hasUpload := false -}}
+{{- $hasDownload := false -}}
+{{- $hasRest := false -}}
+{{- $hasStream := false -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- if $method.StreamOutput -}}
+      {{- $hasStream = true -}}
+    {{- end -}}
+    {{- if MethodHasRoute $method -}}
+      {{- $hasRest = true -}}
+    {{- end -}}
+    {{- if MethodHasFileUpload $method -}}
+      {{- $hasUpload = true -}}
+    {{- end -}}
+    {{- if MethodHasFileDownload $method -}}
+      {{- $hasDownload = true -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+//
+// Client
+//
+
+/// Request body of the generated clients: Send + Sync + Unpin.
+pub struct RequestBody {
+    inner: WebrpcRequestBodyInner,
+}
+
+impl ::std::fmt::Debug for RequestBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => f.debug_struct("RequestBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+{{- if $hasUpload}}
+            WebrpcRequestBodyInner::Multipart(_) => f.debug_struct("RequestBody").finish_non_exhaustive(),
+{{- end}}
+        }
+    }
+}
+
+enum WebrpcRequestBodyInner {
+    Full(::std::option::Option<::bytes::Bytes>),
+{{- if $hasUpload}}
+    Multipart(::std::collections::VecDeque<WebrpcMultipartChunk>),
+{{- end}}
+}
+
+impl ::http_body::Body for RequestBody {
+    type Data = ::bytes::Bytes;
+    type Error = BodyError;
+
+    fn poll_frame(
+        self: ::std::pin::Pin<&mut Self>,
+        {{- if $hasUpload}}
+        cx: &mut ::std::task::Context<'_>,
+        {{- else}}
+        _cx: &mut ::std::task::Context<'_>,
+        {{- end}}
+    ) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::http_body::Frame<Self::Data>, Self::Error>>> {
+        match &mut self.get_mut().inner {
+            WebrpcRequestBodyInner::Full(data) => {
+                ::std::task::Poll::Ready(data.take().map(|data| ::std::result::Result::Ok(::http_body::Frame::data(data))))
+            }
+{{- if $hasUpload}}
+            WebrpcRequestBodyInner::Multipart(chunks) => loop {
+                match chunks.front_mut() {
+                    ::std::option::Option::None => return ::std::task::Poll::Ready(::std::option::Option::None),
+                    ::std::option::Option::Some(WebrpcMultipartChunk::Bytes(_)) => {
+                        if let ::std::option::Option::Some(WebrpcMultipartChunk::Bytes(data)) = chunks.pop_front()
+                            && !data.is_empty()
+                        {
+                            return ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Ok(::http_body::Frame::data(data))));
+                        }
+                    }
+                    ::std::option::Option::Some(WebrpcMultipartChunk::File(file)) => {
+                        match ::http_body::Body::poll_frame(::std::pin::Pin::new(file), cx) {
+                            ::std::task::Poll::Pending => return ::std::task::Poll::Pending,
+                            ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Err(err))) => {
+                                chunks.clear();
+                                return ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Err(err)));
+                            }
+                            ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Ok(frame))) => {
+                                if let ::std::result::Result::Ok(data) = frame.into_data()
+                                    && !data.is_empty()
+                                {
+                                    return ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Ok(::http_body::Frame::data(data))));
+                                }
+                            }
+                            ::std::task::Poll::Ready(::std::option::Option::None) => {
+                                chunks.pop_front();
+                            }
+                        }
+                    }
+                }
+            },
+{{- end}}
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => data.is_none(),
+{{- if $hasUpload}}
+            WebrpcRequestBodyInner::Multipart(chunks) => chunks.is_empty(),
+{{- end}}
+        }
+    }
+
+    fn size_hint(&self) -> ::http_body::SizeHint {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => ::http_body::SizeHint::with_exact(data.as_ref().map_or(0, |data| data.len() as u64)),
+{{- if $hasUpload}}
+            WebrpcRequestBodyInner::Multipart(_) => ::http_body::SizeHint::default(),
+{{- end}}
+        }
+    }
+}
+
+/// Sends the HTTP requests of the generated clients.
+pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
+    /// The body of the responses.
+    type ResponseBody: ::http_body::Body<Data = ::bytes::Bytes, Error: ::std::convert::Into<BoxError>> + ::std::marker::Send + 'static;
+
+    /// Sends a request and returns its response, whatever its status. An
+    /// error means no response was received.
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
+}
+
+impl<T: Transport + ?::std::marker::Sized> Transport for &T {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
+impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+{{- if $opts.reqwest}}
+
+impl Transport for ::reqwest::Client {
+    type ResponseBody = ::reqwest::Body;
+
+    async fn send(&self, request: ::http::Request<RequestBody>) -> ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError> {
+        let request = ::reqwest::Request::try_from(request.map(::reqwest::Body::wrap))?;
+        let response = self.execute(request).await?;
+        ::std::result::Result::Ok(::http::Response::from(response))
+    }
+}
+{{- end}}
+{{- range $_, $service := .Services}}
+
+{{- if $service.Comments}}
+{{- template "rustDoc" (dict "Comments" $service.Comments "Indent" "")}}
+{{- else}}
+/// A client of the `{{$service.Name}}` service, sending its requests with a [`Transport`].
+{{- end}}
+#[derive(Clone)]
+pub struct {{$service.Name}}Client<T> {
+    base_url: WebrpcBaseUrl,
+    transport: T,
+}
+
+impl<T> ::std::fmt::Debug for {{$service.Name}}Client<T> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct({{template "rustStr" (printf "%sClient" $service.Name)}}).finish_non_exhaustive()
+    }
+}
+
+impl<T: Transport> {{$service.Name}}Client<T> {
+    /// A client of the server at `base_url`, such as `http://localhost:4242`:
+    /// the part of the URL before {{if $basepath}}`{{$basepath}}`{{else}}the method paths{{end}}.
+    pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
+        Self { base_url: webrpc_base_url(base_url.into()), transport }
+    }
+{{- range $_, $method := $service.Methods}}
+{{- $path := printf "%s%s/%s" $basepath $service.Name $method.Name}}
+{{- $isRoute := MethodHasRoute $method}}
+{{- $isUpload := MethodHasFileUpload $method}}
+{{- $isDownload := MethodHasFileDownload $method}}
+{{- /* The succinct argument, as the transport helpers take it. */}}
+{{- $req := "&req"}}
+{{- if and $method.Succinct $method.Inputs}}
+{{- $o := dict}}{{template "rustByRef" (dict "Arg" (index $method.Inputs 0) "Out" $o)}}
+{{- if get $o "v"}}{{$req = "req"}}{{end}}
+{{- end}}
+
+{{- template "rustMethodDoc" (dict "Method" $method "Path" $path "Indent" "    " "Errors" true)}}
+{{- template "rustDeprecated" (dict "Method" $method "Indent" "    ")}}
+    pub async fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(
+        &self{{template "rustClientParams" $method}},
+    ) -> ::std::result::Result<{{if $method.StreamOutput}}{{$service.Name}}{{$method.Name}}Reader<T::ResponseBody>{{else}}{{template "rustReturnType" $method}}{{end}}, WebrpcError> {
+        let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
+{{- if $method.StreamOutput}}
+{{- if and (not $method.Succinct) (gt (len $method.Inputs) 0)}}
+        #[derive(::serde::Serialize)]
+        struct WebrpcArgs<'a> {
+{{- range $_, $in := $method.Inputs}}
+{{- template "rustArgField" (dict "Arg" $in "Mode" "ser" "Borrow" true "Indent" "            ")}}
+{{- end}}
+        }
+{{- end}}
+{{- if eq (len $method.Inputs) 0}}
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
+{{- else if $method.Succinct}}
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, {{$req}}).await?;
+{{- else}}
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} }).await?;
+{{- end}}
+        ::std::result::Result::Ok({{$service.Name}}{{$method.Name}}Reader { inner })
+{{- else if $isRoute}}
+{{- template "clientRestMethod" (dict "Method" $method)}}
+{{- else}}
+{{- if and (not $method.Succinct) (gt (len $method.Inputs) 0)}}
+        #[derive(::serde::Serialize)]
+        struct WebrpcArgs<'a> {
+{{- range $_, $in := $method.Inputs}}
+{{- template "rustArgField" (dict "Arg" $in "Mode" "ser" "Borrow" true "Indent" "            ")}}
+{{- end}}
+        }
+{{- end}}
+{{- if and (not $isDownload) (not $method.Succinct) (gt (len $method.Outputs) 0)}}
+        #[derive(::serde::Deserialize)]
+        struct WebrpcRet {
+{{- range $_, $out := $method.Outputs}}
+{{- template "rustArgField" (dict "Arg" $out "Mode" "de" "Indent" "            ")}}
+{{- end}}
+        }
+{{- end}}
+{{- if $isUpload}}
+{{- if $method.Succinct}}
+        let webrpc_json = ::serde_json::to_vec({{$req}}).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
+{{- else}}
+        let webrpc_json = ::serde_json::to_vec(&WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} })
+            .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
+{{- end}}
+        let mut webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)> = ::std::vec::Vec::with_capacity({{len (MethodFileParts $method)}});
+{{- template "clientFileCollect" (dict "Method" $method)}}
+{{- if $isDownload}}
+{{- $out0 := index $method.Outputs 0}}
+        webrpc_call_upload_download(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, webrpc_json, webrpc_parts).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
+{{- else if eq (len $method.Outputs) 0}}
+        webrpc_call_upload(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, webrpc_json, webrpc_parts, false).await?;
+        ::std::result::Result::Ok(())
+{{- else}}
+        let webrpc_body = webrpc_call_upload(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, webrpc_json, webrpc_parts, true).await?;
+{{- if $method.Succinct}}
+{{- $out0 := index $method.Outputs 0}}
+        webrpc_from_json::<::std::option::Option<{{template "rustTopType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map({{template "rustTopUnwrap" (dict "Type" $out0.Type)}})
+{{- else}}
+        let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
+{{- if eq (len $method.Outputs) 1}}
+{{- $out0 := index $method.Outputs 0}}
+        ::std::result::Result::Ok(webrpc_ret.{{template "rustIdent" (dict "Name" $out0.Name "Kind" "arg")}})
+{{- else}}
+        ::std::result::Result::Ok(({{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}webrpc_ret.{{template "rustIdent" (dict "Name" $out.Name "Kind" "arg")}}{{end}}))
+{{- end}}
+{{- end}}
+{{- end}}
+{{- else if $isDownload}}
+{{- $out0 := index $method.Outputs 0}}
+{{- if eq (len $method.Inputs) 0}}
+        webrpc_call_download(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
+{{- else if $method.Succinct}}
+        webrpc_call_download(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, {{$req}}).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
+{{- else}}
+        webrpc_call_download(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} }).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
+{{- end}}
+{{- else if eq (len $method.Outputs) 0}}
+{{- if eq (len $method.Inputs) 0}}
+        webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), false).await?;
+{{- else if $method.Succinct}}
+        webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, {{$req}}, false).await?;
+{{- else}}
+        webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} }, false).await?;
+{{- end}}
+        ::std::result::Result::Ok(())
+{{- else}}
+{{- if eq (len $method.Inputs) 0}}
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
+{{- else if $method.Succinct}}
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, {{$req}}, true).await?;
+{{- else}}
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} }, true).await?;
+{{- end}}
+{{- if $method.Succinct}}
+{{- $out0 := index $method.Outputs 0}}
+        webrpc_from_json::<::std::option::Option<{{template "rustTopType" (dict "Type" $out0.Type)}}>>(&webrpc_body).map({{template "rustTopUnwrap" (dict "Type" $out0.Type)}})
+{{- else}}
+        let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
+{{- if eq (len $method.Outputs) 1}}
+{{- $out0 := index $method.Outputs 0}}
+        ::std::result::Result::Ok(webrpc_ret.{{template "rustIdent" (dict "Name" $out0.Name "Kind" "arg")}})
+{{- else}}
+        ::std::result::Result::Ok(({{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}webrpc_ret.{{template "rustIdent" (dict "Name" $out.Name "Kind" "arg")}}{{end}}))
+{{- end}}
+{{- end}}
+{{- end}}
+{{- end}}
+    }
+{{- end}}
+}
+{{- range $_, $method := $service.Methods}}
+{{- if $method.StreamOutput}}
+{{- template "clientStreamReader" (dict "Service" $service "Method" $method)}}
+{{- end}}
+{{- end}}
+{{- end}}
+
+type WebrpcBaseUrl = ::std::result::Result<::std::string::String, ::std::string::String>;
+
+// Checks the percent escapes of one component of a base URL. The error names
+// the component but never echoes the escape, which can be part of a password.
+fn webrpc_validate_percent_escapes(s: &str, component: &str) -> ::std::result::Result<(), ::std::string::String> {
+    let bytes = s.as_bytes();
+    let mut idx = 0;
+    while idx < bytes.len() {
+        if bytes[idx] == b'%' {
+            if bytes.get(idx + 1).is_none_or(|b| !b.is_ascii_hexdigit())
+                || bytes.get(idx + 2).is_none_or(|b| !b.is_ascii_hexdigit())
+            {
+                return ::std::result::Result::Err(::std::format!("invalid URL escape in base URL {component}"));
+            }
+            idx += 3;
+        } else {
+            idx += 1;
+        }
+    }
+    ::std::result::Result::Ok(())
+}
+
+// Prepares the base URL of a client as Go's serviceURL does with url.JoinPath:
+// percent escapes in the fragment, userinfo and path are validated (raw query
+// escapes are accepted, as in Go's url.Parse), the query and fragment are
+// dropped, and the path is escaped and loses its empty, "." and ".." segments
+// and its trailing slash. Routes are appended to the result.
+fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
+    if let ::std::option::Option::Some(frag_idx) = base_url.find('#') {
+        webrpc_validate_percent_escapes(&base_url[frag_idx + 1..], "fragment")?;
+        base_url.truncate(frag_idx);
+    }
+    if let ::std::option::Option::Some(query_idx) = base_url.find('?') {
+        base_url.truncate(query_idx);
+    }
+    // Validate percent escapes in the authority (userinfo and host/zone).
+    let path_start = if let ::std::option::Option::Some(scheme_idx) = base_url.find("://") {
+        let auth_start = scheme_idx + 3;
+        let path_start = base_url[auth_start..].find('/').map(|slash| auth_start + slash);
+        let authority = &base_url[auth_start..path_start.unwrap_or(base_url.len())];
+        let host = match authority.rfind('@') {
+            ::std::option::Option::Some(at) => {
+                webrpc_validate_percent_escapes(&authority[..at], "userinfo")?;
+                &authority[at + 1..]
+            }
+            ::std::option::Option::None => authority,
+        };
+        webrpc_validate_percent_escapes(host, "host").map_err(|err| ::std::format!("{err} {:?}", webrpc_shown_base_url(&base_url)))?;
+        path_start
+    } else {
+        ::std::option::Option::None
+    };
+    let ::std::option::Option::Some(path_start) = path_start else {
+        while base_url.ends_with('/') {
+            base_url.pop();
+        }
+        return ::std::result::Result::Ok(base_url);
+    };
+    let path = webrpc_escape_path(&base_url[path_start..]).map_err(|err| ::std::format!("{err} {:?}", webrpc_shown_base_url(&base_url)))?;
+    let mut segments: ::std::vec::Vec<&str> = ::std::vec::Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            segment => segments.push(segment),
+        }
+    }
+    let mut cleaned = ::std::string::String::from(&base_url[..path_start]);
+    for segment in segments {
+        cleaned.push('/');
+        cleaned.push_str(segment);
+    }
+    ::std::result::Result::Ok(cleaned)
+}
+
+// Validates percent escapes and escapes the path of a base URL as Go's
+// url.URL.EscapedPath does. Any malformed percent escape is rejected before
+// path cleaning so ".." cannot hide it. A path of valid URL characters is kept
+// as written, with its percent escapes; a path with any other character, such
+// as a space or a non-ASCII letter, is decoded and escaped again as a whole.
+fn webrpc_escape_path(path: &str) -> ::std::result::Result<::std::string::String, ::std::string::String> {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    webrpc_validate_percent_escapes(path, "path")?;
+    let bytes = path.as_bytes();
+    if bytes.iter().all(|b| b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:@[]%/".contains(b)) {
+        return ::std::result::Result::Ok(::std::string::String::from(path));
+    }
+    let hex = |b: u8| (b as char).to_digit(16).unwrap_or(0);
+    let mut decoded: ::std::vec::Vec<u8> = ::std::vec::Vec::with_capacity(bytes.len());
+    let mut idx = 0;
+    while idx < bytes.len() {
+        if bytes[idx] != b'%' {
+            decoded.push(bytes[idx]);
+            idx += 1;
+        } else {
+            decoded.push((hex(bytes[idx + 1]) * 16 + hex(bytes[idx + 2])) as u8);
+            idx += 3;
+        }
+    }
+    let mut escaped = ::std::string::String::with_capacity(decoded.len());
+    for b in decoded {
+        if b.is_ascii_alphanumeric() || b"-_.~$&+,/:;=@".contains(&b) {
+            escaped.push(b as char);
+        } else {
+            escaped.push('%');
+            escaped.push(HEX[(b >> 4) as usize] as char);
+            escaped.push(HEX[(b & 0x0f) as usize] as char);
+        }
+    }
+    ::std::result::Result::Ok(escaped)
+}
+
+fn webrpc_check_base_url(base_url: &WebrpcBaseUrl) -> ::std::result::Result<&str, WebrpcError> {
+    match base_url {
+        ::std::result::Result::Ok(base_url) => ::std::result::Result::Ok(base_url.as_str()),
+        ::std::result::Result::Err(err) => {
+            ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))
+        }
+    }
+}
+
+// The base URL for an error cause, without its userinfo, which can hold a password.
+fn webrpc_shown_base_url(base_url: &str) -> ::std::string::String {
+    let auth_start = base_url.find("://").map_or(0, |idx| idx + 3);
+    let auth_end = base_url[auth_start..].find('/').map_or(base_url.len(), |idx| auth_start + idx);
+    match base_url[auth_start..auth_end].rfind('@') {
+        ::std::option::Option::Some(at) => ::std::format!("{}{}", &base_url[..auth_start], &base_url[auth_start + at + 1..]),
+        ::std::option::Option::None => ::std::string::String::from(base_url),
+    }
+}
+
+fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
+    let uri: ::http::Uri = ::std::format!("{base_url}{path}").parse().map_err(|err| {
+        WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: base URL {:?}: {err}", webrpc_shown_base_url(base_url)))
+    })?;
+    if uri.scheme().is_none() || uri.authority().is_none() {
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!(
+            "could not build request: base URL {:?} must include scheme and host",
+            webrpc_shown_base_url(base_url)
+        )));
+    }
+    ::std::result::Result::Ok(uri)
+}
+
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
+    transport: &T,
+    base_url: &str,
+    path: &str,
+    args: &I,
+) -> ::std::result::Result<::http::Response<T::ResponseBody>, WebrpcError> {
+    let uri = webrpc_build_uri(base_url, path)?;
+    let body = ::serde_json::to_vec(args).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
+    let request = ::http::Request::builder()
+        .method(::http::Method::POST)
+        .uri(uri)
+        .header(::http::header::ACCEPT, "application/json")
+        .header(::http::header::CONTENT_TYPE, "application/json")
+{{- if $opts.webrpcHeader}}
+        .header(WEBRPC_HEADER, WEBRPC_HEADER_VALUE)
+{{- end}}
+        .body(RequestBody { inner: WebrpcRequestBodyInner::Full(::std::option::Option::Some(::bytes::Bytes::from(body))) })
+        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
+    transport.send(request).await.map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(err))
+}
+
+async fn webrpc_read_error_response<B>(response: ::http::Response<B>) -> WebrpcError
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes>,
+    B::Error: ::std::convert::Into<BoxError>,
+{
+    let body = match ::http_body_util::BodyExt::collect(response.into_body()).await {
+        ::std::result::Result::Ok(collected) => collected.to_bytes(),
+        ::std::result::Result::Err(err) => {
+            let err: BoxError = err.into();
+            return WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to read response body: {err}"));
+        }
+    };
+    let mut err: WebrpcError = match ::serde_json::from_slice(&body) {
+        ::std::result::Result::Ok(err) => err,
+        ::std::result::Result::Err(err) => {
+            return WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}"));
+        }
+    };
+    match err.cause.take() {
+        ::std::option::Option::Some(cause) if !cause.is_empty() => err.with_cause(cause),
+        other => {
+            err.cause = other;
+            err
+        }
+    }
+}
+
+async fn webrpc_handle_json_response<B>(response: ::http::Response<B>, read_body: bool) -> ::std::result::Result<::bytes::Bytes, WebrpcError>
+where
+    B: ::http_body::Body<Data = ::bytes::Bytes>,
+    B::Error: ::std::convert::Into<BoxError>,
+{
+    if !response.status().is_success() {
+        return ::std::result::Result::Err(webrpc_read_error_response(response).await);
+    }
+    if !read_body {
+        return ::std::result::Result::Ok(::bytes::Bytes::new());
+    }
+    ::std::result::Result::Ok(
+        ::http_body_util::BodyExt::collect(response.into_body())
+            .await
+            .map_err(|err| {
+                let err: BoxError = err.into();
+                WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to read response body: {err}"))
+            })?
+            .to_bytes(),
+    )
+}
+
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
+    transport: &T,
+    base_url: &str,
+    path: &str,
+    args: &I,
+    read_body: bool,
+) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
+    let response = webrpc_send_json(transport, base_url, path, args).await?;
+    webrpc_handle_json_response(response, read_body).await
+}
+
+fn webrpc_from_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
+    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal JSON response body: {err}")))
+}
+{{- template "clientFileHelpers" (dict "HasUpload" $hasUpload "HasDownload" $hasDownload "Opts" $opts)}}
+{{- if $hasRest}}
+{{- template "clientRestHelpers" (dict "Opts" $opts)}}
+{{- end}}
+{{- if $hasStream}}
+{{- template "clientStreamHelpers"}}
+{{- end}}
+{{- end -}}

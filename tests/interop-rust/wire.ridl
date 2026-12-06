@@ -1,0 +1,111 @@
+webrpc = v1
+
+name = wire
+version = v0.1.0
+basepath = /rpc
+
+type ByteAlias: byte
+type BytesAlias: []byte
+type TextAlias: string
+type ItemsAlias: []Item
+type ItemAlias: Item
+type MutualBAlias: MutualB
+
+enum Kind: uint32
+  - Admin
+    + json = ADMIN
+  - User
+
+enum Country: string
+  - CA = "Canada"
+  - US = "USA"
+
+# No member has the value 0: Go writes one that was never set as "".
+enum Level: uint32
+  - Low = 1
+  - High = 2
+
+struct Item
+  - id: uint64
+  - name: string
+
+struct T
+  - v: string
+
+struct Node
+  - parent: Node
+  - next?: Node
+  - children: []Node
+
+struct MutualA
+  - b: MutualBAlias
+
+struct MutualB
+  - a: MutualA
+
+struct Keywords
+  - type: string
+  - self: string
+  - gen: string
+  - match: string
+  - renamedField: string
+    + json = renamed_wire
+
+struct WireTypes
+  - b: bool
+  - by: byte
+  - u8: uint8
+  - u16: uint16
+  - u32: uint32
+  - u64: uint64
+  - u: uint
+  - i8: int8
+  - i16: int16
+  - i32: int32
+  - i64: int64
+  - i: int
+  - f32: float32
+  - f64: float64
+  - s: string
+  - big: bigint
+  - ts: timestamp
+  - anyVal: any
+  - nullVal: null
+  - kind: Kind
+  - country: Country
+  - level: Level
+  - enumMap: map<Kind, uint32>
+  - rawBytes: []byte
+  - nestedBytes: [][]byte
+  - byteAliasList: []ByteAlias
+  - bytesAliasList: []BytesAlias
+  - reqList: []string
+  - reqMap: map<string, uint32>
+  - reqStruct: Item
+  - optInt?: int64
+  - optString?: string
+  - optList?: []string
+  - optMap?: map<string, uint32>
+  - optStruct?: Item
+  - textAlias: TextAlias
+  - itemsAlias: ItemsAlias
+  - itemAlias: ItemAlias
+  - keywords: Keywords
+  - t: T
+  - node: Node
+  - mutual: MutualA
+
+struct EchoRequest
+  - wire: WireTypes
+
+struct EchoResponse
+  - wire: WireTypes
+
+error 1000 WireNotFound "wire item not found" HTTP 404
+
+service Wire
+  - GetZero() => (wire: WireTypes)
+  - Echo(wire: WireTypes) => (wire: WireTypes)
+  - EchoSuccinct(EchoRequest) => (EchoResponse)
+  - Fail(code: int64)
+  - New(t: T, node: Node) => (t: T, node: Node)

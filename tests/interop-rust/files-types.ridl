@@ -1,0 +1,24 @@
+webrpc = v1
+
+name = FilesTypes
+version = v1.0.0
+basepath = /rpc/
+
+# Every shape of a file field (plan section 3.8).
+struct Upload
+  - name: string
+  - file: file
+  - maybe?: file
+  - files: []file
+  - moreFiles?: []file
+
+# A plain struct next to them keeps every derive.
+struct Plain
+  - name: string
+
+struct DownloadRequest
+  - name: string
+
+service FilesTypes
+  - Upload(upload: Upload, extra?: file) => (size: uint64)
+  - Download(DownloadRequest) => (file)

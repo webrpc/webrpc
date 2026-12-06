@@ -1,0 +1,141 @@
+webrpc = v1 # version of webrpc schema format (RIDL or JSON)
+
+name = example   # name of your backend app
+version = v1.0.0 # version of your schema
+basepath = /v1   # basepath for the API
+
+service Example
+  - Ping()
+    + @internal
+
+  - Status() => (status: bool)
+    + @internal
+
+  - Version() => (version: Version)
+    + @internal
+
+  - GetUser(GetUserRequest) => (GetUserResponse)
+    + @deprecated = "Use GetUserV2 instead."
+    + @internal
+
+  - GetUserV2(GetUserRequest) => (GetUserResponse)
+    + @public
+    + @auth = X-Access-Key,S2S,Cookies
+
+  - FindUser(s: SearchFilter) => (name: string, user: User)
+    + @public
+
+  - GetIntents() => (intents: []Intent)
+    + @public
+
+  - CountIntents(userId: uint64) => (count: map<Intent,uint32>)
+    + @public
+
+  - UploadAvatar(UploadAvatarRequest) => (UploadAvatarResponse)
+
+  - DownloadAvatar(DownloadAvatarRequest) => (file)
+
+service ExampleV2
+  - Ping()
+  - Status() => (status: bool)
+
+service Admin
+  - AuthOld() => (jwt: string)
+    + @public
+    + @deprecated = "Use Auth instead."
+
+  - Auth() => (jwt: string, role: string)
+    + @public
+
+  - Status() => (status: bool)
+    + @internal
+
+  - Version() => (version: Version)
+    + @internal
+
+
+enum Kind: uint32
+  - User
+    + json = USER
+  - Admin
+    + json = ADMIN
+
+enum Intent: string
+  - openSession
+  - closeSession
+  - validateSession
+
+enum ProtocolVersion: string
+  - v1 = "v1"
+  - v1_5 = "v1.5"
+
+enum Country: string
+  - US = "United States"
+  - CA = "Canada"
+
+struct Empty
+
+# User struct
+#
+# More information about user struct
+struct User
+  - id: uint64
+    + json = id
+    + go.field.name = ID
+    + go.tag.db = id
+
+  - username: string
+    + json = USERNAME
+    + go.tag.db = username
+
+  - role: string
+    + go.tag.db = -
+
+  - kind: Kind
+    + json = kind
+
+  - intent: Intent
+    + json = intent
+
+struct SearchFilter
+  - q: string
+
+struct Version
+  - webrpcVersion: string
+  - schemaVersion: string
+  - schemaHash: string
+
+struct ComplexType
+  - meta: map<string,any>
+  - metaNestedExample: map<string,map<string,uint32>>
+  - namesList: []string
+  - numsList: []int64
+  - doubleArray: [][]string
+  - listOfMaps: []map<string,uint32>
+  - listOfUsers: []User
+  - mapOfUsers: map<string,User>
+  - user: User
+
+struct GetUserRequest
+  - userId: uint64
+    + go.field.name = UserID
+  - prefs: map<string,string>
+
+struct GetUserResponse
+  - code: uint32
+  - user: User
+  - profile: string
+
+struct UploadAvatarRequest
+  - userId: uint64
+  - avatar: file
+
+struct UploadAvatarResponse
+  - size: uint64
+
+struct DownloadAvatarRequest
+  - userId: uint64
+
+error 1000 UserNotFound     "User not found"      HTTP 404
+error 2000 Unauthorized     "Unauthorized access" HTTP 401
+error 3000 PermissionDenied "Permission denied"   HTTP 403
