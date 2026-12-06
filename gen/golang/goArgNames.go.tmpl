@@ -1,0 +1,19 @@
+{{- /* goArgNames stores in .Out the Go name of each argument in .Args (method
+       inputs, or outputs), keyed by its schema name. A name in .KeywordMap gets
+       "_" appended until it differs from every name in .Args, so each Go name
+       is unique in its list. The wire name never changes. */ -}}
+{{- define "goArgNames" -}}
+{{- $taken := dict -}}
+{{- range $_, $arg := .Args -}}{{- set $taken $arg.Name true -}}{{- end -}}
+{{- range $_, $arg := .Args -}}
+  {{- $name := $arg.Name -}}
+  {{- if index $.KeywordMap $name -}}
+    {{- $name = printf "%s_" $name -}}
+    {{- range $_, $other := $.Args -}}
+      {{- if exists $taken $name -}}{{- $name = printf "%s_" $name -}}{{- end -}}
+    {{- end -}}
+    {{- set $taken $name true -}}
+  {{- end -}}
+  {{- set $.Out $arg.Name $name -}}
+{{- end -}}
+{{- end -}}
