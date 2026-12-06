@@ -88,35 +88,61 @@ struct User
 		require.NoError(t, err)
 		assert.Equal(t, "", s.BasePath)
 	})
+}
 
-	// Only the root needs a basepath: an imported file's is ignored.
-	services := `
-webrpc = v1
-name = services
-version = v1.0.0
+func TestRIDLImportBasepath(t *testing.T) {
+	services := func(basepath string) string {
+		return "webrpc = v1\nname = services\nversion = v1.0.0\n" + basepath + "\nservice Example\n  - Ping()\n"
+	}
+	main := func(basepath string) string {
+		return "webrpc = v1\nname = main\nversion = v1.0.0\n" + basepath + "\nimport\n  - services.ridl\n"
+	}
 
-service Example
-  - Ping()
-`
-	t.Run("imported services, root with basepath", func(t *testing.T) {
-		fsys := fstest.MapFS{
-			"main.ridl":     {Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\nbasepath = /v1\n\nimport\n  - services.ridl\n")},
-			"services.ridl": {Data: []byte(services)},
-		}
-		s, err := NewParser(fsys, "/", "main.ridl").Parse()
-		require.NoError(t, err)
-		assert.Equal(t, "/v1/", s.BasePath)
-		require.Len(t, s.Services, 1)
-	})
+	tt := []struct {
+		name    string
+		main    string
+		imports string
+		err     string
+	}{
+		{name: "import without basepath", main: main("basepath = /v1"), imports: services("")},
+		{
+			name:    "imported services, root without basepath",
+			main:    main(""),
+			imports: services(""),
+			err:     "schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.",
+		},
+		{name: "import with the same basepath", main: main("basepath = /v1"), imports: services("basepath = /v1/")},
+		{
+			name:    "import with a different basepath",
+			main:    main("basepath = /v1"),
+			imports: services("basepath = /v2"),
+			err:     "schema error: basepath '/v2/' in /services.ridl conflicts with basepath '/v1/' in /main.ridl; a schema has a single basepath",
+		},
+		{
+			name:    "import with a basepath, root without",
+			main:    "webrpc = v1\nname = main\nversion = v1.0.0\n\nimport\n  - types.ridl\n",
+			imports: "",
+			err:     "schema error: basepath '/v1/' in /types.ridl conflicts with no basepath in /main.ridl; a schema has a single basepath",
+		},
+	}
 
-	t.Run("imported services, root without basepath", func(t *testing.T) {
-		fsys := fstest.MapFS{
-			"main.ridl":     {Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\n\nimport\n  - services.ridl\n")},
-			"services.ridl": {Data: []byte(services)},
-		}
-		_, err := NewParser(fsys, "/", "main.ridl").Parse()
-		assert.EqualError(t, err, "schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.")
-	})
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			fsys := fstest.MapFS{
+				"main.ridl":     {Data: []byte(tc.main)},
+				"services.ridl": {Data: []byte(tc.imports)},
+				"types.ridl":    {Data: []byte("webrpc = v1\nname = types\nbasepath = /v1\n\nstruct User\n  - id: uint64\n")},
+			}
+			s, err := NewParser(fsys, "/", "main.ridl").Parse()
+			if tc.err != "" {
+				assert.EqualError(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "/v1/", s.BasePath)
+			require.Len(t, s.Services, 1)
+		})
+	}
 }
 
 func TestRIDLBasepathAndServiceSlash(t *testing.T) {

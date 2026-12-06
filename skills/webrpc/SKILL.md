@@ -231,7 +231,8 @@ import "../shared/ids.ridl"   # named members only
 ```
 `basepath` is required when a schema defines services. Use `basepath = /v1` for new schemas, so
 methods are served under `/v1/`; `basepath = /rpc`, `/` or any other prefix also works if you
-don't want a version in the path.
+don't want a version in the path. A schema has one basepath, declared in the root file; an
+imported file may omit it or repeat the same value.
 
 Imports merge into one flat schema. An import with no referenced member can be
 intentional (pulls types into the generated package) — keep those in codegen roots only.

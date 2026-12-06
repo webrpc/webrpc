@@ -31,6 +31,15 @@ type Parser struct {
 	root     string
 	fsys     fs.FS
 	warnings []string
+
+	// basePaths holds the basepath declared by each imported file, which
+	// must match the root's: a schema has a single basepath.
+	basePaths []importedBasePath
+}
+
+type importedBasePath struct {
+	file     string
+	basePath string
 }
 
 func NewParser(fsys fs.FS, root, path string) *Parser {
@@ -63,10 +72,20 @@ func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 		return nil, err
 	}
 
-	// An imported file's basepath is ignored, so only the root needs one.
+	// Only the root needs a basepath. An imported file may declare the same
+	// one, compared after Validate normalizes both.
 	if p.parent == nil {
 		if err := s.ValidateBasePath(); err != nil {
 			return nil, err
+		}
+		for _, imported := range p.basePaths {
+			if imported.basePath != s.BasePath {
+				rootBasePath := "no basepath"
+				if s.BasePath != "" {
+					rootBasePath = fmt.Sprintf("basepath '%s'", s.BasePath)
+				}
+				return nil, fmt.Errorf("schema error: basepath '%s' in %s conflicts with %s in %s; a schema has a single basepath", imported.basePath, imported.file, rootBasePath, filepath.Join(p.root, p.path))
+			}
 		}
 	}
 
@@ -200,6 +219,10 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 			}
 			// The child's warnings carry their own file:line prefix.
 			p.warnings = append(p.warnings, parser.warnings...)
+			if basePath := p.cache[importPath].BasePath; basePath != "" {
+				p.basePaths = append(p.basePaths, importedBasePath{file: filepath.Join(p.root, importPath), basePath: basePath})
+			}
+			p.basePaths = append(p.basePaths, parser.basePaths...)
 		}
 
 		members := []string{}
