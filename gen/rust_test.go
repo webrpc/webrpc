@@ -730,11 +730,6 @@ service Items
 			err:    `rust generator error: succinct stream output of type any is not supported (S.Watch); use a named output`,
 		},
 		{
-			name:   "json schema map alias",
-			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Inner","type":"map<string,string>"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","streamOutput":true,"inputs":[],"outputs":[{"name":"item","type":"Outer"}]}]}]}`,
-			err:    `rust generator error: alias Inner to map type map<string,string> is not supported in JSON schemas`,
-		},
-		{
 			name:   "int enum invalid discriminant",
 			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"enum","name":"Bad","type":"uint8","fields":[{"name":"A","value":"notanint"}]}]}`,
 			err:    `rust generator error: enum Bad.A has invalid u8 discriminant "notanint"`,
@@ -873,8 +868,7 @@ service S
 }
 
 func TestRustNamedChainedMapAliasStream(t *testing.T) {
-	// Named stream output using chained map aliases in RIDL generates cleanly
-	// (RIDL parses alias underlying map types, unlike JSON schemas).
+	// Named stream output using chained map aliases generates cleanly.
 	const src = `webrpc = v1
 
 name = chained-map-stream

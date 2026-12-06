@@ -364,16 +364,4 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* JSON schemas do not parse alias underlying map/list VarTypes (schema/type.go). */ -}}
-{{- range $_, $type := .Types -}}
-  {{- if isAliasType $type -}}
-    {{- if and (isMapType $type.Type) (not $type.Type.Map) -}}
-      {{- stderrPrintf "%s generator error: alias %s to map type %v is not supported in JSON schemas (use the map type directly or define it in RIDL)\n" $target $type.Name $type.Type -}}
-      {{- exit 1 -}}
-    {{- else if and (isListType $type.Type) (not $type.Type.List) -}}
-      {{- stderrPrintf "%s generator error: alias %s to list type %v is not supported in JSON schemas (use the list type directly or define it in RIDL)\n" $target $type.Name $type.Type -}}
-      {{- exit 1 -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
 {{- end -}}
