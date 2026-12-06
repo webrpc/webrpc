@@ -1212,25 +1212,25 @@ func (s *testApiRestService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.restFindItems(w, r)
 		default:
 			if restTail, ok := strings.CutSuffix(path, "/status/latest"); ok {
-				if id, ok := restSeg1(restTail, "/rpc/items/"); ok {
-					r.SetPathValue("id", id)
+				if p0, ok := restSeg1(restTail, "/rpc/items/"); ok {
+					r.SetPathValue("id", p0)
 					s.restGetItemStatus(w, r)
 					return
 				}
 			}
-			if id, childId, ok := restSeg2(path, "/rpc/items/", "/children/"); ok {
-				r.SetPathValue("id", id)
-				r.SetPathValue("childId", childId)
+			if p0, p1, ok := restSeg2(path, "/rpc/items/", "/children/"); ok {
+				r.SetPathValue("id", p0)
+				r.SetPathValue("childId", p1)
 				s.restGetChild(w, r)
 				return
 			}
-			if id, ok := restSeg1(path, "/rpc/items/lookup/"); ok {
-				r.SetPathValue("id", id)
+			if p0, ok := restSeg1(path, "/rpc/items/lookup/"); ok {
+				r.SetPathValue("id", p0)
 				s.restLookupItem(w, r)
 				return
 			}
-			if id, ok := restSeg1(path, "/rpc/items/"); ok {
-				r.SetPathValue("id", id)
+			if p0, ok := restSeg1(path, "/rpc/items/"); ok {
+				r.SetPathValue("id", p0)
 				s.restGetItem(w, r)
 				return
 			}
@@ -1256,23 +1256,23 @@ func (s *testApiRestService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/rpc/items":
 			s.restUpsertItem(w, r)
 		default:
-			if id, ok := restSeg1(path, "/rpc/items/"); ok {
-				r.SetPathValue("id", id)
+			if p0, ok := restSeg1(path, "/rpc/items/"); ok {
+				r.SetPathValue("id", p0)
 				s.restUpdateItem(w, r)
 				return
 			}
 			s.restMiss(w, r)
 		}
 	case "PATCH":
-		if id, ok := restSeg1(path, "/rpc/items/"); ok {
-			r.SetPathValue("id", id)
+		if p0, ok := restSeg1(path, "/rpc/items/"); ok {
+			r.SetPathValue("id", p0)
 			s.restPatchItem(w, r)
 			return
 		}
 		s.restMiss(w, r)
 	case "DELETE":
-		if id, ok := restSeg1(path, "/rpc/items/"); ok {
-			r.SetPathValue("id", id)
+		if p0, ok := restSeg1(path, "/rpc/items/"); ok {
+			r.SetPathValue("id", p0)
 			s.restDeleteItem(w, r)
 			return
 		}
@@ -1965,9 +1965,11 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 // restEscapedPath returns the request's escaped path with every segment
 // percent-escaped canonically, so route literals compare byte-for-byte and
 // %2F stays inside one segment, like http.ServeMux. Requests without
-// non-canonical escaping take a zero-alloc fast path: the decoded path.
+// non-canonical escaping take a zero-alloc fast path: the decoded path, unless
+// it holds a literal '%' (sent as %25), which must stay escaped so segment
+// matchers unescape each param exactly once.
 func restEscapedPath(u *url.URL) string {
-	if u.RawPath == "" {
+	if u.RawPath == "" && !strings.Contains(u.Path, "%") {
 		return u.Path
 	}
 	segs := strings.Split(u.EscapedPath(), "/")

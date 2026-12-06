@@ -602,6 +602,35 @@ func TestRIDLErrors(t *testing.T) {
 		assert.Error(t, err)
 		assert.Nil(t, s)
 	}
+
+	{
+		input := `
+			webrpc = v1
+			version = v0.1.1
+			name = webrpc-errors
+
+			error 4294967296 TooLarge "large code"
+		`
+		s, err := parseString(input)
+		require.NoError(t, err)
+		if assert.NotNil(t, s) && assert.Equal(t, 1, len(s.Errors)) {
+			assert.Equal(t, 4294967296, s.Errors[0].Code)
+		}
+	}
+
+	{
+		input := `
+			webrpc = v1
+			version = v0.1.1
+			name = webrpc-errors
+
+			error 9223372036854775808 Overflow "overflow code"
+		`
+		s, err := parseString(input)
+		assert.ErrorContains(t, err, "Overflow")
+		assert.ErrorContains(t, err, "9223372036854775808")
+		assert.Nil(t, s)
+	}
 }
 
 func TestRIDLTypes(t *testing.T) {
@@ -1184,6 +1213,22 @@ func TestRIDLFileType(t *testing.T) {
 		assert.True(t, m.Succinct)
 		assert.Equal(t, "downloadAvatarRequest", m.Inputs[0].Name)
 		assert.Equal(t, "file", m.Outputs[0].Type.String())
+	}
+
+	{
+		// Succinct form: direct file input is forbidden; suggest named form.
+		input := `
+			webrpc = v1
+			version = v0.1.0
+			name = test
+
+			service FileService
+				- Echo(file) => (file)
+		`
+		_, err := parseString(input)
+		assert.ErrorContains(t, err, "succinct file input")
+		assert.ErrorContains(t, err, "Echo(data: file) => (data: file)")
+		assert.ErrorContains(t, err, "Echo(EchoRequest) => (file)")
 	}
 }
 

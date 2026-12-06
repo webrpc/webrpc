@@ -1,17 +1,16 @@
 {{- define "restMatcher"}}
 {{- $entry := .Entry -}}
-{{- $keywordMap := .KeywordMap -}}
 {{- $shape := RouteShapeOf $entry.Route -}}
 {{- $vars := "" -}}
 {{- range $i, $p := $shape.Params -}}
 {{- if $i -}}{{- $vars = printf "%s, " $vars -}}{{- end -}}
-{{- $vars = printf "%s%s" $vars (RestVarName $p $keywordMap) -}}
+{{- $vars = printf "%sp%d" $vars $i -}}
 {{- end -}}
 {{- if $shape.HasTrailing}}
 		if restTail, ok := strings.CutSuffix({{.Target}}, "{{$shape.Trailing}}"); ok {
 			if {{$vars}}, ok := restSeg{{$shape.SegN}}(restTail, {{$shape.Args}}); ok {
-				{{- range $_, $p := $shape.Params}}
-				r.SetPathValue("{{$p}}", {{RestVarName $p $keywordMap}})
+				{{- range $i, $p := $shape.Params}}
+				r.SetPathValue("{{$p}}", p{{$i}})
 				{{- end}}
 				{{$entry.Handler}}(w, r)
 				return
@@ -19,8 +18,8 @@
 		}
 {{- else}}
 		if {{$vars}}, ok := restSeg{{$shape.SegN}}({{.Target}}, {{$shape.Args}}); ok {
-			{{- range $_, $p := $shape.Params}}
-			r.SetPathValue("{{$p}}", {{RestVarName $p $keywordMap}})
+			{{- range $i, $p := $shape.Params}}
+			r.SetPathValue("{{$p}}", p{{$i}})
 			{{- end}}
 			{{$entry.Handler}}(w, r)
 			return
@@ -251,7 +250,7 @@ func (s *{{$serviceName}}) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		{{- end}}
 		default:
 			{{- range $_, $entry := $verb.Params}}
-			{{- template "restMatcher" dict "Entry" $entry "Target" "path" "KeywordMap" $keywordMap}}
+			{{- template "restMatcher" dict "Entry" $entry "Target" "path"}}
 			{{- end}}
 			s.restMiss(w, r)
 		}
@@ -268,7 +267,7 @@ func (s *{{$serviceName}}) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	{{- else}}
 	case "{{$verb.Verb}}":
 		{{- range $_, $entry := $verb.Params}}
-		{{- template "restMatcher" dict "Entry" $entry "Target" "path" "KeywordMap" $keywordMap}}
+		{{- template "restMatcher" dict "Entry" $entry "Target" "path"}}
 		{{- end}}
 		s.restMiss(w, r)
 	{{- end}}

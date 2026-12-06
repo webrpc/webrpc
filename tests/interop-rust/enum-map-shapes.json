@@ -1,0 +1,78 @@
+{
+  "webrpc": "v1",
+  "name": "enum-map-shapes",
+  "version": "v0.1.0",
+  "basepath": "/rpc",
+  "types": [
+    {
+      "kind": "enum",
+      "name": "Color",
+      "type": "string",
+      "fields": [
+        {
+          "name": "Red",
+          "value": "Red"
+        },
+        {
+          "name": "Blue",
+          "value": "Blue"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "Level",
+      "type": "uint32",
+      "fields": [
+        {
+          "name": "Low",
+          "value": "1"
+        },
+        {
+          "name": "High",
+          "value": "2"
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "services": [
+    {
+      "name": "EnumMapShapes",
+      "methods": [
+        {
+          "name": "Lists",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "req",
+              "type": "[]map<Color,uint32>",
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "name": "resp",
+              "type": "[]map<Level,uint32>",
+              "optional": false
+            }
+          ]
+        },
+        {
+          "name": "ListItems",
+          "succinct": true,
+          "streamOutput": true,
+          "inputs": [],
+          "outputs": [
+            {
+              "name": "item",
+              "type": "[]map<Color,uint32>",
+              "optional": false
+            }
+          ]
+        }
+      ],
+      "comments": []
+    }
+  ]
+}

@@ -1,0 +1,249 @@
+{
+  "webrpc": "v1",
+  "name": "argmeta-rest",
+  "version": "v0.1.0",
+  "basepath": "/rpc/",
+  "types": [
+    {
+      "kind": "enum",
+      "name": "Mode",
+      "type": "uint32",
+      "fields": [
+        {
+          "name": "ON",
+          "value": "0"
+        },
+        {
+          "name": "OFF",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "Inner",
+      "fields": [
+        {
+          "name": "displayName",
+          "type": "string",
+          "meta": [
+            {
+              "json": "display_name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "Wrap",
+      "fields": [
+        {
+          "name": "id",
+          "type": "uint64"
+        },
+        {
+          "name": "inner",
+          "type": "Inner"
+        },
+        {
+          "name": "optInner",
+          "type": "Inner",
+          "optional": true,
+          "meta": [
+            {
+              "json": "opt_inner"
+            }
+          ]
+        },
+        {
+          "name": "list",
+          "type": "[]Inner"
+        },
+        {
+          "name": "mode",
+          "type": "Mode"
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "services": [
+    {
+      "name": "ArgMetaRest",
+      "methods": [
+        {
+          "name": "Update",
+          "annotations": {},
+          "comments": [],
+          "routes": [
+            {
+              "verb": "POST",
+              "path": "/users/{userId}"
+            }
+          ],
+          "inputs": [
+            {
+              "name": "userId",
+              "type": "uint64",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "user_id"
+                }
+              ]
+            },
+            {
+              "name": "displayName",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "display_name"
+                }
+              ]
+            },
+            {
+              "name": "note",
+              "type": "string",
+              "optional": true,
+              "meta": [
+                {
+                  "json": "n"
+                }
+              ]
+            },
+            {
+              "name": "secret",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            },
+            {
+              "name": "profile",
+              "type": "Inner",
+              "optional": true,
+              "meta": [
+                {
+                  "json": "p"
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "name": "fullName",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "full_name"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Hide",
+          "annotations": {},
+          "comments": [],
+          "routes": [
+            {
+              "verb": "POST",
+              "path": "/hide"
+            }
+          ],
+          "inputs": [
+            {
+              "name": "secret",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            },
+            {
+              "name": "token",
+              "type": "string",
+              "optional": true,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            }
+          ],
+          "outputs": []
+        },
+        {
+          "name": "Find",
+          "annotations": {},
+          "comments": [],
+          "routes": [
+            {
+              "verb": "GET",
+              "path": "/users"
+            }
+          ],
+          "inputs": [
+            {
+              "name": "firstName",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "first_name"
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "name": "count",
+              "type": "uint32",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "c"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "PutWrap",
+          "annotations": {},
+          "comments": [],
+          "succinct": true,
+          "routes": [
+            {
+              "verb": "PUT",
+              "path": "/wraps/{id}"
+            }
+          ],
+          "inputs": [
+            {
+              "name": "wrap",
+              "type": "Wrap",
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "name": "wrap",
+              "type": "Wrap",
+              "optional": false
+            }
+          ]
+        }
+      ],
+      "comments": []
+    }
+  ]
+}

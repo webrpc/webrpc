@@ -1,0 +1,33 @@
+webrpc = v1
+
+name = naming
+version = v0.1.0
+basepath = /rpc
+
+struct S
+  - type: string
+  - self: string
+  - gen: string
+
+struct B
+  - match: string
+
+struct Option
+  - v: string
+
+struct String
+  - v: string
+
+service Naming
+  - New(ctx: string, stream: string, self: string, type: string, s: S, b: B, opt: Option, str: String) => (s: S, b: B, opt: Option, str: String)
+  - OldWithNote() => (ok: bool)
+    + @deprecated = "Use New instead."
+  - OldBare() => (ok: bool)
+    + @deprecated
+
+# A service name may start in lower case, so it can be a Rust keyword. Type
+# and error names start in upper case.
+service gen
+  - Ping(type: string) => (match: string)
+  - Pong(match: string) => (type: string)
+      + GET /pong/{match}

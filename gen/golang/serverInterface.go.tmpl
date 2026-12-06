@@ -14,7 +14,7 @@
 {{ range $_, $service := $services -}}
 {{ if $opts.types -}}
 type {{$service.Name}}Server interface {
-	{{- range $_, $method := $service.Methods}}
+	{{- range $_, $method := $service.Methods}}{{- $argNames := dict -}}{{- template "goArgNames" dict "Args" $method.Inputs "KeywordMap" $keywordMap "Out" $argNames }}
 	{{- $deprecated := index $method.Annotations "deprecated" -}}
 	{{- if gt (len $method.Comments) 0 -}}
 		{{- range $_, $comment := $method.Comments }}
@@ -28,29 +28,29 @@ type {{$service.Name}}Server interface {
 	// Deprecated: {{ $deprecated.Value }}
 	{{- end }}
 	{{ if eq $method.StreamOutput true -}}
-	{{$method.Name}}(ctx context.Context{{range $_, $input := $method.Inputs}}, {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}} {{template "field" dict "Name" $input.Name "Type" $input.Type "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "Optional" $input.Optional "TypeMeta" $input.Meta "Succinct" $method.Succinct}}{{end}}, stream {{$method.Name}}StreamWriter) error
+	{{$method.Name}}(ctx context.Context{{range $_, $input := $method.Inputs}}, {{get $argNames $input.Name}} {{template "field" dict "Name" $input.Name "Type" $input.Type "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "Optional" $input.Optional "TypeMeta" $input.Meta "Succinct" $method.Succinct}}{{end}}, stream {{$method.Name}}StreamWriter) error
 	{{- else -}}
-	{{$method.Name}}(ctx context.Context{{range $_, $input := $method.Inputs}}, {{$input.Name}}{{if index $keywordMap $input.Name}}_{{end}} {{template "field" dict "Name" $input.Name "Type" $input.Type "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "Optional" $input.Optional "TypeMeta" $input.Meta "Succinct" $method.Succinct}}{{end}}) {{if len .Outputs}}({{end}}{{range $i, $output := .Outputs}}{{template "field" dict "Name" $output.Name "Type" $output.Type "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "Optional" $output.Optional "TypeMeta" $output.Meta}}{{if lt $i (len $method.Outputs)}}, {{end}}{{end}}error{{if len $method.Outputs}}){{end}}
+	{{$method.Name}}(ctx context.Context{{range $_, $input := $method.Inputs}}, {{get $argNames $input.Name}} {{template "field" dict "Name" $input.Name "Type" $input.Type "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "Optional" $input.Optional "TypeMeta" $input.Meta "Succinct" $method.Succinct}}{{end}}) {{if len .Outputs}}({{end}}{{range $i, $output := .Outputs}}{{template "field" dict "Name" $output.Name "Type" $output.Type "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "Optional" $output.Optional "TypeMeta" $output.Meta}}{{if lt $i (len $method.Outputs)}}, {{end}}{{end}}error{{if len $method.Outputs}}){{end}}
 	{{- end -}}
 
 	{{- end}}
 }
 {{- end }}
 
-{{- range $_, $method := $service.Methods }}
+{{- range $_, $method := $service.Methods }}{{- $outNames := dict -}}{{- template "goArgNames" dict "Args" $method.Outputs "KeywordMap" $keywordMap "Out" $outNames }}
 {{ if eq $method.StreamOutput true }}
 type {{$method.Name}}StreamWriter interface {
 	{{ if $method.Succinct }}
 	{{- $output := index $method.Outputs 0 -}}
-	Write({{$output.Name}} ...{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}) error
+	Write({{get $outNames $output.Name}} ...{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}) error
 	{{- else -}}
-	Write({{range $i, $output := $method.Outputs}}{{if gt $i 0}}, {{end}}{{$output.Name}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{end}}) error
+	Write({{range $i, $output := $method.Outputs}}{{if gt $i 0}}, {{end}}{{get $outNames $output.Name}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{end}}) error
 	{{ end }}
 }
 {{- end }}
 {{- end }}
 
-{{- range $_, $method := $service.Methods}}
+{{- range $_, $method := $service.Methods}}{{- $outNames := dict -}}{{- template "goArgNames" dict "Args" $method.Outputs "KeywordMap" $keywordMap "Out" $outNames }}
 {{- if eq $method.StreamOutput true }}
 type {{firstLetterToLower $method.Name}}StreamWriter struct {
 	streamWriter
@@ -58,22 +58,22 @@ type {{firstLetterToLower $method.Name}}StreamWriter struct {
 
 {{ if $method.Succinct }}
 {{- $output := index $method.Outputs 0 -}}
-func (w *{{firstLetterToLower $method.Name}}StreamWriter) Write({{$output.Name}} ...{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}) error {
-	out := make([]interface{}, len({{$output.Name}}))
-	for i, _ := range {{$output.Name}} {
-		out[i] = {{$output.Name}}[i]
+func (w *{{firstLetterToLower $method.Name}}StreamWriter) Write({{get $outNames $output.Name}} ...{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}) error {
+	out := make([]interface{}, len({{get $outNames $output.Name}}))
+	for i, _ := range {{get $outNames $output.Name}} {
+		out[i] = {{get $outNames $output.Name}}[i]
 	}
 	return w.streamWriter.write(out...)
 }
 {{ else }}
-func (w *{{firstLetterToLower $method.Name}}StreamWriter) Write({{range $i, $output := $method.Outputs}}{{if gt $i 0}}, {{end}}{{$output.Name}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{end}}) error {
+func (w *{{firstLetterToLower $method.Name}}StreamWriter) Write({{range $i, $output := $method.Outputs}}{{if gt $i 0}}, {{end}}{{get $outNames $output.Name}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{end}}) error {
 	out := struct {
 	{{- range $i, $output := $method.Outputs}}
 		Ret{{$i}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta "JsonTags" true}}
 	{{- end}}
 	}{
 	{{- range $i, $output := $method.Outputs}}
-		Ret{{$i}}: {{$output.Name}},
+		Ret{{$i}}: {{get $outNames $output.Name}},
 	{{- end}}
 	}
 

@@ -179,19 +179,19 @@ func (s *restOverridesService) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			s.restIndex(w, r)
 		default:
 			if restTail, ok := strings.CutSuffix(path, "/half"); ok {
-				if factor, ok := restSeg1(restTail, "/scale/"); ok {
-					r.SetPathValue("factor", factor)
+				if p0, ok := restSeg1(restTail, "/scale/"); ok {
+					r.SetPathValue("factor", p0)
 					s.restScaleGet(w, r)
 					return
 				}
 			}
-			if lbl, ok := restSeg1(path, "/by/"); ok {
-				r.SetPathValue("lbl", lbl)
+			if p0, ok := restSeg1(path, "/by/"); ok {
+				r.SetPathValue("lbl", p0)
 				s.restSearch(w, r)
 				return
 			}
-			if factor, ok := restSeg1(path, "/scale/"); ok {
-				r.SetPathValue("factor", factor)
+			if p0, ok := restSeg1(path, "/scale/"); ok {
+				r.SetPathValue("factor", p0)
 				s.restScale(w, r)
 				return
 			}
@@ -530,9 +530,11 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 // restEscapedPath returns the request's escaped path with every segment
 // percent-escaped canonically, so route literals compare byte-for-byte and
 // %2F stays inside one segment, like http.ServeMux. Requests without
-// non-canonical escaping take a zero-alloc fast path: the decoded path.
+// non-canonical escaping take a zero-alloc fast path: the decoded path, unless
+// it holds a literal '%' (sent as %25), which must stay escaped so segment
+// matchers unescape each param exactly once.
 func restEscapedPath(u *url.URL) string {
-	if u.RawPath == "" {
+	if u.RawPath == "" && !strings.Contains(u.Path, "%") {
 		return u.Path
 	}
 	segs := strings.Split(u.EscapedPath(), "/")

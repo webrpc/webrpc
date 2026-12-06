@@ -1,0 +1,255 @@
+{{- /* Streaming methods on the server (plan section 3.10). */ -}}
+
+{{- /* serverStreamWriter: the writer type of streaming method .Method of
+       service .Service, passed to the method as its last argument. */ -}}
+{{- define "serverStreamWriter" -}}
+{{- $method := .Method -}}
+{{- $succinct := and $method.Succinct (eq (len $method.Outputs) 1)}}
+{{- $byRef := dict}}
+{{- if $succinct}}{{template "rustByRef" (dict "Arg" (index $method.Outputs 0) "Out" $byRef)}}{{end}}
+
+/// Sends the items of {{.Service}}.{{$method.Name}}, one JSON line each.
+pub struct {{.Service}}{{$method.Name}}Writer {
+    tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
+}
+
+impl ::std::fmt::Debug for {{.Service}}{{$method.Name}}Writer {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct({{template "rustStr" (printf "%s%sWriter" .Service $method.Name)}}).finish_non_exhaustive()
+    }
+}
+
+impl {{.Service}}{{$method.Name}}Writer {
+    /// Sends one item. Returns once the item is queued, after the previous
+    /// one has been taken by the response body.
+    ///
+    /// # Errors
+    ///
+    /// `WEBRPC_BAD_RESPONSE` when the item does not serialize, and
+    /// `WEBRPC_STREAM_FINISHED` once the method has returned or the response
+    /// body is gone.
+    pub async fn send(
+        &mut self,
+{{- if $succinct}}
+        resp: {{if get $byRef "v"}}{{template "rustRefType" (dict "Type" (index $method.Outputs 0).Type "Lt" "")}}{{else}}{{template "rustType" (dict "Type" (index $method.Outputs 0).Type)}}{{end}},
+{{- else}}
+{{- range $_, $arg := $method.Outputs}}
+        {{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{template "rustRefParam" (dict "Arg" $arg "Lt" "" "Own" "")}},
+{{- end}}
+{{- end}}
+    ) -> ::std::result::Result<(), WebrpcError> {
+{{- if not $method.Outputs}}
+        let webrpc_line = ::bytes::Bytes::from_static(b"{}\n");
+{{- else if $succinct}}
+        let webrpc_line = webrpc_stream_line({{if not (get $byRef "v")}}&{{end}}resp)?;
+{{- else}}
+        #[derive(::serde::Serialize)]
+        struct WebrpcRet<'a> {
+{{- range $_, $arg := $method.Outputs}}
+{{- template "rustArgField" (dict "Arg" $arg "Mode" "ser" "Borrow" true "Indent" "            ")}}
+{{- end}}
+        }
+        let webrpc_line = webrpc_stream_line(&WebrpcRet { {{template "rustRefArgs" (dict "Args" $method.Outputs)}} })?;
+{{- end}}
+        webrpc_stream_send(&mut self.tx, webrpc_line).await
+    }
+}
+{{- end -}}
+
+{{- /* serverStreamCall ends the body of a streaming method in handle, after
+       its arguments are decoded (.Args): the response streams, and its body
+       runs the method (.Name of trait .Service; .Svc is the raw service name of
+       the writer type). Errors before this point are
+       JSON error responses. */ -}}
+{{- define "serverStreamCall" -}}
+{{- $method := .Method}}
+                    let webrpc_service = ::std::clone::Clone::clone(&self.service);
+                    let webrpc_options = ::std::clone::Clone::clone(&self.options);
+                    let webrpc_ctx = ::std::sync::Arc::clone(&ctx);
+                    let (webrpc_tx, webrpc_rx) = ::futures_channel::mpsc::channel(0);
+                    // Closes the channel when the method returns, so that a send
+                    // from then on (from the error hook, say) fails.
+                    let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
+                    let webrpc_stream = {{.Svc}}{{$method.Name}}Writer { tx: webrpc_tx };
+                    let webrpc_handler = async move {
+                        let webrpc_result = webrpc_catch_unwind(async { {{if index $method.Annotations "deprecated"}}#[allow(deprecated)] {{end}}<S as self::{{.Service}}>::{{.Name}}(&webrpc_service, &webrpc_ctx{{.Args}}, webrpc_stream).await }).await;
+                        webrpc_closer.close_channel();
+                        if let (::std::result::Result::Err(err), ::std::option::Option::Some(on_error)) = (&webrpc_result, &webrpc_options.on_error) {
+                            on_error(&webrpc_ctx, err);
+                        }
+                        webrpc_result
+                    };
+                    ::std::result::Result::Ok(webrpc_stream_response(webrpc_rx, self.options.keep_alive.as_ref(), ::std::boxed::Box::pin(webrpc_handler)))
+{{- end -}}
+
+{{- define "serverStreamHelpers" }}
+
+/// The timer of `KeepAlive`: returns a future that completes after the given
+/// duration.
+pub type SleepFn = ::std::sync::Arc<dyn ::std::ops::Fn(::std::time::Duration) -> ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>> + ::std::marker::Send + ::std::marker::Sync>;
+
+/// Keep-alive lines of streaming responses: a bare newline every interval
+/// while the method runs, none after it returns. A zero interval sends none.
+#[derive(Clone)]
+pub struct KeepAlive {
+    /// Time between keep-alive lines.
+    pub interval: ::std::time::Duration,
+    /// The timer, from the host's runtime.
+    pub sleep: SleepFn,
+}
+
+impl KeepAlive {
+    /// A keep-alive line every `interval`, timed by `sleep`, the sleep function
+    /// of the host's runtime: `KeepAlive::new(Duration::from_secs(10), tokio::time::sleep)`.
+    pub fn new<F, Fut>(interval: ::std::time::Duration, sleep: F) -> Self
+    where
+        F: ::std::ops::Fn(::std::time::Duration) -> Fut + ::std::marker::Send + ::std::marker::Sync + 'static,
+        Fut: ::std::future::Future<Output = ()> + ::std::marker::Send + 'static,
+    {
+        Self { interval, sleep: ::std::sync::Arc::new(move |interval| ::std::boxed::Box::pin(sleep(interval))) }
+    }
+}
+
+impl ::std::fmt::Debug for KeepAlive {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("KeepAlive").field("interval", &self.interval).finish_non_exhaustive()
+    }
+}
+
+type WebrpcStreamHandler = ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send>>;
+
+// The ndjson body of a streaming response (plan section 3.10). It runs the
+// method itself: nothing is spawned, and dropping the body drops the method.
+// Each poll returns at most one line: the initial line, an item, the error
+// line or a keep-alive line. A keep-alive line that is due goes before the
+// next item when the last line was an item, so a busy stream still pings.
+struct WebrpcStreamBody {
+    // The initial line is still to be sent.
+    ping: bool,
+    // The end has been reached: nothing more is sent.
+    done: bool,
+    // The last line was an item.
+    after_item: bool,
+    // Only reached through Mutex::get_mut, which never locks: the Mutex makes
+    // the Send-only state Sync.
+    state: ::std::sync::Mutex<WebrpcStreamState>,
+}
+
+struct WebrpcStreamState {
+    // The method, until it returns.
+    handler: ::std::option::Option<WebrpcStreamHandler>,
+    // The items the method sent, one at a time, until the last is read.
+    items: ::std::option::Option<::futures_channel::mpsc::Receiver<::bytes::Bytes>>,
+    // The error the method returned, for the last line.
+    error: ::std::option::Option<WebrpcError>,
+    // The keep-alive settings and the current sleep, while the method runs.
+    keep_alive: ::std::option::Option<(KeepAlive, ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>>)>,
+}
+
+impl WebrpcStreamBody {
+    fn poll_frame(&mut self, cx: &mut ::std::task::Context<'_>) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::http_body::Frame<::bytes::Bytes>, BodyError>>> {
+        let line = |line: ::bytes::Bytes| ::std::task::Poll::Ready(::std::option::Option::Some(::std::result::Result::Ok(::http_body::Frame::data(line))));
+        if self.done {
+            return ::std::task::Poll::Ready(::std::option::Option::None);
+        }
+        if self.ping {
+            self.ping = false;
+            return line(::bytes::Bytes::from_static(b"\n"));
+        }
+        let state = self.state.get_mut().unwrap_or_else(::std::sync::PoisonError::into_inner);
+        // Run the method until it waits. When it returns (its channel is
+        // closed by then), the keep-alive stops: items already sent are still
+        // read.
+        if let ::std::option::Option::Some(handler) = &mut state.handler
+            && let ::std::task::Poll::Ready(result) = ::std::future::Future::poll(handler.as_mut(), cx)
+        {
+            state.handler = ::std::option::Option::None;
+            state.keep_alive = ::std::option::Option::None;
+            state.error = result.err();
+            if let ::std::option::Option::Some(items) = &mut state.items {
+                items.close();
+            }
+        }
+        if self.after_item && webrpc_stream_ping_due(&mut state.keep_alive, cx) {
+            self.after_item = false;
+            return line(::bytes::Bytes::from_static(b"\n"));
+        }
+        if let ::std::option::Option::Some(items) = &mut state.items {
+            match ::futures_core::Stream::poll_next(::std::pin::Pin::new(items), cx) {
+                ::std::task::Poll::Ready(::std::option::Option::Some(item)) => {
+                    self.after_item = true;
+                    return line(item);
+                }
+                // The writer is gone; the method may still run.
+                ::std::task::Poll::Ready(::std::option::Option::None) => state.items = ::std::option::Option::None,
+                ::std::task::Poll::Pending => {}
+            }
+        }
+        // After the method and its last item: the error line, if it failed.
+        if state.handler.is_none() && state.items.is_none() {
+            self.done = true;
+            return match state.error.take() {
+                ::std::option::Option::Some(err) => line(webrpc_stream_error_line(&err)),
+                ::std::option::Option::None => ::std::task::Poll::Ready(::std::option::Option::None),
+            };
+        }
+        if webrpc_stream_ping_due(&mut state.keep_alive, cx) {
+            self.after_item = false;
+            return line(::bytes::Bytes::from_static(b"\n"));
+        }
+        ::std::task::Poll::Pending
+    }
+}
+
+// Reports whether the keep-alive sleep has elapsed, and starts the next one
+// when it has.
+fn webrpc_stream_ping_due(keep_alive: &mut ::std::option::Option<(KeepAlive, ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>>)>, cx: &mut ::std::task::Context<'_>) -> bool {
+    let ::std::option::Option::Some((keep_alive, sleep)) = keep_alive else {
+        return false;
+    };
+    if ::std::future::Future::poll(sleep.as_mut(), cx).is_pending() {
+        return false;
+    }
+    *sleep = (keep_alive.sleep)(keep_alive.interval);
+    true
+}
+
+fn webrpc_stream_response(items: ::futures_channel::mpsc::Receiver<::bytes::Bytes>, keep_alive: ::std::option::Option<&KeepAlive>, handler: WebrpcStreamHandler) -> ::http::Response<ResponseBody> {
+    let keep_alive = keep_alive.filter(|keep_alive| !keep_alive.interval.is_zero()).map(|keep_alive| (::std::clone::Clone::clone(keep_alive), (keep_alive.sleep)(keep_alive.interval)));
+    let state = WebrpcStreamState { handler: ::std::option::Option::Some(handler), items: ::std::option::Option::Some(items), error: ::std::option::Option::None, keep_alive };
+    let body = WebrpcStreamBody { ping: true, done: false, after_item: false, state: ::std::sync::Mutex::new(state) };
+    let mut response = ::http::Response::new(ResponseBody { inner: WebrpcResponseBodyInner::Stream(body) });
+    let headers = response.headers_mut();
+    headers.insert(::http::header::CONTENT_TYPE, ::http::HeaderValue::from_static("application/x-ndjson"));
+    headers.insert(::http::header::CACHE_CONTROL, ::http::HeaderValue::from_static("no-store"));
+    headers.insert(::http::header::X_CONTENT_TYPE_OPTIONS, ::http::HeaderValue::from_static("nosniff"));
+    headers.insert(::http::HeaderName::from_static("webrpc"), ::http::HeaderValue::from_static(WEBRPC_HEADER_VALUE));
+    response
+}
+
+// One item line: the JSON value and a newline.
+fn webrpc_stream_line<T: ::serde::Serialize + ?::std::marker::Sized>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
+    let mut line = ::serde_json::to_vec(value).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to marshal json response: {err}")))?;
+    line.push(b'\n');
+    ::std::result::Result::Ok(::bytes::Bytes::from(line))
+}
+
+// The last line of a stream that failed: {"webrpcError":{...}}.
+fn webrpc_stream_error_line(err: &WebrpcError) -> ::bytes::Bytes {
+    #[derive(::serde::Serialize)]
+    struct WebrpcStreamError<'a> {
+        #[serde(rename = "webrpcError")]
+        error: &'a WebrpcError,
+    }
+    let mut line = ::serde_json::to_vec(&WebrpcStreamError { error: err }).unwrap_or_default();
+    line.push(b'\n');
+    ::bytes::Bytes::from(line)
+}
+
+// Waits until the previous item has been taken, then queues line.
+async fn webrpc_stream_send(tx: &mut ::futures_channel::mpsc::Sender<::bytes::Bytes>, line: ::bytes::Bytes) -> ::std::result::Result<(), WebrpcError> {
+    let finished = |_| WebrpcError::WEBRPC_STREAM_FINISHED.with_cause("the stream has ended");
+    ::std::future::poll_fn(|cx| tx.poll_ready(cx)).await.map_err(finished)?;
+    tx.start_send(line).map_err(finished)
+}
+{{- end -}}

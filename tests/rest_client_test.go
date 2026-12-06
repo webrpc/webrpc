@@ -164,3 +164,17 @@ func TestRESTClientCallsCanonicalRouteOnly(t *testing.T) {
 		t.Errorf("FindItems: got %s %s, want GET /rpc/items/find?q=x", req.Method, req.URL.String())
 	}
 }
+
+func TestRESTClientRootBaseHasNoDoubleSlash(t *testing.T) {
+	for _, addr := range []string{"http://host/", "http://host/a/.."} {
+		hc := &capturingClient{}
+		api := client.NewTestApiRestClient(addr, hc)
+		if _, err := api.GetItem(context.Background(), client.GetItemRequest{Id: 1}); err != nil {
+			t.Fatalf("addr %q: %v", addr, err)
+		}
+		u := hc.reqs[0].URL
+		if u.String() != "http://host/rpc/items/1" || u.Path != "/rpc/items/1" {
+			t.Errorf("addr %q: got %s (path %q), want http://host/rpc/items/1", addr, u.String(), u.Path)
+		}
+	}
+}

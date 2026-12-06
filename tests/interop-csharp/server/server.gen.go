@@ -667,13 +667,13 @@ func (s *cSharpService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// included), so this function allocates nothing on the hot path.
 	switch r.Method {
 	case "GET":
-		if name, ok := restSeg1(path, "/rpc/names/"); ok {
-			r.SetPathValue("name", name)
+		if p0, ok := restSeg1(path, "/rpc/names/"); ok {
+			r.SetPathValue("name", p0)
 			s.restGetByName(w, r)
 			return
 		}
-		if tagId, ok := restSeg1(path, "/rpc/tagged/"); ok {
-			r.SetPathValue("tagId", tagId)
+		if p0, ok := restSeg1(path, "/rpc/tagged/"); ok {
+			r.SetPathValue("tagId", p0)
 			s.restGetTagged(w, r)
 			return
 		}
@@ -2565,9 +2565,11 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 // restEscapedPath returns the request's escaped path with every segment
 // percent-escaped canonically, so route literals compare byte-for-byte and
 // %2F stays inside one segment, like http.ServeMux. Requests without
-// non-canonical escaping take a zero-alloc fast path: the decoded path.
+// non-canonical escaping take a zero-alloc fast path: the decoded path, unless
+// it holds a literal '%' (sent as %25), which must stay escaped so segment
+// matchers unescape each param exactly once.
 func restEscapedPath(u *url.URL) string {
-	if u.RawPath == "" {
+	if u.RawPath == "" && !strings.Contains(u.Path, "%") {
 		return u.Path
 	}
 	segs := strings.Split(u.EscapedPath(), "/")
