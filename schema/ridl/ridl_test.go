@@ -88,6 +88,35 @@ struct User
 		require.NoError(t, err)
 		assert.Equal(t, "", s.BasePath)
 	})
+
+	// Only the root needs a basepath: an imported file's is ignored.
+	services := `
+webrpc = v1
+name = services
+version = v1.0.0
+
+service Example
+  - Ping()
+`
+	t.Run("imported services, root with basepath", func(t *testing.T) {
+		fsys := fstest.MapFS{
+			"main.ridl":     {Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\nbasepath = /v1\n\nimport\n  - services.ridl\n")},
+			"services.ridl": {Data: []byte(services)},
+		}
+		s, err := NewParser(fsys, "/", "main.ridl").Parse()
+		require.NoError(t, err)
+		assert.Equal(t, "/v1/", s.BasePath)
+		require.Len(t, s.Services, 1)
+	})
+
+	t.Run("imported services, root without basepath", func(t *testing.T) {
+		fsys := fstest.MapFS{
+			"main.ridl":     {Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\n\nimport\n  - services.ridl\n")},
+			"services.ridl": {Data: []byte(services)},
+		}
+		_, err := NewParser(fsys, "/", "main.ridl").Parse()
+		assert.EqualError(t, err, "schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.")
+	})
 }
 
 func TestRIDLBasepathAndServiceSlash(t *testing.T) {
@@ -211,7 +240,6 @@ func TestRIDLImportsDiamondErrors(t *testing.T) {
 		"schema/dashboard.ridl": {Data: []byte(`
 			webrpc = v1
 			version = v0.1.0
-			basepath = /rpc
 			name = dashboard
 
 			import
@@ -223,7 +251,6 @@ func TestRIDLImportsDiamondErrors(t *testing.T) {
 		"schema/backoffice.ridl": {Data: []byte(`
 			webrpc = v1
 			version = v0.1.0
-			basepath = /rpc
 			name = backoffice
 
 			import

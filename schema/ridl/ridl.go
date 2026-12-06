@@ -63,6 +63,13 @@ func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 		return nil, err
 	}
 
+	// An imported file's basepath is ignored, so only the root needs one.
+	if p.parent == nil {
+		if err := s.ValidateBasePath(); err != nil {
+			return nil, err
+		}
+	}
+
 	return s, nil
 }
 

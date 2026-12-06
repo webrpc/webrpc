@@ -21,6 +21,11 @@ func ParseSchemaJSON(jsondata []byte) (*WebRPCSchema, error) {
 		return schema, err
 	}
 
+	err = schema.ValidateBasePath()
+	if err != nil {
+		return schema, err
+	}
+
 	return schema, nil
 }
 

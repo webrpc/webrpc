@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -35,10 +36,6 @@ func (s *WebRPCSchema) Validate() error {
 
 	if len(s.Services) > 0 && s.SchemaVersion == "" {
 		return fmt.Errorf("schema error: version is required when services are defined")
-	}
-
-	if len(s.Services) > 0 && s.BasePath == "" {
-		return fmt.Errorf("schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.")
 	}
 
 	if s.BasePath != "" {
@@ -99,6 +96,16 @@ func (s *WebRPCSchema) Validate() error {
 		return err
 	}
 
+	return nil
+}
+
+// ValidateBasePath returns an error when the schema defines services but no
+// basepath. Parsers call it on the root schema only: the basepath of an
+// imported RIDL file is ignored, since the root's applies to every service.
+func (s *WebRPCSchema) ValidateBasePath() error {
+	if len(s.Services) > 0 && s.BasePath == "" {
+		return errors.New("schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.")
+	}
 	return nil
 }
 

@@ -2,7 +2,6 @@ webrpc = v1
 
 name = hello-webrpc
 version = v0.0.1
-basepath = /rpc
 
 # this is a comment
 # yep
