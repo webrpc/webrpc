@@ -64,7 +64,8 @@ one.
 - **Types**: serde structs, enums and aliases (see [Types](#types)).
 - **Errors**: one `WebrpcError` struct with an associated constant per webrpc
   and schema error (`WebrpcError::USER_NOT_FOUND`). Return one from a
-  handler, optionally `.with_cause(...)`; compare them with `is` or `kind()`.
+  handler, optionally with a cause, `WebrpcError::USER_NOT_FOUND.with_cause("no user 7")`;
+  compare them with `is` or `kind()`.
 - **Server**, with `-server`, for each service `Example`:
   - `trait Example`, with one method per RPC. Implement it with plain
     `async fn`s that take a `&RequestContext` (the method, URI, headers and
@@ -80,8 +81,8 @@ one.
   - `ServerOptions`: `max_body_size` (default 32 MiB), `on_error` (a hook
     called with the request and the error before every error response), and
     `keep_alive` (optional timer for streaming keep-alive lines), each set
-    with a method of the same name:
-    `ServerOptions::default().max_body_size(64 << 20).on_error(|ctx, err| ...)`.
+    with a method of the same name, as in
+    [Request size and middleware](#request-size-and-middleware).
 
 - **Client**, with `-client`, for each service `Example`:
   - `ExampleClient<T>`, built with `ExampleClient::new(base_url, transport)`,
@@ -426,6 +427,7 @@ everything. `send` borrows its arguments as client methods do:
 
 ```rust
 // sketch: from tests/interop-rust/stream.ridl; rust-basics has no streams.
+// Utc::now() needs chrono's "clock" feature.
 async fn countdown(&self, _ctx: &RequestContext, from: u32, mut stream: StreamCountdownWriter) -> Result<(), WebrpcError> {
     for n in (1..=from).rev() {
         stream.send(n, Utc::now()).await?;

@@ -146,7 +146,7 @@ axum::serve(listener, app).await
 ```
 - Implement the trait with plain `async fn`s; copy signatures from the generated trait.
   Arguments arrive owned; return schema errors (`WebrpcError::USER_NOT_FOUND`), with
-  `.with_cause(...)` for detail.
+  `.with_cause(format!("no user {id}"))` for detail.
 - Options:
   ```rust
   let options = ServerOptions::default()
@@ -179,9 +179,32 @@ axum::serve(listener, app).await
       Err(err) => return Err(err.into()),
   }
   ```
-- Streams (`=> stream (...)`): the server method gets a `<Service><Method>Writer` and calls
-  `stream.send(...).await?`; the client gets a reader: `while let Some(item) = reader.next().await { let item = item?; }`
-  (it is also a `futures_core::Stream`).
+- Streams: a method with stream outputs gets a `<Service><Method>Writer` on the server, and
+  returns a `<Service><Method>Reader` on the client. `reader.next()` is the reader's own
+  async method, so it needs no import; the reader is also a `futures_core::Stream`.
+  ```rust
+  // sketch: rust-basics has no streams. For `service Stream` with
+  // `- Countdown(from: uint32) => stream (n: uint32, at: timestamp)`,
+  // generated into `mod stream`. chrono::Utc::now() needs chrono's "clock" feature.
+  use stream::{RequestContext, Stream, StreamCountdownWriter, WebrpcError};
+
+  impl Stream for MyStreamService {
+      async fn countdown(&self, _ctx: &RequestContext, from: u32, mut stream: StreamCountdownWriter) -> Result<(), WebrpcError> {
+          for n in (1..=from).rev() {
+              stream.send(n, chrono::Utc::now()).await?;
+          }
+          Ok(())
+      }
+      // and the trait's other methods
+  }
+
+  // Client:
+  let mut reader = client.countdown(3).await?;
+  while let Some(item) = reader.next().await {
+      let (n, at) = item?;
+      println!("{n} at {at}");
+  }
+  ```
 - Files: `WebrpcFile::from_bytes(data).with_name("a.png").with_content_type("image/png")`;
   read one with `file.body.bytes().await`.
 
