@@ -410,6 +410,43 @@ async fn bad_base_urls_fail_with_request_failed() {
     }
 }
 
+// A malformed escape is never echoed: it can be the whole password.
+#[tokio::test]
+async fn bad_escape_cause_omits_the_escape() {
+    for (bad, want) in [
+        (
+            "http://user:%zz@h/p",
+            "invalid URL escape in base URL userinfo",
+        ),
+        (
+            "http://user:%zz@h/p#%zz",
+            "invalid URL escape in base URL fragment",
+        ),
+        (
+            "http://user:%zz@[fe80::1%zz]/p",
+            "invalid URL escape in base URL userinfo",
+        ),
+        (
+            "http://user:pw@[fe80::1%zz]/p",
+            "invalid URL escape in base URL host \"http://[fe80::1%zz]/p\"",
+        ),
+        (
+            "http://user:pw@h/a%zz",
+            "invalid URL escape in base URL path \"http://h/a%zz\"",
+        ),
+    ] {
+        let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "{}"));
+        let client = api::TestApiClient::new(bad, SharedCapture(cap.clone()));
+        let err = client
+            .get_empty()
+            .await
+            .expect_err("bad base URL must fail");
+        let cause = err.cause.unwrap_or_default();
+        assert_eq!(cause, format!("could not build request: {want}"), "{bad:?}");
+        assert!(!cause.contains("pw"), "{cause}");
+    }
+}
+
 // The cause names the base URL, without its userinfo.
 #[tokio::test]
 async fn bad_base_url_cause_names_it() {

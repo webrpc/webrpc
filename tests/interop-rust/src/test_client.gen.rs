@@ -2235,7 +2235,9 @@ impl<T: Transport> TestApiRestClient<T> {
 
 type WebrpcBaseUrl = ::std::result::Result<::std::string::String, ::std::string::String>;
 
-fn webrpc_validate_percent_escapes(s: &str) -> ::std::result::Result<(), ::std::string::String> {
+// Checks the percent escapes of one component of a base URL. The error names
+// the component but never echoes the escape, which can be part of a password.
+fn webrpc_validate_percent_escapes(s: &str, component: &str) -> ::std::result::Result<(), ::std::string::String> {
     let bytes = s.as_bytes();
     let mut idx = 0;
     while idx < bytes.len() {
@@ -2243,8 +2245,7 @@ fn webrpc_validate_percent_escapes(s: &str) -> ::std::result::Result<(), ::std::
             if bytes.get(idx + 1).is_none_or(|b| !b.is_ascii_hexdigit())
                 || bytes.get(idx + 2).is_none_or(|b| !b.is_ascii_hexdigit())
             {
-                let bad: ::std::string::String = s[idx..].chars().take(3).collect();
-                return ::std::result::Result::Err(::std::format!("invalid URL escape {bad:?} in base URL"));
+                return ::std::result::Result::Err(::std::format!("invalid URL escape in base URL {component}"));
             }
             idx += 3;
         } else {
@@ -2261,7 +2262,7 @@ fn webrpc_validate_percent_escapes(s: &str) -> ::std::result::Result<(), ::std::
 // and its trailing slash. Routes are appended to the result.
 fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
     if let ::std::option::Option::Some(frag_idx) = base_url.find('#') {
-        webrpc_validate_percent_escapes(&base_url[frag_idx + 1..])?;
+        webrpc_validate_percent_escapes(&base_url[frag_idx + 1..], "fragment")?;
         base_url.truncate(frag_idx);
     }
     if let ::std::option::Option::Some(query_idx) = base_url.find('?') {
@@ -2272,7 +2273,14 @@ fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
         let auth_start = scheme_idx + 3;
         let path_start = base_url[auth_start..].find('/').map(|slash| auth_start + slash);
         let authority = &base_url[auth_start..path_start.unwrap_or(base_url.len())];
-        webrpc_validate_percent_escapes(authority)?;
+        let host = match authority.rfind('@') {
+            ::std::option::Option::Some(at) => {
+                webrpc_validate_percent_escapes(&authority[..at], "userinfo")?;
+                &authority[at + 1..]
+            }
+            ::std::option::Option::None => authority,
+        };
+        webrpc_validate_percent_escapes(host, "host").map_err(|err| ::std::format!("{err} {:?}", webrpc_shown_base_url(&base_url)))?;
         path_start
     } else {
         ::std::option::Option::None
@@ -2283,7 +2291,7 @@ fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
         }
         return ::std::result::Result::Ok(base_url);
     };
-    let path = webrpc_escape_path(&base_url[path_start..])?;
+    let path = webrpc_escape_path(&base_url[path_start..]).map_err(|err| ::std::format!("{err} {:?}", webrpc_shown_base_url(&base_url)))?;
     let mut segments: ::std::vec::Vec<&str> = ::std::vec::Vec::new();
     for segment in path.split('/') {
         match segment {
@@ -2309,7 +2317,7 @@ fn webrpc_base_url(mut base_url: ::std::string::String) -> WebrpcBaseUrl {
 // as a space or a non-ASCII letter, is decoded and escaped again as a whole.
 fn webrpc_escape_path(path: &str) -> ::std::result::Result<::std::string::String, ::std::string::String> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    webrpc_validate_percent_escapes(path)?;
+    webrpc_validate_percent_escapes(path, "path")?;
     let bytes = path.as_bytes();
     if bytes.iter().all(|b| b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:@[]%/".contains(b)) {
         return ::std::result::Result::Ok(::std::string::String::from(path));
