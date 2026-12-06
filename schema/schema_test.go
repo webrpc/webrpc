@@ -321,7 +321,7 @@ func TestBasePathValidation(t *testing.T) {
 			]
 		}`
 		_, err := ParseSchemaJSON([]byte(schemaJSON))
-		assert.EqualError(t, err, "schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.")
+		assert.EqualError(t, err, `schema error: basepath is required when a schema defines services. Add "basepath": "/v1" (recommended for new services), or "basepath": "/rpc" to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.`)
 	})
 }
 

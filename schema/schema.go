@@ -5,7 +5,6 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -28,7 +27,8 @@ type WebRPCSchema struct {
 }
 
 // Validate validates the schema through the AST, intended to be called after
-// the json has been unmarshalled
+// the json has been unmarshalled. It does not require a basepath: the parsers
+// enforce that (ParseSchemaJSON, and the RIDL parser for the root file).
 func (s *WebRPCSchema) Validate() error {
 	if s.WebrpcVersion != SCHEMA_VERSION {
 		return fmt.Errorf("webrpc schema version, '%s' is invalid, try '%s'", s.WebrpcVersion, SCHEMA_VERSION)
@@ -102,9 +102,16 @@ func (s *WebRPCSchema) Validate() error {
 // ValidateBasePath returns an error when the schema defines services but no
 // basepath. Parsers call it on the root schema only: the basepath of an
 // imported RIDL file is ignored, since the root's applies to every service.
+// The error suggests RIDL syntax; ParseSchemaJSON suggests JSON syntax.
 func (s *WebRPCSchema) ValidateBasePath() error {
+	return s.validateBasePath("'basepath = /v1'", "'basepath = /rpc'")
+}
+
+// validateBasePath is ValidateBasePath, suggesting the declarations v1 and
+// rpc in the syntax of the schema's format.
+func (s *WebRPCSchema) validateBasePath(v1, rpc string) error {
 	if len(s.Services) > 0 && s.BasePath == "" {
-		return errors.New("schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.")
+		return fmt.Errorf("schema error: basepath is required when a schema defines services. Add %s (recommended for new services), or %s to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.", v1, rpc)
 	}
 	return nil
 }
