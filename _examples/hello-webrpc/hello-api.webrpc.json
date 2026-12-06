@@ -2,6 +2,7 @@
 	"webrpc": "v1",
 	"name": "hello-api",
 	"version": "v0.0.1",
+	"basepath": "/v1",
 	"types": [
 		{
 			"name": "Kind",
