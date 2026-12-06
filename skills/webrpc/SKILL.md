@@ -110,6 +110,54 @@ if errors.Is(err, api.ErrUserNotFound) {
 }
 ```
 
+## Rust server and client
+`webrpc-gen -target=rust -server -client -out=./src/api.gen.rs` generates one module;
+its header comment lists the Cargo dependencies to add. Include it with
+`#[path = "api.gen.rs"] mod api;`. Full guide: `gen/rust/README.md` in the webrpc repo.
+```rust
+use api::{Example, ExampleServer, GetUserRequest, GetUserResponse, RequestContext, WebrpcError};
+
+#[derive(Default)]
+struct ExampleRpc;
+
+impl Example for ExampleRpc {
+    async fn get_user(&self, _ctx: &RequestContext, req: GetUserRequest) -> Result<GetUserResponse, WebrpcError> {
+        let user = db::find_user(req.user_id)
+            .ok_or_else(|| WebrpcError::USER_NOT_FOUND.with_cause(format!("no user {}", req.user_id)))?;
+        Ok(GetUserResponse { user })
+    }
+}
+
+// Serve with axum: the server is a tower Service mounted under its path prefix.
+let app = axum::Router::new().route_service("/rpc/Example/{*method}", ExampleServer::new(ExampleRpc));
+axum::serve(tokio::net::TcpListener::bind("127.0.0.1:4242").await?, app).await?;
+```
+- Implement the trait with plain `async fn`s; copy signatures from the generated trait.
+  Arguments arrive owned; return schema errors (`WebrpcError::USER_NOT_FOUND`), with
+  `.with_cause(...)` for detail.
+- Options: `ExampleServer::new(svc).with_options(ServerOptions::default().max_body_size(64 << 20).on_error(|ctx, err| ...))`.
+- Unit-test a method without a server:
+  ```rust
+  let (parts, ()) = http::Request::new(()).into_parts();
+  let err = ExampleRpc::default().get_user(&RequestContext::from(parts), req).await.unwrap_err();
+  assert!(err.is(&WebrpcError::USER_NOT_FOUND));
+  ```
+- Client (reqwest by default): methods borrow what they send (`&str`, `&[T]`, `&Struct`);
+  scalars, enums and file-holding arguments go by value.
+  ```rust
+  let client = api::ExampleClient::new("http://localhost:4242", reqwest::Client::new());
+  match client.get_user(&GetUserRequest { user_id: 1 }).await {
+      Ok(resp) => println!("{}", resp.user.username),
+      Err(err) if err.is(&WebrpcError::USER_NOT_FOUND) => println!("no such user"),
+      Err(err) => return Err(err.into()),
+  }
+  ```
+- Streams (`=> stream (...)`): the server method gets a `<Service><Method>Writer` and calls
+  `stream.send(...).await?`; the client gets a reader: `while let Some(item) = reader.next().await { let item = item?; }`
+  (it is also a `futures_core::Stream`).
+- Files: `WebrpcFile::from_bytes(data).with_name("a.png").with_content_type("image/png")`;
+  read one with `file.body.bytes().await`.
+
 ## Rules
 - Edit `.ridl` sources, never `*.gen.*` output — rerun codegen instead.
 - Identifiers are case-sensitive. Run `ridlfmt` after edits. No circular imports.

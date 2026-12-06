@@ -72,19 +72,22 @@ one.
     methods take a `<Service><Method>Writer` as their last argument
     and return `Result<(), WebrpcError>`.
   - `ExampleServer<S>`, cheap to clone: `ExampleServer::new(service)`, or
-    `from_arc`, then `.with_options(ServerOptions { .. })`. It is a
+    `from_arc`, then `.with_options(options)`. It is a
     `tower_service::Service<http::Request<B>>` that never fails, and
     `handle(request)` serves one request without tower.
   - `ServerOptions`: `max_body_size` (default 32 MiB), `on_error` (a hook
     called with the request and the error before every error response), and
-    `keep_alive` (optional timer for streaming keep-alive lines).
+    `keep_alive` (optional timer for streaming keep-alive lines), each set
+    with a method of the same name:
+    `ServerOptions::default().max_body_size(64 << 20).on_error(|ctx, err| ...)`.
 
 - **Client**, with `-client`, for each service `Example`:
   - `ExampleClient<T>`, built with `ExampleClient::new(base_url, transport)`,
     with one `async` method per RPC that takes the arguments and returns
     `Result<_, WebrpcError>`, shaped as in the trait (or
     `Result<<Service><Method>Reader<T::ResponseBody>, WebrpcError>` for a
-    streaming method). A request to
+    streaming method). Each method's doc comment is its schema comment, or
+    its route and errors when it has none. A request to
     `http://host/rpc/Example/Ping` takes the base URL `http://host`. The
     base URL may have a path. Its query and fragment are dropped and its path
     is cleaned as Go's `url.JoinPath` does: `http://host//api/./v1/` is
@@ -150,7 +153,7 @@ impl Transport for WithToken {
 ## Serving
 
 ```rust
-use example::{Example, ExampleServer, RequestContext, WebrpcError};
+use example::{Example, ExampleServer, GetUserRequest, GetUserResponse, RequestContext, WebrpcError};
 
 struct MyService;
 
@@ -158,9 +161,19 @@ impl Example for MyService {
     async fn ping(&self, _ctx: &RequestContext) -> Result<(), WebrpcError> {
         Ok(())
     }
+
+    async fn get_user_v2(&self, _ctx: &RequestContext, req: GetUserRequest) -> Result<GetUserResponse, WebrpcError> {
+        let user = self.find(req.user_id).ok_or_else(|| {
+            WebrpcError::USER_NOT_FOUND.with_cause(format!("no user {}", req.user_id))
+        })?;
+        Ok(GetUserResponse { user, ..GetUserResponse::default() })
+    }
     // ...
 }
 ```
+
+A method returns a schema error, `WebrpcError::USER_NOT_FOUND`, to answer
+with its code and HTTP status; `with_cause` adds a message for this case.
 
 The server answers `POST <basepath><Service>/<Method>`, and the REST routes
 of its methods (see [REST routes](#rest-routes)): mount it under that prefix,
@@ -235,10 +248,34 @@ HttpServer::new(move || {
 .await
 ```
 
+### Unit tests
+
+A service method is a plain `async fn`, so a test calls it without a server,
+with a `RequestContext` built from the parts of a request:
+
+```rust
+fn ctx() -> RequestContext {
+    let (parts, ()) = http::Request::new(()).into_parts();
+    RequestContext::from(parts)
+}
+
+#[tokio::test]
+async fn unknown_user() {
+    let req = GetUserRequest { user_id: 911, ..GetUserRequest::default() };
+    let err = MyService::default().get_user_v2(&ctx(), req).await.unwrap_err();
+    assert!(err.is(&WebrpcError::USER_NOT_FOUND));
+}
+```
+
+Add headers or extensions with `http::Request::builder()` before
+`into_parts`. `_examples/rust-basics` has this test in `src/lib.rs` and
+calls the server over HTTP in `tests/example.rs`.
+
 ### Request size and middleware
 
 The server reads at most `ServerOptions::max_body_size` bytes of a request
-body (32 MiB by default) and answers `400 WebrpcBadRequest` beyond that. It is
+body (32 MiB by default) and answers `400 WebrpcBadRequest` beyond that:
+`ExampleServer::new(service).with_options(ServerOptions::default().max_body_size(64 << 20))`. It is
 the only setting that raises the limit: axum's `DefaultBodyLimit` applies to
 axum extractors, not to this service. A method without inputs never reads the
 body unless a REST route gives it one, so the limit bounds what the server
@@ -262,6 +299,25 @@ over its limit; a body that outgrows it while streaming reaches the service as
 a read error, a `400 WebrpcBadRequest`.
 
 ### File uploads and downloads
+
+```rust
+// Client: an argument holding a file is passed by value.
+let avatar = WebrpcFile::from_bytes(png).with_name("me.png").with_content_type("image/png");
+client.upload_avatar(UploadAvatarRequest { user_id: 7, avatar }).await?;
+let file = client.download_avatar(&DownloadAvatarRequest { user_id: 7 }).await?;
+let data = file.body.bytes().await?;
+
+// Server: read an upload to its end, return a download.
+async fn upload_avatar(&self, _ctx: &RequestContext, req: UploadAvatarRequest) -> Result<UploadAvatarResponse, WebrpcError> {
+    let data = req.avatar.body.bytes().await.map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(err.to_string()))?;
+    Ok(UploadAvatarResponse { size: data.len() as u64 })
+}
+
+async fn download_avatar(&self, _ctx: &RequestContext, req: DownloadAvatarRequest) -> Result<WebrpcFile, WebrpcError> {
+    let data: bytes::Bytes = self.avatar(req.user_id)?;
+    Ok(WebrpcFile::from_bytes(data).with_content_type("image/png"))
+}
+```
 
 A method with `file` inputs takes a `multipart/form-data` request: an
 optional first part named `json` holds the other arguments (`{}` without
@@ -365,13 +421,7 @@ fails only when the item does not serialize (`WebrpcBadResponse`), or with
 Keep-alive lines need a timer from your runtime:
 
 ```rust
-let options = ServerOptions {
-    keep_alive: Some(KeepAlive {
-        interval: Duration::from_secs(10),
-        sleep: Arc::new(|interval| Box::pin(tokio::time::sleep(interval))),
-    }),
-    ..ServerOptions::default()
-};
+let options = ServerOptions::default().keep_alive(KeepAlive::new(Duration::from_secs(10), tokio::time::sleep));
 ```
 
 A blank line is then sent every `interval` while the method runs, and none
@@ -379,8 +429,18 @@ after it returns.
 
 On the client, a streaming method returns
 `Result<<Service><Method>Reader<T::ResponseBody>, WebrpcError>`; a non-2xx
-status or transport failure returns an error from the call itself. Call
-`reader.next().await`, which returns `Option<Result<..., WebrpcError>>` shaped
+status or transport failure returns an error from the call itself:
+
+```rust
+let mut reader = client.countdown(3).await?;
+while let Some(item) = reader.next().await {
+    let (n, at) = item?;
+    println!("{n} at {at}");
+}
+```
+
+The reader is also a `futures_core::Stream` of the same items, for
+`StreamExt` combinators. `reader.next().await` returns `Option<Result<..., WebrpcError>>` shaped
 like the method's outputs (the single value, tuple, succinct response struct,
 or `()` for `=> stream ()`). Blank keep-alive lines are skipped. Each
 non-empty line is checked for `{"webrpcError":...}` before decoding the typed
@@ -433,8 +493,9 @@ After EOF or any error, `next()` returns `None` and drops the response body.
   marks it required, as Go sends `null` for a nil pointer.
 - A `WebrpcFile` has an optional `name`, `content_type` and `size`, and a
   `FileBody` that is read once with `chunk()` or `bytes()` and is an
-  `http_body::Body`. Build one with `FileBody::from_bytes` or
-  `FileBody::from_body`. In JSON a file is `null`, and a `[]file` is one
+  `http_body::Body`. Build one from bytes with
+  `WebrpcFile::from_bytes(data).with_name("a.png").with_content_type("image/png")`,
+  which sets `size`, or set `body` to `FileBody::from_body` to stream it. In JSON a file is `null`, and a `[]file` is one
   `null` per file; an optional `[]file` that is `None` is written as `[]`.  A struct with a file field derives only `Debug` and `Default`.
 - Errors are one `WebrpcError` struct with an `i64` code and an associated
   constant per webrpc and schema error (`WebrpcError::USER_NOT_FOUND`);
