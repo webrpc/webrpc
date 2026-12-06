@@ -1,0 +1,148 @@
+webrpc = v1
+
+# Every REST route shape the Rust server binds and answers, served and
+# called in process by tests/server_rest.rs.
+name = server-rest
+version = v0.1.0
+basepath = /api/v2
+
+enum Kind: uint32
+  - ALPHA
+    + json = alpha_wire
+  - BETA
+
+enum Region: string
+  - US = "us-east"
+  - EU = "eu-west"
+
+struct Empty
+
+struct Node
+  - id: uint64
+  - label: string
+  - parent?: Node
+  - children: []Node
+
+struct Scalars
+  - i8: int8
+  - i16: int16
+  - i32: int32
+  - i64: int64
+  - int: int
+  - u8: uint8
+  - u16: uint16
+  - u32: uint32
+  - u64: uint64
+  - uint: uint
+  - f32: float32
+  - f64: float64
+  - flag: bool
+  - str: string
+  - kind: Kind
+  - region: Region
+  - at: timestamp
+  - optStr?: string
+  - optKind?: Kind
+  - optAt?: timestamp
+  - wire: string
+    + json = wire_name
+
+struct Shapes
+  - id: uint64
+  - kind: Kind
+  - region: Region
+  - at: timestamp
+  - optAt?: timestamp
+  - meta: map<string,uint32>
+  - optMeta?: map<string,uint32>
+  - kinds: map<Kind,Region>
+  - blob: []byte
+  - optBlob?: []byte
+  - node: Node
+  - optNode?: Node
+  - tags: []string
+  - big: bigint
+  - extra: any
+  - type: string
+  - skipped: string
+    + json = -
+
+struct Hidden
+  - id: uint64
+  - name: string
+  - secret: string
+    + json = -
+
+struct HiddenOnly
+  - secret: string
+    + json = -
+
+service ServerRest
+  - Root() => (ok: bool)
+      + GET /
+
+  - GetScalars(Scalars) => (Scalars)
+      + GET /scalars
+
+  - GetPath(i8: int8, u64: uint64, f32: float32, flag: bool, kind: Kind, region: Region, at: timestamp) => (i8: int8, u64: uint64, f32: float32, flag: bool, kind: Kind, region: Region, at: timestamp)
+      + GET /path/{i8}/{u64}/{f32}/{flag}/{kind}/{region}/{at}
+
+  - GetLists(ints: []int32, kinds: []Kind, ats?: []timestamp, blob: []uint8, optBlob?: []uint8, flags?: []bool) => (ints: []int32, kinds: []Kind, ats?: []timestamp, blob: []uint8, optBlob?: []uint8, flags?: []bool)
+      + GET /lists
+
+  - PostShapes(Shapes) => (Shapes)
+      + POST /shapes/{id}/{kind}/{region}
+
+  - PutNode(Node) => (Node)
+      + PUT /nodes/{id}
+
+  - PostHidden(Hidden) => (Hidden)
+      + POST /hidden/{id}
+
+  - GetHiddenOnly(HiddenOnly) => (HiddenOnly)
+      + GET /hidden
+
+  - GetThirteen(a: uint8) => (a1: uint8, a2: uint8, a3: uint8, a4: uint8, a5: uint8, a6: uint8, a7: uint8, a8: uint8, a9: uint8, a10: uint8, a11: uint8, a12: uint8, a13: string)
+      + GET /thirteen/{a}
+
+  - DeleteEmpty(id: uint64) => (empty: Empty)
+      + success 200|204
+      + DELETE /empty/{id}
+
+  - Reset() => ()
+      + POST /reset
+
+  - ResetMaybe()
+      + success 200|204
+      + POST /reset/maybe
+
+  - ResetContent()
+      + success 205
+      + PATCH /reset/content
+
+  - Create(name: string, node?: Node) => (id: uint64, node?: Node)
+      + success 201|202
+      + POST /items
+
+  - Update(id: uint64, name: string, count?: int64) => (id: uint64, name: string, count?: int64)
+      + PUT /items/{id}
+
+  - GetItem(id: uint64, verbose?: bool) => (id: uint64, verbose?: bool)
+      + GET /items/{id}
+      + GET /items/{id}/alias
+      + POST /ServerRest/GetItem
+
+  - Search(q: string, limit?: uint32) => (q: string, limit?: uint32)
+      + QUERY /search
+      + GET /search
+
+  - Keywords(type: string, match: string) => (type: string, match: string)
+      + GET /kw/{type}/{match}
+
+  - Panic()
+      + GET /panic
+
+  - Rpc(id: uint64) => (id: uint64)
+
+service Plain
+  - Ping() => (ok: bool)

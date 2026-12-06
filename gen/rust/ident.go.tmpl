@@ -1,0 +1,379 @@
+{{- /* Rust identifiers for schema names (plan section 3.3).
+
+   rustEscape converts .Name for .Kind and stores the result in .Out.v:
+     field, arg, method: snakeCase; member: pascalCase; const: snakeCase then
+     upper; service: unchanged (a service name may start in lower case, so it
+     can be a keyword; type and error names start in upper case).
+   Then: a keyword becomes r#name; self, Self, super, crate and _ get a "_"
+   suffix (they cannot be raw; checks refuses them for a service); a method
+   named new becomes new_; an argument named ctx or stream becomes ctx_ or
+   stream_. */ -}}
+{{- define "rustEscape" -}}
+  {{- $name := .Name -}}
+  {{- if eq .Kind "member" -}}
+    {{- $name = pascalCase $name -}}
+  {{- else if eq .Kind "const" -}}
+    {{- $name = toUpper (snakeCase $name) -}}
+  {{- else if eq .Kind "service" -}}
+  {{- else -}}
+    {{- $name = snakeCase $name -}}
+  {{- end -}}
+  {{- $raw := list "as" "async" "await" "break" "const" "continue" "dyn" "else" "enum" "extern" "false" "fn" "for" "if" "impl" "in" "let" "loop" "match" "mod" "move" "mut" "pub" "ref" "return" "static" "struct" "trait" "true" "type" "unsafe" "use" "where" "while" "abstract" "become" "box" "do" "final" "gen" "macro" "override" "priv" "try" "typeof" "unsized" "virtual" "yield" -}}
+  {{- if has $name $raw -}}
+    {{- $name = printf "r#%s" $name -}}
+  {{- else if has $name (list "self" "Self" "super" "crate" "_") -}}
+    {{- $name = printf "%s_" $name -}}
+  {{- else if and (eq .Kind "method") (eq $name "new") -}}
+    {{- $name = "new_" -}}
+  {{- else if and (eq .Kind "arg") (has $name (list "ctx" "stream")) -}}
+    {{- $name = printf "%s_" $name -}}
+  {{- end -}}
+  {{- set .Out "v" $name -}}
+{{- end -}}
+
+{{- /* rustIdent prints the identifier rustEscape computes. */ -}}
+{{- define "rustIdent" -}}
+  {{- $out := dict -}}
+  {{- template "rustEscape" (dict "Name" .Name "Kind" .Kind "Out" $out) -}}
+  {{- get $out "v" -}}
+{{- end -}}
+
+{{- /* rustWireName stores in .Out.v the JSON name of a struct field or of a
+       method argument: its json meta, or the schema name. go.* metas are
+       ignored. */ -}}
+{{- define "rustWireName" -}}
+  {{- $name := .Field.Name -}}
+  {{- range $_, $meta := .Field.Meta -}}
+    {{- if exists $meta "json" -}}
+      {{- $name = printf "%v" (get $meta "json") -}}
+    {{- end -}}
+  {{- end -}}
+  {{- set .Out "v" $name -}}
+{{- end -}}
+
+{{- /* rustStr prints a Rust string literal. */ -}}
+{{- define "rustStr" -}}
+"{{ replaceAll (replaceAll (replaceAll (replaceAll (replaceAll (printf "%v" .) "\\" "\\\\") "\"" "\\\"") "\n" "\\n") "\r" "\\r") "\t" "\\t" }}"
+{{- end -}}
+
+{{- /* rustDoc prints /// lines for RIDL comments, indented by .Indent. */ -}}
+{{- define "rustDoc" -}}
+  {{- $indent := .Indent -}}
+  {{- range $_, $line := .Comments }}
+{{$indent}}///{{if $line}} {{$line}}{{end}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustMethodDoc prints the doc comment of service method .Method: its
+       schema comment, or its route (RPC path .Path, or the first REST route)
+       when it has none. With .Errors, a client method's
+       # Errors section follows. */ -}}
+{{- define "rustMethodDoc" -}}
+  {{- if .Method.Comments -}}
+    {{- template "rustDoc" (dict "Comments" .Method.Comments "Indent" .Indent) -}}
+  {{- else if MethodHasRoute .Method -}}
+    {{- $route := MethodCanonicalRoute .Method}}
+{{.Indent}}/// `{{$route.Verb}} {{RoutePath $route}}`
+  {{- else}}
+{{.Indent}}/// `POST {{.Path}}`
+  {{- end -}}
+  {{- if .Errors}}
+{{.Indent}}///
+{{.Indent}}/// # Errors
+{{.Indent}}///
+{{.Indent}}/// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+{{.Indent}}/// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+{{.Indent}}/// could not be read.
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustDeprecated prints a #[deprecated] attribute for a method annotated
+       @deprecated, indented by .Indent. */ -}}
+{{- define "rustDeprecated" -}}
+  {{- $deprecated := index .Method.Annotations "deprecated" -}}
+  {{- if $deprecated }}
+{{.Indent}}#[deprecated{{if $deprecated.Value}}(note = {{template "rustStr" $deprecated.Value}}){{end}}]
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustEnumRepr maps a webrpc int enum base type expression to its Rust
+       #[repr(..)] integer type, storing the result in .Out.v. */ -}}
+{{- define "rustEnumRepr" -}}
+  {{- $e := printf "%v" .Type -}}
+  {{- if in $e "byte" "uint8" -}}{{- set .Out "v" "u8" -}}
+  {{- else if eq $e "uint16" -}}{{- set .Out "v" "u16" -}}
+  {{- else if eq $e "uint32" -}}{{- set .Out "v" "u32" -}}
+  {{- else if in $e "uint" "uint64" -}}{{- set .Out "v" "u64" -}}
+  {{- else if eq $e "int8" -}}{{- set .Out "v" "i8" -}}
+  {{- else if eq $e "int16" -}}{{- set .Out "v" "i16" -}}
+  {{- else if eq $e "int32" -}}{{- set .Out "v" "i32" -}}
+  {{- else if in $e "int" "int64" -}}{{- set .Out "v" "i64" -}}
+  {{- else -}}{{- set .Out "v" $e -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustEnumDiscriminant parses, range-checks and canonicalizes .Value for
+       an int-backed enum with Rust repr .Repr (i8..i64, u8..u64). Stores the
+       canonical decimal string in .Out.v or exits with a generator error. */ -}}
+{{- define "rustEnumDiscriminant" -}}
+  {{- $raw := .Value -}}
+  {{- $repr := .Repr -}}
+  {{- if not (regexMatch "^[+-]?[0-9]+$" $raw) -}}
+    {{- stderrPrintf "%s generator error: enum %s.%s has invalid %s discriminant %q\n" .Target .Enum .Member $repr $raw -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- $neg := hasPrefix $raw "-" -}}
+  {{- $digits := trimPrefix (trimPrefix $raw "-") "+" -}}
+  {{- $digits = regexReplaceAll "^0+" $digits "" -}}
+  {{- if eq $digits "" -}}
+    {{- $digits = "0" -}}
+    {{- $neg = false -}}
+  {{- end -}}
+  {{- $max := "" -}}
+  {{- if eq $repr "u8" -}}{{- $max = "255" -}}
+  {{- else if eq $repr "u16" -}}{{- $max = "65535" -}}
+  {{- else if eq $repr "u32" -}}{{- $max = "4294967295" -}}
+  {{- else if eq $repr "u64" -}}{{- $max = "18446744073709551615" -}}
+  {{- else if eq $repr "i8" -}}{{- $max = ternary $neg "128" "127" -}}
+  {{- else if eq $repr "i16" -}}{{- $max = ternary $neg "32768" "32767" -}}
+  {{- else if eq $repr "i32" -}}{{- $max = ternary $neg "2147483648" "2147483647" -}}
+  {{- else if eq $repr "i64" -}}{{- $max = ternary $neg "9223372036854775808" "9223372036854775807" -}}
+  {{- else -}}
+    {{- stderrPrintf "%s generator error: enum %s has unsupported integer repr %q\n" .Target .Enum $repr -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if and $neg (hasPrefix $repr "u") -}}
+    {{- stderrPrintf "%s generator error: enum %s.%s discriminant %q is out of range for %s\n" .Target .Enum .Member $raw $repr -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if or (gt (len $digits) (len $max)) (and (eq (len $digits) (len $max)) (gt $digits $max)) -}}
+    {{- stderrPrintf "%s generator error: enum %s.%s discriminant %q is out of range for %s\n" .Target .Enum .Member $raw $repr -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- set .Out "v" (ternary $neg (printf "-%s" $digits) $digits) -}}
+{{- end -}}
+
+{{- /* checks fails generation, naming both sides, when schema names cannot
+       become distinct Rust names or would collide with generated code
+       (plan section 3.3, rule 5). */ -}}
+{{- define "checks" -}}
+{{- $target := .WebrpcTarget -}}
+{{- $reserved := list "Self" "BoxError" "BodyError" "BigInt" "ParseBigIntError" "Base64Bytes" "Null" "FileBody" "RequestContext" "ServerOptions" "ErrorHook" "KeepAlive" "SleepFn" "ResponseBody" "RequestBody" "Transport" -}}
+
+{{- /* Type, error and service names. */ -}}
+{{- $names := dict -}}
+{{- $aliases := dict -}}
+{{- range $_, $type := .Types -}}
+  {{- if isAliasType $type -}}
+    {{- set $aliases $type.Name $type.Type -}}
+  {{- end -}}
+  {{- if hasPrefix $type.Name "Webrpc" -}}
+    {{- stderrPrintf "%s generator error: the type name %q starts with Webrpc, which is reserved for generated code\n" $target $type.Name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if has $type.Name $reserved -}}
+    {{- stderrPrintf "%s generator error: the type name %q collides with a generated Rust name\n" $target $type.Name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- set $names $type.Name (printf "type %s" $type.Name) -}}
+{{- end -}}
+{{- range $_, $err := .Errors -}}
+  {{- if hasPrefix $err.Name "Webrpc" -}}
+    {{- stderrPrintf "%s generator error: the error name %q starts with Webrpc, which is reserved for generated code\n" $target $err.Name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if eq $err.Name "Self" -}}
+    {{- stderrPrintf "%s generator error: the error name %q is a Rust keyword\n" $target $err.Name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+{{- end -}}
+{{- range $_, $service := .Services -}}
+  {{- if hasPrefix $service.Name "Webrpc" -}}
+    {{- stderrPrintf "%s generator error: the service name %q starts with Webrpc, which is reserved for generated code\n" $target $service.Name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if has $service.Name $reserved -}}
+    {{- stderrPrintf "%s generator error: the service name %q collides with a generated Rust name\n" $target $service.Name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if has $service.Name (list "self" "super" "crate" "_") -}}
+    {{- stderrPrintf "%s generator error: the service name %q is a Rust keyword that cannot be a raw identifier\n" $target $service.Name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if exists $names $service.Name -}}
+    {{- stderrPrintf "%s generator error: the service name %q collides with the %s\n" $target $service.Name (get $names $service.Name) -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- set $names $service.Name (printf "service %s" $service.Name) -}}
+{{- end -}}
+{{- $generated := dict -}}
+{{- range $_, $service := .Services -}}
+  {{- $gen := list (printf "%sServer" $service.Name) (printf "%sClient" $service.Name) -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- if $method.StreamOutput -}}
+      {{- $gen = append $gen (printf "%s%sWriter" $service.Name $method.Name) -}}
+      {{- $gen = append $gen (printf "%s%sReader" $service.Name $method.Name) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- range $_, $name := $gen -}}
+    {{- if exists $names $name -}}
+      {{- stderrPrintf "%s generator error: the %s collides with the generated Rust type %s of service %s\n" $target (get $names $name) $name $service.Name -}}
+      {{- exit 1 -}}
+    {{- end -}}
+    {{- if exists $generated $name -}}
+      {{- stderrPrintf "%s generator error: services %s and %s both generate the Rust type %s\n" $target (get $generated $name) $service.Name $name -}}
+      {{- exit 1 -}}
+    {{- end -}}
+    {{- set $generated $name $service.Name -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* Struct fields and enum members. */ -}}
+{{- range $_, $type := .Types -}}
+  {{- if isStructType $type -}}
+    {{- $seen := dict -}}
+    {{- range $_, $field := $type.Fields -}}
+      {{- $out := dict -}}
+      {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $out) -}}
+      {{- $id := get $out "v" -}}
+      {{- if exists $seen $id -}}
+        {{- stderrPrintf "%s generator error: fields %s.%s and %s.%s both generate the Rust field %q\n" $target $type.Name (get $seen $id) $type.Name $field.Name $id -}}
+        {{- exit 1 -}}
+      {{- end -}}
+      {{- set $seen $id $field.Name -}}
+    {{- end -}}
+  {{- else if isEnumType $type -}}
+    {{- if not $type.Fields -}}
+      {{- stderrPrintf "%s generator error: the enum %s has no members\n" $target $type.Name -}}
+      {{- exit 1 -}}
+    {{- end -}}
+    {{- $seen := dict -}}
+    {{- $vals := dict -}}
+    {{- $isIntEnum := ne $type.Type.Expr "string" -}}
+    {{- $repr := "" -}}
+    {{- if $isIntEnum -}}
+      {{- $ro := dict -}}
+      {{- template "rustEnumRepr" (dict "Type" $type.Type "Out" $ro) -}}
+      {{- $repr = get $ro "v" -}}
+    {{- end -}}
+    {{- range $_, $member := $type.Fields -}}
+      {{- $out := dict -}}
+      {{- template "rustEscape" (dict "Name" $member.Name "Kind" "member" "Out" $out) -}}
+      {{- $id := get $out "v" -}}
+      {{- if exists $seen $id -}}
+        {{- stderrPrintf "%s generator error: enum members %s.%s and %s.%s both generate the Rust variant %q\n" $target $type.Name (get $seen $id) $type.Name $member.Name $id -}}
+        {{- exit 1 -}}
+      {{- end -}}
+      {{- set $seen $id $member.Name -}}
+      {{- if $isIntEnum -}}
+        {{- $d := dict -}}
+        {{- template "rustEnumDiscriminant" (dict "Target" $target "Enum" $type.Name "Member" $member.Name "Repr" $repr "Value" $member.Value "Out" $d) -}}
+        {{- $canon := get $d "v" -}}
+        {{- if exists $vals $canon -}}
+          {{- stderrPrintf "%s generator error: enum %s members %s and %s have duplicate numeric value %s\n" $target $type.Name (get $vals $canon) $member.Name $canon -}}
+          {{- exit 1 -}}
+        {{- end -}}
+        {{- set $vals $canon $member.Name -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* Error constants. */ -}}
+{{- $consts := dict -}}
+{{- range $_, $err := concat .WebrpcErrors .Errors -}}
+  {{- $out := dict -}}
+  {{- template "rustEscape" (dict "Name" $err.Name "Kind" "const" "Out" $out) -}}
+  {{- $id := get $out "v" -}}
+  {{- if exists $consts $id -}}
+    {{- stderrPrintf "%s generator error: errors %s and %s both generate the Rust constant %q\n" $target (get $consts $id) $err.Name $id -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- set $consts $id $err.Name -}}
+{{- end -}}
+
+{{- /* Methods, arguments and outputs. */ -}}
+{{- range $_, $service := .Services -}}
+  {{- $methods := dict -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- $out := dict -}}
+    {{- template "rustEscape" (dict "Name" $method.Name "Kind" "method" "Out" $out) -}}
+    {{- $id := get $out "v" -}}
+    {{- if hasPrefix $id "webrpc_" -}}
+      {{- stderrPrintf "%s generator error: the method %s.%s generates the Rust name %q, which starts with webrpc_ (reserved for generated code)\n" $target $service.Name $method.Name $id -}}
+      {{- exit 1 -}}
+    {{- end -}}
+    {{- if exists $methods $id -}}
+      {{- stderrPrintf "%s generator error: methods %s.%s and %s.%s both generate the Rust method %q\n" $target $service.Name (get $methods $id) $service.Name $method.Name $id -}}
+      {{- exit 1 -}}
+    {{- end -}}
+    {{- set $methods $id $method.Name -}}
+    {{- if and $method.Succinct (gt (len $method.Inputs) 0) -}}
+      {{- $fs := dict -}}
+      {{- template "rustFileShape" (dict "Type" (index $method.Inputs 0).Type "Out" $fs) -}}
+      {{- if ne (get $fs "v") "" -}}
+        {{- stderrPrintf "%s generator error: succinct direct file input is not supported (%s.%s); use a named argument such as %s(data: file)\n" $target $service.Name $method.Name $method.Name -}}
+        {{- exit 1 -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if $method.StreamOutput -}}
+      {{- range $_, $arg := $method.Outputs -}}
+        {{- $w := dict -}}
+        {{- template "rustWireName" (dict "Field" $arg "Out" $w) -}}
+        {{- if eq (get $w "v") "webrpcError" -}}
+          {{- stderrPrintf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $target $arg.Name $service.Name $method.Name -}}
+          {{- exit 1 -}}
+        {{- end -}}
+      {{- end -}}
+      {{- if and $method.Succinct (eq (len $method.Outputs) 1) -}}
+        {{- $r := dict -}}
+        {{- template "rustResolve" (dict "Type" (index $method.Outputs 0).Type "Aliases" $aliases "Out" $r) -}}
+        {{- $rt := get $r "v" -}}
+        {{- if or (isMapType $rt) (eq (printf "%v" $rt) "any") -}}
+          {{- stderrPrintf "%s generator error: succinct stream output of type %v is not supported (%s.%s); use a named output such as => stream (item: %v)\n" $target $rt $service.Name $method.Name $rt -}}
+          {{- exit 1 -}}
+        {{- else if isStructType $rt -}}
+          {{- range $_, $field := $rt.Struct.Type.Fields -}}
+            {{- $w := dict -}}
+            {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
+            {{- if eq (get $w "v") "webrpcError" -}}
+              {{- stderrPrintf "%s generator error: the field %s.%s of the stream output of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $target $rt.Struct.Name $field.Name $service.Name $method.Name -}}
+              {{- exit 1 -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+    {{- range $_, $group := list (dict "Kind" "arguments" "Args" $method.Inputs) (dict "Kind" "outputs" "Args" $method.Outputs) -}}
+      {{- $seen := dict -}}
+      {{- range $_, $arg := $group.Args -}}
+        {{- $out := dict -}}
+        {{- template "rustEscape" (dict "Name" $arg.Name "Kind" "arg" "Out" $out) -}}
+        {{- $id := get $out "v" -}}
+        {{- if hasPrefix $id "webrpc_" -}}
+          {{- stderrPrintf "%s generator error: the argument %s of %s.%s generates the Rust name %q, which starts with webrpc_ (reserved for generated code)\n" $target $arg.Name $service.Name $method.Name $id -}}
+          {{- exit 1 -}}
+        {{- end -}}
+        {{- if exists $seen $id -}}
+          {{- stderrPrintf "%s generator error: %s %s and %s of %s.%s both generate the Rust name %q\n" $target $group.Kind (get $seen $id) $arg.Name $service.Name $method.Name $id -}}
+          {{- exit 1 -}}
+        {{- end -}}
+        {{- set $seen $id $arg.Name -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* JSON schemas do not parse alias underlying map/list VarTypes (schema/type.go). */ -}}
+{{- range $_, $type := .Types -}}
+  {{- if isAliasType $type -}}
+    {{- if and (isMapType $type.Type) (not $type.Type.Map) -}}
+      {{- stderrPrintf "%s generator error: alias %s to map type %v is not supported in JSON schemas (use the map type directly or define it in RIDL)\n" $target $type.Name $type.Type -}}
+      {{- exit 1 -}}
+    {{- else if and (isListType $type.Type) (not $type.Type.List) -}}
+      {{- stderrPrintf "%s generator error: alias %s to list type %v is not supported in JSON schemas (use the list type directly or define it in RIDL)\n" $target $type.Name $type.Type -}}
+      {{- exit 1 -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}

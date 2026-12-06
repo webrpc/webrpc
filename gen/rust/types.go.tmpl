@@ -1,0 +1,204 @@
+{{- define "types" -}}
+{{- $aliases := dict -}}
+{{- $structs := dict -}}
+{{- range $_, $type := .Types -}}
+  {{- if isAliasType $type -}}
+    {{- set $aliases $type.Name $type.Type -}}
+  {{- else if isStructType $type -}}
+    {{- set $structs $type.Name $type -}}
+  {{- end -}}
+{{- end -}}
+{{- range $_, $type := .Types}}
+{{if isEnumType $type}}
+{{- $isIntEnum := ne $type.Type.Expr "string"}}
+{{- $repr := "" -}}
+{{- if $isIntEnum -}}{{- $ro := dict -}}{{- template "rustEnumRepr" (dict "Type" $type.Type "Out" $ro) -}}{{- $repr = get $ro "v" -}}{{- end -}}
+{{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
+{{- if $isIntEnum}}
+#[repr({{$repr}})]
+{{- end}}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub enum {{$type.Name}} {
+{{- range $i, $member := $type.Fields}}
+{{- template "rustDoc" (dict "Comments" $member.Comments "Indent" "    ")}}
+{{- if eq $i 0}}
+    #[default]
+{{- end}}
+{{- if $isIntEnum}}
+{{- $d := dict -}}
+{{- template "rustEnumDiscriminant" (dict "Target" "rust" "Enum" $type.Name "Member" $member.Name "Repr" $repr "Value" $member.Value "Out" $d)}}
+    {{template "rustIdent" (dict "Name" $member.Name "Kind" "member")}} = {{get $d "v"}},
+{{- else}}
+    {{template "rustIdent" (dict "Name" $member.Name "Kind" "member")}},
+{{- end}}
+{{- end}}
+}
+
+impl self::{{$type.Name}} {
+    /// The name of the value in JSON.
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+{{- range $_, $member := $type.Fields}}
+            Self::{{template "rustIdent" (dict "Name" $member.Name "Kind" "member")}} => {{template "rustStr" (ternary (eq $type.Type.Expr "string") $member.Value (enumWireValue $member))}},
+{{- end}}
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::{{$type.Name}} {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+{{- /* The serde impls of an enum are written out, not derived: a derived
+       Deserialize also reads a member from an object such as {"ADMIN": null},
+       and Go reads an enum from a string only. */}}
+
+impl ::serde::Serialize for self::{{$type.Name}} {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de> for self::{{$type.Name}} {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        webrpc_deserialize_enum(
+            deserializer,
+            {{template "rustStr" $type.Name}},
+            &[{{range $i, $member := $type.Fields}}{{if $i}}, {{end}}{{template "rustStr" (ternary (eq $type.Type.Expr "string") $member.Value (enumWireValue $member))}}{{end}}],
+            &[{{range $i, $member := $type.Fields}}{{if $i}}, {{end}}Self::{{template "rustIdent" (dict "Name" $member.Name "Kind" "member")}}{{end}}],
+        )
+    }
+}
+{{- else if isStructType $type}}
+{{- /* A struct with a file field cannot derive Clone or PartialEq. The schema
+       allows files only as top-level fields of method input structs. */ -}}
+{{- $hf := dict -}}
+{{- range $_, $field := $type.Fields -}}
+  {{- $fs := dict -}}
+  {{- template "rustFileShape" (dict "Type" $field.Type "Out" $fs) -}}
+  {{- if get $fs "v" -}}
+    {{- set $hf "v" true -}}
+  {{- end -}}
+{{- end -}}
+{{- $eqHash := dict "v" true -}}
+{{- $visited := dict $type.Name true -}}
+{{- range $_, $field := $type.Fields -}}
+  {{- template "rustCanEqHash" (dict "Type" $field.Type "Aliases" $aliases "Structs" $structs "Visited" $visited "Out" $eqHash) -}}
+{{- end -}}
+{{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
+{{- if exists $hf "v"}}
+#[derive(Debug, Default)]
+{{- else if get $eqHash "v"}}
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+{{- else}}
+#[derive(Debug, Clone, PartialEq, Default)]
+{{- end}}
+pub struct {{$type.Name}} {
+{{- range $_, $field := $type.Fields}}
+{{- template "rustField" (dict "Struct" $type "Field" $field "Mode" "decl")}}
+{{- end}}
+}
+
+{{- /* The serde impls of a struct. The derive is on WebrpcDef, a private copy
+       of the fields that is remote for the struct, so the struct has no serde
+       function but its trait impls. Deserialize goes through
+       WebrpcObjectDeserializer: a derived Deserialize also reads a struct
+       from an array of the field values in order, and Go reads a struct from
+       an object only. The block keeps the name WebrpcDef local. */}}
+
+const _: () = {
+    #[derive(::serde::Serialize, ::serde::Deserialize)]
+    #[serde(remote = {{template "rustStr" (printf "self::%s" $type.Name)}}, rename = {{template "rustStr" $type.Name}})]
+    struct WebrpcDef {
+{{- range $_, $field := $type.Fields}}
+{{- template "rustField" (dict "Struct" $type "Field" $field "Mode" "wire")}}
+{{- end}}
+    }
+
+{{template "rustSerdeImpls" (printf "self::%s" $type.Name)}}
+};
+{{- else if isAliasType $type}}
+{{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
+pub type {{$type.Name}} = {{template "rustType" (dict "Type" $type.Type)}};
+{{- end}}
+{{- end}}
+{{- end -}}
+
+{{- /* rustSerdeImpls prints the serde impls of the type ., inside the block
+       that defines its private remote derive WebrpcDef. */ -}}
+{{- define "rustSerdeImpls" -}}
+{{"    "}}impl ::serde::Serialize for {{.}} {
+        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+            WebrpcDef::serialize(self, serializer)
+        }
+    }
+
+    impl<'de> ::serde::Deserialize<'de> for {{.}} {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))
+        }
+    }
+{{- end -}}
+
+{{- /* rustField prints one struct field. Mode "decl": the public field with
+       its docs. Mode "wire": the same field with its serde attributes, for
+       WebrpcDef or, with .Indent, for a private struct such as the
+       WebrpcRestArgs of a REST route. */ -}}
+{{- define "rustField" -}}
+{{- $field := .Field -}}
+{{- $w := dict -}}
+{{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
+{{- $wire := get $w "v" -}}
+{{- $rec := dict -}}
+{{- template "rustIsRecursiveEdge" (dict "Struct" .Struct "Field" $field "Out" $rec) -}}
+{{- $r := dict -}}
+{{- template "rustResolve" (dict "Type" $field.Type "Out" $r) -}}
+{{- $resolved := get $r "v" -}}
+{{- $fs := dict -}}
+{{- template "rustFileShape" (dict "Type" $field.Type "Out" $fs) -}}
+{{- $shape := get $fs "v" -}}
+{{- $attrs := "" -}}
+{{- if eq $wire "-" -}}
+  {{- $attrs = "skip" -}}
+{{- else if and $field.Optional (eq $shape "file") -}}
+  {{- $attrs = printf "rename = %q, default, skip_serializing_if = \"::std::option::Option::is_none\", skip_deserializing" $wire -}}
+{{- else if and $field.Optional (eq $shape "files") -}}
+  {{- $attrs = printf "rename = %q, default, serialize_with = \"webrpc_serialize_optional_files\", deserialize_with = \"webrpc_deserialize_optional_files\"" $wire -}}
+{{- else if eq $shape "file" -}}
+  {{- $attrs = printf "rename = %q, default" $wire -}}
+{{- else if eq $shape "files" -}}
+  {{- $attrs = printf "rename = %q, deserialize_with = \"webrpc_deserialize_files\"" $wire -}}
+{{- else if $field.Optional -}}
+  {{- $attrs = printf "rename = %q, default, skip_serializing_if = \"::std::option::Option::is_none\"" $wire -}}
+{{- else if get $rec "v" -}}
+  {{- $attrs = printf "rename = %q" $wire -}}
+{{- else if or (isListType $resolved) (isMapType $resolved) (isStructType $resolved) -}}
+  {{- $attrs = printf "rename = %q, deserialize_with = \"webrpc_null_as_default\"" $wire -}}
+{{- else -}}
+  {{- $attrs = printf "rename = %q" $wire -}}
+{{- end -}}
+{{- /* A type that holds a map keyed by an enum is read through its WebrpcShape,
+       null being None or the default as above. */ -}}
+{{- $hs := dict -}}
+{{- template "rustHasEnumKeyMap" (dict "Type" $field.Type "Out" $hs) -}}
+{{- $shaped := and (get $hs "v") (ne $wire "-") (eq $shape "") -}}
+{{- if and $shaped (not $field.Optional) -}}
+  {{- $attrs = printf "rename = %q" $wire -}}
+{{- end -}}
+{{- if eq .Mode "wire"}}
+{{- $indent := "        " -}}
+{{- if exists . "Indent"}}{{$indent = .Indent}}{{end}}
+{{$indent}}#[serde({{$attrs}}{{if $shaped}}, deserialize_with = "<{{if $field.Optional}}WebrpcOptOf{{else}}WebrpcOrDefault{{end}}<{{template "rustShape" (dict "Type" $field.Type)}}> as WebrpcShape>::webrpc_decode"{{end}})]
+{{$indent}}{{template "rustIdent" (dict "Name" $field.Name "Kind" "field")}}: {{template "rustFieldType" (dict "Field" $field "Rec" (get $rec "v"))}},
+{{- else}}
+{{- template "rustDoc" (dict "Comments" $field.Comments "Indent" "    ")}}
+    pub {{template "rustIdent" (dict "Name" $field.Name "Kind" "field")}}: {{template "rustFieldType" (dict "Field" $field "Rec" (get $rec "v"))}},
+{{- end}}
+{{- end -}}
+
+{{- define "rustFieldType" -}}
+{{if or .Field.Optional .Rec}}::std::option::Option<{{end}}{{if .Rec}}::std::boxed::Box<{{end}}{{template "rustType" (dict "Type" .Field.Type)}}{{if .Rec}}>{{end}}{{if or .Field.Optional .Rec}}>{{end}}
+{{- end -}}

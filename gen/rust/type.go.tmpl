@@ -1,0 +1,431 @@
+{{- /* rustResolve stores in .Out.v the alias-resolved *VarType of .Type.
+       When .Aliases (map of alias Name -> *VarType) is provided, it also
+       follows chained aliases in JSON schemas where Type.Type wasn't parsed. */ -}}
+{{- define "rustResolve" -}}
+  {{- $visited := .Visited -}}
+  {{- if not $visited -}}{{- $visited = dict -}}{{- end -}}
+  {{- if isAliasType .Type -}}
+    {{- $name := .Type.Alias.Name -}}
+    {{- if exists $visited $name -}}
+      {{- set .Out "v" .Type -}}
+    {{- else -}}
+      {{- set $visited $name true -}}
+      {{- template "rustResolve" (dict "Type" .Type.Alias.Type.Type "Aliases" .Aliases "Visited" $visited "Out" .Out) -}}
+    {{- end -}}
+  {{- else if and .Aliases (exists .Aliases (printf "%v" .Type)) -}}
+    {{- $name := printf "%v" .Type -}}
+    {{- if exists $visited $name -}}
+      {{- set .Out "v" .Type -}}
+    {{- else -}}
+      {{- set $visited $name true -}}
+      {{- template "rustResolve" (dict "Type" (get .Aliases $name) "Aliases" .Aliases "Visited" $visited "Out" .Out) -}}
+    {{- end -}}
+  {{- else -}}
+    {{- set .Out "v" .Type -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustIsBytes stores in .Out.v whether .Type is a list whose alias-resolved
+       element is byte or uint8: Base64Bytes in Rust, a base64 string on the wire. */ -}}
+{{- define "rustIsBytes" -}}
+  {{- set .Out "v" false -}}
+  {{- if isListType .Type -}}
+    {{- $r := dict -}}
+    {{- template "rustResolve" (dict "Type" .Type.List.Elem "Out" $r) -}}
+    {{- if in (printf "%v" (get $r "v")) "byte" "uint8" -}}
+      {{- set .Out "v" true -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustType prints the Rust type of a webrpc type (plan section 3.4).
+       Optional and recursive wrappers are added by the field template. */ -}}
+{{- define "rustType" -}}
+  {{- $type := .Type -}}
+  {{- $b := dict -}}
+  {{- template "rustIsBytes" (dict "Type" $type "Out" $b) -}}
+  {{- if get $b "v" -}}
+    Base64Bytes
+  {{- else if isListType $type -}}
+    ::std::vec::Vec<{{template "rustType" (dict "Type" $type.List.Elem)}}>
+  {{- else if isMapType $type -}}
+    ::std::collections::BTreeMap<{{template "rustType" (dict "Type" $type.Map.Key)}}, {{template "rustType" (dict "Type" $type.Map.Value)}}>
+  {{- else if isCoreType $type -}}
+    {{- $t := printf "%v" $type -}}
+    {{- if in $t "byte" "uint8" -}}u8
+    {{- else if eq $t "bool" -}}bool
+    {{- else if eq $t "int8" -}}i8
+    {{- else if eq $t "int16" -}}i16
+    {{- else if eq $t "int32" -}}i32
+    {{- else if in $t "int" "int64" -}}i64
+    {{- else if eq $t "uint16" -}}u16
+    {{- else if eq $t "uint32" -}}u32
+    {{- else if in $t "uint" "uint64" -}}u64
+    {{- else if eq $t "float32" -}}f32
+    {{- else if eq $t "float64" -}}f64
+    {{- else if eq $t "string" -}}::std::string::String
+    {{- else if eq $t "bigint" -}}BigInt
+    {{- else if eq $t "timestamp" -}}::chrono::DateTime<::chrono::Utc>
+    {{- else if eq $t "any" -}}::serde_json::Value
+    {{- else if eq $t "null" -}}Null
+    {{- else if eq $t "file" -}}WebrpcFile
+    {{- else -}}
+      {{- stderrPrintf "rust generator error: unsupported type %q\n" $t -}}
+      {{- exit 1 -}}
+    {{- end -}}
+  {{- else -}}
+    self::{{$type}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustHasEnumKeyMap stores in .Out.v whether .Type holds a map keyed by an
+       enum, inside lists and maps at any depth (aliases resolved). A struct
+       reads its own fields, so the search stops at one. */ -}}
+{{- define "rustHasEnumKeyMap" -}}
+  {{- set .Out "v" false -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- $b := dict -}}
+  {{- template "rustIsBytes" (dict "Type" $t "Out" $b) -}}
+  {{- if get $b "v" -}}
+  {{- else if and (isListType $t) $t.List -}}
+    {{- template "rustHasEnumKeyMap" (dict "Type" $t.List.Elem "Out" .Out) -}}
+  {{- else if and (isMapType $t) $t.Map -}}
+    {{- $k := dict -}}
+    {{- template "rustResolve" (dict "Type" $t.Map.Key "Out" $k) -}}
+    {{- if isEnumType (get $k "v") -}}
+      {{- set .Out "v" true -}}
+    {{- else -}}
+      {{- template "rustHasEnumKeyMap" (dict "Type" $t.Map.Value "Out" .Out) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustShape prints the WebrpcShape that reads .Type: WebrpcEnumMapOf for a
+       map keyed by an enum, WebrpcVecOf and WebrpcMapOf for the lists and maps
+       that hold one, and WebrpcPlain for every other type. */ -}}
+{{- define "rustShape" -}}
+  {{- $h := dict -}}
+  {{- template "rustHasEnumKeyMap" (dict "Type" .Type "Out" $h) -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- if not (get $h "v") -}}
+    WebrpcPlain<{{template "rustType" (dict "Type" .Type)}}>
+  {{- else if isListType $t -}}
+    WebrpcVecOf<{{template "rustShape" (dict "Type" $t.List.Elem)}}>
+  {{- else -}}
+    {{- $k := dict -}}
+    {{- template "rustResolve" (dict "Type" $t.Map.Key "Out" $k) -}}
+    {{- if isEnumType (get $k "v")}}WebrpcEnumMapOf{{else}}WebrpcMapOf{{end}}<{{template "rustType" (dict "Type" $t.Map.Key)}}, {{template "rustShape" (dict "Type" $t.Map.Value)}}>
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustTopType prints the type that a whole JSON value of .Type is decoded
+       as: the Rust type, or WebrpcShaped around it when it holds a map keyed by
+       an enum. rustTopUnwrap prints the closure that takes the value out of the
+       Option of that type, null being the default. */ -}}
+{{- define "rustTopType" -}}
+  {{- $h := dict -}}
+  {{- template "rustHasEnumKeyMap" (dict "Type" .Type "Out" $h) -}}
+  {{- if get $h "v" -}}
+    WebrpcShaped<{{template "rustType" (dict "Type" .Type)}}, {{template "rustShape" (dict "Type" .Type)}}>
+  {{- else -}}
+    {{- template "rustType" (dict "Type" .Type) -}}
+  {{- end -}}
+{{- end -}}
+
+{{- define "rustTopValue" -}}
+  {{- $h := dict -}}
+  {{- template "rustHasEnumKeyMap" (dict "Type" .Type "Out" $h) -}}
+  {{- if get $h "v" -}}
+    .0
+  {{- end -}}
+{{- end -}}
+
+{{- define "rustTopUnwrap" -}}
+  {{- $h := dict -}}
+  {{- template "rustHasEnumKeyMap" (dict "Type" .Type "Out" $h) -}}
+  {{- if get $h "v" -}}
+    |webrpc_v| webrpc_v.unwrap_or_default().0
+  {{- else -}}
+    ::std::option::Option::unwrap_or_default
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustCanEqHash sets .Out.v to false if .Type contains float32, float64,
+       any, or file at any depth (through lists, maps, aliases and structs).
+       Callers initialize .Out.v = true and pass .Aliases, .Structs and a shared
+       .Visited dict. */ -}}
+{{- define "rustCanEqHash" -}}
+  {{- if get .Out "v" -}}
+    {{- $r := dict -}}
+    {{- template "rustResolve" (dict "Type" .Type "Aliases" .Aliases "Out" $r) -}}
+    {{- $t := get $r "v" -}}
+    {{- $s := printf "%v" $t -}}
+    {{- if in $s "float32" "float64" "any" "file" -}}
+      {{- set .Out "v" false -}}
+    {{- else if and (isListType $t) $t.List -}}
+      {{- template "rustCanEqHash" (dict "Type" $t.List.Elem "Aliases" .Aliases "Structs" .Structs "Visited" .Visited "Out" .Out) -}}
+    {{- else if and (isMapType $t) $t.Map -}}
+      {{- template "rustCanEqHash" (dict "Type" $t.Map.Key "Aliases" .Aliases "Structs" .Structs "Visited" .Visited "Out" .Out) -}}
+      {{- template "rustCanEqHash" (dict "Type" $t.Map.Value "Aliases" .Aliases "Structs" .Structs "Visited" .Visited "Out" .Out) -}}
+    {{- else if isStructType $t -}}
+      {{- if not (exists .Visited $t.Struct.Name) -}}
+        {{- set .Visited $t.Struct.Name true -}}
+        {{- range $_, $field := $t.Struct.Type.Fields -}}
+          {{- template "rustCanEqHash" (dict "Type" $field.Type "Aliases" $.Aliases "Structs" $.Structs "Visited" $.Visited "Out" $.Out) -}}
+        {{- end -}}
+      {{- end -}}
+    {{- else if and .Structs (exists .Structs $s) -}}
+      {{- if not (exists .Visited $s) -}}
+        {{- set .Visited $s true -}}
+        {{- range $_, $field := (get .Structs $s).Fields -}}
+          {{- template "rustCanEqHash" (dict "Type" $field.Type "Aliases" $.Aliases "Structs" $.Structs "Visited" $.Visited "Out" $.Out) -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustFileShape stores in .Out.v "file" when the alias-resolved .Type is
+       file, "files" when it is a list of file, and "" otherwise (plan 3.8). */ -}}
+{{- define "rustFileShape" -}}
+  {{- set .Out "v" "" -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- if eq (printf "%v" $t) "file" -}}
+    {{- set .Out "v" "file" -}}
+  {{- else if isListType $t -}}
+    {{- $e := dict -}}
+    {{- template "rustResolve" (dict "Type" $t.List.Elem "Out" $e) -}}
+    {{- if eq (printf "%v" (get $e "v")) "file" -}}
+      {{- set .Out "v" "files" -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustReaches sets .Out.v when struct .From reaches the struct named
+       .Target through direct struct fields (aliases resolved). */ -}}
+{{- define "rustReaches" -}}
+  {{- range $_, $field := .From.Fields -}}
+    {{- $r := dict -}}
+    {{- template "rustResolve" (dict "Type" $field.Type "Out" $r) -}}
+    {{- $rt := get $r "v" -}}
+    {{- if isStructType $rt -}}
+      {{- if eq $rt.Struct.Name $.Target -}}
+        {{- set $.Out "v" true -}}
+      {{- else if not (exists $.Visited $rt.Struct.Name) -}}
+        {{- set $.Visited $rt.Struct.Name true -}}
+        {{- template "rustReaches" (dict "From" $rt.Struct.Type "Target" $.Target "Visited" $.Visited "Out" $.Out) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustIsRecursiveEdge stores in .Out.v whether field .Field of struct
+       .Struct is on a recursive cycle: its alias-resolved type is a struct
+       that is .Struct itself or reaches it. */ -}}
+{{- define "rustIsRecursiveEdge" -}}
+  {{- set .Out "v" false -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Field.Type "Out" $r) -}}
+  {{- $rt := get $r "v" -}}
+  {{- if isStructType $rt -}}
+    {{- if eq $rt.Struct.Name .Struct.Name -}}
+      {{- set .Out "v" true -}}
+    {{- else -}}
+      {{- template "rustReaches" (dict "From" $rt.Struct.Type "Target" .Struct.Name "Visited" (dict) "Out" .Out) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustScan records in .Out the helper types and dependencies .Type needs:
+       bigint, timestamp, null, file, bytes. Aliases are scanned where they are
+       declared. */ -}}
+{{- define "rustScan" -}}
+  {{- $t := printf "%v" .Type -}}
+  {{- if in $t "bigint" "timestamp" "null" "file" -}}
+    {{- set .Out $t true -}}
+  {{- end -}}
+  {{- if and (isListType .Type) .Type.List -}}
+    {{- $b := dict -}}
+    {{- template "rustIsBytes" (dict "Type" .Type "Out" $b) -}}
+    {{- if get $b "v" -}}
+      {{- set .Out "bytes" true -}}
+    {{- end -}}
+    {{- template "rustScan" (dict "Type" .Type.List.Elem "Out" .Out) -}}
+  {{- else if and (isMapType .Type) .Type.Map -}}
+    {{- $k := dict -}}
+    {{- template "rustResolve" (dict "Type" .Type.Map.Key "Out" $k) -}}
+    {{- if isEnumType (get $k "v") -}}
+      {{- set .Out "enumKeyMap" true -}}
+    {{- end -}}
+    {{- template "rustScan" (dict "Type" .Type.Map.Key "Out" .Out) -}}
+    {{- template "rustScan" (dict "Type" .Type.Map.Value "Out" .Out) -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustParams prints the parameters of a service method after ctx: ", name: Type" per input, or ", req: Type" for a succinct method. */ -}}
+{{- define "rustParams" -}}
+{{- if and .Inputs .Succinct -}}
+, req: {{template "rustType" (dict "Type" (index .Inputs 0).Type)}}
+{{- else -}}
+{{- range $_, $arg := .Inputs -}}
+, {{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{if $arg.Optional}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* rustByRef stores in .Out.v whether a client method or a stream send
+       takes .Arg by reference (H1): a value it only serializes, that is a
+       string, list, map, struct, any or bigint. Scalars, enums, timestamps
+       and arguments that hold a file (a file part is moved into the body)
+       stay by value. */ -}}
+{{- define "rustByRef" -}}
+  {{- set .Out "v" false -}}
+  {{- $fs := dict -}}
+  {{- template "rustFileShape" (dict "Type" .Arg.Type "Out" $fs) -}}
+  {{- $holdsFile := ne (get $fs "v") "" -}}
+  {{- if isStructType .Arg.Type -}}
+    {{- range $_, $field := .Arg.Type.Struct.Type.Fields -}}
+      {{- $ffs := dict -}}
+      {{- template "rustFileShape" (dict "Type" $field.Type "Out" $ffs) -}}
+      {{- if ne (get $ffs "v") "" -}}
+        {{- $holdsFile = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Arg.Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- if $holdsFile -}}
+  {{- else if or (isListType $t) (isMapType $t) (isStructType $t) (in (printf "%v" $t) "string" "any" "bigint") -}}
+    {{- set .Out "v" true -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustRefType prints the reference type that rustByRef chose for .Type,
+       with lifetime .Lt ("" or "'a "): &str for a string, &[T] for a list,
+       &T otherwise. */ -}}
+{{- define "rustRefType" -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- $b := dict -}}
+  {{- template "rustIsBytes" (dict "Type" $t "Out" $b) -}}
+  {{- if get $b "v" -}}
+    &{{.Lt}}Base64Bytes
+  {{- else if and (isListType $t) $t.List -}}
+    &{{.Lt}}[{{template "rustType" (dict "Type" $t.List.Elem)}}]
+  {{- else if eq (printf "%v" $t) "string" -}}
+    &{{.Lt}}str
+  {{- else -}}
+    &{{.Lt}}{{template "rustType" (dict "Type" .Type)}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustRefParam prints the type a client method or a stream send takes for
+       .Arg: Option<..> when it is optional, around a reference with lifetime
+       .Lt (see rustByRef) or the owned type after .Own ("" or "&'a "). */ -}}
+{{- define "rustRefParam" -}}
+{{- $o := dict -}}
+{{- template "rustByRef" (dict "Arg" .Arg "Out" $o) -}}
+{{- if .Arg.Optional}}::std::option::Option<{{end -}}
+{{- if get $o "v"}}{{template "rustRefType" (dict "Type" .Arg.Type "Lt" .Lt)}}{{else}}{{.Own}}{{template "rustType" (dict "Type" .Arg.Type)}}{{end -}}
+{{- if .Arg.Optional}}>{{end -}}
+{{- end -}}
+
+{{- /* rustClientParams prints the parameters of a client method after &self,
+       as rustParams does, with the types of rustRefParam. */ -}}
+{{- define "rustClientParams" -}}
+{{- if and .Inputs .Succinct -}}
+{{- $o := dict -}}
+{{- template "rustByRef" (dict "Arg" (index .Inputs 0) "Out" $o) -}}
+, req: {{if get $o "v"}}{{template "rustRefType" (dict "Type" (index .Inputs 0).Type "Lt" "")}}{{else}}{{template "rustType" (dict "Type" (index .Inputs 0).Type)}}{{end}}
+{{- else -}}
+{{- range $_, $arg := .Inputs -}}
+, {{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{template "rustRefParam" (dict "Arg" $arg "Lt" "" "Own" "")}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* rustRefArgs prints the fields of a WebrpcArgs or WebrpcRet literal
+       built from the rustRefParam parameters .Args: a reference as it is,
+       an owned value borrowed. */ -}}
+{{- define "rustRefArgs" -}}
+{{- range $i, $arg := .Args -}}
+{{- $o := dict -}}
+{{- template "rustByRef" (dict "Arg" $arg "Out" $o) -}}
+{{- $a := dict -}}
+{{- template "rustEscape" (dict "Name" $arg.Name "Kind" "arg" "Out" $a) -}}
+{{- if $i}}, {{end -}}
+{{- if get $o "v"}}{{get $a "v"}}{{else if $arg.Optional}}{{get $a "v"}}: {{get $a "v"}}.as_ref(){{else}}{{get $a "v"}}: &{{get $a "v"}}{{end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* rustReturnType prints the success type of a service method (D1): () for no
+       outputs, the type for one output or a succinct method, a tuple otherwise. */ -}}
+{{- define "rustReturnType" -}}
+{{- if not .Outputs -}}
+()
+{{- else if eq (len .Outputs) 1 -}}
+{{- $arg := index .Outputs 0 -}}
+{{if and $arg.Optional (not .Succinct)}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if and $arg.Optional (not .Succinct)}}>{{end}}
+{{- else -}}
+({{range $i, $arg := .Outputs}}{{if $i}}, {{end}}{{if $arg.Optional}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}}{{end}})
+{{- end -}}
+{{- end -}}
+
+{{- /* rustArgField prints a field of a private WebrpcArgs (Mode "de") or
+       WebrpcRet<'a> (Mode "ser") struct for one method argument, with the
+       serde attributes of plan section 3.4. With .Borrow, a "ser" field has
+       the type of rustRefParam. The JSON name is the json meta of
+       the argument (a JSON schema can carry one), as for a struct field. */ -}}
+{{- define "rustArgField" -}}
+{{- $arg := .Arg -}}
+{{- $r := dict -}}
+{{- template "rustResolve" (dict "Type" $arg.Type "Out" $r) -}}
+{{- $resolved := get $r "v" -}}
+{{- $fs := dict -}}
+{{- template "rustFileShape" (dict "Type" $arg.Type "Out" $fs) -}}
+{{- $shape := get $fs "v" -}}
+{{- $w := dict -}}
+{{- template "rustWireName" (dict "Field" $arg "Out" $w) -}}
+{{- $attrs := printf "rename = %q" (get $w "v") -}}
+{{- if eq (get $w "v") "-" -}}
+  {{- $attrs = "skip" -}}
+{{- else if eq .Mode "ser" -}}
+  {{- if and $arg.Optional (eq $shape "files") -}}
+    {{- $attrs = printf "%s, serialize_with = \"webrpc_serialize_optional_files\"" $attrs -}}
+  {{- else if $arg.Optional -}}
+    {{- $attrs = printf "%s, skip_serializing_if = \"::std::option::Option::is_none\"" $attrs -}}
+  {{- end -}}
+{{- else -}}
+  {{- if and $arg.Optional (eq $shape "file") -}}
+    {{- $attrs = printf "%s, default, skip_deserializing" $attrs -}}
+  {{- else if and $arg.Optional (eq $shape "files") -}}
+    {{- $attrs = printf "%s, default, deserialize_with = \"webrpc_deserialize_optional_files\"" $attrs -}}
+  {{- else if $arg.Optional -}}
+    {{- $attrs = printf "%s, default" $attrs -}}
+  {{- else if eq $shape "file" -}}
+    {{- $attrs = printf "%s, default" $attrs -}}
+  {{- else if eq $shape "files" -}}
+    {{- $attrs = printf "%s, deserialize_with = \"webrpc_deserialize_files\"" $attrs -}}
+  {{- else if or (isListType $resolved) (isMapType $resolved) (isStructType $resolved) -}}
+    {{- $attrs = printf "%s, deserialize_with = \"webrpc_null_as_default\"" $attrs -}}
+  {{- end -}}
+{{- end -}}
+{{- /* A type that holds a map keyed by an enum is read through its WebrpcShape,
+       null being None or the default as above. */ -}}
+{{- $hs := dict -}}
+{{- template "rustHasEnumKeyMap" (dict "Type" $arg.Type "Out" $hs) -}}
+{{- $shaped := and (get $hs "v") (eq .Mode "de") (ne (get $w "v") "-") (eq $shape "") -}}
+{{- if and $shaped (not $arg.Optional) -}}
+  {{- $attrs = printf "rename = %q" (get $w "v") -}}
+{{- end}}
+{{.Indent}}#[serde({{$attrs}}{{if $shaped}}, deserialize_with = "<{{if $arg.Optional}}WebrpcOptOf{{else}}WebrpcOrDefault{{end}}<{{template "rustShape" (dict "Type" $arg.Type)}}> as WebrpcShape>::webrpc_decode"{{end}})]
+{{.Indent}}{{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{if and .Borrow (eq .Mode "ser")}}{{template "rustRefParam" (dict "Arg" $arg "Lt" "'a " "Own" "&'a ")}}{{else}}{{if $arg.Optional}}::std::option::Option<{{end}}{{if eq .Mode "ser"}}&'a {{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}}{{end}},
+{{- end -}}

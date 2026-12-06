@@ -1,0 +1,228 @@
+{{- define "file" }}
+
+//
+// Files
+//
+/// A file: an upload argument or a download result. Its JSON form is `null`:
+/// the bytes travel as a multipart part or as the raw response body.
+#[derive(Debug, Default)]
+pub struct WebrpcFile {
+    /// The file name, without a path.
+    pub name: ::std::option::Option<::std::string::String>,
+    /// The media type: application/octet-stream on the wire when None.
+    pub content_type: ::std::option::Option<::std::string::String>,
+    /// The size in bytes, when known.
+    pub size: ::std::option::Option<u64>,
+    /// The content, read once.
+    pub body: FileBody,
+}
+
+impl WebrpcFile {
+    /// A file with this content; `size` is its length.
+    pub fn from_bytes(bytes: impl ::std::convert::Into<::bytes::Bytes>) -> Self {
+        let bytes: ::bytes::Bytes = bytes.into();
+        Self {
+            name: ::std::option::Option::None,
+            content_type: ::std::option::Option::None,
+            size: ::std::option::Option::Some(bytes.len() as u64),
+            body: FileBody::from_bytes(bytes),
+        }
+    }
+
+    /// Sets the file name.
+    #[must_use]
+    pub fn with_name(mut self, name: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.name = ::std::option::Option::Some(name.into());
+        self
+    }
+
+    /// Sets the media type.
+    #[must_use]
+    pub fn with_content_type(mut self, content_type: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.content_type = ::std::option::Option::Some(content_type.into());
+        self
+    }
+}
+
+impl ::serde::Serialize for WebrpcFile {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_none()
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de> for WebrpcFile {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        <::serde::de::IgnoredAny as ::serde::Deserialize<'de>>::deserialize(deserializer)?;
+        ::std::result::Result::Ok(Self::default())
+    }
+}
+
+/// The content of a `WebrpcFile`, read once: `Send + Sync + Unpin`, and an
+/// `http_body::Body`.
+pub struct FileBody {
+    inner: WebrpcFileBodyInner,
+}
+
+enum WebrpcFileBodyInner {
+    Bytes(::std::option::Option<::bytes::Bytes>),
+    // The Mutex makes the body Sync; it is only reached through get_mut and
+    // into_inner, so it never locks.
+    Body(::std::sync::Mutex<::http_body_util::combinators::UnsyncBoxBody<::bytes::Bytes, BoxError>>),
+}
+
+impl FileBody {
+    /// A body without content.
+    pub fn empty() -> Self {
+        Self { inner: WebrpcFileBodyInner::Bytes(::std::option::Option::None) }
+    }
+
+    /// A body with this content.
+    pub fn from_bytes(bytes: impl ::std::convert::Into<::bytes::Bytes>) -> Self {
+        let bytes: ::bytes::Bytes = bytes.into();
+        Self { inner: WebrpcFileBodyInner::Bytes((!bytes.is_empty()).then_some(bytes)) }
+    }
+
+    /// A body that streams from an `http_body::Body`.
+    pub fn from_body<B>(body: B) -> Self
+    where
+        B: ::http_body::Body<Data = ::bytes::Bytes> + ::std::marker::Send + 'static,
+        B::Error: ::std::convert::Into<BoxError>,
+    {
+        let body = ::http_body_util::combinators::UnsyncBoxBody::new(::http_body_util::BodyExt::map_err(body, ::std::convert::Into::into));
+        Self { inner: WebrpcFileBodyInner::Body(::std::sync::Mutex::new(body)) }
+    }
+
+    /// The next chunk of the content, or None at its end.
+    pub async fn chunk(&mut self) -> ::std::option::Option<::std::result::Result<::bytes::Bytes, BoxError>> {
+        loop {
+            let frame = ::std::future::poll_fn(|cx| ::http_body::Body::poll_frame(::std::pin::Pin::new(&mut *self), cx)).await?;
+            match frame {
+                ::std::result::Result::Err(err) => return ::std::option::Option::Some(::std::result::Result::Err(err.0)),
+                ::std::result::Result::Ok(frame) => {
+                    if let ::std::result::Result::Ok(data) = frame.into_data()
+                        && !data.is_empty()
+                    {
+                        return ::std::option::Option::Some(::std::result::Result::Ok(data));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Reads the content to its end.
+    ///
+    /// # Errors
+    ///
+    /// The error of the underlying body, such as a dropped connection.
+    pub async fn bytes(self) -> ::std::result::Result<::bytes::Bytes, BoxError> {
+        match self.inner {
+            WebrpcFileBodyInner::Bytes(bytes) => ::std::result::Result::Ok(bytes.unwrap_or_default()),
+            WebrpcFileBodyInner::Body(body) => {
+                let body = body.into_inner().unwrap_or_else(::std::sync::PoisonError::into_inner);
+                ::std::result::Result::Ok(::http_body_util::BodyExt::collect(body).await?.to_bytes())
+            }
+        }
+    }
+}
+
+impl ::std::default::Default for FileBody {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+impl ::std::fmt::Debug for FileBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcFileBodyInner::Bytes(bytes) => f.debug_struct("FileBody").field("len", &bytes.as_ref().map_or(0, |bytes| bytes.len())).finish(),
+            WebrpcFileBodyInner::Body(_) => f.debug_struct("FileBody").finish_non_exhaustive(),
+        }
+    }
+}
+
+impl ::http_body::Body for FileBody {
+    type Data = ::bytes::Bytes;
+    type Error = BodyError;
+
+    fn poll_frame(
+        self: ::std::pin::Pin<&mut Self>,
+        cx: &mut ::std::task::Context<'_>,
+    ) -> ::std::task::Poll<::std::option::Option<::std::result::Result<::http_body::Frame<Self::Data>, Self::Error>>> {
+        match &mut self.get_mut().inner {
+            WebrpcFileBodyInner::Bytes(bytes) => ::std::task::Poll::Ready(bytes.take().map(|data| ::std::result::Result::Ok(::http_body::Frame::data(data)))),
+            WebrpcFileBodyInner::Body(body) => {
+                let body = body.get_mut().unwrap_or_else(::std::sync::PoisonError::into_inner);
+                ::http_body::Body::poll_frame(::std::pin::Pin::new(body), cx).map(|frame| frame.map(|frame| frame.map_err(BodyError)))
+            }
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        matches!(self.inner, WebrpcFileBodyInner::Bytes(::std::option::Option::None))
+    }
+
+    fn size_hint(&self) -> ::http_body::SizeHint {
+        match &self.inner {
+            WebrpcFileBodyInner::Bytes(bytes) => ::http_body::SizeHint::with_exact(bytes.as_ref().map_or(0, |bytes| bytes.len() as u64)),
+            WebrpcFileBodyInner::Body(_) => ::http_body::SizeHint::default(),
+        }
+    }
+}
+
+::std::thread_local! {
+    // Set while the generated server decodes the arguments of an upload: a
+    // []file then reads as an empty list, as the server counts the declared
+    // files on its own and fills the list from the parts. It must only wrap a
+    // synchronous decode of generated request types, with no user Deserialize
+    // hook inside, which would see its own []file lists empty too.
+    static WEBRPC_UNCOUNTED_FILES: ::std::cell::Cell<bool> = const { ::std::cell::Cell::new(false) };
+}
+
+// Reads a []file: an array of any values, one default file each. While the
+// server decodes an upload, no file is built and the list is empty.
+fn webrpc_deserialize_files<'de, D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<::std::vec::Vec<WebrpcFile>, D::Error> {
+    struct WebrpcFilesVisitor;
+
+    impl<'de> ::serde::de::Visitor<'de> for WebrpcFilesVisitor {
+        type Value = ::std::vec::Vec<WebrpcFile>;
+
+        fn expecting(&self, formatter: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            formatter.write_str("a sequence")
+        }
+
+        fn visit_seq<A: ::serde::de::SeqAccess<'de>>(self, mut seq: A) -> ::std::result::Result<Self::Value, A::Error> {
+            let build = !WEBRPC_UNCOUNTED_FILES.with(::std::cell::Cell::get);
+            let mut files = ::std::vec::Vec::new();
+            while seq.next_element::<::serde::de::IgnoredAny>()?.is_some() {
+                if build {
+                    files.push(WebrpcFile::default());
+                }
+            }
+            ::std::result::Result::Ok(files)
+        }
+    }
+
+    deserializer.deserialize_seq(WebrpcFilesVisitor)
+}
+
+// Reads a []file? as None when missing or null, else as webrpc_deserialize_files.
+fn webrpc_deserialize_optional_files<'de, D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<::std::option::Option<::std::vec::Vec<WebrpcFile>>, D::Error> {
+    struct WebrpcFiles(::std::vec::Vec<WebrpcFile>);
+
+    impl<'de> ::serde::Deserialize<'de> for WebrpcFiles {
+        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+            webrpc_deserialize_files(deserializer).map(WebrpcFiles)
+        }
+    }
+
+    ::std::result::Result::Ok(<::std::option::Option<WebrpcFiles> as ::serde::Deserialize>::deserialize(deserializer)?.map(|files| files.0))
+}
+
+// Writes None as [], as Go servers refuse a missing or null []file.
+fn webrpc_serialize_optional_files<S: ::serde::Serializer, T: ::serde::Serialize>(files: &::std::option::Option<T>, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+    match files {
+        ::std::option::Option::Some(files) => files.serialize(serializer),
+        ::std::option::Option::None => serializer.collect_seq(::std::iter::empty::<WebrpcFile>()),
+    }
+}
+{{- end -}}

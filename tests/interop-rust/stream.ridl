@@ -1,0 +1,69 @@
+webrpc = v1
+
+name = Stream
+version = v1.0.0
+basepath = /rpc
+
+# Streaming interoperability and shape fixture for the Rust target (phase 5).
+service Stream
+  # Multiple outputs (from tests/interop-csharp/csharp.ridl).
+  - Countdown(from: uint32) => stream (n: uint32, at: timestamp)
+
+  # Succinct output (from tests/interop-csharp/csharp.ridl).
+  - Watch(WatchRequest) => stream (WatchResponse)
+
+  # Error mid-stream (from tests/interop-csharp/csharp.ridl).
+  - CountdownFail(from: uint32) => stream (n: uint32)
+
+  # Stream with no outputs.
+  - Pulse(count: uint32) => stream ()
+
+  # Stream that fails before its first item.
+  - FailImmediately() => stream (n: uint32)
+
+  # Stream whose item has a required list that the Go server sends as null.
+  - NullList() => stream (items: []string)
+
+  # Multi-output stream shapes: optional, recursive, bytes, enum.
+  - StreamShapes(count: uint32) => stream (kind: StreamKind, state?: StreamState, data: []byte, optData?: []byte, node: StreamNode, optNode?: StreamNode, note?: string)
+
+  # Succinct stream shapes: optional, recursive, bytes, enum, required list.
+  - StreamShapesSuccinct(StreamShapesRequest) => stream (StreamShapesResponse)
+
+enum StreamKind: uint32
+  - Info
+  - Warn
+  - Error
+
+enum StreamState: string
+  - Open
+  - Closed
+
+struct WatchRequest
+  - key: string
+  - count: uint32
+
+struct WatchResponse
+  - key: string
+  - seq: uint32
+
+struct StreamNode
+  - id: uint32
+  - parent: StreamNode
+  - next?: StreamNode
+
+struct StreamShapesRequest
+  - count: uint32
+
+struct StreamShapesResponse
+  - kind: StreamKind
+  - state?: StreamState
+  - data: []byte
+  - optData?: []byte
+  - node: StreamNode
+  - optNode?: StreamNode
+  - tags: []string
+  - note?: string
+
+error 1000 CountdownFailed "countdown failed" HTTP 500
+error 1001 ImmediateFail   "immediate fail"   HTTP 400

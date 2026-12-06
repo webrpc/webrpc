@@ -1,6 +1,6 @@
 ---
 name: webrpc
-description: Build typed HTTP APIs with webrpc. Install webrpc-gen, write .ridl schemas, generate Go/TypeScript/JavaScript/Kotlin/Dart/Swift/C#/Python clients and servers or an OpenAPI spec, and use the generated code. Use when working with webrpc, RIDL, webrpc-gen, generated *.gen.go / *.gen.ts files, or designing a webrpc API contract.
+description: Build typed HTTP APIs with webrpc. Install webrpc-gen, write .ridl schemas, generate Go/TypeScript/JavaScript/Kotlin/Dart/Swift/C#/Python/Rust clients and servers or an OpenAPI spec, and use the generated code. Use when working with webrpc, RIDL, webrpc-gen, generated *.gen.go / *.gen.ts files, or designing a webrpc API contract.
 ---
 
 # webrpc
@@ -51,7 +51,7 @@ webrpc-gen -schema=api.ridl -target=typescript -client -out=./web/src/api.gen.ts
 webrpc-gen -schema=api.ridl -target=openapi -out=./openapi.gen.yaml
 ```
 - Built-in targets: `golang`, `typescript`, `javascript`, `kotlin`, `dart`, `swift`,
-  `csharp`, `python`, `openapi`. Servers: golang, typescript, javascript, python.
+  `csharp`, `python`, `rust`, `openapi`. Servers: golang, typescript, javascript, python, rust.
 - Target options follow the target: `-pkg`, `-server`, `-client` for golang, and so on.
   `webrpc-gen -target=<name> -h` lists a target's options.
 - `-service=A,B` generates only some services; `-ignore=@internal` / `-match=@public`
@@ -109,6 +109,106 @@ if errors.Is(err, api.ErrUserNotFound) {
 	// handle the schema error
 }
 ```
+
+## Rust server and client
+`webrpc-gen -schema=example.ridl -target=rust -server -client -out=./src/example.gen.rs`
+generates one module; its header comment lists the Cargo dependencies to add. It needs
+Rust 1.88+ and edition 2024. Declare it unformatted (or drop the skip and run `cargo fmt`
+after each generate):
+```rust
+#[rustfmt::skip]
+#[path = "example.gen.rs"]
+mod example;
+```
+The snippets use the schema of `_examples/rust-basics`, whose `tests/doc_snippets.rs`
+compiles them. Full guide: `gen/rust/README.md` in the webrpc repo.
+```rust
+use example::{Example, ExampleServer, GetUserRequest, GetUserResponse, RequestContext, User, WebrpcError};
+
+struct MyService;
+
+impl Example for MyService {
+    async fn ping(&self, _ctx: &RequestContext) -> Result<(), WebrpcError> {
+        Ok(())
+    }
+
+    async fn get_user_v2(&self, _ctx: &RequestContext, req: GetUserRequest) -> Result<GetUserResponse, WebrpcError> {
+        if req.user_id == 911 {
+            return Err(WebrpcError::USER_NOT_FOUND.with_cause(format!("no user {}", req.user_id)));
+        }
+        let user = User { id: req.user_id, ..Default::default() };
+        Ok(GetUserResponse { user, ..Default::default() })
+    }
+
+    // sketch: the trait's other methods go here too.
+}
+```
+Serve it with axum: the server is a tower `Service` mounted under its path prefix.
+```rust
+let server = ExampleServer::new(MyService);
+let app = axum::Router::new().route_service("/v1/Example/{*method}", server);
+let listener = tokio::net::TcpListener::bind("127.0.0.1:4242").await?;
+axum::serve(listener, app).await
+```
+- Implement the trait with plain `async fn`s; copy signatures from the generated trait.
+  Arguments arrive owned; return schema errors (`WebrpcError::USER_NOT_FOUND`), with
+  `.with_cause(format!("no user {id}"))` for detail.
+- Options:
+  ```rust
+  let options = ServerOptions::default()
+      .max_body_size(64 << 20)
+      .on_error(|ctx, err| eprintln!("{} {}: {err}", ctx.method(), ctx.uri().path()));
+  let server = ExampleServer::new(MyService).with_options(options);
+  ```
+- Without tower (`-tower=false`): drops `tower-service`; call `server.handle(req).await` from hyper or any framework.
+- Unit-test a method without a server:
+  ```rust
+  #[tokio::test]
+  async fn unknown_user() {
+      let req = GetUserRequest { user_id: 911, ..Default::default() };
+      let err = MyService.get_user_v2(&RequestContext::default(), req).await.unwrap_err();
+      assert!(err.is(&WebrpcError::USER_NOT_FOUND));
+  }
+  ```
+- Client (reqwest by default): methods borrow what they send (`&str`, `&[T]`, `&Struct`);
+  scalars, enums and file-holding arguments go by value.
+  ```rust
+  let client = example::ExampleClient::new("http://localhost:4242", reqwest::Client::new());
+  let req = example::GetUserRequest { user_id: 1, ..Default::default() };
+  match client.get_user_v2(&req).await {
+      Ok(resp) => println!("{}", resp.user.username),
+      Err(err) if err.is(&example::WebrpcError::USER_NOT_FOUND) => println!("no such user"),
+      Err(err) => return Err(err.into()),
+  }
+  ```
+- Streams: a method with stream outputs gets a `<Service><Method>Writer` on the server, and
+  returns a `<Service><Method>Reader` on the client. `reader.next()` is the reader's own
+  async method, so it needs no import; the reader is also a `futures_core::Stream`.
+  ```rust
+  // sketch: rust-basics has no streams. For `service Stream` with
+  // `- Countdown(from: uint32) => stream (n: uint32, at: timestamp)`,
+  // generated into `mod stream`. chrono::Utc::now() needs chrono's "clock" feature.
+  use stream::{RequestContext, Stream, StreamCountdownWriter, WebrpcError};
+
+  impl Stream for MyStreamService {
+      async fn countdown(&self, _ctx: &RequestContext, from: u32, mut stream: StreamCountdownWriter) -> Result<(), WebrpcError> {
+          for n in (1..=from).rev() {
+              stream.send(n, chrono::Utc::now()).await?;
+          }
+          Ok(())
+      }
+      // and the trait's other methods
+  }
+
+  // Client:
+  let mut reader = client.countdown(3).await?;
+  while let Some(item) = reader.next().await {
+      let (n, at) = item?;
+      println!("{n} at {at}");
+  }
+  ```
+- Files: `WebrpcFile::from_bytes(data).with_name("a.png").with_content_type("image/png")`;
+  read one with `file.body.bytes().await`.
 
 ## Rules
 - Edit `.ridl` sources, never `*.gen.*` output — rerun codegen instead.
@@ -230,7 +330,7 @@ service Users
   one with `context.WithValue(ctx, HTTPResponseWriterCtxKey, httptest.NewRecorder())`.
 - Routed endpoints ignore unknown fields in the JSON body. A strict-decode opt-in is
   proposed in [#530](https://github.com/webrpc/webrpc/issues/530).
-- Only the golang and typescript targets support routes. Other targets exit with an error.
+- Only the golang, typescript and rust targets support routes. Other targets exit with an error.
 
 ## Field metadata
 ```
