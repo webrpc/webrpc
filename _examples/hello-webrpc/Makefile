@@ -7,13 +7,16 @@ all:
 build:
 	make -C ../../ build
 
-generate: generate-server generate-client
+generate: generate-server generate-client generate-json
 
 generate-server: build
 	webrpc-gen -schema=hello-api.ridl -target=golang -pkg=main -server -out=./server/hello_api.gen.go
 
 generate-client: build
 	webrpc-gen -schema=hello-api.ridl -target=typescript -client -out=./webapp/client.gen.ts
+
+generate-json: build
+	webrpc-gen -schema=hello-api.ridl -target=json -out=./hello-api.webrpc.json
 
 bootstrap:
 	rm -rf webapp/node_modules
