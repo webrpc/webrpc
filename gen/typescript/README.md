@@ -116,16 +116,16 @@ Passing any value other than `enum` or `union` (e.g. `-enumStyle=foo`) prints an
 Declare a route under a method in RIDL with a `+ VERB /path` line:
 
 ```ridl
-basepath = /api
+basepath = /v1
 
 service Users
   - GetUser(GetUserRequest) => (GetUserResponse)
       + GET /users/{id}
 ```
 
-The full route is `{basepath}{route.path}`, here `GET /api/users/{id}`. Route paths are absolute.
+The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route paths are absolute.
 
-- Declaring any route replaces the method's default RPC path. The old `/api/Users/GetUser` path returns 404.
+- Declaring any route replaces the method's default RPC path. The old `/v1/Users/GetUser` path returns 404.
 - To keep the RPC path, list it explicitly: `+ POST /Users/GetUser`. It then works as a normal REST route.
 - A method can declare several routes, each with its own verb and path params.
 - The first route is canonical. The generated client always calls it.

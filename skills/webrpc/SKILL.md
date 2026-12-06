@@ -223,12 +223,16 @@ axum::serve(listener, app).await
 webrpc = v1
 name = <schema-name>
 version = <schema-version>
-basepath = /rpc
+basepath = /v1
 
 import "path/to/file.ridl"    # everything (quotes optional)
 import "../shared/ids.ridl"   # named members only
   - OrgID
 ```
+New schemas use `basepath = /v1`, so methods are served under `/v1/`. `basepath = /rpc`, `/` or
+any prefix also works if you don't want a version in the path; a schema with services but
+no basepath defaults to `/rpc/`.
+
 Imports merge into one flat schema. An import with no referenced member can be
 intentional (pulls types into the generated package) — keep those in codegen roots only.
 
@@ -291,7 +295,7 @@ service Example
 
 ## REST routes
 ```
-basepath = /api
+basepath = /v1
 
 service Users
   - GetUser(GetUserRequest) => (GetUserResponse)

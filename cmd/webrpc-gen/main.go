@@ -64,7 +64,7 @@ func main() {
 		os.Exit(1)
 	}
 	if s.BasePath == "" && len(s.Services) > 0 {
-		fmt.Fprintf(os.Stderr, "warning: Please add 'basepath = /rpc' to %s. basepath will be required in future versions of webrpc.\n", *schemaFlag)
+		fmt.Fprintf(os.Stderr, "warning: %s has services but no basepath, so webrpc-gen uses the default /rpc/. Add 'basepath = /rpc' to keep these paths. New services should use 'basepath = /v1'. basepath will be required in a future version of webrpc.\n", *schemaFlag)
 		s.BasePath = "/rpc/"
 	}
 	switch *schemaVersion {
