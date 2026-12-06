@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -1148,6 +1149,53 @@ service S
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+}
+
+// TestRustDocSnippets checks that every Rust snippet of the Rust README and
+// the webrpc skill appears, as written, in _examples/rust-basics/tests/doc_snippets.rs,
+// which compiles them. Indentation and blank lines are ignored. A snippet that
+// starts with a "// sketch" comment is not checked; one that ends with one is a
+// partial trait impl, checked from its second line to the sketch line.
+func TestRustDocSnippets(t *testing.T) {
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	lines := func(s string) []string {
+		var out []string
+		for l := range strings.SplitSeq(s, "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	compiled := strings.Join(lines(read("../_examples/rust-basics/tests/doc_snippets.rs")), "\n")
+	block := regexp.MustCompile("(?s)```rust\n(.*?)```")
+
+	for _, doc := range []string{"rust/README.md", "../skills/webrpc/SKILL.md"} {
+		for _, m := range block.FindAllStringSubmatch(read(doc), -1) {
+			snippet := lines(m[1])
+			if len(snippet) == 0 || strings.HasPrefix(snippet[0], "// sketch") {
+				continue
+			}
+			if strings.Contains(m[1], "mod example;") {
+				continue // the module declaration, in src/lib.rs
+			}
+			for i, l := range snippet {
+				if strings.HasPrefix(l, "// sketch") {
+					snippet = snippet[1:i]
+					break
+				}
+			}
+			if !strings.Contains(compiled, strings.Join(snippet, "\n")) {
+				t.Errorf("%s: snippet not in _examples/rust-basics/tests/doc_snippets.rs:\n%s", doc, m[1])
+			}
 		}
 	}
 }
