@@ -12,3 +12,19 @@ service ArgNames
     + GET /route/{ctx}/{r}/{w}
   - Upload(ctx: string, parts: string, f: file) => (ctx: string)
   - Feed(ctx: string, buf: string, stream: string) => stream (ctx: string, w: string, err: string)
+  # A renamed argument must not take the name of another argument.
+  - Pair(r: string, r_: string) => stream (ctx: string, ctx_: string)
+  # Succinct: the argument is named ctx after its type, its path params c and c_.
+  - Split(Halves) => (Reply)
+    + GET /split/{c}/{c_}
+  - Watch(Ctx) => stream (Reply)
+
+struct Halves
+  - c: string
+  - c_: string
+
+struct Ctx
+  - value: string
+
+struct Reply
+  - value: string

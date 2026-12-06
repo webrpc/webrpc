@@ -667,13 +667,13 @@ func (s *cSharpService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// included), so this function allocates nothing on the hot path.
 	switch r.Method {
 	case "GET":
-		if name, ok := restSeg1(path, "/rpc/names/"); ok {
-			r.SetPathValue("name", name)
+		if p0, ok := restSeg1(path, "/rpc/names/"); ok {
+			r.SetPathValue("name", p0)
 			s.restGetByName(w, r)
 			return
 		}
-		if tagId, ok := restSeg1(path, "/rpc/tagged/"); ok {
-			r.SetPathValue("tagId", tagId)
+		if p0, ok := restSeg1(path, "/rpc/tagged/"); ok {
+			r.SetPathValue("tagId", p0)
 			s.restGetTagged(w, r)
 			return
 		}

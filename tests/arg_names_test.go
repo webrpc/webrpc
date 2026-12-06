@@ -34,6 +34,18 @@ func (argNamesServer) Feed(_ context.Context, a, b, c string, stream argnames.Fe
 	return stream.Write(a, b, c)
 }
 
+func (argNamesServer) Pair(_ context.Context, a, b string, stream argnames.PairStreamWriter) error {
+	return stream.Write(a, b)
+}
+
+func (argNamesServer) Split(_ context.Context, in argnames.Halves) (*argnames.Reply, error) {
+	return &argnames.Reply{Value: in.C + "," + in.C_}, nil
+}
+
+func (argNamesServer) Watch(_ context.Context, in argnames.Ctx, stream argnames.WatchStreamWriter) error {
+	return stream.Write(&argnames.Reply{Value: in.Value})
+}
+
 // TestArgNamesLikeGoLocals checks that arguments and outputs named like the
 // generated code's own locals (ctx, err, r, w, ...) compile and keep their
 // JSON names (#583).
@@ -60,6 +72,24 @@ func TestArgNamesLikeGoLocals(t *testing.T) {
 	if a, b, c, err := reader.Read(); err != nil || a+b+c != "123" {
 		t.Errorf("Feed Read = %q, %q, %q, %v; want 1, 2, 3", a, b, c, err)
 	}
+	pair, err := api.Pair(ctx, "1", "2")
+	if err != nil {
+		t.Fatalf("Pair: %v", err)
+	}
+	if a, b, err := pair.Read(); err != nil || a != "1" || b != "2" {
+		t.Errorf("Pair Read = %q, %q, %v; want 1, 2", a, b, err)
+	}
+	if got, err := api.Split(ctx, argnames.Halves{C: "1", C_: "2"}); err != nil || got.Value != "1,2" {
+		t.Errorf("Split = %+v, %v; want 1,2", got, err)
+	}
+	// The succinct argument named ctx is the request body, not the context.
+	watch, err := api.Watch(ctx, argnames.Ctx{Value: "kept"})
+	if err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	if got, err := watch.Read(); err != nil || got.Value != "kept" {
+		t.Errorf("Watch Read = %+v, %v; want kept", got, err)
+	}
 
 	// The wire keeps the schema's names.
 	wire := []struct {
@@ -68,6 +98,9 @@ func TestArgNamesLikeGoLocals(t *testing.T) {
 		{"POST", "/rpc/ArgNames/Echo", `{"ctx":"1","c":"2","in":"3","out":"4","err":"5"}`, `{"ctx":"1,2,3","out":"4,5"}`},
 		{"GET", "/rpc/route/1/2/3?ub=4&resp=5", "", `{"ctx":"1,2,3,4,5"}`},
 		{"POST", "/rpc/ArgNames/Feed", `{"ctx":"1","buf":"2","stream":"3"}`, `{"ctx":"1","w":"2","err":"3"}`},
+		{"POST", "/rpc/ArgNames/Pair", `{"r":"1","r_":"2"}`, `{"ctx":"1","ctx_":"2"}`},
+		{"GET", "/rpc/split/1/2", "", `{"value":"1,2"}`},
+		{"POST", "/rpc/ArgNames/Watch", `{"value":"kept"}`, `{"value":"kept"}`},
 	}
 	for _, tt := range wire {
 		req, _ := http.NewRequest(tt.method, srv.URL+tt.path, strings.NewReader(tt.body))
