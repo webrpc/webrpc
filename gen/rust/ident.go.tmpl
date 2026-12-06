@@ -162,11 +162,7 @@
 
 {{- /* Type, error and service names. */ -}}
 {{- $names := dict -}}
-{{- $aliases := dict -}}
 {{- range $_, $type := .Types -}}
-  {{- if isAliasType $type -}}
-    {{- set $aliases $type.Name $type.Type -}}
-  {{- end -}}
   {{- if hasPrefix $type.Name "Webrpc" -}}
     {{- stderrPrintf "%s generator error: the type name %q starts with Webrpc, which is reserved for generated code\n" $target $type.Name -}}
     {{- exit 1 -}}
@@ -319,7 +315,7 @@
       {{- end -}}
       {{- if and $method.Succinct (eq (len $method.Outputs) 1) -}}
         {{- $r := dict -}}
-        {{- template "rustResolve" (dict "Type" (index $method.Outputs 0).Type "Aliases" $aliases "Out" $r) -}}
+        {{- template "rustResolve" (dict "Type" (index $method.Outputs 0).Type "Out" $r) -}}
         {{- $rt := get $r "v" -}}
         {{- if or (isMapType $rt) (eq (printf "%v" $rt) "any") -}}
           {{- stderrPrintf "%s generator error: succinct stream output of type %v is not supported (%s.%s); use a named output such as => stream (item: %v)\n" $target $rt $service.Name $method.Name $rt -}}
