@@ -19,3 +19,6 @@ vendor/**/*
 !vendor/**/COPYING*
 vendor/**/*_test.go
 node_modules/
+
+# factory: local team formation (factory.toml.sample is the committed suggestion)
+factory.toml
