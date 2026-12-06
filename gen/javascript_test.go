@@ -12,12 +12,13 @@ func TestJavaScriptServerBasePath(t *testing.T) {
 		wantRoute string
 	}{
 		{
-			name: "default basepath",
+			name: "rpc basepath",
 			ridl: `
 webrpc = v1
 
 name = chat
 version = v1.0.0
+basepath = /rpc
 
 service Chat
   - SendMessage(username: string, text: string)

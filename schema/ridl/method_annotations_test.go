@@ -42,13 +42,13 @@ func parseStringWithWarnings(src string) (*schema.WebRPCSchema, []string, error)
 const annotationsRIDLHeader = `webrpc = v1
 name = example
 version = v0.0.1
+basepath = /rpc
 
 struct PingRequest
   - x: uint64
 
 struct PingResponse
   - status: bool
-
 `
 
 func TestRIDLMethodAnnotationsNewSyntax(t *testing.T) {
@@ -424,6 +424,7 @@ func TestRIDLImportedFileWarnings(t *testing.T) {
 		"main.ridl": {Data: []byte(`webrpc = v1
 name = example
 version = v0.0.1
+basepath = /rpc
 
 import
 - types.ridl
@@ -434,6 +435,7 @@ service Example
 		"types.ridl": {Data: []byte(`webrpc = v1
 name = types
 version = v0.0.1
+basepath = /rpc
 
 service TypesService
   @internal
@@ -453,7 +455,7 @@ service TypesService
 
 	require.NoError(t, parseErr)
 	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "types.ridl:6: warning: deprecated annotation syntax")
+	assert.Contains(t, warnings[0], "types.ridl:7: warning: deprecated annotation syntax")
 	assert.Equal(t, 1, strings.Count(stderr, "deprecated annotation syntax"))
 }
 

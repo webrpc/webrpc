@@ -63,10 +63,6 @@ func main() {
 		fmt.Fprintf(os.Stderr, "failed to parse %s:%v\n", *schemaFlag, err)
 		os.Exit(1)
 	}
-	if s.BasePath == "" && len(s.Services) > 0 {
-		fmt.Fprintf(os.Stderr, "warning: %s has services but no basepath, so webrpc-gen uses the default /rpc/. Add 'basepath = /rpc' to keep these paths. New services should use 'basepath = /v1'. basepath will be required in a future version of webrpc.\n", *schemaFlag)
-		s.BasePath = "/rpc/"
-	}
 	switch *schemaVersion {
 	case "$WEBRPC_SCHEMA_VERSION": // Default option value.
 		if version := os.Getenv("WEBRPC_SCHEMA_VERSION"); version != "" {

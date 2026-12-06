@@ -64,6 +64,32 @@ func TestRIDLHeader(t *testing.T) {
 	}
 }
 
+func TestRIDLBasepathRequired(t *testing.T) {
+	t.Run("services without basepath", func(t *testing.T) {
+		_, err := parseString(`
+webrpc = v1
+name = example
+version = v1.0.0
+
+service Example
+  - Ping()
+`)
+		assert.EqualError(t, err, "schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.")
+	})
+
+	t.Run("no services, no basepath", func(t *testing.T) {
+		s, err := parseString(`
+webrpc = v1
+name = types
+
+struct User
+  - id: uint64
+`)
+		require.NoError(t, err)
+		assert.Equal(t, "", s.BasePath)
+	})
+}
+
 func TestRIDLBasepathAndServiceSlash(t *testing.T) {
 	buf := `
 webrpc = v1
@@ -175,6 +201,7 @@ func TestRIDLImportsDiamondErrors(t *testing.T) {
 		"schema/main.ridl": {Data: []byte(`
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = main
 
 			import
@@ -184,6 +211,7 @@ func TestRIDLImportsDiamondErrors(t *testing.T) {
 		"schema/dashboard.ridl": {Data: []byte(`
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = dashboard
 
 			import
@@ -195,6 +223,7 @@ func TestRIDLImportsDiamondErrors(t *testing.T) {
 		"schema/backoffice.ridl": {Data: []byte(`
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = backoffice
 
 			import
@@ -789,6 +818,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
   name = hello-webrpc
 
   service Pinger
@@ -805,6 +835,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
           name = hello-webrpc
 
           service Simple
@@ -834,6 +865,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
     name = hello-webrpc
 
     service Simple
@@ -857,6 +889,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
     name = hello-webrpc
 
     service Simple
@@ -874,6 +907,7 @@ func TestRIDLService(t *testing.T) {
 		input := `
     webrpc = v1
     version = v0.1.1
+    basepath = /rpc
           name = hello-webrpc
 
 					struct GetArticleRequest
@@ -1043,6 +1077,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			struct UploadReportRequest
@@ -1074,6 +1109,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1088,6 +1124,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1102,6 +1139,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			struct Payload
@@ -1122,6 +1160,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			struct Payload
@@ -1139,6 +1178,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1153,6 +1193,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1167,6 +1208,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			type Upload: file
@@ -1183,6 +1225,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1198,6 +1241,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			struct DownloadAvatarRequest
@@ -1220,6 +1264,7 @@ func TestRIDLFileType(t *testing.T) {
 		input := `
 			webrpc = v1
 			version = v0.1.0
+			basepath = /rpc
 			name = test
 
 			service FileService
@@ -1236,6 +1281,7 @@ func TestRIDLTypeAliasUsage(t *testing.T) {
 	input := `
 		webrpc = v1
 		version = v0.1.0
+		basepath = /rpc
 		name = test
 
 		type Banana: string

@@ -37,6 +37,10 @@ func (s *WebRPCSchema) Validate() error {
 		return fmt.Errorf("schema error: version is required when services are defined")
 	}
 
+	if len(s.Services) > 0 && s.BasePath == "" {
+		return fmt.Errorf("schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.")
+	}
+
 	if s.BasePath != "" {
 		if strings.ContainsAny(s.BasePath, " \t\r\n") {
 			return fmt.Errorf("schema error: basepath must not contain whitespace")

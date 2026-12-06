@@ -235,6 +235,7 @@ webrpc = v1
 
 name = rust-files
 version = v1.0.0
+basepath = /rpc
 
 struct Upload
   - file: file
@@ -589,6 +590,7 @@ webrpc = v1
 
 name = rust-test
 version = v1.0.0
+basepath = /rpc
 
 struct Item
   - id: uint64
@@ -680,7 +682,7 @@ service Items
 		},
 		{
 			name:   "stream output with the json name webrpcError",
-			schema: `{"webrpc": "v1", "name": "rust-test", "version": "v1.0.0", "services": [{"name": "Items", "methods": [{"name": "Watch", "streamOutput": true, "inputs": [], "outputs": [{"name": "failure", "type": "string", "optional": false, "meta": [{"json": "webrpcError"}]}]}]}]}`,
+			schema: `{"webrpc": "v1", "name": "rust-test", "version": "v1.0.0", "basepath": "/rpc", "services": [{"name": "Items", "methods": [{"name": "Watch", "streamOutput": true, "inputs": [], "outputs": [{"name": "failure", "type": "string", "optional": false, "meta": [{"json": "webrpcError"}]}]}]}]}`,
 			err:    `rust generator error: the stream output failure of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
 		},
 		{
@@ -701,32 +703,32 @@ service Items
 		},
 		{
 			name:   "succinct stream output map",
-			schema: `{"webrpc":"v1","name":"s","version":"v1","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"map<string,any>"}]}]}]}`,
+			schema: `{"webrpc":"v1","name":"s","version":"v1","basepath":"/rpc","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"map<string,any>"}]}]}]}`,
 			err:    `rust generator error: succinct stream output of type map<string,any> is not supported (S.Watch); use a named output`,
 		},
 		{
 			name:   "succinct stream output any",
-			schema: `{"webrpc":"v1","name":"s","version":"v1","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"any"}]}]}]}`,
+			schema: `{"webrpc":"v1","name":"s","version":"v1","basepath":"/rpc","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"any"}]}]}]}`,
 			err:    `rust generator error: succinct stream output of type any is not supported (S.Watch); use a named output`,
 		},
 		{
 			name:   "succinct stream output map alias",
-			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Payload","type":"map<string,string>"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"Payload"}]}]}]}`,
+			schema: `{"webrpc":"v1","name":"s","version":"v1","basepath":"/rpc","types":[{"kind":"alias","name":"Payload","type":"map<string,string>"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"Payload"}]}]}]}`,
 			err:    `rust generator error: succinct stream output of type map<string,string> is not supported (S.Watch); use a named output`,
 		},
 		{
 			name:   "succinct stream output chained map alias",
-			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Inner","type":"map<string,string>"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"Outer","optional":true}]}]}]}`,
+			schema: `{"webrpc":"v1","name":"s","version":"v1","basepath":"/rpc","types":[{"kind":"alias","name":"Inner","type":"map<string,string>"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"Outer","optional":true}]}]}]}`,
 			err:    `rust generator error: succinct stream output of type map<string,string> is not supported (S.Watch); use a named output`,
 		},
 		{
 			name:   "succinct stream output any alias",
-			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Dyn","type":"any"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"Dyn"}]}]}]}`,
+			schema: `{"webrpc":"v1","name":"s","version":"v1","basepath":"/rpc","types":[{"kind":"alias","name":"Dyn","type":"any"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"Dyn"}]}]}]}`,
 			err:    `rust generator error: succinct stream output of type any is not supported (S.Watch); use a named output`,
 		},
 		{
 			name:   "succinct stream output chained any alias",
-			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Inner","type":"any"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"Outer","optional":true}]}]}]}`,
+			schema: `{"webrpc":"v1","name":"s","version":"v1","basepath":"/rpc","types":[{"kind":"alias","name":"Inner","type":"any"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"Outer","optional":true}]}]}]}`,
 			err:    `rust generator error: succinct stream output of type any is not supported (S.Watch); use a named output`,
 		},
 		{
@@ -792,6 +794,7 @@ func TestRustCombinedFileAndRestHelperNames(t *testing.T) {
 
 name = rust-file-rest-combined
 version = v1.0.0
+basepath = /rpc
 
 service Mixed
   - GetItem(id: string) => (name: string)
@@ -821,6 +824,7 @@ func TestRustClientBorrows(t *testing.T) {
 
 name = borrow
 version = v1.0.0
+basepath = /rpc
 
 enum Kind: uint32
   - A
@@ -873,6 +877,7 @@ func TestRustNamedChainedMapAliasStream(t *testing.T) {
 
 name = chained-map-stream
 version = v1.0.0
+basepath = /rpc
 
 type Inner: map<string, string>
 type Outer: Inner
@@ -904,6 +909,7 @@ func TestRustDeprecated(t *testing.T) {
 
 name = rust-deprecated
 version = v1.0.0
+basepath = /rpc
 
 service Api
   - Current() => (ok: bool)
@@ -955,6 +961,7 @@ func TestRustS2StyleAudit(t *testing.T) {
 
 name = rust-s2
 version = v1.0.0
+basepath = /rpc
 
 enum IntKind: int32
   - ZERO = 0
@@ -1090,6 +1097,7 @@ func TestRustServerNoTower(t *testing.T) {
 
 name = rust-no-tower
 version = v1.0.0
+basepath = /rpc
 
 service Api
   - Ping() => (ok: bool)
@@ -1137,6 +1145,7 @@ func TestRustEnumKeyedMaps(t *testing.T) {
 
 name = enum-maps
 version = v1.0.0
+basepath = /rpc
 
 enum Color: string
   - Red

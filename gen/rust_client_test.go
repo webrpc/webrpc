@@ -116,6 +116,7 @@ webrpc = v1
 
 name = rust-client-reject
 version = v1.0.0
+basepath = /rpc
 
 struct Item
   - id: uint64
@@ -130,7 +131,7 @@ service Items
 	}{
 		{
 			name:   "route placeholder via go.tag.json",
-			schema: "webrpc = v1\n\nname = rust-client-reject\nversion = v1.0.0\n\nstruct Req\n  - id: uint64\n    + go.tag.json = item_id\n\nstruct Resp\n  - ok: bool\n\nservice Items\n  - Get(Req) => (Resp)\n      + GET /items/{item_id}\n",
+			schema: "webrpc = v1\n\nname = rust-client-reject\nversion = v1.0.0\nbasepath = /rpc\n\nstruct Req\n  - id: uint64\n    + go.tag.json = item_id\n\nstruct Resp\n  - ok: bool\n\nservice Items\n  - Get(Req) => (Resp)\n      + GET /items/{item_id}\n",
 			err:    `rust generator error: route GET /items/{item_id} references path param "item_id", which has no matching field (go.tag.json is ignored; use + json = item_id)`,
 		},
 	}
@@ -161,6 +162,7 @@ func TestRustClientStream(t *testing.T) {
 
 name = rust-client-stream
 version = v1.0.0
+basepath = /rpc
 
 struct Event
   - id: uint64
