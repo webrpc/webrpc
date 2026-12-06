@@ -641,9 +641,7 @@ or `_`, and a stream output named `webrpcError`, also fail generation.
 - REST routes: an empty request body is the default request even when the
   method has required body fields, as in Go. On a body route, the client leaves the
   fields bound by the URL out of the JSON body; Go sends the whole request.
-- Base URL: for a base path that cleans to `/`, Go's REST client requests
-  `//items/1` and Rust requests `/items/1`. A well-formed percent escape in
-  the host follows the `http` crate's rules rather than Go's: Rust refuses a
+- Base URL: a well-formed percent escape in the host follows the `http` crate's rules rather than Go's: Rust refuses a
   UTF-8 host name such as `%C3%A9.test`, which Go accepts, and passes an IPv6
   zone such as `[fe80::1%41]`, which Go refuses.
 - REST params: a float in hexadecimal notation is refused, as is an unknown
