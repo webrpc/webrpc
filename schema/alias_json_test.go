@@ -51,3 +51,45 @@ service Aliases
 	}
 	assert.Equal(t, fromRIDL.Types, fromJSON.Types)
 }
+
+// TestSelectiveImportAliasChain checks that selectively importing an alias whose
+// underlying alias is not imported keeps the resolved type from its defining
+// schema rather than failing validation in the importing schema's scope (#590).
+func TestSelectiveImportAliasChain(t *testing.T) {
+	fsys := fstest.MapFS{
+		"definitions.ridl": {Data: []byte(`webrpc = v1
+
+name = definitions
+version = v1.0.0
+basepath = /rpc
+
+type Inner: string
+type Outer: Inner
+`)},
+		"service.ridl": {Data: []byte(`webrpc = v1
+
+name = service
+version = v1.0.0
+basepath = /rpc
+
+import ./definitions.ridl
+  - Outer
+
+service EchoService
+  - Echo(arg: Outer) => (result: Outer)
+`)},
+	}
+
+	s, err := ridl.NewParser(fsys, "/", "service.ridl").Parse()
+	require.NoError(t, err)
+
+	outer := s.GetTypeByName("Outer")
+	require.NotNil(t, outer)
+	require.NotNil(t, outer.Type)
+	assert.Equal(t, schema.T_Alias, outer.Type.Type)
+	require.NotNil(t, outer.Type.Alias)
+	assert.Equal(t, "Inner", outer.Type.Alias.Name)
+	require.NotNil(t, outer.Type.Alias.Type)
+	require.NotNil(t, outer.Type.Alias.Type.Type)
+	assert.Equal(t, schema.T_String, outer.Type.Alias.Type.Type.Type)
+}
