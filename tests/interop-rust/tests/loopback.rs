@@ -233,13 +233,13 @@ async fn wire_client_against_wire_server_loopback() {
 
     // Echo with fully populated WireTypes
     let populated = populated_wire_types();
-    let echoed = client.echo(populated.clone()).await.unwrap();
+    let echoed = client.echo(&populated).await.unwrap();
     assert_eq!(echoed, populated);
     assert_eq!(echoed.f64.to_bits(), 0.30000000000000004_f64.to_bits());
 
     // EchoSuccinct
     let succinct = client
-        .echo_succinct(wire::EchoRequest {
+        .echo_succinct(&wire::EchoRequest {
             wire: populated.clone(),
         })
         .await
@@ -248,7 +248,7 @@ async fn wire_client_against_wire_server_loopback() {
 
     // Escaped method name New
     let (t, node) = client
-        .new_(wire::T { v: "ok".into() }, wire::Node::default())
+        .new_(&wire::T { v: "ok".into() }, &wire::Node::default())
         .await
         .unwrap();
     assert_eq!(t, wire::T { v: "ok".into() });
@@ -279,10 +279,10 @@ async fn wire_client_against_wire_server_loopback() {
     // Sync panic before future returned
     let err = client
         .new_(
-            wire::T {
+            &wire::T {
                 v: "sync-boom".into(),
             },
-            wire::Node::default(),
+            &wire::Node::default(),
         )
         .await
         .unwrap_err();
@@ -312,20 +312,20 @@ async fn naming_escaped_identifiers_loopback_and_wire_names() {
     let client = naming::NamingClient::new(format!("http://{addr}"), reqwest::Client::new());
     let (s, b, opt, str_val) = client
         .new_(
-            "c".into(),
-            "st".into(),
-            "se".into(),
-            "ty".into(),
-            naming::S {
+            "c",
+            "st",
+            "se",
+            "ty",
+            &naming::S {
                 r#type: "t".into(),
                 self_: "s".into(),
                 r#gen: "g".into(),
             },
-            naming::B {
+            &naming::B {
                 r#match: "m".into(),
             },
-            naming::Option { v: "o".into() },
-            naming::String { v: "str".into() },
+            &naming::Option { v: "o".into() },
+            &naming::String { v: "str".into() },
         )
         .await
         .unwrap();
@@ -417,8 +417,8 @@ async fn service_named_like_a_keyword_loopback() {
     });
 
     let client = naming::genClient::new(format!("http://{addr}"), reqwest::Client::new());
-    assert_eq!(client.ping("t".into()).await.unwrap(), "pong:t");
-    assert_eq!(client.pong("m".into()).await.unwrap(), "ping:m");
+    assert_eq!(client.ping("t").await.unwrap(), "pong:t");
+    assert_eq!(client.pong("m").await.unwrap(), "ping:m");
 
     // The route has the service name as the schema writes it.
     let resp = reqwest::Client::new()

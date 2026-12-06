@@ -157,7 +157,7 @@ async fn client_writes_and_reads_the_json_names() {
         r#"{"display_name":"d","c":3,"pair":{"a":"y"}}"#,
     );
     let got = api
-        .rename(7, Some("hi".into()), Pair { a: "x".into() })
+        .rename(7, Some("hi"), &Pair { a: "x".into() })
         .await
         .unwrap();
     assert_eq!(got, ("d".to_string(), 3, Pair { a: "y".into() }));
@@ -169,18 +169,18 @@ async fn client_writes_and_reads_the_json_names() {
         StatusCode::OK,
         r#"{"display_name":"d","c":3,"pair":{"a":"y"}}"#,
     );
-    api.rename(8, None, Pair::default()).await.unwrap();
+    api.rename(8, None, &Pair::default()).await.unwrap();
     let body: Value = serde_json::from_slice(&sent.lock().unwrap().take().unwrap()).unwrap();
     assert_eq!(body, json!({"user_id": 8, "pair": {"a": ""}}));
 
     let (api, sent) = client(StatusCode::OK, r#"{"full_name":"Ada!"}"#);
-    assert_eq!(api.one("Ada".into()).await.unwrap(), "Ada!");
+    assert_eq!(api.one("Ada").await.unwrap(), "Ada!");
     let body: Value = serde_json::from_slice(&sent.lock().unwrap().take().unwrap()).unwrap();
     assert_eq!(body, json!({"first_name": "Ada"}));
 
     // The schema names are not the wire names.
     let (api, _) = client(StatusCode::OK, r#"{"fullName":"Ada!"}"#);
-    let err = api.one("Ada".into()).await.unwrap_err();
+    let err = api.one("Ada").await.unwrap_err();
     assert!(err.is(&WebrpcError::WEBRPC_BAD_RESPONSE), "{err}");
 }
 
@@ -200,7 +200,7 @@ async fn client_return_values_and_errors_must_be_json_objects() {
         (r#"{"display_name":"d","c":3}"#, "missing field `pair`"),
     ] {
         let (api, _) = client(StatusCode::OK, body);
-        let err = api.rename(7, None, Pair::default()).await.unwrap_err();
+        let err = api.rename(7, None, &Pair::default()).await.unwrap_err();
         assert!(err.is(&WebrpcError::WEBRPC_BAD_RESPONSE), "{body}: {err}");
         let cause = err.cause.as_deref().unwrap();
         assert!(
@@ -214,7 +214,7 @@ async fn client_return_values_and_errors_must_be_json_objects() {
         StatusCode::BAD_REQUEST,
         r#"["WebrpcBadRequest",-4,"bad request",null,400]"#,
     );
-    let err = api.one("Ada".into()).await.unwrap_err();
+    let err = api.one("Ada").await.unwrap_err();
     assert!(err.is(&WebrpcError::WEBRPC_BAD_RESPONSE), "{err}");
     assert!(
         err.cause
@@ -227,7 +227,7 @@ async fn client_return_values_and_errors_must_be_json_objects() {
         StatusCode::BAD_REQUEST,
         r#"{"error":"WebrpcBadRequest","code":-4,"msg":"bad request","status":400}"#,
     );
-    let err = api.one("Ada".into()).await.unwrap_err();
+    let err = api.one("Ada").await.unwrap_err();
     assert!(err.is(&WebrpcError::WEBRPC_BAD_REQUEST), "{err}");
 }
 
@@ -278,13 +278,7 @@ async fn rest_client_binds_by_schema_name_and_writes_json_names() {
         display_name: "ada".into(),
     };
     let got = api
-        .update(
-            7,
-            "Ada".into(),
-            Some("hi".into()),
-            "s3cret".into(),
-            Some(profile),
-        )
+        .update(7, "Ada", Some("hi"), "s3cret", Some(&profile))
         .await
         .unwrap();
     assert_eq!(got, "Ada L");
@@ -301,9 +295,7 @@ async fn rest_client_binds_by_schema_name_and_writes_json_names() {
 
     // Every argument is skipped: nothing of them reaches the request.
     let (api, sent) = rest_client("{}");
-    api.hide("s3cret".into(), Some("t0ken".into()))
-        .await
-        .unwrap();
+    api.hide("s3cret", Some("t0ken")).await.unwrap();
     let (method, uri, body) = sent.lock().unwrap().take().unwrap();
     assert_eq!(
         (method.as_str(), uri.as_str()),
@@ -313,14 +305,14 @@ async fn rest_client_binds_by_schema_name_and_writes_json_names() {
 
     // A query parameter has the schema name; the return value its json name.
     let (api, sent) = rest_client(r#"{"c":3}"#);
-    assert_eq!(api.find("Ada".into()).await.unwrap(), 3);
+    assert_eq!(api.find("Ada").await.unwrap(), 3);
     let (method, uri, _) = sent.lock().unwrap().take().unwrap();
     assert_eq!(
         (method.as_str(), uri.as_str()),
         ("GET", "http://h/rpc/users?firstName=Ada")
     );
     let (api, _) = rest_client(r#"[3]"#);
-    let err = api.find("Ada".into()).await.unwrap_err();
+    let err = api.find("Ada").await.unwrap_err();
     assert!(
         err.is(&argmeta_rest::WebrpcError::WEBRPC_BAD_RESPONSE),
         "{err}"
@@ -672,16 +664,14 @@ async fn rest_client_and_server_agree() {
         display_name: s.into(),
     };
     assert_eq!(
-        api.update(7, "Ada".into(), None, "s3cret".into(), Some(inner("ada")))
+        api.update(7, "Ada", None, "s3cret", Some(&inner("ada")))
             .await
             .unwrap(),
         "7|Ada|-||ada"
     );
     // Every argument is skipped: the client sends {} and the server takes it.
-    api.hide("s3cret".into(), Some("t0ken".into()))
-        .await
-        .unwrap();
-    assert_eq!(api.find("Ada".into()).await.unwrap(), 3);
+    api.hide("s3cret", Some("t0ken")).await.unwrap();
+    assert_eq!(api.find("Ada").await.unwrap(), 3);
     let wrap = argmeta_rest::Wrap {
         id: 7,
         inner: inner("a"),
@@ -689,5 +679,5 @@ async fn rest_client_and_server_agree() {
         list: vec![inner("c")],
         mode: argmeta_rest::Mode::Off,
     };
-    assert_eq!(api.put_wrap(wrap.clone()).await.unwrap(), wrap);
+    assert_eq!(api.put_wrap(&wrap).await.unwrap(), wrap);
 }

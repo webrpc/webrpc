@@ -189,9 +189,9 @@ func TestRustServerStream(t *testing.T) {
 	}
 	for _, want := range []string{
 		"// futures-channel = \"0.3\"\n// futures-core = \"0.3\"\n",
-		"    fn watch(&self, ctx: &RequestContext, from: u64, stream: ItemsWatchStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;",
-		"pub struct ItemsWatchStream {\n",
-		"        id: u64,\n        label: ::std::option::Option<::std::string::String>,\n    ) -> ::std::result::Result<(), WebrpcError> {",
+		"    fn watch(&self, ctx: &RequestContext, from: u64, stream: ItemsWatchWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;",
+		"pub struct ItemsWatchWriter {\n",
+		"        id: u64,\n        label: ::std::option::Option<&str>,\n    ) -> ::std::result::Result<(), WebrpcError> {",
 		"    pub keep_alive: ::std::option::Option<KeepAlive>,\n",
 		"pub struct KeepAlive {\n",
 		"    Stream(WebrpcStreamBody),\n",
@@ -366,9 +366,9 @@ service gen
 		// A REST route calls through the trait name too.
 		"<S as self::r#gen>::pong(&self.service, &ctx)",
 		// A streaming method's writer is named after the service, unescaped.
-		"pub struct genTickStream {\n",
-		"fn tick(&self, ctx: &RequestContext, from: u32, stream: genTickStream)",
-		"let webrpc_stream = genTickStream { tx: webrpc_tx };",
+		"pub struct genTickWriter {\n",
+		"fn tick(&self, ctx: &RequestContext, from: u32, stream: genTickWriter)",
+		"let webrpc_stream = genTickWriter { tx: webrpc_tx };",
 		"<S as self::r#gen>::tick(&webrpc_service, &webrpc_ctx, ",
 		// With a REST route in the service, paths are matched by segments.
 		"webrpc_rest_match::<0>(webrpc_segs, webrpc_method == \"POST\", &[\"rpc\", \"gen\", \"Ping\"])",
@@ -458,8 +458,8 @@ func TestRustArgumentJSONNames(t *testing.T) {
 
 	expect(generate("", map[string]any{"client": ""}),
 		"            #[serde(rename = \"user_id\")]\n            user_id: &'a u64,\n",
-		"            #[serde(rename = \"n\", skip_serializing_if = \"::std::option::Option::is_none\")]\n            note: ::std::option::Option<&'a ::std::string::String>,\n",
-		"            #[serde(skip)]\n            secret: &'a ::std::string::String,\n",
+		"            #[serde(rename = \"n\", skip_serializing_if = \"::std::option::Option::is_none\")]\n            note: ::std::option::Option<&'a str>,\n",
+		"            #[serde(skip)]\n            secret: &'a str,\n",
 		"            #[serde(rename = \"full_name\")]\n            full_name: ::std::string::String,\n",
 		"            #[serde(rename = \"documents\")]\n            docs: &'a ::std::vec::Vec<WebrpcFile>,\n",
 		"webrpc_parts.extend(docs.into_iter().map(|webrpc_f| (\"docs\", webrpc_f)));",
@@ -468,7 +468,7 @@ func TestRustArgumentJSONNames(t *testing.T) {
 
 	// REST: the URL binds the argument by its schema name; the body uses the json names.
 	expect(generate(`"routes": [{"verb": "POST", "path": "/users/{userId}"}],`, map[string]any{"client": ""}),
-		"        struct WebrpcRestBody<'a> {\n            #[serde(rename = \"display_name\")]\n            display_name: &'a ::std::string::String,\n            #[serde(rename = \"n\", skip_serializing_if = \"::std::option::Option::is_none\")]\n            note: ::std::option::Option<&'a ::std::string::String>,\n        }\n",
+		"        struct WebrpcRestBody<'a> {\n            #[serde(rename = \"display_name\")]\n            display_name: &'a str,\n            #[serde(rename = \"n\", skip_serializing_if = \"::std::option::Option::is_none\")]\n            note: ::std::option::Option<&'a str>,\n        }\n",
 		"webrpc_push_path_param(&mut webrpc_path, \"userId\", &webrpc_pval)?;",
 		// The skipped argument is in neither the URL nor the body; it is still used once.
 		"        let _ = &secret;\n        let mut webrpc_path = ::std::string::String::new();\n",
@@ -772,6 +772,61 @@ service Mixed
 	}
 }
 
+// Client methods and stream sends borrow what they only serialize (H1):
+// strings as &str, lists as &[T], maps, structs, any, bigint and bytes as &T,
+// optional ones as Option<&T>. Scalars, enums, timestamps and arguments that
+// hold a file stay by value, and the server trait keeps owned arguments.
+func TestRustClientBorrows(t *testing.T) {
+	const src = `webrpc = v1
+
+name = borrow
+version = v1.0.0
+
+enum Kind: uint32
+  - A
+  - B
+
+struct Item
+  - id: uint64
+
+struct Upload
+  - f: file
+  - note: string
+
+service S
+  - Call(s: string, n: uint32, l: []int32, m: map<string,int32>, a: any, b: bigint, bs: []byte, k: Kind, t: timestamp, it: Item, os?: string, ol?: []Item, on?: uint32) => ()
+  - Succ(Item) => (Item)
+  - Up(f: file, u: Upload, note: string) => ()
+  - Watch(it: Item) => stream (s: string, it?: Item, n: uint32)
+  - WatchItems(Item) => stream (Item)
+`
+	out, err := Generate(parseCSharpTestSchema(t, src), "rust", &Config{
+		TemplateOptions: map[string]any{"client": "", "server": ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"&self, s: &str, n: u32, l: &[i32], m: &::std::collections::BTreeMap<::std::string::String, i32>, a: &::serde_json::Value, b: &BigInt, bs: &Base64Bytes, k: self::Kind, t: ::chrono::DateTime<::chrono::Utc>, it: &self::Item, os: ::std::option::Option<&str>, ol: ::std::option::Option<&[self::Item]>, on: ::std::option::Option<u32>,\n",
+		"&WebrpcArgs { s, n: &n, l, m, a, b, bs, k: &k, t: &t, it, os, ol, on: on.as_ref() }",
+		"        &self, req: &self::Item,\n    ) -> ::std::result::Result<self::Item, WebrpcError> {",
+		"webrpc_call(&self.transport, webrpc_base_url, \"/rpc/S/Succ\", req, true)",
+		// The file parts are moved into the body.
+		"        &self, f: WebrpcFile, u: self::Upload, note: &str,\n",
+		"        s: &str,\n        it: ::std::option::Option<&self::Item>,\n        n: u32,\n",
+		"webrpc_stream_line(&WebrpcRet { s, it, n: &n })",
+		"        resp: &self::Item,\n",
+		"webrpc_stream_line(resp)",
+		// The server trait takes owned arguments.
+		"fn call(&self, ctx: &RequestContext, s: ::std::string::String, n: u32, l: ::std::vec::Vec<i32>,",
+		"fn succ(&self, ctx: &RequestContext, req: self::Item)",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+}
+
 func TestRustNamedChainedMapAliasStream(t *testing.T) {
 	// Named stream output using chained map aliases in RIDL generates cleanly
 	// (RIDL parses alias underlying map types, unlike JSON schemas).
@@ -796,7 +851,7 @@ service S
 		"pub type Inner = ::std::collections::BTreeMap<::std::string::String, ::std::string::String>;",
 		"pub type Outer = self::Inner;",
 		"pub struct SWatchReader<B>",
-		"pub struct SWatchStream",
+		"pub struct SWatchWriter",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("generated code does not contain:\n%s", want)

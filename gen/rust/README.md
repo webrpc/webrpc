@@ -68,7 +68,7 @@ one.
     extensions of the request) and the arguments, and return
     `Result<_, WebrpcError>`: `()` for no outputs, the value for one, a
     tuple for several, the response struct for a succinct method. Streaming
-    methods take a `<Service><Method>Stream` writer as their last argument
+    methods take a `<Service><Method>Writer` as their last argument
     and return `Result<(), WebrpcError>`.
   - `ExampleServer<S>`, cheap to clone: `ExampleServer::new(service)`, or
     `from_arc`, then `.with_options(ServerOptions { .. })`. It is a
@@ -105,12 +105,20 @@ implementing and serving the method stays warning-free under `-D warnings`.
 
 ```rust
 let client = example::ExampleClient::new("http://localhost:4242", reqwest::Client::new());
-match client.get_user_v2(req).await {
+match client.get_user_v2(&req).await {
     Ok(resp) => println!("{}", resp.user.username),
     Err(err) if err.is(&example::WebrpcError::USER_NOT_FOUND) => println!("no such user"),
     Err(err) => return Err(err.into()),
 }
 ```
+
+A client method borrows what it only serializes, so a caller keeps its
+values and can retry without cloning: a `string` is `&str`, a list `&[T]`, a
+struct, map, `any`, `bigint` or `[]byte` `&T`, and an optional one
+`Option<&T>` (`Some("x")`, `item.as_ref()`, `list.as_deref()`). Scalars,
+enums and timestamps are passed by value, as are arguments that hold a
+`file`, whose body is moved into the request. The server trait takes owned
+values.
 
 The error of a failed call is the server's error, schema errors included, or
 `WebrpcRequestFailed` when the request could not be sent and
@@ -330,11 +338,11 @@ Only output streams (`=> stream (...)`) are supported; stream inputs
 (`stream Foo(...)`) fail generation.
 
 On the server, a method with `=> stream (...)` outputs gets a writer as its
-last argument, `<Service><Method>Stream`, and returns once it has sent
-everything:
+last argument, `<Service><Method>Writer`, and returns once it has sent
+everything. `send` borrows its arguments as client methods do:
 
 ```rust
-async fn countdown(&self, _ctx: &RequestContext, from: u32, mut stream: StreamCountdownStream) -> Result<(), WebrpcError> {
+async fn countdown(&self, _ctx: &RequestContext, from: u32, mut stream: StreamCountdownWriter) -> Result<(), WebrpcError> {
     for n in (1..=from).rev() {
         stream.send(n, Utc::now()).await?;
     }

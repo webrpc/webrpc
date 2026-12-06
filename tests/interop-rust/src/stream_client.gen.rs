@@ -681,10 +681,10 @@ impl<T: Transport> StreamClient<T> {
     }
     /// Succinct output (from tests/interop-csharp/csharp.ridl).
     pub async fn watch(
-        &self, req: self::WatchRequest,
+        &self, req: &self::WatchRequest,
     ) -> ::std::result::Result<StreamWatchReader<T::ResponseBody>, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Stream/Watch", &req).await?;
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Stream/Watch", req).await?;
         ::std::result::Result::Ok(StreamWatchReader { inner })
     }
     /// Error mid-stream (from tests/interop-csharp/csharp.ridl).
@@ -744,10 +744,10 @@ impl<T: Transport> StreamClient<T> {
     }
     /// Succinct stream shapes: optional, recursive, bytes, enum, required list.
     pub async fn stream_shapes_succinct(
-        &self, req: self::StreamShapesRequest,
+        &self, req: &self::StreamShapesRequest,
     ) -> ::std::result::Result<StreamStreamShapesSuccinctReader<T::ResponseBody>, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Stream/StreamShapesSuccinct", &req).await?;
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Stream/StreamShapesSuccinct", req).await?;
         ::std::result::Result::Ok(StreamStreamShapesSuccinctReader { inner })
     }
 }pub struct StreamCountdownReader<B> {
@@ -1051,7 +1051,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1119,7 +1119,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1285,7 +1285,7 @@ where
     }
 }
 
-async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

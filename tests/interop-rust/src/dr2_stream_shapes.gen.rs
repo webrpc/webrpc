@@ -322,16 +322,16 @@ impl ::http_body::Body for ResponseBody {
     }
 }
 pub trait Dr2Stream: ::std::marker::Send + ::std::marker::Sync + 'static {
-    fn scalar_stream(&self, ctx: &RequestContext, stream: Dr2StreamScalarStreamStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
-    fn empty_succinct_stream(&self, ctx: &RequestContext, stream: Dr2StreamEmptySuccinctStreamStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn scalar_stream(&self, ctx: &RequestContext, stream: Dr2StreamScalarStreamWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn empty_succinct_stream(&self, ctx: &RequestContext, stream: Dr2StreamEmptySuccinctStreamWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
 }
 
 /// Sends the items of Dr2Stream.ScalarStream, one JSON line each.
-pub struct Dr2StreamScalarStreamStream {
+pub struct Dr2StreamScalarStreamWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl Dr2StreamScalarStreamStream {
+impl Dr2StreamScalarStreamWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
@@ -346,11 +346,11 @@ impl Dr2StreamScalarStreamStream {
 }
 
 /// Sends the items of Dr2Stream.EmptySuccinctStream, one JSON line each.
-pub struct Dr2StreamEmptySuccinctStreamStream {
+pub struct Dr2StreamEmptySuccinctStreamWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl Dr2StreamEmptySuccinctStreamStream {
+impl Dr2StreamEmptySuccinctStreamWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
@@ -409,7 +409,7 @@ impl<S: self::Dr2Stream> Dr2StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = Dr2StreamScalarStreamStream { tx: webrpc_tx };
+                    let webrpc_stream = Dr2StreamScalarStreamWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Dr2Stream>::scalar_stream(&webrpc_service, &webrpc_ctx, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -432,7 +432,7 @@ impl<S: self::Dr2Stream> Dr2StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = Dr2StreamEmptySuccinctStreamStream { tx: webrpc_tx };
+                    let webrpc_stream = Dr2StreamEmptySuccinctStreamWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Dr2Stream>::empty_succinct_stream(&webrpc_service, &webrpc_ctx, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -669,7 +669,7 @@ fn webrpc_stream_response(items: ::futures_channel::mpsc::Receiver<::bytes::Byte
 }
 
 // One item line: the JSON value and a newline.
-fn webrpc_stream_line<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
+fn webrpc_stream_line<T: ::serde::Serialize + ?::std::marker::Sized>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
     let mut line = ::serde_json::to_vec(value).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to marshal json response: {err}")))?;
     line.push(b'\n');
     ::std::result::Result::Ok(::bytes::Bytes::from(line))
@@ -950,7 +950,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1018,7 +1018,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1184,7 +1184,7 @@ where
     }
 }
 
-async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

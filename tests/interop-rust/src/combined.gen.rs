@@ -3281,7 +3281,7 @@ impl<T: Transport> TestApiClient<T> {
         ::std::result::Result::Ok(webrpc_ret.one)
     }
     pub async fn send_one(
-        &self, one: self::Simple,
+        &self, one: &self::Simple,
     ) -> ::std::result::Result<(), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -3289,7 +3289,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "one")]
             one: &'a self::Simple,
         }
-        webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/SendOne", &WebrpcArgs { one: &one }, false).await?;
+        webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/SendOne", &WebrpcArgs { one }, false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn get_multi(
@@ -3310,7 +3310,7 @@ impl<T: Transport> TestApiClient<T> {
         ::std::result::Result::Ok((webrpc_ret.one, webrpc_ret.two, webrpc_ret.three))
     }
     pub async fn send_multi(
-        &self, one: self::Simple, two: self::Simple, three: self::Simple,
+        &self, one: &self::Simple, two: &self::Simple, three: &self::Simple,
     ) -> ::std::result::Result<(), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -3322,7 +3322,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "three")]
             three: &'a self::Simple,
         }
-        webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/SendMulti", &WebrpcArgs { one: &one, two: &two, three: &three }, false).await?;
+        webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/SendMulti", &WebrpcArgs { one, two, three }, false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn get_complex(
@@ -3339,7 +3339,7 @@ impl<T: Transport> TestApiClient<T> {
         ::std::result::Result::Ok(webrpc_ret.complex)
     }
     pub async fn send_complex(
-        &self, complex: self::Complex,
+        &self, complex: &self::Complex,
     ) -> ::std::result::Result<(), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -3347,7 +3347,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "complex")]
             complex: &'a self::Complex,
         }
-        webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/SendComplex", &WebrpcArgs { complex: &complex }, false).await?;
+        webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/SendComplex", &WebrpcArgs { complex }, false).await?;
         ::std::result::Result::Ok(())
     }
     pub async fn get_enum_list(
@@ -3391,13 +3391,13 @@ impl<T: Transport> TestApiClient<T> {
     }
     /// added in v0.46.0
     pub async fn upload_file(
-        &self, name: ::std::string::String, data: WebrpcFile,
+        &self, name: &str, data: WebrpcFile,
     ) -> ::std::result::Result<u64, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "name")]
-            name: &'a ::std::string::String,
+            name: &'a str,
             #[serde(rename = "data")]
             data: &'a WebrpcFile,
         }
@@ -3406,7 +3406,7 @@ impl<T: Transport> TestApiClient<T> {
             #[serde(rename = "size")]
             size: u64,
         }
-        let webrpc_json = ::serde_json::to_vec(&WebrpcArgs { name: &name, data: &data })
+        let webrpc_json = ::serde_json::to_vec(&WebrpcArgs { name, data: &data })
             .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let mut webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)> = ::std::vec::Vec::with_capacity(1);
         webrpc_parts.extend([("data", data)]);
@@ -3437,15 +3437,15 @@ impl<T: Transport> TestApiClient<T> {
         ::std::result::Result::Ok(webrpc_ret.count)
     }
     pub async fn download_file(
-        &self, name: ::std::string::String,
+        &self, name: &str,
     ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "name")]
-            name: &'a ::std::string::String,
+            name: &'a str,
         }
-        webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/TestApi/DownloadFile", &WebrpcArgs { name: &name }).await
+        webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/TestApi/DownloadFile", &WebrpcArgs { name }).await
     }
     pub async fn echo_file(
         &self, data: WebrpcFile,
@@ -3475,7 +3475,7 @@ impl<T: Transport> TestApiRestClient<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn get_item(
-        &self, req: self::GetItemRequest,
+        &self, req: &self::GetItemRequest,
     ) -> ::std::result::Result<self::GetItemResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
@@ -3493,17 +3493,17 @@ impl<T: Transport> TestApiRestClient<T> {
         }
     }
     pub async fn list_items(
-        &self, req: self::ListItemsRequest,
+        &self, req: &self::ListItemsRequest,
     ) -> ::std::result::Result<self::ListItemsResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/items");
         let mut webrpc_has_query = false;
         if let ::std::option::Option::Some(webrpc_v) = &req.q {
-            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "q", &::std::string::String::from(webrpc_v.as_str()));
+            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "q", &::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&webrpc_v)));
         }
         for webrpc_v in req.tags.iter() {
-            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "tags", &::std::string::String::from(webrpc_v.as_str()));
+            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "tags", &::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&webrpc_v)));
         }
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "limit", &::std::string::ToString::to_string(&req.limit));
         let _ = &req;
@@ -3514,7 +3514,7 @@ impl<T: Transport> TestApiRestClient<T> {
         }
     }
     pub async fn create_item(
-        &self, req: self::CreateItemRequest,
+        &self, req: &self::CreateItemRequest,
     ) -> ::std::result::Result<self::CreateItemResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -3535,13 +3535,13 @@ impl<T: Transport> TestApiRestClient<T> {
         }
     }
     pub async fn update_item(
-        &self, id: u64, name: ::std::string::String,
+        &self, id: u64, name: &str,
     ) -> ::std::result::Result<self::Item, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "name")]
-            name: &'a ::std::string::String,
+            name: &'a str,
         }
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
@@ -3553,7 +3553,7 @@ impl<T: Transport> TestApiRestClient<T> {
         let webrpc_pval = ::std::string::ToString::to_string(&id);
         webrpc_push_path_param(&mut webrpc_path, "id", &webrpc_pval)?;
         let webrpc_req_body = ::serde_json::to_vec(&WebrpcRestBody {
-            name: &name,
+            name,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
@@ -3566,13 +3566,13 @@ impl<T: Transport> TestApiRestClient<T> {
         }
     }
     pub async fn patch_item(
-        &self, id: u64, name: ::std::option::Option<::std::string::String>,
+        &self, id: u64, name: ::std::option::Option<&str>,
     ) -> ::std::result::Result<self::Item, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
-            name: ::std::option::Option<&'a ::std::string::String>,
+            name: ::std::option::Option<&'a str>,
         }
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
@@ -3584,7 +3584,7 @@ impl<T: Transport> TestApiRestClient<T> {
         let webrpc_pval = ::std::string::ToString::to_string(&id);
         webrpc_push_path_param(&mut webrpc_path, "id", &webrpc_pval)?;
         let webrpc_req_body = ::serde_json::to_vec(&WebrpcRestBody {
-            name: name.as_ref(),
+            name,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let webrpc_resp = webrpc_call_rest(&self.transport, "PATCH", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
@@ -3597,7 +3597,7 @@ impl<T: Transport> TestApiRestClient<T> {
         }
     }
     pub async fn upsert_item(
-        &self, item: self::Item,
+        &self, item: &self::Item,
     ) -> ::std::result::Result<self::Item, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -3613,7 +3613,7 @@ impl<T: Transport> TestApiRestClient<T> {
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/items");
         let webrpc_req_body = ::serde_json::to_vec(&WebrpcRestBody {
-            item: &item,
+            item,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
@@ -3648,13 +3648,13 @@ impl<T: Transport> TestApiRestClient<T> {
         ::std::result::Result::Ok(())
     }
     pub async fn query_items(
-        &self, q: ::std::string::String,
+        &self, q: &str,
     ) -> ::std::result::Result<::std::vec::Vec<self::Item>, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "q")]
-            q: &'a ::std::string::String,
+            q: &'a str,
         }
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
@@ -3664,7 +3664,7 @@ impl<T: Transport> TestApiRestClient<T> {
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/items/search");
         let webrpc_req_body = ::serde_json::to_vec(&WebrpcRestBody {
-            q: &q,
+            q,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let webrpc_resp = webrpc_call_rest(&self.transport, "QUERY", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
@@ -3677,7 +3677,7 @@ impl<T: Transport> TestApiRestClient<T> {
         }
     }
     pub async fn echo_params(
-        &self, str: ::std::string::String, num: i64, flag: bool, fl: f64, ts: ::chrono::DateTime<::chrono::Utc>, status: self::Status, tags: ::std::vec::Vec<::std::string::String>, opt: ::std::option::Option<::std::string::String>,
+        &self, str: &str, num: i64, flag: bool, fl: f64, ts: ::chrono::DateTime<::chrono::Utc>, status: self::Status, tags: &[::std::string::String], opt: ::std::option::Option<&str>,
     ) -> ::std::result::Result<::std::string::String, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
@@ -3688,17 +3688,17 @@ impl<T: Transport> TestApiRestClient<T> {
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/items/echo/params");
         let mut webrpc_has_query = false;
-        webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "str", &::std::string::String::from(str.as_str()));
+        webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "str", &::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&str)));
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "num", &::std::string::ToString::to_string(&num));
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "flag", &::std::string::ToString::to_string(&flag));
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "fl", &::std::string::ToString::to_string(&fl));
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "ts", &ts.to_rfc3339_opts(::chrono::SecondsFormat::AutoSi, true));
         webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "status", &webrpc_rest_format_enum(&status)?);
         for webrpc_v in tags.iter() {
-            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "tags", &::std::string::String::from(webrpc_v.as_str()));
+            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "tags", &::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&webrpc_v)));
         }
         if let ::std::option::Option::Some(webrpc_v) = &opt {
-            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "opt", &::std::string::String::from(webrpc_v.as_str()));
+            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "opt", &::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&webrpc_v)));
         }
         let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
@@ -3790,7 +3790,7 @@ impl<T: Transport> TestApiRestClient<T> {
         }
     }
     pub async fn find_items(
-        &self, q: ::std::string::String,
+        &self, q: &str,
     ) -> ::std::result::Result<::std::vec::Vec<self::Item>, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
@@ -3801,7 +3801,7 @@ impl<T: Transport> TestApiRestClient<T> {
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/items/find");
         let mut webrpc_has_query = false;
-        webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "q", &::std::string::String::from(q.as_str()));
+        webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "q", &::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&q)));
         let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
@@ -3956,7 +3956,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -4024,7 +4024,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -4292,7 +4292,7 @@ where
     }
 }
 
-async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_download<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

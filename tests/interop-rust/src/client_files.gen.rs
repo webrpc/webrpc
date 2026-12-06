@@ -589,13 +589,13 @@ impl<T: Transport> ClientFilesClient<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn upload_direct(
-        &self, name: ::std::string::String, data: WebrpcFile,
+        &self, name: &str, data: WebrpcFile,
     ) -> ::std::result::Result<bool, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "name")]
-            name: &'a ::std::string::String,
+            name: &'a str,
             #[serde(rename = "data")]
             data: &'a WebrpcFile,
         }
@@ -604,7 +604,7 @@ impl<T: Transport> ClientFilesClient<T> {
             #[serde(rename = "ok")]
             ok: bool,
         }
-        let webrpc_json = ::serde_json::to_vec(&WebrpcArgs { name: &name, data: &data })
+        let webrpc_json = ::serde_json::to_vec(&WebrpcArgs { name, data: &data })
             .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let mut webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)> = ::std::vec::Vec::with_capacity(1);
         webrpc_parts.extend([("data", data)]);
@@ -674,26 +674,26 @@ impl<T: Transport> ClientFilesClient<T> {
         webrpc_from_json::<::std::option::Option<self::SuccinctUploadResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn download(
-        &self, name: ::std::string::String,
+        &self, name: &str,
     ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "name")]
-            name: &'a ::std::string::String,
+            name: &'a str,
         }
-        webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/ClientFiles/Download", &WebrpcArgs { name: &name }).await
+        webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/ClientFiles/Download", &WebrpcArgs { name }).await
     }
     pub async fn download_opt(
-        &self, name: ::std::string::String,
+        &self, name: &str,
     ) -> ::std::result::Result<::std::option::Option<WebrpcFile>, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "name")]
-            name: &'a ::std::string::String,
+            name: &'a str,
         }
-        webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/ClientFiles/DownloadOpt", &WebrpcArgs { name: &name }).await.map(::std::option::Option::Some)
+        webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/ClientFiles/DownloadOpt", &WebrpcArgs { name }).await.map(::std::option::Option::Some)
     }
     pub async fn echo(
         &self, data: WebrpcFile,
@@ -852,7 +852,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -920,7 +920,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1188,7 +1188,7 @@ where
     }
 }
 
-async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_download<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

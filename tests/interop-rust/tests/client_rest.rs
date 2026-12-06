@@ -151,10 +151,7 @@ async fn get_path_escaping_and_invalid_path_segments() {
         "http://127.0.0.1:9996/mounted/",
         SharedTransport(cap.clone()),
     );
-    let ok = client
-        .get_slug("a/b c?d#e✓".into(), Some("x&y=1".into()))
-        .await
-        .unwrap();
+    let ok = client.get_slug("a/b c?d#e✓", Some("x&y=1")).await.unwrap();
     assert!(ok);
 
     let req = cap.take_captured();
@@ -175,7 +172,7 @@ async fn get_path_escaping_and_invalid_path_segments() {
     for bad in ["", ".", ".."] {
         let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
         let client = slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap));
-        let err = client.get_slug(bad.into(), None).await.unwrap_err();
+        let err = client.get_slug(bad, None).await.unwrap_err();
         assert!(err.is(&slug_api::WebrpcError::WEBRPC_BAD_REQUEST));
         assert!(
             err.cause
@@ -191,7 +188,7 @@ async fn query_repeated_and_absent_optional_parameters() {
     let cap = CaptureTransport::new(StatusCode::OK, r#"{"items":[]}"#);
     let client = api::TestApiRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
     let resp = client
-        .list_items(api::ListItemsRequest {
+        .list_items(&api::ListItemsRequest {
             q: None,
             tags: vec!["a b".into(), "c".into()],
             limit: 5,
@@ -215,7 +212,7 @@ async fn body_omits_url_bound_fields_and_supports_query_verb() {
     // PUT /rpc/items/{id} omits "id" from the JSON body.
     let cap = CaptureTransport::new(StatusCode::OK, r#"{"item":{"id":7,"name":"bob"}}"#);
     let client = api::TestApiRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
-    let item = client.update_item(7, "bob".into()).await.unwrap();
+    let item = client.update_item(7, "bob").await.unwrap();
     assert_eq!(item.name, "bob");
 
     let req = cap.take_captured();
@@ -239,7 +236,7 @@ async fn body_omits_url_bound_fields_and_supports_query_verb() {
     // QUERY /rpc/items/search uses custom QUERY verb with JSON body.
     let cap = CaptureTransport::new(StatusCode::OK, r#"{"items":[{"id":7,"name":"bob"}]}"#);
     let client = api::TestApiRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
-    let items = client.query_items("bob".into()).await.unwrap();
+    let items = client.query_items("bob").await.unwrap();
     assert_eq!(items.len(), 1);
     let req = cap.take_captured();
     assert_eq!(req.method.as_str(), "QUERY");
@@ -259,7 +256,7 @@ async fn handles_201_204_205_and_non_2xx_errors() {
     let cap = CaptureTransport::new(StatusCode::CREATED, r#"{"item":{"id":7,"name":"alice"}}"#);
     let client = api::TestApiRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
     let created = client
-        .create_item(api::CreateItemRequest {
+        .create_item(&api::CreateItemRequest {
             item: api::Item {
                 id: 7,
                 name: "alice".into(),
@@ -297,7 +294,7 @@ async fn handles_201_204_205_and_non_2xx_errors() {
     let cap = CaptureTransport::new(StatusCode::RESET_CONTENT, "");
     let client = api::TestApiRestClient::new("http://127.0.0.1:9996", SharedTransport(cap));
     let got = client
-        .get_item(api::GetItemRequest {
+        .get_item(&api::GetItemRequest {
             id: 7,
             details: None,
         })
@@ -316,7 +313,7 @@ async fn handles_201_204_205_and_non_2xx_errors() {
     let cap = CaptureTransport::new(StatusCode::NOT_FOUND, err_json.to_string());
     let client = api::TestApiRestClient::new("http://127.0.0.1:9996", SharedTransport(cap));
     let err = client
-        .get_item(api::GetItemRequest {
+        .get_item(&api::GetItemRequest {
             id: 7,
             details: None,
         })
@@ -335,7 +332,7 @@ async fn adjacent_and_mixed_path_parameters_keep_slashes() {
     let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
     let client =
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
-    client.get_pair("a+b".into(), "b/c".into()).await.unwrap();
+    client.get_pair("a+b", "b/c").await.unwrap();
     assert_eq!(
         cap.take_captured().uri.to_string(),
         "http://127.0.0.1:9996/rpc/pairs/a%2Bb/b%2Fc"
@@ -344,10 +341,7 @@ async fn adjacent_and_mixed_path_parameters_keep_slashes() {
     let cap = CaptureTransport::new(StatusCode::OK, r#"{"ok":true}"#);
     let client =
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
-    client
-        .get_mixed("x".into(), "y z".into(), "w".into())
-        .await
-        .unwrap();
+    client.get_mixed("x", "y z", "w").await.unwrap();
     assert_eq!(
         cap.take_captured().uri.to_string(),
         "http://127.0.0.1:9996/rpc/mix/x/y%20z/mid/w/end"
@@ -361,8 +355,8 @@ async fn byte_slice_query_params_serialize_as_decimal_repeated_keys() {
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
     client
         .get_bytes(
-            slug_api::Base64Bytes::from(vec![0, 255]),
-            Some(slug_api::Base64Bytes::from(vec![7, 42])),
+            &slug_api::Base64Bytes::from(vec![0, 255]),
+            Some(&slug_api::Base64Bytes::from(vec![7, 42])),
         )
         .await
         .unwrap();
@@ -379,7 +373,7 @@ async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
     let client =
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
     client
-        .post_skip_with_body(slug_api::SkipWithBodyRequest {
+        .post_skip_with_body(&slug_api::SkipWithBodyRequest {
             id: 5,
             name: "shown".into(),
             hidden: "secret".into(),
@@ -398,7 +392,7 @@ async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
     let client =
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
     client
-        .post_skip_only(slug_api::SkipOnlyRequest {
+        .post_skip_only(&slug_api::SkipOnlyRequest {
             id: 6,
             hidden: "secret".into(),
         })
@@ -418,7 +412,7 @@ async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
     let client =
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
     client
-        .get_hidden(slug_api::HiddenOnlyRequest {
+        .get_hidden(&slug_api::HiddenOnlyRequest {
             hidden: "secret".into(),
         })
         .await
@@ -433,7 +427,7 @@ async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
     let client =
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
     client
-        .post_hidden(slug_api::HiddenOnlyRequest {
+        .post_hidden(&slug_api::HiddenOnlyRequest {
             hidden: "secret".into(),
         })
         .await
@@ -452,7 +446,7 @@ async fn skipped_json_fields_and_recursive_fields_in_succinct_rest_body() {
     let client =
         slug_api::ClientRestClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
     client
-        .put_node(slug_api::RestNode {
+        .put_node(&slug_api::RestNode {
             id: 1,
             parent: None,
             next: None,
@@ -504,7 +498,7 @@ async fn malformed_base_url_escape_fails_rest_call_before_transport() {
     let client =
         api::TestApiRestClient::new("http://h/bad%ZZ/../good", SharedTransport(cap.clone()));
     let err = client
-        .get_item(api::GetItemRequest {
+        .get_item(&api::GetItemRequest {
             id: 7,
             ..Default::default()
         })
@@ -529,7 +523,7 @@ async fn malformed_base_url_escape_fails_rest_call_before_transport() {
     let slug_client =
         slug_api::ClientRestClient::new("http://h/bad%zz", SharedTransport(cap2.clone()));
     let err = slug_client
-        .get_slug(".".into(), None)
+        .get_slug(".", None)
         .await
         .expect_err("malformed base URL must fail before slug validation");
     assert!(

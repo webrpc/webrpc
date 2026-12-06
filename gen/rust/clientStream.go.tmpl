@@ -217,7 +217,7 @@ where
     }
 }
 
-async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

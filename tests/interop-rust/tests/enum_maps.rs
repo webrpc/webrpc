@@ -245,7 +245,7 @@ impl EnumMaps for Api {
         &self,
         _ctx: &api::RequestContext,
         _n: u32,
-        _stream: api::EnumMapsItemsStream,
+        _stream: api::EnumMapsItemsWriter,
     ) -> Result<(), api::WebrpcError> {
         Ok(())
     }
@@ -254,7 +254,7 @@ impl EnumMaps for Api {
         &self,
         _ctx: &api::RequestContext,
         _req: Maps,
-        _stream: api::EnumMapsSuccinctItemsStream,
+        _stream: api::EnumMapsSuccinctItemsWriter,
     ) -> Result<(), api::WebrpcError> {
         Ok(())
     }
@@ -414,13 +414,13 @@ async fn client_refuses_the_collision_in_return_values_and_stream_items() {
             one(kind)
         );
         let err = client(body.as_str())
-            .fields(BTreeMap::new(), None, Vec::new())
+            .fields(&BTreeMap::new(), None, &[])
             .await
             .unwrap_err();
         assert_bad_response(&body, &err);
         if !kind {
             let err = client(body.as_str())
-                .put(7, BTreeMap::new(), None)
+                .put(7, &BTreeMap::new(), None)
                 .await
                 .unwrap_err();
             assert_bad_response(&body, &err);
@@ -444,7 +444,7 @@ async fn client_refuses_the_collision_in_return_values_and_stream_items() {
             succinct.replace("\"1\"", "1").replace("\"2\"", "2")
         };
         let err = client(succinct.as_str())
-            .succinct(Maps::default())
+            .succinct(&Maps::default())
             .await
             .unwrap_err();
         assert_bad_response(&succinct, &err);
@@ -461,7 +461,10 @@ async fn client_refuses_the_collision_in_return_values_and_stream_items() {
             assert!(reader.next().await.is_none());
         }
         let lines = format!("{}\n{succinct}\n", maps_with("byLevel", r#"{"":1}"#));
-        let mut reader = client(lines).succinct_items(Maps::default()).await.unwrap();
+        let mut reader = client(lines)
+            .succinct_items(&Maps::default())
+            .await
+            .unwrap();
         let first = reader.next().await.unwrap().unwrap();
         assert_eq!(first.by_level, BTreeMap::from([(Level::Low, 1)]));
         assert_bad_response(&succinct, &reader.next().await.unwrap().unwrap_err());
@@ -471,7 +474,7 @@ async fn client_refuses_the_collision_in_return_values_and_stream_items() {
     // An empty key alone is the first member.
     let (by_color, by_level, nested) =
         client(r#"{"byColor":{"":1},"byLevel":{"":2},"nested":[{"a":{"":3}}]}"#)
-            .fields(BTreeMap::new(), None, Vec::new())
+            .fields(&BTreeMap::new(), None, &[])
             .await
             .unwrap();
     assert_eq!(by_color, BTreeMap::from([(Color::Red, 1)]));
@@ -484,7 +487,7 @@ async fn client_refuses_the_collision_in_return_values_and_stream_items() {
         )])]
     );
     let (by_color, by_level) = client(r#"{"byColor":{"":1,"Blue":2}}"#)
-        .put(7, BTreeMap::new(), None)
+        .put(7, &BTreeMap::new(), None)
         .await
         .unwrap();
     assert_eq!(
@@ -513,7 +516,7 @@ impl shapes::EnumMapShapes for ShapesApi {
     async fn list_items(
         &self,
         _ctx: &shapes::RequestContext,
-        _stream: shapes::EnumMapShapesListItemsStream,
+        _stream: shapes::EnumMapShapesListItemsWriter,
     ) -> Result<(), shapes::WebrpcError> {
         Ok(())
     }
@@ -566,7 +569,7 @@ async fn whole_values_that_hold_such_a_map() {
     let client =
         |body| shapes::EnumMapShapesClient::new("http://enum-maps.test", ShapesCanned(body));
     for body in [r#"[{"":1,"Low":2}]"#, r#"[{"High":1},{"Low":1,"":2}]"#] {
-        let err = client(body).lists(Vec::new()).await.unwrap_err();
+        let err = client(body).lists(&[]).await.unwrap_err();
         assert_eq!(
             err.code,
             shapes::WebrpcError::WEBRPC_BAD_RESPONSE.code,
@@ -578,16 +581,13 @@ async fn whole_values_that_hold_such_a_map() {
         );
     }
     assert_eq!(
-        client(r#"[{"":1},{"High":2}]"#)
-            .lists(Vec::new())
-            .await
-            .unwrap(),
+        client(r#"[{"":1},{"High":2}]"#).lists(&[]).await.unwrap(),
         vec![
             BTreeMap::from([(shapes::Level::Low, 1)]),
             BTreeMap::from([(shapes::Level::High, 2)])
         ]
     );
-    assert_eq!(client("null").lists(Vec::new()).await.unwrap(), Vec::new());
+    assert_eq!(client("null").lists(&[]).await.unwrap(), Vec::new());
 
     for bad in [r#"[{"":1,"Red":2}]"#, r#"[{"Red":1,"":2}]"#] {
         let lines: &'static str =

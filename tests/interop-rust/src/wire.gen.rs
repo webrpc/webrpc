@@ -1584,7 +1584,7 @@ impl<T: Transport> WireClient<T> {
         ::std::result::Result::Ok(webrpc_ret.wire)
     }
     pub async fn echo(
-        &self, wire: self::WireTypes,
+        &self, wire: &self::WireTypes,
     ) -> ::std::result::Result<self::WireTypes, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -1597,15 +1597,15 @@ impl<T: Transport> WireClient<T> {
             #[serde(rename = "wire", deserialize_with = "webrpc_null_as_default")]
             wire: self::WireTypes,
         }
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/Echo", &WebrpcArgs { wire: &wire }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/Echo", &WebrpcArgs { wire }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.wire)
     }
     pub async fn echo_succinct(
-        &self, req: self::EchoRequest,
+        &self, req: &self::EchoRequest,
     ) -> ::std::result::Result<self::EchoResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/EchoSuccinct", &req, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/EchoSuccinct", req, true).await?;
         webrpc_from_json::<::std::option::Option<self::EchoResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn fail(
@@ -1621,7 +1621,7 @@ impl<T: Transport> WireClient<T> {
         ::std::result::Result::Ok(())
     }
     pub async fn new_(
-        &self, t: self::T, node: self::Node,
+        &self, t: &self::T, node: &self::Node,
     ) -> ::std::result::Result<(self::T, self::Node), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -1638,7 +1638,7 @@ impl<T: Transport> WireClient<T> {
             #[serde(rename = "node", deserialize_with = "webrpc_null_as_default")]
             node: self::Node,
         }
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/New", &WebrpcArgs { t: &t, node: &node }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Wire/New", &WebrpcArgs { t, node }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.t, webrpc_ret.node))
     }
@@ -1769,7 +1769,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1837,7 +1837,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

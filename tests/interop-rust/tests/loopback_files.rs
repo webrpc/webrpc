@@ -203,7 +203,7 @@ async fn combined_test_api_file_loopback() {
     // Single file upload.
     let size = client
         .upload_file(
-            "sample.bin".into(),
+            "sample.bin",
             combined::WebrpcFile {
                 name: Some("sample.bin".into()),
                 content_type: Some("application/octet-stream".into()),
@@ -237,7 +237,7 @@ async fn combined_test_api_file_loopback() {
 
     // File download (including non-ASCII filename).
     let dl = client
-        .download_file("résumé.txt".into())
+        .download_file("résumé.txt")
         .await
         .expect("download_file");
     assert_eq!(dl.name.as_deref(), Some("résumé.txt"));
@@ -425,14 +425,14 @@ async fn files_schema_loopback() {
     expect_files_echo(&doc, "résumé-doc.bin", b"wrapped\x00bytes");
 
     let (note, opt) = client
-        .upload_optional("with".into(), Some(make_files_file("f.bin", b"hi")))
+        .upload_optional("with", Some(make_files_file("f.bin", b"hi")))
         .await
         .expect("upload_optional present");
     assert_eq!(note, "with");
     expect_files_echo(opt.as_ref().expect("opt"), "f.bin", b"hi");
 
     let (note, opt) = client
-        .upload_optional("without".into(), None)
+        .upload_optional("without", None)
         .await
         .expect("upload_optional absent");
     assert_eq!(note, "without");

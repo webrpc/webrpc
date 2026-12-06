@@ -11,11 +11,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use api::{
-    Base64Bytes, KeepAlive, RequestContext, ServerOptions, Stream, StreamCountdownFailStream,
-    StreamCountdownStream, StreamFailImmediatelyStream, StreamKind, StreamNode,
-    StreamNullListStream, StreamPulseStream, StreamServer, StreamShapesRequest,
-    StreamShapesResponse, StreamState, StreamStreamShapesStream, StreamStreamShapesSuccinctStream,
-    StreamWatchStream, WatchRequest, WatchResponse, WebrpcError,
+    Base64Bytes, KeepAlive, RequestContext, ServerOptions, Stream, StreamCountdownFailWriter,
+    StreamCountdownWriter, StreamFailImmediatelyWriter, StreamKind, StreamNode,
+    StreamNullListWriter, StreamPulseWriter, StreamServer, StreamShapesRequest,
+    StreamShapesResponse, StreamState, StreamStreamShapesSuccinctWriter, StreamStreamShapesWriter,
+    StreamWatchWriter, WatchRequest, WatchResponse, WebrpcError,
 };
 use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use hyper_util::rt::TokioIo;
@@ -71,7 +71,7 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         from: u32,
-        mut stream: StreamCountdownStream,
+        mut stream: StreamCountdownWriter,
     ) -> Result<(), WebrpcError> {
         for n in (1..=from).rev() {
             stream.send(n, countdown_at(n)).await?;
@@ -83,11 +83,11 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         req: WatchRequest,
-        mut stream: StreamWatchStream,
+        mut stream: StreamWatchWriter,
     ) -> Result<(), WebrpcError> {
         for seq in 1..=req.count {
             stream
-                .send(WatchResponse {
+                .send(&WatchResponse {
                     key: req.key.clone(),
                     seq,
                 })
@@ -100,7 +100,7 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         from: u32,
-        mut stream: StreamCountdownFailStream,
+        mut stream: StreamCountdownFailWriter,
     ) -> Result<(), WebrpcError> {
         stream.send(from).await?;
         Err(WebrpcError::COUNTDOWN_FAILED.with_cause(format!("failed after {from}")))
@@ -110,7 +110,7 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         count: u32,
-        mut stream: StreamPulseStream,
+        mut stream: StreamPulseWriter,
     ) -> Result<(), WebrpcError> {
         for _ in 0..count {
             stream.send().await?;
@@ -121,7 +121,7 @@ impl Stream for StreamService {
     async fn fail_immediately(
         &self,
         _ctx: &RequestContext,
-        _stream: StreamFailImmediatelyStream,
+        _stream: StreamFailImmediatelyWriter,
     ) -> Result<(), WebrpcError> {
         Err(WebrpcError::IMMEDIATE_FAIL.with_cause("failed before first item"))
     }
@@ -129,18 +129,18 @@ impl Stream for StreamService {
     async fn null_list(
         &self,
         _ctx: &RequestContext,
-        mut stream: StreamNullListStream,
+        mut stream: StreamNullListWriter,
     ) -> Result<(), WebrpcError> {
         // Go sends null here; the Rust server sends an empty list.
-        stream.send(vec![]).await?;
-        stream.send(vec!["a".into(), "b".into()]).await
+        stream.send(&[]).await?;
+        stream.send(&["a".to_owned(), "b".to_owned()]).await
     }
 
     async fn stream_shapes(
         &self,
         _ctx: &RequestContext,
         count: u32,
-        mut stream: StreamStreamShapesStream,
+        mut stream: StreamStreamShapesWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..count {
             let item = shape_item(i);
@@ -148,11 +148,11 @@ impl Stream for StreamService {
                 .send(
                     item.kind,
                     item.state,
-                    item.data,
-                    item.opt_data,
-                    item.node,
-                    item.opt_node,
-                    item.note,
+                    &item.data,
+                    item.opt_data.as_ref(),
+                    &item.node,
+                    item.opt_node.as_ref(),
+                    item.note.as_deref(),
                 )
                 .await?;
         }
@@ -163,10 +163,10 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         req: StreamShapesRequest,
-        mut stream: StreamStreamShapesSuccinctStream,
+        mut stream: StreamStreamShapesSuccinctWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..req.count {
-            stream.send(shape_item(i)).await?;
+            stream.send(&shape_item(i)).await?;
         }
         Ok(())
     }

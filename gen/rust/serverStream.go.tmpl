@@ -5,13 +5,15 @@
 {{- define "serverStreamWriter" -}}
 {{- $method := .Method -}}
 {{- $succinct := and $method.Succinct (eq (len $method.Outputs) 1)}}
+{{- $byRef := dict}}
+{{- if $succinct}}{{template "rustByRef" (dict "Arg" (index $method.Outputs 0) "Out" $byRef)}}{{end}}
 
 /// Sends the items of {{.Service}}.{{$method.Name}}, one JSON line each.
-pub struct {{.Service}}{{$method.Name}}Stream {
+pub struct {{.Service}}{{$method.Name}}Writer {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl {{.Service}}{{$method.Name}}Stream {
+impl {{.Service}}{{$method.Name}}Writer {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
@@ -19,31 +21,25 @@ impl {{.Service}}{{$method.Name}}Stream {
     pub async fn send(
         &mut self,
 {{- if $succinct}}
-        resp: {{template "rustType" (dict "Type" (index $method.Outputs 0).Type)}},
+        resp: {{if get $byRef "v"}}{{template "rustRefType" (dict "Type" (index $method.Outputs 0).Type "Lt" "")}}{{else}}{{template "rustType" (dict "Type" (index $method.Outputs 0).Type)}}{{end}},
 {{- else}}
 {{- range $_, $arg := $method.Outputs}}
-        {{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{if $arg.Optional}}::std::option::Option<{{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}},
+        {{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{template "rustRefParam" (dict "Arg" $arg "Lt" "" "Own" "")}},
 {{- end}}
 {{- end}}
     ) -> ::std::result::Result<(), WebrpcError> {
 {{- if not $method.Outputs}}
         let webrpc_line = ::bytes::Bytes::from_static(b"{}\n");
 {{- else if $succinct}}
-        let webrpc_line = webrpc_stream_line(&resp)?;
+        let webrpc_line = webrpc_stream_line({{if not (get $byRef "v")}}&{{end}}resp)?;
 {{- else}}
         #[derive(::serde::Serialize)]
         struct WebrpcRet<'a> {
 {{- range $_, $arg := $method.Outputs}}
-{{- template "rustArgField" (dict "Arg" $arg "Mode" "ser" "Indent" "            ")}}
+{{- template "rustArgField" (dict "Arg" $arg "Mode" "ser" "Borrow" true "Indent" "            ")}}
 {{- end}}
         }
-        let webrpc_line = webrpc_stream_line(&WebrpcRet {
-{{- range $_, $arg := $method.Outputs}}
-{{- $a := dict -}}
-{{- template "rustEscape" (dict "Name" $arg.Name "Kind" "arg" "Out" $a)}}
-            {{get $a "v"}}: {{if $arg.Optional}}{{get $a "v"}}.as_ref(){{else}}&{{get $a "v"}}{{end}},
-{{- end}}
-        })?;
+        let webrpc_line = webrpc_stream_line(&WebrpcRet { {{template "rustRefArgs" (dict "Args" $method.Outputs)}} })?;
 {{- end}}
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
@@ -64,7 +60,7 @@ impl {{.Service}}{{$method.Name}}Stream {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = {{.Svc}}{{$method.Name}}Stream { tx: webrpc_tx };
+                    let webrpc_stream = {{.Svc}}{{$method.Name}}Writer { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { {{if index $method.Annotations "deprecated"}}#[allow(deprecated)] {{end}}<S as self::{{.Service}}>::{{.Name}}(&webrpc_service, &webrpc_ctx{{.Args}}, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -200,7 +196,7 @@ fn webrpc_stream_response(items: ::futures_channel::mpsc::Receiver<::bytes::Byte
 }
 
 // One item line: the JSON value and a newline.
-fn webrpc_stream_line<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
+fn webrpc_stream_line<T: ::serde::Serialize + ?::std::marker::Sized>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
     let mut line = ::serde_json::to_vec(value).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to marshal json response: {err}")))?;
     line.push(b'\n');
     ::std::result::Result::Ok(::bytes::Bytes::from(line))

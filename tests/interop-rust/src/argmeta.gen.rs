@@ -617,7 +617,7 @@ impl<T: Transport> ArgMetaClient<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn rename(
-        &self, user_id: u64, note: ::std::option::Option<::std::string::String>, pair: self::Pair,
+        &self, user_id: u64, note: ::std::option::Option<&str>, pair: &self::Pair,
     ) -> ::std::result::Result<(::std::string::String, u32, self::Pair), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -625,7 +625,7 @@ impl<T: Transport> ArgMetaClient<T> {
             #[serde(rename = "user_id")]
             user_id: &'a u64,
             #[serde(rename = "n", skip_serializing_if = "::std::option::Option::is_none")]
-            note: ::std::option::Option<&'a ::std::string::String>,
+            note: ::std::option::Option<&'a str>,
             #[serde(rename = "pair")]
             pair: &'a self::Pair,
         }
@@ -638,25 +638,25 @@ impl<T: Transport> ArgMetaClient<T> {
             #[serde(rename = "pair", deserialize_with = "webrpc_null_as_default")]
             pair: self::Pair,
         }
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/ArgMeta/Rename", &WebrpcArgs { user_id: &user_id, note: note.as_ref(), pair: &pair }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/ArgMeta/Rename", &WebrpcArgs { user_id: &user_id, note, pair }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.display_name, webrpc_ret.count, webrpc_ret.pair))
     }
     pub async fn one(
-        &self, first_name: ::std::string::String,
+        &self, first_name: &str,
     ) -> ::std::result::Result<::std::string::String, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "first_name")]
-            first_name: &'a ::std::string::String,
+            first_name: &'a str,
         }
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "full_name")]
             full_name: ::std::string::String,
         }
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/ArgMeta/One", &WebrpcArgs { first_name: &first_name }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/ArgMeta/One", &WebrpcArgs { first_name }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.full_name)
     }
@@ -787,7 +787,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -855,7 +855,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

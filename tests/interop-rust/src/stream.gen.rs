@@ -691,29 +691,29 @@ impl ::http_body::Body for ResponseBody {
 /// Streaming interoperability and shape fixture for the Rust target (phase 5).
 pub trait Stream: ::std::marker::Send + ::std::marker::Sync + 'static {
     /// Multiple outputs (from tests/interop-csharp/csharp.ridl).
-    fn countdown(&self, ctx: &RequestContext, from: u32, stream: StreamCountdownStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn countdown(&self, ctx: &RequestContext, from: u32, stream: StreamCountdownWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
     /// Succinct output (from tests/interop-csharp/csharp.ridl).
-    fn watch(&self, ctx: &RequestContext, req: self::WatchRequest, stream: StreamWatchStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn watch(&self, ctx: &RequestContext, req: self::WatchRequest, stream: StreamWatchWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
     /// Error mid-stream (from tests/interop-csharp/csharp.ridl).
-    fn countdown_fail(&self, ctx: &RequestContext, from: u32, stream: StreamCountdownFailStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn countdown_fail(&self, ctx: &RequestContext, from: u32, stream: StreamCountdownFailWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
     /// Stream with no outputs.
-    fn pulse(&self, ctx: &RequestContext, count: u32, stream: StreamPulseStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn pulse(&self, ctx: &RequestContext, count: u32, stream: StreamPulseWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
     /// Stream that fails before its first item.
-    fn fail_immediately(&self, ctx: &RequestContext, stream: StreamFailImmediatelyStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn fail_immediately(&self, ctx: &RequestContext, stream: StreamFailImmediatelyWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
     /// Stream whose item has a required list that the Go server sends as null.
-    fn null_list(&self, ctx: &RequestContext, stream: StreamNullListStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn null_list(&self, ctx: &RequestContext, stream: StreamNullListWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
     /// Multi-output stream shapes: optional, recursive, bytes, enum.
-    fn stream_shapes(&self, ctx: &RequestContext, count: u32, stream: StreamStreamShapesStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn stream_shapes(&self, ctx: &RequestContext, count: u32, stream: StreamStreamShapesWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
     /// Succinct stream shapes: optional, recursive, bytes, enum, required list.
-    fn stream_shapes_succinct(&self, ctx: &RequestContext, req: self::StreamShapesRequest, stream: StreamStreamShapesSuccinctStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn stream_shapes_succinct(&self, ctx: &RequestContext, req: self::StreamShapesRequest, stream: StreamStreamShapesSuccinctWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
 }
 
 /// Sends the items of Stream.Countdown, one JSON line each.
-pub struct StreamCountdownStream {
+pub struct StreamCountdownWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl StreamCountdownStream {
+impl StreamCountdownWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
@@ -730,39 +730,36 @@ impl StreamCountdownStream {
             #[serde(rename = "at")]
             at: &'a ::chrono::DateTime<::chrono::Utc>,
         }
-        let webrpc_line = webrpc_stream_line(&WebrpcRet {
-            n: &n,
-            at: &at,
-        })?;
+        let webrpc_line = webrpc_stream_line(&WebrpcRet { n: &n, at: &at })?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
 
 /// Sends the items of Stream.Watch, one JSON line each.
-pub struct StreamWatchStream {
+pub struct StreamWatchWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl StreamWatchStream {
+impl StreamWatchWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
     /// the method has returned or the response body is gone.
     pub async fn send(
         &mut self,
-        resp: self::WatchResponse,
+        resp: &self::WatchResponse,
     ) -> ::std::result::Result<(), WebrpcError> {
-        let webrpc_line = webrpc_stream_line(&resp)?;
+        let webrpc_line = webrpc_stream_line(resp)?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
 
 /// Sends the items of Stream.CountdownFail, one JSON line each.
-pub struct StreamCountdownFailStream {
+pub struct StreamCountdownFailWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl StreamCountdownFailStream {
+impl StreamCountdownFailWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
@@ -776,19 +773,17 @@ impl StreamCountdownFailStream {
             #[serde(rename = "n")]
             n: &'a u32,
         }
-        let webrpc_line = webrpc_stream_line(&WebrpcRet {
-            n: &n,
-        })?;
+        let webrpc_line = webrpc_stream_line(&WebrpcRet { n: &n })?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
 
 /// Sends the items of Stream.Pulse, one JSON line each.
-pub struct StreamPulseStream {
+pub struct StreamPulseWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl StreamPulseStream {
+impl StreamPulseWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
@@ -802,11 +797,11 @@ impl StreamPulseStream {
 }
 
 /// Sends the items of Stream.FailImmediately, one JSON line each.
-pub struct StreamFailImmediatelyStream {
+pub struct StreamFailImmediatelyWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl StreamFailImmediatelyStream {
+impl StreamFailImmediatelyWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
@@ -820,45 +815,41 @@ impl StreamFailImmediatelyStream {
             #[serde(rename = "n")]
             n: &'a u32,
         }
-        let webrpc_line = webrpc_stream_line(&WebrpcRet {
-            n: &n,
-        })?;
+        let webrpc_line = webrpc_stream_line(&WebrpcRet { n: &n })?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
 
 /// Sends the items of Stream.NullList, one JSON line each.
-pub struct StreamNullListStream {
+pub struct StreamNullListWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl StreamNullListStream {
+impl StreamNullListWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
     /// the method has returned or the response body is gone.
     pub async fn send(
         &mut self,
-        items: ::std::vec::Vec<::std::string::String>,
+        items: &[::std::string::String],
     ) -> ::std::result::Result<(), WebrpcError> {
         #[derive(::serde::Serialize)]
         struct WebrpcRet<'a> {
             #[serde(rename = "items")]
-            items: &'a ::std::vec::Vec<::std::string::String>,
+            items: &'a [::std::string::String],
         }
-        let webrpc_line = webrpc_stream_line(&WebrpcRet {
-            items: &items,
-        })?;
+        let webrpc_line = webrpc_stream_line(&WebrpcRet { items })?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
 
 /// Sends the items of Stream.StreamShapes, one JSON line each.
-pub struct StreamStreamShapesStream {
+pub struct StreamStreamShapesWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl StreamStreamShapesStream {
+impl StreamStreamShapesWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
@@ -867,11 +858,11 @@ impl StreamStreamShapesStream {
         &mut self,
         kind: self::StreamKind,
         state: ::std::option::Option<self::StreamState>,
-        data: Base64Bytes,
-        opt_data: ::std::option::Option<Base64Bytes>,
-        node: self::StreamNode,
-        opt_node: ::std::option::Option<self::StreamNode>,
-        note: ::std::option::Option<::std::string::String>,
+        data: &Base64Bytes,
+        opt_data: ::std::option::Option<&Base64Bytes>,
+        node: &self::StreamNode,
+        opt_node: ::std::option::Option<&self::StreamNode>,
+        note: ::std::option::Option<&str>,
     ) -> ::std::result::Result<(), WebrpcError> {
         #[derive(::serde::Serialize)]
         struct WebrpcRet<'a> {
@@ -888,36 +879,28 @@ impl StreamStreamShapesStream {
             #[serde(rename = "optNode", skip_serializing_if = "::std::option::Option::is_none")]
             opt_node: ::std::option::Option<&'a self::StreamNode>,
             #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
-            note: ::std::option::Option<&'a ::std::string::String>,
+            note: ::std::option::Option<&'a str>,
         }
-        let webrpc_line = webrpc_stream_line(&WebrpcRet {
-            kind: &kind,
-            state: state.as_ref(),
-            data: &data,
-            opt_data: opt_data.as_ref(),
-            node: &node,
-            opt_node: opt_node.as_ref(),
-            note: note.as_ref(),
-        })?;
+        let webrpc_line = webrpc_stream_line(&WebrpcRet { kind: &kind, state: state.as_ref(), data, opt_data, node, opt_node, note })?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
 
 /// Sends the items of Stream.StreamShapesSuccinct, one JSON line each.
-pub struct StreamStreamShapesSuccinctStream {
+pub struct StreamStreamShapesSuccinctWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl StreamStreamShapesSuccinctStream {
+impl StreamStreamShapesSuccinctWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
     /// the method has returned or the response body is gone.
     pub async fn send(
         &mut self,
-        resp: self::StreamShapesResponse,
+        resp: &self::StreamShapesResponse,
     ) -> ::std::result::Result<(), WebrpcError> {
-        let webrpc_line = webrpc_stream_line(&resp)?;
+        let webrpc_line = webrpc_stream_line(resp)?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
@@ -974,7 +957,7 @@ impl<S: self::Stream> StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = StreamCountdownStream { tx: webrpc_tx };
+                    let webrpc_stream = StreamCountdownWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Stream>::countdown(&webrpc_service, &webrpc_ctx, webrpc_args.from, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -999,7 +982,7 @@ impl<S: self::Stream> StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = StreamWatchStream { tx: webrpc_tx };
+                    let webrpc_stream = StreamWatchWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Stream>::watch(&webrpc_service, &webrpc_ctx, webrpc_req, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -1028,7 +1011,7 @@ impl<S: self::Stream> StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = StreamCountdownFailStream { tx: webrpc_tx };
+                    let webrpc_stream = StreamCountdownFailWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Stream>::countdown_fail(&webrpc_service, &webrpc_ctx, webrpc_args.from, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -1057,7 +1040,7 @@ impl<S: self::Stream> StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = StreamPulseStream { tx: webrpc_tx };
+                    let webrpc_stream = StreamPulseWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Stream>::pulse(&webrpc_service, &webrpc_ctx, webrpc_args.count, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -1080,7 +1063,7 @@ impl<S: self::Stream> StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = StreamFailImmediatelyStream { tx: webrpc_tx };
+                    let webrpc_stream = StreamFailImmediatelyWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Stream>::fail_immediately(&webrpc_service, &webrpc_ctx, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -1103,7 +1086,7 @@ impl<S: self::Stream> StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = StreamNullListStream { tx: webrpc_tx };
+                    let webrpc_stream = StreamNullListWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Stream>::null_list(&webrpc_service, &webrpc_ctx, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -1132,7 +1115,7 @@ impl<S: self::Stream> StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = StreamStreamShapesStream { tx: webrpc_tx };
+                    let webrpc_stream = StreamStreamShapesWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Stream>::stream_shapes(&webrpc_service, &webrpc_ctx, webrpc_args.count, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -1157,7 +1140,7 @@ impl<S: self::Stream> StreamServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = StreamStreamShapesSuccinctStream { tx: webrpc_tx };
+                    let webrpc_stream = StreamStreamShapesSuccinctWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::Stream>::stream_shapes_succinct(&webrpc_service, &webrpc_ctx, webrpc_req, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -1394,7 +1377,7 @@ fn webrpc_stream_response(items: ::futures_channel::mpsc::Receiver<::bytes::Byte
 }
 
 // One item line: the JSON value and a newline.
-fn webrpc_stream_line<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
+fn webrpc_stream_line<T: ::serde::Serialize + ?::std::marker::Sized>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
     let mut line = ::serde_json::to_vec(value).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to marshal json response: {err}")))?;
     line.push(b'\n');
     ::std::result::Result::Ok(::bytes::Bytes::from(line))
@@ -1517,10 +1500,10 @@ impl<T: Transport> StreamClient<T> {
     }
     /// Succinct output (from tests/interop-csharp/csharp.ridl).
     pub async fn watch(
-        &self, req: self::WatchRequest,
+        &self, req: &self::WatchRequest,
     ) -> ::std::result::Result<StreamWatchReader<T::ResponseBody>, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Stream/Watch", &req).await?;
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Stream/Watch", req).await?;
         ::std::result::Result::Ok(StreamWatchReader { inner })
     }
     /// Error mid-stream (from tests/interop-csharp/csharp.ridl).
@@ -1580,10 +1563,10 @@ impl<T: Transport> StreamClient<T> {
     }
     /// Succinct stream shapes: optional, recursive, bytes, enum, required list.
     pub async fn stream_shapes_succinct(
-        &self, req: self::StreamShapesRequest,
+        &self, req: &self::StreamShapesRequest,
     ) -> ::std::result::Result<StreamStreamShapesSuccinctReader<T::ResponseBody>, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Stream/StreamShapesSuccinct", &req).await?;
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Stream/StreamShapesSuccinct", req).await?;
         ::std::result::Result::Ok(StreamStreamShapesSuccinctReader { inner })
     }
 }pub struct StreamCountdownReader<B> {
@@ -1887,7 +1870,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1955,7 +1938,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -2121,7 +2104,7 @@ where
     }
 }
 
-async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

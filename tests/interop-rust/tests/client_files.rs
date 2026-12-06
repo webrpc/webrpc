@@ -202,7 +202,7 @@ async fn upload_direct_exact_multipart_bytes_and_escaping() {
 
     let ok = client
         .upload_direct(
-            "doc".into(),
+            "doc",
             api::WebrpcFile {
                 name: Some(r#"a"b\c.txt"#.into()),
                 content_type: Some("text/plain".into()),
@@ -237,7 +237,7 @@ async fn upload_filename_and_content_type_fallback() {
 
     client
         .upload_direct(
-            "x".into(),
+            "x",
             api::WebrpcFile {
                 name: None,
                 content_type: None,
@@ -409,7 +409,7 @@ async fn upload_rejects_cr_lf_nul_before_sending() {
             api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap.clone()));
         let err = client
             .upload_direct(
-                "x".into(),
+                "x",
                 api::WebrpcFile {
                     name: name.map(str::to_owned),
                     content_type: ct.map(str::to_owned),
@@ -439,7 +439,7 @@ async fn upload_streamed_body_and_midstream_failure() {
     ])));
     client
         .upload_direct(
-            "stream".into(),
+            "stream",
             api::WebrpcFile {
                 name: Some("s.bin".into()),
                 content_type: None,
@@ -465,7 +465,7 @@ async fn upload_streamed_body_and_midstream_failure() {
     ])));
     let err = client
         .upload_direct(
-            "fail".into(),
+            "fail",
             api::WebrpcFile {
                 name: Some("f.bin".into()),
                 content_type: None,
@@ -503,7 +503,7 @@ async fn download_content_disposition_forms_missing_header_and_error() {
         ],
     );
     let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
-    let file = client.download("x".into()).await.unwrap();
+    let file = client.download("x").await.unwrap();
     assert_eq!(file.name.as_deref(), Some("✓ ok.txt"));
     assert_eq!(
         file.content_type.as_deref(),
@@ -522,7 +522,7 @@ async fn download_content_disposition_forms_missing_header_and_error() {
         "abc",
     );
     let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
-    let file = client.download("x".into()).await.unwrap();
+    let file = client.download("x").await.unwrap();
     assert_eq!(file.name.as_deref(), Some("report.bin"));
 
     // 3. Quoted filename with backslash escapes.
@@ -535,13 +535,13 @@ async fn download_content_disposition_forms_missing_header_and_error() {
         "abc",
     );
     let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
-    let file = client.download("x".into()).await.unwrap();
+    let file = client.download("x").await.unwrap();
     assert_eq!(file.name.as_deref(), Some(r#"a"b\c;d.txt"#));
 
     // 4. Missing Content-Disposition -> None.
     let cap = CaptureTransport::with_response(StatusCode::OK, vec![], "raw");
     let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
-    let file = client.download("x".into()).await.unwrap();
+    let file = client.download("x").await.unwrap();
     assert_eq!(file.name, None);
     assert_eq!(file.size, None);
     assert_eq!(file.body.bytes().await.unwrap().as_ref(), b"raw");
@@ -560,7 +560,7 @@ async fn download_content_disposition_forms_missing_header_and_error() {
             "raw",
         );
         let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
-        let file = client.download("x".into()).await.unwrap();
+        let file = client.download("x").await.unwrap();
         assert_eq!(file.name, None, "header {bad:?} must give None");
     }
 
@@ -574,7 +574,7 @@ async fn download_content_disposition_forms_missing_header_and_error() {
         "raw",
     );
     let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
-    let file = client.download("x".into()).await.unwrap();
+    let file = client.download("x").await.unwrap();
     assert_eq!(file.name.as_deref(), Some("fallback.txt"));
 
     // 6. Non-2xx error status decoded as WebrpcError with source().
@@ -594,7 +594,7 @@ async fn download_content_disposition_forms_missing_header_and_error() {
         err_json.to_string(),
     );
     let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
-    let err = client.download("x".into()).await.unwrap_err();
+    let err = client.download("x").await.unwrap_err();
     assert!(err.is(&api::WebrpcError::WEBRPC_BAD_REQUEST));
     assert_eq!(err.cause.as_deref(), Some("missing file"));
     assert_eq!(
@@ -616,7 +616,7 @@ async fn optional_download_and_echo_return_some_file() {
     );
     let client = api::ClientFilesClient::new("http://127.0.0.1:9996", SharedTransport(cap));
     let file = client
-        .download_opt("empty".into())
+        .download_opt("empty")
         .await
         .unwrap()
         .expect("optional download returns Some");
@@ -758,7 +758,7 @@ async fn malformed_base_url_escape_fails_file_calls_before_transport() {
 
     let err = client
         .upload_direct(
-            "a.txt".into(),
+            "a.txt",
             api::WebrpcFile {
                 name: Some("a.txt".into()),
                 content_type: None,
@@ -779,7 +779,7 @@ async fn malformed_base_url_escape_fails_file_calls_before_transport() {
     );
 
     let err = client
-        .download("a.txt".into())
+        .download("a.txt")
         .await
         .expect_err("download with malformed base URL must fail");
     assert!(err.is(&api::WebrpcError::WEBRPC_REQUEST_FAILED));

@@ -462,7 +462,7 @@ async fn empty_enum_strings_in_stream_items_are_the_first_member() {
     )]);
     let client = api::StreamClient::new("http://stream.test", transport);
     let mut reader = client
-        .stream_shapes_succinct(api::StreamShapesRequest { count: 1 })
+        .stream_shapes_succinct(&api::StreamShapesRequest { count: 1 })
         .await
         .expect("open");
     let item = reader.next().await.unwrap().unwrap();
@@ -477,7 +477,7 @@ async fn succinct_null_item_and_zero_output_stream_contract() {
     let transport = ScriptTransport::ok(vec![data("null\n"), data("{\"key\":\"k\",\"seq\":7}\n")]);
     let client = api::StreamClient::new("http://stream.test", transport);
     let mut reader = client
-        .watch(api::WatchRequest {
+        .watch(&api::WatchRequest {
             key: "k".into(),
             count: 2,
         })
@@ -725,7 +725,7 @@ async fn large_fragmented_and_coalesced_streams_are_linear() {
     let transport = ScriptTransport::ok(chunks);
     let client = api::StreamClient::new("http://stream.test", transport);
     let mut reader = client
-        .watch(api::WatchRequest {
+        .watch(&api::WatchRequest {
             key: "big".into(),
             count: 1,
         })
@@ -744,7 +744,7 @@ async fn large_fragmented_and_coalesced_streams_are_linear() {
     let transport = ScriptTransport::ok(vec![ScriptItem::Data(Bytes::from(coalesced))]);
     let client = api::StreamClient::new("http://stream.test", transport);
     let mut reader = client
-        .watch(api::WatchRequest {
+        .watch(&api::WatchRequest {
             key: "c".into(),
             count: 5000,
         })

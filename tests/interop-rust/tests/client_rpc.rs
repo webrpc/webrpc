@@ -348,7 +348,7 @@ async fn base_url_path_is_cleaned_like_go_join_path() {
         let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "null"));
         let client = api::TestApiRestClient::new(base, SharedCapture(cap.clone()));
         client
-            .get_item(api::GetItemRequest {
+            .get_item(&api::GetItemRequest {
                 id: 7,
                 ..Default::default()
             })
@@ -476,7 +476,7 @@ async fn succinct_null_response_decodes_to_default() {
         CaptureTransport::ok(StatusCode::OK, "null"),
     );
     let resp = client
-        .echo_succinct(wire_api::EchoRequest::default())
+        .echo_succinct(&wire_api::EchoRequest::default())
         .await
         .expect("succinct null response should decode to default");
     assert_eq!(resp, wire_api::EchoResponse::default());

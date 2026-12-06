@@ -189,7 +189,7 @@ async fn run_client(url: &str) -> Result<(), String> {
 
     // 4. Optional file argument: present and absent.
     let (note, file) = client
-        .upload_optional("with".into(), Some(make_file("f.bin", b"hello")))
+        .upload_optional("with", Some(make_file("f.bin", b"hello")))
         .await
         .map_err(|e| format!("UploadOptional(present): {e}"))?;
     if note != "with" {
@@ -199,7 +199,7 @@ async fn run_client(url: &str) -> Result<(), String> {
     expect_echo("UploadOptional(present).file", &file, "f.bin", b"hello")?;
 
     let (note, file) = client
-        .upload_optional("without".into(), None)
+        .upload_optional("without", None)
         .await
         .map_err(|e| format!("UploadOptional(absent): {e}"))?;
     if note != "without" || file.is_some() {

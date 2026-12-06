@@ -9,7 +9,7 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- else if eq (printf "%v" $rt) "timestamp" -}}
 {{.Expr}}.to_rfc3339_opts(::chrono::SecondsFormat::AutoSi, true)
 {{- else if eq (printf "%v" $rt) "string" -}}
-::std::string::String::from({{.Expr}}.as_str())
+::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&{{.Expr}}))
 {{- else -}}
 ::std::string::ToString::to_string(&{{.Expr}})
 {{- end -}}
@@ -55,7 +55,10 @@ webrpc_rest_format_enum(&{{.Expr}})?
     {{- /* An argument binds to the URL by its name, as in Go; in the body its key is its json name. */ -}}
     {{- $aw := dict -}}
     {{- template "rustWireName" (dict "Field" $in "Out" $aw) -}}
-    {{- $reqFields = append $reqFields (dict "Wire" $in.Name "Json" (get $aw "v") "Ident" (get $aident "v") "Expr" (get $aident "v") "Type" $in.Type "Optional" $in.Optional "Recursive" false) -}}
+    {{- /* The method takes the argument as rustByRef says. */ -}}
+    {{- $o := dict -}}
+    {{- template "rustByRef" (dict "Arg" $in "Out" $o) -}}
+    {{- $reqFields = append $reqFields (dict "Wire" $in.Name "Json" (get $aw "v") "Ident" (get $aident "v") "Expr" (get $aident "v") "Type" $in.Type "Optional" $in.Optional "Recursive" false "Arg" $in "Borrowed" (get $o "v")) -}}
   {{- end -}}
 {{- end -}}
 {{- /* Index request fields by wire name for path expansion, and detect serializable body fields. */ -}}
@@ -75,7 +78,9 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- range $_, $f := $reqFields -}}
 {{- if and (ne $f.Wire "-") (ne $f.Json "-") (not (exists $inPath $f.Wire))}}
             #[serde(rename = {{template "rustStr" $f.Json}}{{if $f.Optional}}, skip_serializing_if = "::std::option::Option::is_none"{{end}})]
-{{- if $f.Recursive}}
+{{- if $f.Borrowed}}
+            {{$f.Ident}}: {{template "rustRefParam" (dict "Arg" $f.Arg "Lt" "'a " "Own" "&'a ")}},
+{{- else if $f.Recursive}}
             {{$f.Ident}}: &'a ::std::option::Option<::std::boxed::Box<{{template "rustType" (dict "Type" $f.Type)}}>>,
 {{- else if $f.Optional}}
             {{$f.Ident}}: ::std::option::Option<&'a {{template "rustType" (dict "Type" $f.Type)}}>,
@@ -172,7 +177,7 @@ webrpc_rest_format_enum(&{{.Expr}})?
         let webrpc_req_body = ::serde_json::to_vec(&WebrpcRestBody {
 {{- range $_, $f := $reqFields -}}
 {{- if and (ne $f.Wire "-") (ne $f.Json "-") (not (exists $inPath $f.Wire))}}
-            {{$f.Ident}}: {{if and $f.Optional (not $f.Recursive)}}{{$f.Expr}}.as_ref(){{else}}&{{$f.Expr}}{{end}},
+            {{if $f.Borrowed}}{{$f.Ident}}{{else}}{{$f.Ident}}: {{if and $f.Optional (not $f.Recursive)}}{{$f.Expr}}.as_ref(){{else}}&{{$f.Expr}}{{end}}{{end}},
 {{- end -}}
 {{- end}}
         })

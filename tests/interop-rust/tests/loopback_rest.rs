@@ -249,7 +249,7 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
 
     // 1. POST /rpc/items -> 201 Created
     let created = client
-        .create_item(CreateItemRequest {
+        .create_item(&CreateItemRequest {
             item: Item {
                 id: 7,
                 name: "alice".into(),
@@ -263,7 +263,7 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
 
     // 2. GET /rpc/items/{id}?details=true -> 200 OK
     let got = client
-        .get_item(GetItemRequest {
+        .get_item(&GetItemRequest {
             id: 7,
             details: Some(true),
         })
@@ -274,7 +274,7 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
 
     // 3. GET /rpc/items?tags=a&tags=b&limit=5 (q omitted) -> 200 OK
     let list = client
-        .list_items(ListItemsRequest {
+        .list_items(&ListItemsRequest {
             q: None,
             tags: vec!["a".into(), "b".into()],
             limit: 5,
@@ -291,16 +291,13 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
     );
 
     // 4. PUT /rpc/items/{id} -> 200 OK
-    let updated = client
-        .update_item(7, "bob".into())
-        .await
-        .expect("UpdateItem");
+    let updated = client.update_item(7, "bob").await.expect("UpdateItem");
     assert_eq!(transport.take_status(), StatusCode::OK);
     assert_eq!(updated.name, "bob");
 
     // 5. PATCH /rpc/items/{id} with Some and None -> 200 OK
     let patched = client
-        .patch_item(7, Some("carol".into()))
+        .patch_item(7, Some("carol"))
         .await
         .expect("PatchItem(Some)");
     assert_eq!(transport.take_status(), StatusCode::OK);
@@ -311,10 +308,7 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
     assert_eq!(patched.name, "carol");
 
     // 6. QUERY /rpc/items/search -> 200 OK
-    let found = client
-        .query_items("carol".into())
-        .await
-        .expect("QueryItems");
+    let found = client.query_items("carol").await.expect("QueryItems");
     assert_eq!(transport.take_status(), StatusCode::OK);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].name, "carol");
@@ -323,13 +317,13 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
     let ts: DateTime<Utc> = "2026-09-03T12:30:15Z".parse().unwrap();
     let echo = client
         .echo_params(
-            "hello world/&?=".into(),
+            "hello world/&?=",
             -42,
             true,
             1.5,
             ts,
             Status::NotAvailable,
-            vec!["x y".into(), "z".into()],
+            &["x y".to_owned(), "z".to_owned()],
             None,
         )
         .await
@@ -342,14 +336,14 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
 
     let echo_opt = client
         .echo_params(
-            "plain".into(),
+            "plain",
             1,
             false,
             0.25,
             ts,
             Status::Available,
-            vec![],
-            Some("yes".into()),
+            &[],
+            Some("yes"),
         )
         .await
         .expect("EchoParams(Some)");
@@ -400,7 +394,7 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
     assert_eq!(raw_lookup_json["item"]["name"], "carol");
 
     // 12. Canonical GET /rpc/items/find?q=...
-    let found = client.find_items("carol".into()).await.expect("FindItems");
+    let found = client.find_items("carol").await.expect("FindItems");
     assert_eq!(transport.take_status(), StatusCode::OK);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].name, "carol");
@@ -429,7 +423,7 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
 
     // 13. PUT /rpc/items (200|201): 201 on create, 200 on update
     let upserted = client
-        .upsert_item(Item {
+        .upsert_item(&Item {
             id: 10,
             name: "zoe".into(),
         })
@@ -439,7 +433,7 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
     assert_eq!(upserted.name, "zoe");
 
     let upserted = client
-        .upsert_item(Item {
+        .upsert_item(&Item {
             id: 10,
             name: "zoe-2".into(),
         })
@@ -457,7 +451,7 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
 
     // Missing item returns UNEXPECTED_VALUE with restored cause/source.
     let err = client
-        .get_item(GetItemRequest {
+        .get_item(&GetItemRequest {
             id: 7,
             details: None,
         })

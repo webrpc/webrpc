@@ -1645,13 +1645,13 @@ impl<T: Transport> FilesClient<T> {
         ::std::result::Result::Ok((webrpc_ret.tag, webrpc_ret.doc))
     }
     pub async fn upload_optional(
-        &self, note: ::std::string::String, data: ::std::option::Option<WebrpcFile>,
+        &self, note: &str, data: ::std::option::Option<WebrpcFile>,
     ) -> ::std::result::Result<(::std::string::String, ::std::option::Option<self::FileEcho>), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "note")]
-            note: &'a ::std::string::String,
+            note: &'a str,
             #[serde(rename = "data", skip_serializing_if = "::std::option::Option::is_none")]
             data: ::std::option::Option<&'a WebrpcFile>,
         }
@@ -1662,7 +1662,7 @@ impl<T: Transport> FilesClient<T> {
             #[serde(rename = "file", default)]
             file: ::std::option::Option<self::FileEcho>,
         }
-        let webrpc_json = ::serde_json::to_vec(&WebrpcArgs { note: &note, data: data.as_ref() })
+        let webrpc_json = ::serde_json::to_vec(&WebrpcArgs { note, data: data.as_ref() })
             .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let mut webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)> = ::std::vec::Vec::with_capacity(1);
         webrpc_parts.extend(data.map(|webrpc_f| ("data", webrpc_f)));
@@ -1821,7 +1821,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1889,7 +1889,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

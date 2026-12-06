@@ -343,7 +343,7 @@ where
     }
 }
 
-async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_download<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

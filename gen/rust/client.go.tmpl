@@ -145,11 +145,17 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- $isRoute := MethodHasRoute $method}}
 {{- $isUpload := MethodHasFileUpload $method}}
 {{- $isDownload := MethodHasFileDownload $method}}
+{{- /* The succinct argument, as the transport helpers take it. */}}
+{{- $req := "&req"}}
+{{- if and $method.Succinct $method.Inputs}}
+{{- $o := dict}}{{template "rustByRef" (dict "Arg" (index $method.Inputs 0) "Out" $o)}}
+{{- if get $o "v"}}{{$req = "req"}}{{end}}
+{{- end}}
 
 {{- template "rustDoc" (dict "Comments" $method.Comments "Indent" "    ")}}
 {{- template "rustDeprecated" (dict "Method" $method "Indent" "    ")}}
     pub async fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(
-        &self{{template "rustParams" $method}},
+        &self{{template "rustClientParams" $method}},
     ) -> ::std::result::Result<{{if $method.StreamOutput}}{{$service.Name}}{{$method.Name}}Reader<T::ResponseBody>{{else}}{{template "rustReturnType" $method}}{{end}}, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
 {{- if $method.StreamOutput}}
@@ -157,16 +163,16 @@ impl<T: Transport> {{$service.Name}}Client<T> {
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
 {{- range $_, $in := $method.Inputs}}
-{{- template "rustArgField" (dict "Arg" $in "Mode" "ser" "Indent" "            ")}}
+{{- template "rustArgField" (dict "Arg" $in "Mode" "ser" "Borrow" true "Indent" "            ")}}
 {{- end}}
         }
 {{- end}}
 {{- if eq (len $method.Inputs) 0}}
         let inner = webrpc_call_stream(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
 {{- else if $method.Succinct}}
-        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &req).await?;
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, {{$req}}).await?;
 {{- else}}
-        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: {{if $in.Optional}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}.as_ref(){{else}}&{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}}{{end}} }).await?;
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} }).await?;
 {{- end}}
         ::std::result::Result::Ok({{$service.Name}}{{$method.Name}}Reader { inner })
 {{- else if $isRoute}}
@@ -176,7 +182,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
 {{- range $_, $in := $method.Inputs}}
-{{- template "rustArgField" (dict "Arg" $in "Mode" "ser" "Indent" "            ")}}
+{{- template "rustArgField" (dict "Arg" $in "Mode" "ser" "Borrow" true "Indent" "            ")}}
 {{- end}}
         }
 {{- end}}
@@ -190,9 +196,9 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- end}}
 {{- if $isUpload}}
 {{- if $method.Succinct}}
-        let webrpc_json = ::serde_json::to_vec(&req).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
+        let webrpc_json = ::serde_json::to_vec({{$req}}).map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
 {{- else}}
-        let webrpc_json = ::serde_json::to_vec(&WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: {{if $in.Optional}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}.as_ref(){{else}}&{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}}{{end}} })
+        let webrpc_json = ::serde_json::to_vec(&WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} })
             .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
 {{- end}}
         let mut webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)> = ::std::vec::Vec::with_capacity({{len (MethodFileParts $method)}});
@@ -223,26 +229,26 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- if eq (len $method.Inputs) 0}}
         webrpc_call_download(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
 {{- else if $method.Succinct}}
-        webrpc_call_download(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &req).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
+        webrpc_call_download(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, {{$req}}).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
 {{- else}}
-        webrpc_call_download(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: {{if $in.Optional}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}.as_ref(){{else}}&{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}}{{end}} }).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
+        webrpc_call_download(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} }).await{{if and $out0.Optional (not $method.Succinct)}}.map(::std::option::Option::Some){{end}}
 {{- end}}
 {{- else if eq (len $method.Outputs) 0}}
 {{- if eq (len $method.Inputs) 0}}
         webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), false).await?;
 {{- else if $method.Succinct}}
-        webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &req, false).await?;
+        webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, {{$req}}, false).await?;
 {{- else}}
-        webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: {{if $in.Optional}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}.as_ref(){{else}}&{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}}{{end}} }, false).await?;
+        webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} }, false).await?;
 {{- end}}
         ::std::result::Result::Ok(())
 {{- else}}
 {{- if eq (len $method.Inputs) 0}}
         let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), true).await?;
 {{- else if $method.Succinct}}
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &req, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, {{$req}}, true).await?;
 {{- else}}
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}: {{if $in.Optional}}{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}.as_ref(){{else}}&{{template "rustIdent" (dict "Name" $in.Name "Kind" "arg")}}{{end}}{{end}} }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, {{template "rustStr" $path}}, &WebrpcArgs { {{template "rustRefArgs" (dict "Args" $method.Inputs)}} }, true).await?;
 {{- end}}
 {{- if $method.Succinct}}
 {{- $out0 := index $method.Outputs 0}}
@@ -393,7 +399,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -463,7 +469,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

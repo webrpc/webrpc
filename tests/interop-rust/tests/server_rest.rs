@@ -355,7 +355,7 @@ async fn loopback_every_shape() {
         opt_at: None,
         wire: "renamed".into(),
     };
-    assert_eq!(rust.get_scalars(scalars.clone()).await.unwrap(), scalars);
+    assert_eq!(rust.get_scalars(&scalars).await.unwrap(), scalars);
 
     assert_eq!(
         rust.get_path(
@@ -390,12 +390,12 @@ async fn loopback_every_shape() {
     );
     let got = rust
         .get_lists(
-            lists.0.clone(),
-            lists.1.clone(),
-            lists.2.clone(),
-            lists.3.clone(),
-            lists.4.clone(),
-            lists.5.clone(),
+            &lists.0,
+            &lists.1,
+            lists.2.as_deref(),
+            &lists.3,
+            lists.4.as_ref(),
+            lists.5.as_deref(),
         )
         .await
         .unwrap();
@@ -403,11 +403,11 @@ async fn loopback_every_shape() {
     // Empty lists send no keys: a required one is empty, an optional one None.
     let got = rust
         .get_lists(
-            vec![],
-            vec![],
-            Some(vec![]),
-            client::Base64Bytes::default(),
-            Some(client::Base64Bytes::default()),
+            &[],
+            &[],
+            Some(&[]),
+            &client::Base64Bytes::default(),
+            Some(&client::Base64Bytes::default()),
             None,
         )
         .await
@@ -443,7 +443,7 @@ async fn loopback_every_shape() {
         r#type: "keyword".into(),
         skipped: "not sent".into(),
     };
-    let got = rust.post_shapes(shapes.clone()).await.unwrap();
+    let got = rust.post_shapes(&shapes).await.unwrap();
     assert_eq!(
         got,
         client::Shapes {
@@ -452,7 +452,7 @@ async fn loopback_every_shape() {
         }
     );
 
-    assert_eq!(rust.put_node(client_node()).await.unwrap(), client_node());
+    assert_eq!(rust.put_node(&client_node()).await.unwrap(), client_node());
 
     let hidden = client::Hidden {
         id: 3,
@@ -460,14 +460,14 @@ async fn loopback_every_shape() {
         secret: "client only".into(),
     };
     assert_eq!(
-        rust.post_hidden(hidden).await.unwrap(),
+        rust.post_hidden(&hidden).await.unwrap(),
         client::Hidden {
             id: 3,
             name: "n".into(),
             secret: String::new(),
         }
     );
-    rust.get_hidden_only(client::HiddenOnly {
+    rust.get_hidden_only(&client::HiddenOnly {
         secret: "client only".into(),
     })
     .await
@@ -488,23 +488,21 @@ async fn loopback_every_shape() {
     rust.reset_content().await.unwrap();
 
     assert_eq!(
-        rust.create("accepted".into(), Some(client_node()))
-            .await
-            .unwrap(),
+        rust.create("accepted", Some(&client_node())).await.unwrap(),
         (8, Some(client_node()))
     );
     assert_eq!(
-        rust.update(4, "four".into(), Some(-4)).await.unwrap(),
+        rust.update(4, "four", Some(-4)).await.unwrap(),
         (4, "four".into(), Some(-4))
     );
     assert_eq!(rust.get_item(5, Some(true)).await.unwrap(), (5, Some(true)));
     assert_eq!(rust.get_item(5, None).await.unwrap(), (5, None));
     assert_eq!(
-        rust.search("q q".into(), Some(3)).await.unwrap(),
+        rust.search("q q", Some(3)).await.unwrap(),
         ("q q".into(), Some(3))
     );
     assert_eq!(
-        rust.keywords("a/b".into(), "%2F".into()).await.unwrap(),
+        rust.keywords("a/b", "%2F").await.unwrap(),
         ("a/b".into(), "%2F".into())
     );
     let err = rust.panic().await.unwrap_err();

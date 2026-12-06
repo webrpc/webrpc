@@ -131,7 +131,7 @@
   {{- $gen := list (printf "%sServer" $service.Name) (printf "%sClient" $service.Name) -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if $method.StreamOutput -}}
-      {{- $gen = append $gen (printf "%s%sStream" $service.Name $method.Name) -}}
+      {{- $gen = append $gen (printf "%s%sWriter" $service.Name $method.Name) -}}
       {{- $gen = append $gen (printf "%s%sReader" $service.Name $method.Name) -}}
     {{- end -}}
   {{- end -}}

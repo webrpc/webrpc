@@ -2070,21 +2070,21 @@ impl<T: Transport> ExampleClient<T> {
     }
     #[deprecated(note = "Use GetUserV2 instead.")]
     pub async fn get_user(
-        &self, req: self::GetUserRequest,
+        &self, req: &self::GetUserRequest,
     ) -> ::std::result::Result<self::GetUserResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/v1/Example/GetUser", &req, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/v1/Example/GetUser", req, true).await?;
         webrpc_from_json::<::std::option::Option<self::GetUserResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn get_user_v2(
-        &self, req: self::GetUserRequest,
+        &self, req: &self::GetUserRequest,
     ) -> ::std::result::Result<self::GetUserResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/v1/Example/GetUserV2", &req, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/v1/Example/GetUserV2", req, true).await?;
         webrpc_from_json::<::std::option::Option<self::GetUserResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn find_user(
-        &self, s: self::SearchFilter,
+        &self, s: &self::SearchFilter,
     ) -> ::std::result::Result<(::std::string::String, self::User), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -2099,7 +2099,7 @@ impl<T: Transport> ExampleClient<T> {
             #[serde(rename = "user", deserialize_with = "webrpc_null_as_default")]
             user: self::User,
         }
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/v1/Example/FindUser", &WebrpcArgs { s: &s }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/v1/Example/FindUser", &WebrpcArgs { s }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.name, webrpc_ret.user))
     }
@@ -2145,10 +2145,10 @@ impl<T: Transport> ExampleClient<T> {
         webrpc_from_json::<::std::option::Option<self::UploadAvatarResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn download_avatar(
-        &self, req: self::DownloadAvatarRequest,
+        &self, req: &self::DownloadAvatarRequest,
     ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        webrpc_call_download(&self.transport, webrpc_base_url, "/v1/Example/DownloadAvatar", &req).await
+        webrpc_call_download(&self.transport, webrpc_base_url, "/v1/Example/DownloadAvatar", req).await
     }
 }
 
@@ -2277,7 +2277,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -2345,7 +2345,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -2613,7 +2613,7 @@ where
     }
 }
 
-async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_download<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

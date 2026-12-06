@@ -598,24 +598,24 @@ impl ::http_body::Body for ResponseBody {
 }
 pub trait EnumMapShapes: ::std::marker::Send + ::std::marker::Sync + 'static {
     fn lists(&self, ctx: &RequestContext, req: ::std::vec::Vec<::std::collections::BTreeMap<self::Color, u32>>) -> impl ::std::future::Future<Output = ::std::result::Result<::std::vec::Vec<::std::collections::BTreeMap<self::Level, u32>>, WebrpcError>> + ::std::marker::Send;
-    fn list_items(&self, ctx: &RequestContext, stream: EnumMapShapesListItemsStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn list_items(&self, ctx: &RequestContext, stream: EnumMapShapesListItemsWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
 }
 
 /// Sends the items of EnumMapShapes.ListItems, one JSON line each.
-pub struct EnumMapShapesListItemsStream {
+pub struct EnumMapShapesListItemsWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl EnumMapShapesListItemsStream {
+impl EnumMapShapesListItemsWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
     /// the method has returned or the response body is gone.
     pub async fn send(
         &mut self,
-        resp: ::std::vec::Vec<::std::collections::BTreeMap<self::Color, u32>>,
+        resp: &[::std::collections::BTreeMap<self::Color, u32>],
     ) -> ::std::result::Result<(), WebrpcError> {
-        let webrpc_line = webrpc_stream_line(&resp)?;
+        let webrpc_line = webrpc_stream_line(resp)?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
@@ -676,7 +676,7 @@ impl<S: self::EnumMapShapes> EnumMapShapesServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = EnumMapShapesListItemsStream { tx: webrpc_tx };
+                    let webrpc_stream = EnumMapShapesListItemsWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::EnumMapShapes>::list_items(&webrpc_service, &webrpc_ctx, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -913,7 +913,7 @@ fn webrpc_stream_response(items: ::futures_channel::mpsc::Receiver<::bytes::Byte
 }
 
 // One item line: the JSON value and a newline.
-fn webrpc_stream_line<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
+fn webrpc_stream_line<T: ::serde::Serialize + ?::std::marker::Sized>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
     let mut line = ::serde_json::to_vec(value).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to marshal json response: {err}")))?;
     line.push(b'\n');
     ::std::result::Result::Ok(::bytes::Bytes::from(line))
@@ -1011,10 +1011,10 @@ impl<T: Transport> EnumMapShapesClient<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn lists(
-        &self, req: ::std::vec::Vec<::std::collections::BTreeMap<self::Color, u32>>,
+        &self, req: &[::std::collections::BTreeMap<self::Color, u32>],
     ) -> ::std::result::Result<::std::vec::Vec<::std::collections::BTreeMap<self::Level, u32>>, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/EnumMapShapes/Lists", &req, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/EnumMapShapes/Lists", req, true).await?;
         webrpc_from_json::<::std::option::Option<WebrpcShaped<::std::vec::Vec<::std::collections::BTreeMap<self::Level, u32>>, WebrpcVecOf<WebrpcEnumMapOf<self::Level, WebrpcPlain<u32>>>>>>(&webrpc_body).map(|webrpc_v| webrpc_v.unwrap_or_default().0)
     }
     pub async fn list_items(
@@ -1168,7 +1168,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1236,7 +1236,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1402,7 +1402,7 @@ where
     }
 }
 
-async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

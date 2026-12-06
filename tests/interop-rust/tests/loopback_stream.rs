@@ -19,10 +19,10 @@ mod dr2;
 
 use api::{
     Base64Bytes, KeepAlive, RequestContext, ServerOptions, Stream, StreamClient,
-    StreamCountdownFailStream, StreamCountdownStream, StreamFailImmediatelyStream, StreamKind,
-    StreamNode, StreamNullListStream, StreamPulseStream, StreamServer, StreamShapesRequest,
-    StreamShapesResponse, StreamState, StreamStreamShapesStream, StreamStreamShapesSuccinctStream,
-    StreamWatchStream, WatchRequest, WatchResponse, WebrpcError,
+    StreamCountdownFailWriter, StreamCountdownWriter, StreamFailImmediatelyWriter, StreamKind,
+    StreamNode, StreamNullListWriter, StreamPulseWriter, StreamServer, StreamShapesRequest,
+    StreamShapesResponse, StreamState, StreamStreamShapesSuccinctWriter, StreamStreamShapesWriter,
+    StreamWatchWriter, WatchRequest, WatchResponse, WebrpcError,
 };
 
 fn countdown_at(n: u32) -> DateTime<Utc> {
@@ -92,7 +92,7 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         from: u32,
-        mut stream: StreamCountdownStream,
+        mut stream: StreamCountdownWriter,
     ) -> Result<(), WebrpcError> {
         for n in (1..=from).rev() {
             stream.send(n, countdown_at(n)).await?;
@@ -104,7 +104,7 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         req: WatchRequest,
-        mut stream: StreamWatchStream,
+        mut stream: StreamWatchWriter,
     ) -> Result<(), WebrpcError> {
         let _guard = (req.key == "drop").then(|| DropGuard(Arc::clone(&self.dropped)));
         for seq in 1..=req.count {
@@ -112,7 +112,7 @@ impl Stream for StreamService {
                 tokio::time::sleep(Duration::from_millis(60)).await;
             }
             stream
-                .send(WatchResponse {
+                .send(&WatchResponse {
                     key: req.key.clone(),
                     seq,
                 })
@@ -131,7 +131,7 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         from: u32,
-        mut stream: StreamCountdownFailStream,
+        mut stream: StreamCountdownFailWriter,
     ) -> Result<(), WebrpcError> {
         stream.send(from).await?;
         Err(WebrpcError::COUNTDOWN_FAILED.with_cause(format!("failed after {from}")))
@@ -141,7 +141,7 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         count: u32,
-        mut stream: StreamPulseStream,
+        mut stream: StreamPulseWriter,
     ) -> Result<(), WebrpcError> {
         if count == PANIC_PULSE {
             stream.send().await?;
@@ -156,7 +156,7 @@ impl Stream for StreamService {
     async fn fail_immediately(
         &self,
         _ctx: &RequestContext,
-        _stream: StreamFailImmediatelyStream,
+        _stream: StreamFailImmediatelyWriter,
     ) -> Result<(), WebrpcError> {
         Err(WebrpcError::IMMEDIATE_FAIL.with_cause("failed before first item"))
     }
@@ -164,17 +164,17 @@ impl Stream for StreamService {
     async fn null_list(
         &self,
         _ctx: &RequestContext,
-        mut stream: StreamNullListStream,
+        mut stream: StreamNullListWriter,
     ) -> Result<(), WebrpcError> {
-        stream.send(vec![]).await?;
-        stream.send(vec!["a".into(), "b".into()]).await
+        stream.send(&[]).await?;
+        stream.send(&["a".to_owned(), "b".to_owned()]).await
     }
 
     async fn stream_shapes(
         &self,
         _ctx: &RequestContext,
         count: u32,
-        mut stream: StreamStreamShapesStream,
+        mut stream: StreamStreamShapesWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..count {
             let item = shape_item(i);
@@ -182,11 +182,11 @@ impl Stream for StreamService {
                 .send(
                     item.kind,
                     item.state,
-                    item.data,
-                    item.opt_data,
-                    item.node,
-                    item.opt_node,
-                    item.note,
+                    &item.data,
+                    item.opt_data.as_ref(),
+                    &item.node,
+                    item.opt_node.as_ref(),
+                    item.note.as_deref(),
                 )
                 .await?;
         }
@@ -197,10 +197,10 @@ impl Stream for StreamService {
         &self,
         _ctx: &RequestContext,
         req: StreamShapesRequest,
-        mut stream: StreamStreamShapesSuccinctStream,
+        mut stream: StreamStreamShapesSuccinctWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..req.count {
-            stream.send(shape_item(i)).await?;
+            stream.send(&shape_item(i)).await?;
         }
         Ok(())
     }
@@ -265,7 +265,7 @@ async fn every_method<T: api::Transport>(client: &StreamClient<T>) {
 
     // Watch: succinct.
     let mut stream = client
-        .watch(WatchRequest {
+        .watch(&WatchRequest {
             key: "alpha".into(),
             count: 2,
         })
@@ -334,7 +334,7 @@ async fn every_method<T: api::Transport>(client: &StreamClient<T>) {
 
     // StreamShapesSuccinct: the whole struct comes back as sent.
     let mut stream = client
-        .stream_shapes_succinct(StreamShapesRequest { count: 2 })
+        .stream_shapes_succinct(&StreamShapesRequest { count: 2 })
         .await
         .unwrap();
     for i in 0..2 {
@@ -364,7 +364,7 @@ async fn in_process_send_waits_for_next() {
         },
     );
     let mut stream = client
-        .watch(WatchRequest {
+        .watch(&WatchRequest {
             key: "count".into(),
             count: 3,
         })
@@ -389,7 +389,7 @@ async fn over_tcp_with_keep_alive() {
     every_method(&client).await;
 
     let mut stream = client
-        .watch(WatchRequest {
+        .watch(&WatchRequest {
             key: "slow".into(),
             count: 3,
         })
@@ -408,7 +408,7 @@ async fn dropping_the_reader_drops_the_method() {
     let addr = serve(StreamServer::new(service)).await;
     let client = StreamClient::new(format!("http://{addr}"), reqwest::Client::new());
     let mut stream = client
-        .watch(WatchRequest {
+        .watch(&WatchRequest {
             key: "drop".into(),
             count: 1,
         })
@@ -437,7 +437,7 @@ impl dr2::Dr2Stream for Dr2Service {
     async fn scalar_stream(
         &self,
         _ctx: &dr2::RequestContext,
-        mut stream: dr2::Dr2StreamScalarStreamStream,
+        mut stream: dr2::Dr2StreamScalarStreamWriter,
     ) -> Result<(), dr2::WebrpcError> {
         for val in [42, 0, -7, i64::MAX] {
             stream.send(val).await?;
@@ -448,7 +448,7 @@ impl dr2::Dr2Stream for Dr2Service {
     async fn empty_succinct_stream(
         &self,
         _ctx: &dr2::RequestContext,
-        mut stream: dr2::Dr2StreamEmptySuccinctStreamStream,
+        mut stream: dr2::Dr2StreamEmptySuccinctStreamWriter,
     ) -> Result<(), dr2::WebrpcError> {
         stream.send().await?;
         stream.send().await

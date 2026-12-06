@@ -18,10 +18,10 @@ use std::time::Duration;
 
 use api::{
     Base64Bytes, KeepAlive, RequestContext, ResponseBody, ServerOptions, Stream,
-    StreamCountdownFailStream, StreamCountdownStream, StreamFailImmediatelyStream, StreamKind,
-    StreamNode, StreamNullListStream, StreamPulseStream, StreamServer, StreamShapesRequest,
-    StreamShapesResponse, StreamState, StreamStreamShapesStream, StreamStreamShapesSuccinctStream,
-    StreamWatchStream, WatchRequest, WatchResponse, WebrpcError,
+    StreamCountdownFailWriter, StreamCountdownWriter, StreamFailImmediatelyWriter, StreamKind,
+    StreamNode, StreamNullListWriter, StreamPulseWriter, StreamServer, StreamShapesRequest,
+    StreamShapesResponse, StreamState, StreamStreamShapesSuccinctWriter, StreamStreamShapesWriter,
+    StreamWatchWriter, WatchRequest, WatchResponse, WebrpcError,
 };
 use bytes::Bytes;
 use chrono::{TimeZone, Utc};
@@ -56,7 +56,7 @@ struct Service {
     /// Set when the "drop" handler is dropped.
     dropped: Arc<AtomicBool>,
     /// The writer "stash" keeps after it returns.
-    stash: Arc<Mutex<Option<StreamWatchStream>>>,
+    stash: Arc<Mutex<Option<StreamWatchWriter>>>,
 }
 
 fn node(id: u32) -> StreamNode {
@@ -98,7 +98,7 @@ impl Stream for Service {
         &self,
         _ctx: &RequestContext,
         from: u32,
-        mut stream: StreamCountdownStream,
+        mut stream: StreamCountdownWriter,
     ) -> Result<(), WebrpcError> {
         for n in (1..=from).rev() {
             let at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, n).unwrap();
@@ -111,7 +111,7 @@ impl Stream for Service {
         &self,
         ctx: &RequestContext,
         req: WatchRequest,
-        mut stream: StreamWatchStream,
+        mut stream: StreamWatchWriter,
     ) -> Result<(), WebrpcError> {
         let item = |seq| WatchResponse {
             key: req.key.clone(),
@@ -120,22 +120,22 @@ impl Stream for Service {
         match req.key.as_str() {
             "backpressure" => {
                 for seq in 1..=req.count {
-                    stream.send(item(seq)).await?;
+                    stream.send(&item(seq)).await?;
                     self.sent.fetch_add(1, Ordering::SeqCst);
                 }
             }
             "keepalive" => {
-                stream.send(item(1)).await?;
+                stream.send(&item(1)).await?;
                 tokio::time::sleep(Duration::from_millis(130)).await;
-                stream.send(item(2)).await?;
+                stream.send(&item(2)).await?;
             }
             "drop" => {
                 let _guard = DropGuard(Arc::clone(&self.dropped));
-                stream.send(item(1)).await?;
+                stream.send(&item(1)).await?;
                 std::future::pending::<()>().await;
             }
             "stash" => {
-                stream.send(item(1)).await?;
+                stream.send(&item(1)).await?;
                 *self.stash.lock().unwrap() = Some(stream);
             }
             "hook" => {
@@ -148,7 +148,7 @@ impl Stream for Service {
                 let tracker = ctx.extensions().get::<Tracker>().unwrap();
                 let clones = tracker.0.load(Ordering::SeqCst);
                 stream
-                    .send(WatchResponse {
+                    .send(&WatchResponse {
                         key: "ext".into(),
                         seq: u32::try_from(clones).unwrap(),
                     })
@@ -156,11 +156,11 @@ impl Stream for Service {
             }
             "header" => {
                 let value = ctx.headers()["x-test"].to_str().unwrap().to_string();
-                stream.send(WatchResponse { key: value, seq: 0 }).await?;
+                stream.send(&WatchResponse { key: value, seq: 0 }).await?;
             }
             _ => {
                 for seq in 1..=req.count {
-                    stream.send(item(seq)).await?;
+                    stream.send(&item(seq)).await?;
                 }
             }
         }
@@ -171,7 +171,7 @@ impl Stream for Service {
         &self,
         _ctx: &RequestContext,
         from: u32,
-        mut stream: StreamCountdownFailStream,
+        mut stream: StreamCountdownFailWriter,
     ) -> Result<(), WebrpcError> {
         stream.send(from).await?;
         Err(WebrpcError::COUNTDOWN_FAILED.with_cause(format!("failed after {from}")))
@@ -181,7 +181,7 @@ impl Stream for Service {
         &self,
         _ctx: &RequestContext,
         count: u32,
-        mut stream: StreamPulseStream,
+        mut stream: StreamPulseWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..count {
             if i == 2 {
@@ -195,7 +195,7 @@ impl Stream for Service {
     async fn fail_immediately(
         &self,
         _ctx: &RequestContext,
-        _stream: StreamFailImmediatelyStream,
+        _stream: StreamFailImmediatelyWriter,
     ) -> Result<(), WebrpcError> {
         Err(WebrpcError::IMMEDIATE_FAIL.with_cause("failed before first item"))
     }
@@ -203,17 +203,17 @@ impl Stream for Service {
     async fn null_list(
         &self,
         _ctx: &RequestContext,
-        mut stream: StreamNullListStream,
+        mut stream: StreamNullListWriter,
     ) -> Result<(), WebrpcError> {
-        stream.send(vec![]).await?;
-        stream.send(vec!["a".into(), "b".into()]).await
+        stream.send(&[]).await?;
+        stream.send(&["a".to_owned(), "b".to_owned()]).await
     }
 
     async fn stream_shapes(
         &self,
         _ctx: &RequestContext,
         count: u32,
-        mut stream: StreamStreamShapesStream,
+        mut stream: StreamStreamShapesWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..count {
             let item = shape_item(i);
@@ -221,11 +221,11 @@ impl Stream for Service {
                 .send(
                     item.kind,
                     item.state,
-                    item.data,
-                    item.opt_data,
-                    item.node,
-                    item.opt_node,
-                    item.note,
+                    &item.data,
+                    item.opt_data.as_ref(),
+                    &item.node,
+                    item.opt_node.as_ref(),
+                    item.note.as_deref(),
                 )
                 .await?;
         }
@@ -236,10 +236,10 @@ impl Stream for Service {
         &self,
         _ctx: &RequestContext,
         req: StreamShapesRequest,
-        mut stream: StreamStreamShapesSuccinctStream,
+        mut stream: StreamStreamShapesSuccinctWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..req.count {
-            stream.send(shape_item(i)).await?;
+            stream.send(&shape_item(i)).await?;
         }
         Ok(())
     }
@@ -549,7 +549,8 @@ async fn send_after_the_end() {
         ["\n", "{\"key\":\"stash\",\"seq\":1}\n"]
     );
     let mut stream = stash.lock().unwrap().take().unwrap();
-    let mut send = pin!(stream.send(WatchResponse::default()));
+    let item = WatchResponse::default();
+    let mut send = pin!(stream.send(&item));
     let mut cx = Context::from_waker(Waker::noop());
     let Poll::Ready(Err(err)) = send.as_mut().poll(&mut cx) else {
         panic!("send after the end did not fail");
@@ -568,7 +569,8 @@ async fn hook_runs_after_the_writer_closes() {
             move |_ctx: &RequestContext, _err: &WebrpcError| {
                 // A send from the hook, with the writer the method kept.
                 let mut stream = stash.lock().unwrap().take().unwrap();
-                let mut send = pin!(stream.send(WatchResponse::default()));
+                let item = WatchResponse::default();
+                let mut send = pin!(stream.send(&item));
                 let mut cx = Context::from_waker(Waker::noop());
                 *seen.lock().unwrap() = Some(send.as_mut().poll(&mut cx));
             },
@@ -641,7 +643,7 @@ fn marker_traits() {
     fn assert_send_sync_unpin<T: Send + Sync + Unpin>() {}
     assert_send_sync_unpin::<ResponseBody>();
     assert_send_sync_unpin::<StreamServer<Service>>();
-    assert_send_sync_unpin::<StreamWatchStream>();
+    assert_send_sync_unpin::<StreamWatchWriter>();
 }
 
 /// Dr2Stream (dr2-stream-shapes.json): succinct streams of a scalar and of
@@ -652,7 +654,7 @@ impl dr2::Dr2Stream for Dr2Service {
     async fn scalar_stream(
         &self,
         _ctx: &dr2::RequestContext,
-        mut stream: dr2::Dr2StreamScalarStreamStream,
+        mut stream: dr2::Dr2StreamScalarStreamWriter,
     ) -> Result<(), dr2::WebrpcError> {
         for val in [42, 0, -7, i64::MAX] {
             stream.send(val).await?;
@@ -663,7 +665,7 @@ impl dr2::Dr2Stream for Dr2Service {
     async fn empty_succinct_stream(
         &self,
         _ctx: &dr2::RequestContext,
-        mut stream: dr2::Dr2StreamEmptySuccinctStreamStream,
+        mut stream: dr2::Dr2StreamEmptySuccinctStreamWriter,
     ) -> Result<(), dr2::WebrpcError> {
         stream.send().await?;
         stream.send().await

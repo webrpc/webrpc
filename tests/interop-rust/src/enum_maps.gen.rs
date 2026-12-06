@@ -681,24 +681,24 @@ pub trait EnumMaps: ::std::marker::Send + ::std::marker::Sync + 'static {
     fn fields(&self, ctx: &RequestContext, by_color: ::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>, nested: ::std::vec::Vec<::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>>) -> impl ::std::future::Future<Output = ::std::result::Result<(::std::collections::BTreeMap<self::Color, u32>, ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>, ::std::vec::Vec<::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>>), WebrpcError>> + ::std::marker::Send;
     fn succinct(&self, ctx: &RequestContext, req: self::Maps) -> impl ::std::future::Future<Output = ::std::result::Result<self::Maps, WebrpcError>> + ::std::marker::Send;
     fn put(&self, ctx: &RequestContext, id: u64, by_color: ::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>) -> impl ::std::future::Future<Output = ::std::result::Result<(::std::collections::BTreeMap<self::Color, u32>, ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>), WebrpcError>> + ::std::marker::Send;
-    fn items(&self, ctx: &RequestContext, n: u32, stream: EnumMapsItemsStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
-    fn succinct_items(&self, ctx: &RequestContext, req: self::Maps, stream: EnumMapsSuccinctItemsStream) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn items(&self, ctx: &RequestContext, n: u32, stream: EnumMapsItemsWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    fn succinct_items(&self, ctx: &RequestContext, req: self::Maps, stream: EnumMapsSuccinctItemsWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
 }
 
 /// Sends the items of EnumMaps.Items, one JSON line each.
-pub struct EnumMapsItemsStream {
+pub struct EnumMapsItemsWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl EnumMapsItemsStream {
+impl EnumMapsItemsWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
     /// the method has returned or the response body is gone.
     pub async fn send(
         &mut self,
-        by_color: ::std::collections::BTreeMap<self::Color, u32>,
-        by_level: ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>,
+        by_color: &::std::collections::BTreeMap<self::Color, u32>,
+        by_level: ::std::option::Option<&::std::collections::BTreeMap<self::Level, u32>>,
     ) -> ::std::result::Result<(), WebrpcError> {
         #[derive(::serde::Serialize)]
         struct WebrpcRet<'a> {
@@ -707,29 +707,26 @@ impl EnumMapsItemsStream {
             #[serde(rename = "byLevel", skip_serializing_if = "::std::option::Option::is_none")]
             by_level: ::std::option::Option<&'a ::std::collections::BTreeMap<self::Level, u32>>,
         }
-        let webrpc_line = webrpc_stream_line(&WebrpcRet {
-            by_color: &by_color,
-            by_level: by_level.as_ref(),
-        })?;
+        let webrpc_line = webrpc_stream_line(&WebrpcRet { by_color, by_level })?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
 
 /// Sends the items of EnumMaps.SuccinctItems, one JSON line each.
-pub struct EnumMapsSuccinctItemsStream {
+pub struct EnumMapsSuccinctItemsWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
-impl EnumMapsSuccinctItemsStream {
+impl EnumMapsSuccinctItemsWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
     /// when the item does not serialize, and with WebrpcStreamFinished once
     /// the method has returned or the response body is gone.
     pub async fn send(
         &mut self,
-        resp: self::Maps,
+        resp: &self::Maps,
     ) -> ::std::result::Result<(), WebrpcError> {
-        let webrpc_line = webrpc_stream_line(&resp)?;
+        let webrpc_line = webrpc_stream_line(resp)?;
         webrpc_stream_send(&mut self.tx, webrpc_line).await
     }
 }
@@ -832,7 +829,7 @@ impl<S: self::EnumMaps> EnumMapsServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = EnumMapsItemsStream { tx: webrpc_tx };
+                    let webrpc_stream = EnumMapsItemsWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::EnumMaps>::items(&webrpc_service, &webrpc_ctx, webrpc_args.n, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -857,7 +854,7 @@ impl<S: self::EnumMaps> EnumMapsServer<S> {
                     // Closes the channel when the method returns, so that a send
                     // from then on (from the error hook, say) fails.
                     let mut webrpc_closer = ::std::clone::Clone::clone(&webrpc_tx);
-                    let webrpc_stream = EnumMapsSuccinctItemsStream { tx: webrpc_tx };
+                    let webrpc_stream = EnumMapsSuccinctItemsWriter { tx: webrpc_tx };
                     let webrpc_handler = async move {
                         let webrpc_result = webrpc_catch_unwind(async { <S as self::EnumMaps>::succinct_items(&webrpc_service, &webrpc_ctx, webrpc_req, webrpc_stream).await }).await;
                         webrpc_closer.close_channel();
@@ -1448,7 +1445,7 @@ fn webrpc_stream_response(items: ::futures_channel::mpsc::Receiver<::bytes::Byte
 }
 
 // One item line: the JSON value and a newline.
-fn webrpc_stream_line<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
+fn webrpc_stream_line<T: ::serde::Serialize + ?::std::marker::Sized>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
     let mut line = ::serde_json::to_vec(value).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to marshal json response: {err}")))?;
     line.push(b'\n');
     ::std::result::Result::Ok(::bytes::Bytes::from(line))
@@ -1546,7 +1543,7 @@ impl<T: Transport> EnumMapsClient<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn fields(
-        &self, by_color: ::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>, nested: ::std::vec::Vec<::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>>,
+        &self, by_color: &::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<&::std::collections::BTreeMap<self::Level, u32>>, nested: &[::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>],
     ) -> ::std::result::Result<(::std::collections::BTreeMap<self::Color, u32>, ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>, ::std::vec::Vec<::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>>), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -1556,7 +1553,7 @@ impl<T: Transport> EnumMapsClient<T> {
             #[serde(rename = "byLevel", skip_serializing_if = "::std::option::Option::is_none")]
             by_level: ::std::option::Option<&'a ::std::collections::BTreeMap<self::Level, u32>>,
             #[serde(rename = "nested")]
-            nested: &'a ::std::vec::Vec<::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>>,
+            nested: &'a [::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>],
         }
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
@@ -1567,19 +1564,19 @@ impl<T: Transport> EnumMapsClient<T> {
             #[serde(rename = "nested", deserialize_with = "<WebrpcOrDefault<WebrpcVecOf<WebrpcMapOf<::std::string::String, WebrpcEnumMapOf<self::Kind, WebrpcPlain<u32>>>>> as WebrpcShape>::webrpc_decode")]
             nested: ::std::vec::Vec<::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>>,
         }
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/EnumMaps/Fields", &WebrpcArgs { by_color: &by_color, by_level: by_level.as_ref(), nested: &nested }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/EnumMaps/Fields", &WebrpcArgs { by_color, by_level, nested }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.by_color, webrpc_ret.by_level, webrpc_ret.nested))
     }
     pub async fn succinct(
-        &self, req: self::Maps,
+        &self, req: &self::Maps,
     ) -> ::std::result::Result<self::Maps, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/EnumMaps/Succinct", &req, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/EnumMaps/Succinct", req, true).await?;
         webrpc_from_json::<::std::option::Option<self::Maps>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn put(
-        &self, id: u64, by_color: ::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>,
+        &self, id: u64, by_color: &::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<&::std::collections::BTreeMap<self::Level, u32>>,
     ) -> ::std::result::Result<(::std::collections::BTreeMap<self::Color, u32>, ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -1601,8 +1598,8 @@ impl<T: Transport> EnumMapsClient<T> {
         let webrpc_pval = ::std::string::ToString::to_string(&id);
         webrpc_push_path_param(&mut webrpc_path, "id", &webrpc_pval)?;
         let webrpc_req_body = ::serde_json::to_vec(&WebrpcRestBody {
-            by_color: &by_color,
-            by_level: by_level.as_ref(),
+            by_color,
+            by_level,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let webrpc_resp = webrpc_call_rest(&self.transport, "PUT", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
@@ -1627,10 +1624,10 @@ impl<T: Transport> EnumMapsClient<T> {
         ::std::result::Result::Ok(EnumMapsItemsReader { inner })
     }
     pub async fn succinct_items(
-        &self, req: self::Maps,
+        &self, req: &self::Maps,
     ) -> ::std::result::Result<EnumMapsSuccinctItemsReader<T::ResponseBody>, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/EnumMaps/SuccinctItems", &req).await?;
+        let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/EnumMaps/SuccinctItems", req).await?;
         ::std::result::Result::Ok(EnumMapsSuccinctItemsReader { inner })
     }
 }pub struct EnumMapsItemsReader<B> {
@@ -1801,7 +1798,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1869,7 +1866,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -2128,7 +2125,7 @@ where
     }
 }
 
-async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_stream<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

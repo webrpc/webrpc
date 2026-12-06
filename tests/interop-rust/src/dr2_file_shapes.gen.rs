@@ -1337,10 +1337,10 @@ impl<T: Transport> Dr2FilesClient<T> {
         webrpc_from_json::<::std::option::Option<self::UploadResp>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     pub async fn download_opt_output(
-        &self, req: self::DownloadReq,
+        &self, req: &self::DownloadReq,
     ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
-        webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/Dr2Files/DownloadOptOutput", &req).await
+        webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/Dr2Files/DownloadOptOutput", req).await
     }
 }
 
@@ -1469,7 +1469,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1537,7 +1537,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1805,7 +1805,7 @@ where
     }
 }
 
-async fn webrpc_call_download<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call_download<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

@@ -1186,19 +1186,19 @@ impl<T: Transport> NamingClient<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn new_(
-        &self, ctx_: ::std::string::String, stream_: ::std::string::String, self_: ::std::string::String, r#type: ::std::string::String, s: self::S, b: self::B, opt: self::Option, str: self::String,
+        &self, ctx_: &str, stream_: &str, self_: &str, r#type: &str, s: &self::S, b: &self::B, opt: &self::Option, str: &self::String,
     ) -> ::std::result::Result<(self::S, self::B, self::Option, self::String), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "ctx")]
-            ctx_: &'a ::std::string::String,
+            ctx_: &'a str,
             #[serde(rename = "stream")]
-            stream_: &'a ::std::string::String,
+            stream_: &'a str,
             #[serde(rename = "self")]
-            self_: &'a ::std::string::String,
+            self_: &'a str,
             #[serde(rename = "type")]
-            r#type: &'a ::std::string::String,
+            r#type: &'a str,
             #[serde(rename = "s")]
             s: &'a self::S,
             #[serde(rename = "b")]
@@ -1219,7 +1219,7 @@ impl<T: Transport> NamingClient<T> {
             #[serde(rename = "str", deserialize_with = "webrpc_null_as_default")]
             str: self::String,
         }
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Naming/New", &WebrpcArgs { ctx_: &ctx_, stream_: &stream_, self_: &self_, r#type: &r#type, s: &s, b: &b, opt: &opt, str: &str }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/Naming/New", &WebrpcArgs { ctx_, stream_, self_, r#type, s, b, opt, str }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.s, webrpc_ret.b, webrpc_ret.opt, webrpc_ret.str))
     }
@@ -1265,25 +1265,25 @@ impl<T: Transport> genClient<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn ping(
-        &self, r#type: ::std::string::String,
+        &self, r#type: &str,
     ) -> ::std::result::Result<::std::string::String, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcArgs<'a> {
             #[serde(rename = "type")]
-            r#type: &'a ::std::string::String,
+            r#type: &'a str,
         }
         #[derive(::serde::Deserialize)]
         struct WebrpcRet {
             #[serde(rename = "match")]
             r#match: ::std::string::String,
         }
-        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/gen/Ping", &WebrpcArgs { r#type: &r#type }, true).await?;
+        let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/gen/Ping", &WebrpcArgs { r#type }, true).await?;
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.r#match)
     }
     pub async fn pong(
-        &self, r#match: ::std::string::String,
+        &self, r#match: &str,
     ) -> ::std::result::Result<::std::string::String, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
@@ -1293,7 +1293,7 @@ impl<T: Transport> genClient<T> {
         }
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/pong/");
-        let webrpc_pval = ::std::string::String::from(r#match.as_str());
+        let webrpc_pval = ::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&r#match));
         webrpc_push_path_param(&mut webrpc_path, "match", &webrpc_pval)?;
         let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
@@ -1431,7 +1431,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1499,7 +1499,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

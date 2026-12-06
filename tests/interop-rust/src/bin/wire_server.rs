@@ -192,7 +192,7 @@ async fn run_client(url: &str) -> Result<(), String> {
     // Echo with fully populated WireTypes.
     let populated = populated_wire_types();
     let echoed = client
-        .echo(populated.clone())
+        .echo(&populated)
         .await
         .map_err(|e| format!("Echo failed: {e}"))?;
     if echoed != populated || echoed.f64.to_bits() != populated.f64.to_bits() {
@@ -203,7 +203,7 @@ async fn run_client(url: &str) -> Result<(), String> {
 
     // EchoSuccinct with populated payload.
     let succinct = client
-        .echo_succinct(wire::EchoRequest {
+        .echo_succinct(&wire::EchoRequest {
             wire: populated.clone(),
         })
         .await
@@ -216,7 +216,7 @@ async fn run_client(url: &str) -> Result<(), String> {
     let mut nil_req = wire::EchoRequest::default();
     nil_req.wire.s = "nil".into();
     let nil_resp = client
-        .echo_succinct(nil_req)
+        .echo_succinct(&nil_req)
         .await
         .map_err(|e| format!("EchoSuccinct(nil) failed: {e}"))?;
     if nil_resp != wire::EchoResponse::default() {
@@ -225,7 +225,7 @@ async fn run_client(url: &str) -> Result<(), String> {
 
     // New method.
     let (t, node) = client
-        .new_(wire::T { v: "ok".into() }, wire::Node::default())
+        .new_(&wire::T { v: "ok".into() }, &wire::Node::default())
         .await
         .map_err(|e| format!("New failed: {e}"))?;
     if t != (wire::T { v: "ok".into() }) || node != wire::Node::default() {
@@ -264,21 +264,21 @@ async fn run_client(url: &str) -> Result<(), String> {
     let meta = argmeta::ArgMetaClient::new(url, reqwest::Client::new());
     let pair = argmeta::Pair { a: "a".into() };
     let renamed = meta
-        .rename(7, Some("hi".into()), pair.clone())
+        .rename(7, Some("hi"), &pair)
         .await
         .map_err(|e| format!("ArgMeta.Rename failed: {e}"))?;
     if renamed != ("7:hi".to_string(), 2, pair) {
         return Err(format!("ArgMeta.Rename mismatch: {renamed:?}"));
     }
     let renamed = meta
-        .rename(8, None, argmeta::Pair::default())
+        .rename(8, None, &argmeta::Pair::default())
         .await
         .map_err(|e| format!("ArgMeta.Rename without note failed: {e}"))?;
     if renamed != ("8:-".to_string(), 1, argmeta::Pair::default()) {
         return Err(format!("ArgMeta.Rename without note mismatch: {renamed:?}"));
     }
     let full_name = meta
-        .one("Ada".into())
+        .one("Ada")
         .await
         .map_err(|e| format!("ArgMeta.One failed: {e}"))?;
     if full_name != "Ada!" {

@@ -1098,15 +1098,15 @@ impl<T: Transport> ArgMetaRestClient<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn update(
-        &self, user_id: u64, display_name: ::std::string::String, note: ::std::option::Option<::std::string::String>, secret: ::std::string::String, profile: ::std::option::Option<self::Inner>,
+        &self, user_id: u64, display_name: &str, note: ::std::option::Option<&str>, secret: &str, profile: ::std::option::Option<&self::Inner>,
     ) -> ::std::result::Result<::std::string::String, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
         struct WebrpcRestBody<'a> {
             #[serde(rename = "display_name")]
-            display_name: &'a ::std::string::String,
+            display_name: &'a str,
             #[serde(rename = "n", skip_serializing_if = "::std::option::Option::is_none")]
-            note: ::std::option::Option<&'a ::std::string::String>,
+            note: ::std::option::Option<&'a str>,
             #[serde(rename = "p", skip_serializing_if = "::std::option::Option::is_none")]
             profile: ::std::option::Option<&'a self::Inner>,
         }
@@ -1121,9 +1121,9 @@ impl<T: Transport> ArgMetaRestClient<T> {
         let webrpc_pval = ::std::string::ToString::to_string(&user_id);
         webrpc_push_path_param(&mut webrpc_path, "userId", &webrpc_pval)?;
         let webrpc_req_body = ::serde_json::to_vec(&WebrpcRestBody {
-            display_name: &display_name,
-            note: note.as_ref(),
-            profile: profile.as_ref(),
+            display_name,
+            note,
+            profile,
         })
         .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("failed to marshal JSON body: {err}")))?;
         let webrpc_resp = webrpc_call_rest(&self.transport, "POST", webrpc_base_url, &webrpc_path, ::std::option::Option::Some(webrpc_req_body), false, true).await?;
@@ -1136,7 +1136,7 @@ impl<T: Transport> ArgMetaRestClient<T> {
         }
     }
     pub async fn hide(
-        &self, secret: ::std::string::String, token: ::std::option::Option<::std::string::String>,
+        &self, secret: &str, token: ::std::option::Option<&str>,
     ) -> ::std::result::Result<(), WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let _ = &secret;
@@ -1148,7 +1148,7 @@ impl<T: Transport> ArgMetaRestClient<T> {
         ::std::result::Result::Ok(())
     }
     pub async fn find(
-        &self, first_name: ::std::string::String,
+        &self, first_name: &str,
     ) -> ::std::result::Result<u32, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
@@ -1159,7 +1159,7 @@ impl<T: Transport> ArgMetaRestClient<T> {
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/users");
         let mut webrpc_has_query = false;
-        webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "firstName", &::std::string::String::from(first_name.as_str()));
+        webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "firstName", &::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&first_name)));
         let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
             ::std::option::Option::None => ::std::result::Result::Ok(::std::default::Default::default()),
@@ -1170,7 +1170,7 @@ impl<T: Transport> ArgMetaRestClient<T> {
         }
     }
     pub async fn put_wrap(
-        &self, req: self::Wrap,
+        &self, req: &self::Wrap,
     ) -> ::std::result::Result<self::Wrap, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -1328,7 +1328,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1396,7 +1396,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

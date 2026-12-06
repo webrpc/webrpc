@@ -714,7 +714,7 @@ impl<T: Transport> ClientRestClient<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     pub async fn get_slug(
-        &self, slug: ::std::string::String, q: ::std::option::Option<::std::string::String>,
+        &self, slug: &str, q: ::std::option::Option<&str>,
     ) -> ::std::result::Result<bool, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
@@ -724,11 +724,11 @@ impl<T: Transport> ClientRestClient<T> {
         }
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/slugs/");
-        let webrpc_pval = ::std::string::String::from(slug.as_str());
+        let webrpc_pval = ::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&slug));
         webrpc_push_path_param(&mut webrpc_path, "slug", &webrpc_pval)?;
         let mut webrpc_has_query = false;
         if let ::std::option::Option::Some(webrpc_v) = &q {
-            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "q", &::std::string::String::from(webrpc_v.as_str()));
+            webrpc_push_query(&mut webrpc_path, &mut webrpc_has_query, "q", &::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&webrpc_v)));
         }
         let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
@@ -740,7 +740,7 @@ impl<T: Transport> ClientRestClient<T> {
         }
     }
     pub async fn get_pair(
-        &self, a: ::std::string::String, b: ::std::string::String,
+        &self, a: &str, b: &str,
     ) -> ::std::result::Result<bool, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
@@ -750,10 +750,10 @@ impl<T: Transport> ClientRestClient<T> {
         }
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/pairs/");
-        let webrpc_pval = ::std::string::String::from(a.as_str());
+        let webrpc_pval = ::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&a));
         webrpc_push_path_param(&mut webrpc_path, "a", &webrpc_pval)?;
         webrpc_path.push('/');
-        let webrpc_pval = ::std::string::String::from(b.as_str());
+        let webrpc_pval = ::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&b));
         webrpc_push_path_param(&mut webrpc_path, "b", &webrpc_pval)?;
         let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
         match webrpc_resp {
@@ -765,7 +765,7 @@ impl<T: Transport> ClientRestClient<T> {
         }
     }
     pub async fn get_mixed(
-        &self, a: ::std::string::String, b: ::std::string::String, c: ::std::string::String,
+        &self, a: &str, b: &str, c: &str,
     ) -> ::std::result::Result<bool, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
@@ -775,13 +775,13 @@ impl<T: Transport> ClientRestClient<T> {
         }
         let mut webrpc_path = ::std::string::String::new();
         webrpc_path.push_str("/rpc/mix/");
-        let webrpc_pval = ::std::string::String::from(a.as_str());
+        let webrpc_pval = ::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&a));
         webrpc_push_path_param(&mut webrpc_path, "a", &webrpc_pval)?;
         webrpc_path.push('/');
-        let webrpc_pval = ::std::string::String::from(b.as_str());
+        let webrpc_pval = ::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&b));
         webrpc_push_path_param(&mut webrpc_path, "b", &webrpc_pval)?;
         webrpc_path.push_str("/mid/");
-        let webrpc_pval = ::std::string::String::from(c.as_str());
+        let webrpc_pval = ::std::string::String::from(::std::convert::AsRef::<str>::as_ref(&c));
         webrpc_push_path_param(&mut webrpc_path, "c", &webrpc_pval)?;
         webrpc_path.push_str("/end");
         let webrpc_resp = webrpc_call_rest(&self.transport, "GET", webrpc_base_url, &webrpc_path, ::std::option::Option::None, false, true).await?;
@@ -794,7 +794,7 @@ impl<T: Transport> ClientRestClient<T> {
         }
     }
     pub async fn get_bytes(
-        &self, req: Base64Bytes, opt: ::std::option::Option<Base64Bytes>,
+        &self, req: &Base64Bytes, opt: ::std::option::Option<&Base64Bytes>,
     ) -> ::std::result::Result<bool, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Deserialize)]
@@ -823,7 +823,7 @@ impl<T: Transport> ClientRestClient<T> {
         }
     }
     pub async fn post_skip_with_body(
-        &self, req: self::SkipWithBodyRequest,
+        &self, req: &self::SkipWithBodyRequest,
     ) -> ::std::result::Result<self::OkResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -846,7 +846,7 @@ impl<T: Transport> ClientRestClient<T> {
         }
     }
     pub async fn post_skip_only(
-        &self, req: self::SkipOnlyRequest,
+        &self, req: &self::SkipOnlyRequest,
     ) -> ::std::result::Result<self::OkResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
@@ -860,7 +860,7 @@ impl<T: Transport> ClientRestClient<T> {
         }
     }
     pub async fn get_hidden(
-        &self, req: self::HiddenOnlyRequest,
+        &self, req: &self::HiddenOnlyRequest,
     ) -> ::std::result::Result<self::OkResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
@@ -873,7 +873,7 @@ impl<T: Transport> ClientRestClient<T> {
         }
     }
     pub async fn post_hidden(
-        &self, req: self::HiddenOnlyRequest,
+        &self, req: &self::HiddenOnlyRequest,
     ) -> ::std::result::Result<self::OkResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         let mut webrpc_path = ::std::string::String::new();
@@ -886,7 +886,7 @@ impl<T: Transport> ClientRestClient<T> {
         }
     }
     pub async fn put_node(
-        &self, req: self::RestNode,
+        &self, req: &self::RestNode,
     ) -> ::std::result::Result<self::OkResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -978,7 +978,7 @@ impl<T: Transport> ClientRestClient<T> {
         }
     }
     pub async fn post_all_shapes(
-        &self, req: self::AllShapesRequest,
+        &self, req: &self::AllShapesRequest,
     ) -> ::std::result::Result<self::OkResponse, WebrpcError> {
         let webrpc_base_url = webrpc_check_base_url(&self.base_url)?;
         #[derive(::serde::Serialize)]
@@ -1178,7 +1178,7 @@ fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http:
     ::std::result::Result::Ok(uri)
 }
 
-async fn webrpc_send_json<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_send_json<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,
@@ -1246,7 +1246,7 @@ where
     )
 }
 
-async fn webrpc_call<T: Transport, I: ::serde::Serialize>(
+async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized>(
     transport: &T,
     base_url: &str,
     path: &str,

@@ -105,7 +105,7 @@ async fn run(url: &str) -> Result<(), String> {
     check("GetOne", &one, &got_one)?;
 
     client
-        .send_one(one.clone())
+        .send_one(&one)
         .await
         .map_err(|e| format!("SendOne failed: {e}"))?;
 
@@ -120,7 +120,7 @@ async fn run(url: &str) -> Result<(), String> {
     )?;
 
     client
-        .send_multi(one, two, three)
+        .send_multi(&one, &two, &three)
         .await
         .map_err(|e| format!("SendMulti failed: {e}"))?;
 
@@ -131,7 +131,7 @@ async fn run(url: &str) -> Result<(), String> {
     check("GetComplex", &complex, &got_complex)?;
 
     client
-        .send_complex(complex)
+        .send_complex(&complex)
         .await
         .map_err(|e| format!("SendComplex failed: {e}"))?;
 
@@ -192,7 +192,7 @@ async fn run(url: &str) -> Result<(), String> {
 
     let uploaded_size = client
         .upload_file(
-            file_name.into(),
+            file_name,
             api::WebrpcFile {
                 name: Some(file_name.into()),
                 content_type: Some("application/octet-stream".into()),
@@ -225,7 +225,7 @@ async fn run(url: &str) -> Result<(), String> {
     )?;
 
     let downloaded = client
-        .download_file(file_name.into())
+        .download_file(file_name)
         .await
         .map_err(|e| format!("DownloadFile failed: {e}"))?;
     let downloaded_bytes = downloaded
@@ -260,7 +260,7 @@ async fn run_rest(url: &str) -> Result<(), String> {
 
     // POST /rpc/items -> 201
     let created = client
-        .create_item(api::CreateItemRequest {
+        .create_item(&api::CreateItemRequest {
             item: api::Item {
                 id: 7,
                 name: "alice".into(),
@@ -272,7 +272,7 @@ async fn run_rest(url: &str) -> Result<(), String> {
 
     // GET /rpc/items/{id}?details=true
     let got = client
-        .get_item(api::GetItemRequest {
+        .get_item(&api::GetItemRequest {
             id: 7,
             details: Some(true),
         })
@@ -282,7 +282,7 @@ async fn run_rest(url: &str) -> Result<(), String> {
 
     // GET /rpc/items?tags=a&tags=b&limit=5 (q omitted)
     let list = client
-        .list_items(api::ListItemsRequest {
+        .list_items(&api::ListItemsRequest {
             q: None,
             tags: vec!["a".into(), "b".into()],
             limit: 5,
@@ -299,14 +299,14 @@ async fn run_rest(url: &str) -> Result<(), String> {
 
     // PUT /rpc/items/{id}
     let updated = client
-        .update_item(7, "bob".into())
+        .update_item(7, "bob")
         .await
         .map_err(|e| format!("UpdateItem: {e}"))?;
     check("UpdateItem", &"bob", &updated.name.as_str())?;
 
     // PATCH /rpc/items/{id} with Some and None
     let patched = client
-        .patch_item(7, Some("carol".into()))
+        .patch_item(7, Some("carol"))
         .await
         .map_err(|e| format!("PatchItem(Some): {e}"))?;
     check("PatchItem(Some)", &"carol", &patched.name.as_str())?;
@@ -319,7 +319,7 @@ async fn run_rest(url: &str) -> Result<(), String> {
 
     // QUERY /rpc/items/search
     let found = client
-        .query_items("carol".into())
+        .query_items("carol")
         .await
         .map_err(|e| format!("QueryItems: {e}"))?;
     if found.len() != 1 || found[0].name != "carol" {
@@ -330,13 +330,13 @@ async fn run_rest(url: &str) -> Result<(), String> {
     let ts: chrono::DateTime<chrono::Utc> = "2026-09-03T12:30:15Z".parse().unwrap();
     let echo = client
         .echo_params(
-            "hello world/&?=".into(),
+            "hello world/&?=",
             -42,
             true,
             1.5,
             ts,
             api::Status::NotAvailable,
-            vec!["x y".into(), "z".into()],
+            &["x y".to_owned(), "z".to_owned()],
             None,
         )
         .await
@@ -378,7 +378,7 @@ async fn run_rest(url: &str) -> Result<(), String> {
 
     // Canonical GET /rpc/items/find?q=...
     let found = client
-        .find_items("carol".into())
+        .find_items("carol")
         .await
         .map_err(|e| format!("FindItems: {e}"))?;
     if found.len() != 1 || found[0].name != "carol" {
@@ -387,7 +387,7 @@ async fn run_rest(url: &str) -> Result<(), String> {
 
     // PUT /rpc/items (200|201)
     let upserted = client
-        .upsert_item(api::Item {
+        .upsert_item(&api::Item {
             id: 10,
             name: "zoe".into(),
         })
@@ -401,7 +401,7 @@ async fn run_rest(url: &str) -> Result<(), String> {
         .await
         .map_err(|e| format!("DeleteItem: {e}"))?;
     if client
-        .get_item(api::GetItemRequest {
+        .get_item(&api::GetItemRequest {
             id: 7,
             details: None,
         })

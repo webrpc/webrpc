@@ -244,6 +244,93 @@
 {{- end -}}
 {{- end -}}
 
+{{- /* rustByRef stores in .Out.v whether a client method or a stream send
+       takes .Arg by reference (H1): a value it only serializes, that is a
+       string, list, map, struct, any or bigint. Scalars, enums, timestamps
+       and arguments that hold a file (a file part is moved into the body)
+       stay by value. */ -}}
+{{- define "rustByRef" -}}
+  {{- set .Out "v" false -}}
+  {{- $fs := dict -}}
+  {{- template "rustFileShape" (dict "Type" .Arg.Type "Out" $fs) -}}
+  {{- $holdsFile := ne (get $fs "v") "" -}}
+  {{- if isStructType .Arg.Type -}}
+    {{- range $_, $field := .Arg.Type.Struct.Type.Fields -}}
+      {{- $ffs := dict -}}
+      {{- template "rustFileShape" (dict "Type" $field.Type "Out" $ffs) -}}
+      {{- if ne (get $ffs "v") "" -}}
+        {{- $holdsFile = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Arg.Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- if $holdsFile -}}
+  {{- else if or (isListType $t) (isMapType $t) (isStructType $t) (in (printf "%v" $t) "string" "any" "bigint") -}}
+    {{- set .Out "v" true -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustRefType prints the reference type that rustByRef chose for .Type,
+       with lifetime .Lt ("" or "'a "): &str for a string, &[T] for a list,
+       &T otherwise. */ -}}
+{{- define "rustRefType" -}}
+  {{- $r := dict -}}
+  {{- template "rustResolve" (dict "Type" .Type "Out" $r) -}}
+  {{- $t := get $r "v" -}}
+  {{- $b := dict -}}
+  {{- template "rustIsBytes" (dict "Type" $t "Out" $b) -}}
+  {{- if get $b "v" -}}
+    &{{.Lt}}Base64Bytes
+  {{- else if and (isListType $t) $t.List -}}
+    &{{.Lt}}[{{template "rustType" (dict "Type" $t.List.Elem)}}]
+  {{- else if eq (printf "%v" $t) "string" -}}
+    &{{.Lt}}str
+  {{- else -}}
+    &{{.Lt}}{{template "rustType" (dict "Type" .Type)}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustRefParam prints the type a client method or a stream send takes for
+       .Arg: Option<..> when it is optional, around a reference with lifetime
+       .Lt (see rustByRef) or the owned type after .Own ("" or "&'a "). */ -}}
+{{- define "rustRefParam" -}}
+{{- $o := dict -}}
+{{- template "rustByRef" (dict "Arg" .Arg "Out" $o) -}}
+{{- if .Arg.Optional}}::std::option::Option<{{end -}}
+{{- if get $o "v"}}{{template "rustRefType" (dict "Type" .Arg.Type "Lt" .Lt)}}{{else}}{{.Own}}{{template "rustType" (dict "Type" .Arg.Type)}}{{end -}}
+{{- if .Arg.Optional}}>{{end -}}
+{{- end -}}
+
+{{- /* rustClientParams prints the parameters of a client method after &self,
+       as rustParams does, with the types of rustRefParam. */ -}}
+{{- define "rustClientParams" -}}
+{{- if and .Inputs .Succinct -}}
+{{- $o := dict -}}
+{{- template "rustByRef" (dict "Arg" (index .Inputs 0) "Out" $o) -}}
+, req: {{if get $o "v"}}{{template "rustRefType" (dict "Type" (index .Inputs 0).Type "Lt" "")}}{{else}}{{template "rustType" (dict "Type" (index .Inputs 0).Type)}}{{end}}
+{{- else -}}
+{{- range $_, $arg := .Inputs -}}
+, {{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{template "rustRefParam" (dict "Arg" $arg "Lt" "" "Own" "")}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* rustRefArgs prints the fields of a WebrpcArgs or WebrpcRet literal
+       built from the rustRefParam parameters .Args: a reference as it is,
+       an owned value borrowed. */ -}}
+{{- define "rustRefArgs" -}}
+{{- range $i, $arg := .Args -}}
+{{- $o := dict -}}
+{{- template "rustByRef" (dict "Arg" $arg "Out" $o) -}}
+{{- $a := dict -}}
+{{- template "rustEscape" (dict "Name" $arg.Name "Kind" "arg" "Out" $a) -}}
+{{- if $i}}, {{end -}}
+{{- if get $o "v"}}{{get $a "v"}}{{else if $arg.Optional}}{{get $a "v"}}: {{get $a "v"}}.as_ref(){{else}}{{get $a "v"}}: &{{get $a "v"}}{{end -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* rustReturnType prints the success type of a service method (D1): () for no
        outputs, the type for one output or a succinct method, a tuple otherwise. */ -}}
 {{- define "rustReturnType" -}}
@@ -259,7 +346,8 @@
 
 {{- /* rustArgField prints a field of a private WebrpcArgs (Mode "de") or
        WebrpcRet<'a> (Mode "ser") struct for one method argument, with the
-       serde attributes of plan section 3.4. The JSON name is the json meta of
+       serde attributes of plan section 3.4. With .Borrow, a "ser" field has
+       the type of rustRefParam. The JSON name is the json meta of
        the argument (a JSON schema can carry one), as for a struct field. */ -}}
 {{- define "rustArgField" -}}
 {{- $arg := .Arg -}}
@@ -304,5 +392,5 @@
   {{- $attrs = printf "rename = %q" (get $w "v") -}}
 {{- end}}
 {{.Indent}}#[serde({{$attrs}}{{if $shaped}}, deserialize_with = "<{{if $arg.Optional}}WebrpcOptOf{{else}}WebrpcOrDefault{{end}}<{{template "rustShape" (dict "Type" $arg.Type)}}> as WebrpcShape>::webrpc_decode"{{end}})]
-{{.Indent}}{{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{if $arg.Optional}}::std::option::Option<{{end}}{{if eq .Mode "ser"}}&'a {{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}},
+{{.Indent}}{{template "rustIdent" (dict "Name" $arg.Name "Kind" "arg")}}: {{if and .Borrow (eq .Mode "ser")}}{{template "rustRefParam" (dict "Arg" $arg "Lt" "'a " "Own" "&'a ")}}{{else}}{{if $arg.Optional}}::std::option::Option<{{end}}{{if eq .Mode "ser"}}&'a {{end}}{{template "rustType" (dict "Type" $arg.Type)}}{{if $arg.Optional}}>{{end}}{{end}},
 {{- end -}}

@@ -60,7 +60,7 @@ async fn deprecated_user_endpoint() {
         prefs: BTreeMap::from([("a".to_owned(), "1".to_owned())]),
     };
     #[expect(deprecated)]
-    let err = client().await.get_user(req).await.unwrap_err();
+    let err = client().await.get_user(&req).await.unwrap_err();
     assert!(err.is(&WebrpcError::WEBRPC_ENDPOINT), "{err}");
 }
 
@@ -72,7 +72,7 @@ async fn get_user() {
         user_id: 12,
         prefs: BTreeMap::from([("a".to_owned(), "1".to_owned())]),
     };
-    let resp = client.get_user_v2(req).await.unwrap();
+    let resp = client.get_user_v2(&req).await.unwrap();
     assert_eq!(resp.code, 200);
     assert_eq!(
         resp.user,
@@ -90,7 +90,7 @@ async fn get_user() {
         user_id: 911,
         ..GetUserRequest::default()
     };
-    let err = client.get_user_v2(req).await.unwrap_err();
+    let err = client.get_user_v2(&req).await.unwrap_err();
     assert!(err.is(&WebrpcError::USER_NOT_FOUND));
     assert_eq!(err.kind(), Some(WebrpcErrorKind::UserNotFound));
     assert_eq!(err.http_status, 404);
@@ -101,12 +101,12 @@ async fn get_user() {
         user_id: 31337,
         ..GetUserRequest::default()
     };
-    let err = client.get_user_v2(req).await.unwrap_err();
+    let err = client.get_user_v2(&req).await.unwrap_err();
     assert!(err.is(&WebrpcError::USER_NOT_FOUND));
     assert_eq!(err.cause.as_deref(), Some("unknown user id 31337"));
 
     let (name, user) = client
-        .find_user(SearchFilter {
+        .find_user(&SearchFilter {
             q: "joe".to_owned(),
         })
         .await
@@ -151,7 +151,7 @@ async fn upload_download_avatar() {
     assert_eq!(resp.size, content.len() as u64);
 
     let file = client
-        .download_avatar(DownloadAvatarRequest { user_id: 77 })
+        .download_avatar(&DownloadAvatarRequest { user_id: 77 })
         .await
         .unwrap();
     assert_eq!(file.name.as_deref(), Some("me.png"));
@@ -161,7 +161,7 @@ async fn upload_download_avatar() {
 
     // Errors on download methods still arrive as the webrpc JSON error envelope.
     let err = client
-        .download_avatar(DownloadAvatarRequest { user_id: 999_999 })
+        .download_avatar(&DownloadAvatarRequest { user_id: 999_999 })
         .await
         .unwrap_err();
     assert!(err.is(&WebrpcError::USER_NOT_FOUND), "{err}");
@@ -198,7 +198,7 @@ async fn large_streaming_upload() {
     };
     assert_eq!(client.upload_avatar(req).await.unwrap().size, SIZE as u64);
     let file = client
-        .download_avatar(DownloadAvatarRequest { user_id: 1 })
+        .download_avatar(&DownloadAvatarRequest { user_id: 1 })
         .await
         .unwrap();
     assert!(file.body.bytes().await.unwrap() == payload);
