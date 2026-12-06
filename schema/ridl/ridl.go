@@ -33,7 +33,7 @@ type Parser struct {
 	warnings []string
 
 	// basePaths holds the basepath declared by each imported file, which
-	// must match the root's: a schema has a single basepath.
+	// must match the root's when the root declares one.
 	basePaths []importedBasePath
 }
 
@@ -53,6 +53,16 @@ func NewParser(fsys fs.FS, root, path string) *Parser {
 }
 
 func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
+	// A root parser starts each Parse afresh, so a reused parser sees the
+	// files as they are now: no imports, warnings or basepaths are kept from
+	// a previous call.
+	if p.parent == nil {
+		p.imports = graph.New(p.path)
+		p.cache = make(map[string]*schema.WebRPCSchema)
+		p.warnings = nil
+		p.basePaths = nil
+	}
+
 	s, err := p.parse()
 	if err != nil {
 		return nil, err
@@ -72,19 +82,19 @@ func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 		return nil, err
 	}
 
-	// Only the root needs a basepath. An imported file may declare the same
-	// one, compared after Validate normalizes both.
+	// Only the root's basepath counts. When the root declares one, an
+	// imported file may omit it or declare the same one, compared after
+	// Validate normalizes both. When it doesn't, imports' basepaths are
+	// ignored, and a schema with services fails ValidateBasePath.
 	if p.parent == nil {
 		if err := s.ValidateBasePath(); err != nil {
 			return nil, err
 		}
-		for _, imported := range p.basePaths {
-			if imported.basePath != s.BasePath {
-				rootBasePath := "no basepath"
-				if s.BasePath != "" {
-					rootBasePath = fmt.Sprintf("basepath '%s'", s.BasePath)
+		if s.BasePath != "" {
+			for _, imported := range p.basePaths {
+				if imported.basePath != s.BasePath {
+					return nil, fmt.Errorf("schema error: basepath '%s' in %s conflicts with basepath '%s' in %s; a schema has a single basepath", imported.basePath, imported.file, s.BasePath, filepath.Join(p.root, p.path))
 				}
-				return nil, fmt.Errorf("schema error: basepath '%s' in %s conflicts with %s in %s; a schema has a single basepath", imported.basePath, imported.file, rootBasePath, filepath.Join(p.root, p.path))
 			}
 		}
 	}

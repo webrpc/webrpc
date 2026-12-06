@@ -97,33 +97,33 @@ func TestRIDLImportBasepath(t *testing.T) {
 	main := func(basepath string) string {
 		return "webrpc = v1\nname = main\nversion = v1.0.0\n" + basepath + "\nimport\n  - services.ridl\n"
 	}
+	// A types-only root importing one type from a file with its own basepath.
+	typesRoot := "webrpc = v1\nname = main\n\nimport types.ridl\n  - User\n"
+	types := "webrpc = v1\nname = types\nbasepath = /shared\n\nstruct User\n  - id: uint64\n"
 
 	tt := []struct {
-		name    string
-		main    string
-		imports string
-		err     string
+		name         string
+		main         string
+		imports      string
+		err          string
+		wantBasePath string
+		wantServices int
 	}{
-		{name: "import without basepath", main: main("basepath = /v1"), imports: services("")},
+		{name: "import without basepath", main: main("basepath = /v1"), imports: services(""), wantBasePath: "/v1/", wantServices: 1},
 		{
 			name:    "imported services, root without basepath",
 			main:    main(""),
-			imports: services(""),
+			imports: services("basepath = /v1"),
 			err:     "schema error: basepath is required when a schema defines services. Add 'basepath = /v1' (recommended for new services), or 'basepath = /rpc' to keep the paths that webrpc-gen used by default before, or any other prefix you prefer.",
 		},
-		{name: "import with the same basepath", main: main("basepath = /v1"), imports: services("basepath = /v1/")},
+		{name: "import with the same basepath", main: main("basepath = /v1"), imports: services("basepath = /v1/"), wantBasePath: "/v1/", wantServices: 1},
 		{
 			name:    "import with a different basepath",
 			main:    main("basepath = /v1"),
 			imports: services("basepath = /v2"),
 			err:     "schema error: basepath '/v2/' in /services.ridl conflicts with basepath '/v1/' in /main.ridl; a schema has a single basepath",
 		},
-		{
-			name:    "import with a basepath, root without",
-			main:    "webrpc = v1\nname = main\nversion = v1.0.0\n\nimport\n  - types.ridl\n",
-			imports: "",
-			err:     "schema error: basepath '/v1/' in /types.ridl conflicts with no basepath in /main.ridl; a schema has a single basepath",
-		},
+		{name: "root without basepath, no services, import with basepath", main: typesRoot, wantBasePath: ""},
 	}
 
 	for _, tc := range tt {
@@ -131,7 +131,7 @@ func TestRIDLImportBasepath(t *testing.T) {
 			fsys := fstest.MapFS{
 				"main.ridl":     {Data: []byte(tc.main)},
 				"services.ridl": {Data: []byte(tc.imports)},
-				"types.ridl":    {Data: []byte("webrpc = v1\nname = types\nbasepath = /v1\n\nstruct User\n  - id: uint64\n")},
+				"types.ridl":    {Data: []byte(types)},
 			}
 			s, err := NewParser(fsys, "/", "main.ridl").Parse()
 			if tc.err != "" {
@@ -139,10 +139,37 @@ func TestRIDLImportBasepath(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, "/v1/", s.BasePath)
-			require.Len(t, s.Services, 1)
+			assert.Equal(t, tc.wantBasePath, s.BasePath)
+			assert.Len(t, s.Services, tc.wantServices)
 		})
 	}
+}
+
+// A reused Parser reads the files again: an import removed since the last
+// Parse no longer counts, and a changed import is checked again.
+func TestRIDLParserReuse(t *testing.T) {
+	fsys := fstest.MapFS{
+		"main.ridl":     {Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\nbasepath = /v1\n\nimport\n  - services.ridl\n")},
+		"services.ridl": {Data: []byte("webrpc = v1\nname = services\nversion = v1.0.0\nbasepath = /v2\n\nservice Example\n  - Ping()\n")},
+	}
+	p := NewParser(fsys, "/", "main.ridl")
+
+	_, err := p.Parse()
+	require.ErrorContains(t, err, "conflicts with basepath '/v1/'")
+
+	fsys["main.ridl"] = &fstest.MapFile{Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\nbasepath = /v1\n\nservice Local\n  - Ping()\n")}
+	s, err := p.Parse()
+	require.NoError(t, err)
+	require.Len(t, s.Services, 1)
+	assert.Equal(t, "Local", s.Services[0].Name)
+
+	fsys["main.ridl"] = &fstest.MapFile{Data: []byte("webrpc = v1\nname = main\nversion = v1.0.0\nbasepath = /v2\n\nimport\n  - services.ridl\n")}
+	_, err = p.Parse()
+	require.NoError(t, err)
+
+	fsys["services.ridl"] = &fstest.MapFile{Data: []byte("webrpc = v1\nname = services\nversion = v1.0.0\nbasepath = /v3\n\nservice Example\n  - Ping()\n")}
+	_, err = p.Parse()
+	require.ErrorContains(t, err, "basepath '/v3/' in /services.ridl conflicts")
 }
 
 func TestRIDLBasepathAndServiceSlash(t *testing.T) {
