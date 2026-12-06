@@ -63,6 +63,7 @@ test-sonic:
 # Run example tests (separate Go modules, skipped by ./...)
 test-examples:
 	make -C _examples/webrpc-streaming test
+	cd _examples/golang-basics && go test ./...
 
 # Run interoperability test suite
 test-interoperability: build-test
