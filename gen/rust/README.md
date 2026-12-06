@@ -336,6 +336,11 @@ let app = axum::Router::new()
 over its limit; a body that outgrows it while streaming reaches the service as
 a read error, a `400 WebrpcBadRequest`.
 
+`ResponseBody` implements `Default` (an empty body), so tower-http layers that
+answer a request themselves, such as `CorsLayer`, `TimeoutLayer` and
+`RequestBodyLimitLayer`, also wrap the server directly, without axum:
+`CorsLayer::permissive().layer(server)`.
+
 ### File uploads and downloads
 
 ```rust
