@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -461,5 +462,42 @@ func TestRESTSegHelpersAdjacentParams(t *testing.T) {
 	x, ok = restSeg1("/rpc/items/%37", "/rpc/items/")
 	if !ok || x != "7" {
 		t.Errorf("restSeg1 unescape: got (%q, %v), want (7, true)", x, ok)
+	}
+}
+
+// TestRESTPercentInPathParamDecodedOnce pins single decoding: a literal '%'
+// sent as %25 binds as '%', and is not decoded a second time.
+func TestRESTPercentInPathParamDecodedOnce(t *testing.T) {
+	for _, tc := range []struct{ target, want string }{
+		{"/rpc/items/%2541", "%41"},
+		{"/rpc/items/%25", "%"},
+		{"/rpc/items/100%25", "100%"},
+		{"/rpc/items/a%2Fb%2541", "a/b%41"}, // non-canonical: RawPath set.
+		{"/rpc/items/%37", "7"},
+		{"/rpc/items/a%20b", "a b"},
+	} {
+		u, err := url.Parse(tc.target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok := restSeg1(restEscapedPath(u), "/rpc/items/")
+		if !ok || got != tc.want {
+			t.Errorf("%s: got (%q, %v), want (%q, true)", tc.target, got, ok, tc.want)
+		}
+	}
+
+	impl := NewTestRESTServer()
+	if _, err := impl.CreateItem(context.Background(), CreateItemRequest{Item: &Item{Id: 7, Name: "alice"}}); err != nil {
+		t.Fatal(err)
+	}
+	srv := NewTestApiRestServer(impl)
+
+	// %2537 is the literal id "%37", not item 7.
+	rec := serveTest(t, srv, "GET", "/rpc/items/%2537", "", "")
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("GET /rpc/items/%%2537: status %d, want 400; body %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), `%37`) {
+		t.Errorf("GET /rpc/items/%%2537: body %s, want the literal id %%37 in the cause", rec.Body)
 	}
 }
