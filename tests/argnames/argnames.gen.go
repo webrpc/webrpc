@@ -2015,6 +2015,10 @@ func (u *restURL) build(base, route string) (string, error) {
 	if u.err != nil {
 		return "", u.err
 	}
+	// serviceURL(addr, "") keeps a root path of "/", and routes start with "/".
+	if strings.HasPrefix(route, "/") {
+		base = strings.TrimSuffix(base, "/")
+	}
 	var b strings.Builder
 	b.WriteString(base)
 	rest := route
