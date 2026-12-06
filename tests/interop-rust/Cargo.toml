@@ -24,3 +24,5 @@ hyper-util = { version = "0.1", features = ["tokio", "service"] }
 
 [dev-dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tower-http = { version = "0.6", features = ["cors", "timeout"] }
+tower-layer = "0.3"

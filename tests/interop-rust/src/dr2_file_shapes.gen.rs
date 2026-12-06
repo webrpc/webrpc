@@ -696,6 +696,14 @@ impl ::std::fmt::Debug for ResponseBody {
     }
 }
 
+/// An empty body, for middleware that answers a request itself, such as
+/// tower-http's `CorsLayer` or `TimeoutLayer`.
+impl ::std::default::Default for ResponseBody {
+    fn default() -> Self {
+        Self { inner: WebrpcResponseBodyInner::Full(::std::option::Option::None) }
+    }
+}
+
 enum WebrpcResponseBodyInner {
     Full(::std::option::Option<::bytes::Bytes>),
     File(FileBody),
