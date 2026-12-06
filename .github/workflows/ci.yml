@@ -34,6 +34,14 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "8.0.x"
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
       - name: Test
         run: make test
       - name: Test encoding/json/v2 (GOEXPERIMENT)
