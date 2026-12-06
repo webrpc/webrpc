@@ -60,9 +60,10 @@ test-go: generate
 test-sonic:
 	cd tests/sonic && go test ./...
 
-# Run example tests (separate Go modules, skipped by ./...)
+# Run example tests (separate Go modules, skipped by ./..., and the streaming webapp's tests; requires node and pnpm)
 test-examples:
 	make -C _examples/webrpc-streaming test
+	cd _examples/webrpc-streaming/webapp && pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm exec vitest run
 	cd _examples/golang-basics && go test ./...
 
 # Run interoperability test suite
