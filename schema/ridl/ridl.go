@@ -329,8 +329,11 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 	// error types
 	for _, line := range q.root.Errors() {
 		var errorType schema.Error
-		code, _ := strconv.ParseInt(line.code.String(), 10, 32)
-		errorType.Code = int(code)
+		code, err := strconv.Atoi(line.code.String())
+		if err != nil {
+			return nil, fmt.Errorf("error '%s': invalid error code '%s': %w", line.name.String(), line.code.String(), err)
+		}
+		errorType.Code = code
 		errorType.Name = line.name.String()
 		errorType.Message = line.message.String()
 		if line.httpStatus != nil {
