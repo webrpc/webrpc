@@ -1,0 +1,612 @@
+{{- define "helpers" -}}
+{{- $uses := .Uses -}}
+{{- if exists $uses "bigint" }}
+
+/// Error returned when parsing a `BigInt` from a string fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParseBigIntError;
+
+impl ::std::fmt::Display for ParseBigIntError {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("invalid BigInt")
+    }
+}
+
+impl ::std::error::Error for ParseBigIntError {}
+
+impl ::std::convert::From<ParseBigIntError> for WebrpcError {
+    fn from(err: ParseBigIntError) -> Self {
+        WebrpcError::WEBRPC_BAD_REQUEST.with_cause(err)
+    }
+}
+
+/// webrpc `bigint`: a decimal string on the wire, kept in canonical form (no
+/// "+", no leading zeros, no "-0"). Parse it with any bigint crate via `as_str`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BigInt(::std::string::String);
+
+impl BigInt {
+    /// The decimal digits.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl ::std::convert::AsRef<str> for BigInt {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl ::std::convert::From<BigInt> for ::std::string::String {
+    fn from(v: BigInt) -> Self {
+        v.0
+    }
+}
+
+impl ::std::default::Default for BigInt {
+    fn default() -> Self {
+        Self(::std::string::String::from("0"))
+    }
+}
+
+impl ::std::fmt::Display for BigInt {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl ::std::str::FromStr for BigInt {
+    type Err = ParseBigIntError;
+
+    /// Accepts an optional sign and decimal digits, nothing else.
+    fn from_str(s: &str) -> ::std::result::Result<Self, Self::Err> {
+        let (negative, digits) = match s.as_bytes().first() {
+            ::std::option::Option::Some(b'-') => (true, &s[1..]),
+            ::std::option::Option::Some(b'+') => (false, &s[1..]),
+            _ => (false, s),
+        };
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return ::std::result::Result::Err(ParseBigIntError);
+        }
+        let digits = digits.trim_start_matches('0');
+        if digits.is_empty() {
+            return ::std::result::Result::Ok(Self(::std::string::String::from("0")));
+        }
+        ::std::result::Result::Ok(Self(if negative { ::std::format!("-{digits}") } else { ::std::string::String::from(digits) }))
+    }
+}
+
+impl ::std::convert::From<i64> for BigInt {
+    fn from(v: i64) -> Self {
+        Self(::std::string::ToString::to_string(&v))
+    }
+}
+
+impl ::std::convert::From<u64> for BigInt {
+    fn from(v: u64) -> Self {
+        Self(::std::string::ToString::to_string(&v))
+    }
+}
+
+impl ::std::convert::From<i128> for BigInt {
+    fn from(v: i128) -> Self {
+        Self(::std::string::ToString::to_string(&v))
+    }
+}
+
+impl ::std::convert::From<u128> for BigInt {
+    fn from(v: u128) -> Self {
+        Self(::std::string::ToString::to_string(&v))
+    }
+}
+
+impl ::std::convert::TryFrom<&BigInt> for i64 {
+    type Error = ::std::num::ParseIntError;
+
+    fn try_from(v: &BigInt) -> ::std::result::Result<Self, Self::Error> {
+        v.0.parse()
+    }
+}
+
+impl ::std::convert::TryFrom<&BigInt> for u64 {
+    type Error = ::std::num::ParseIntError;
+
+    fn try_from(v: &BigInt) -> ::std::result::Result<Self, Self::Error> {
+        v.0.parse()
+    }
+}
+
+impl ::std::convert::TryFrom<&BigInt> for i128 {
+    type Error = ::std::num::ParseIntError;
+
+    fn try_from(v: &BigInt) -> ::std::result::Result<Self, Self::Error> {
+        v.0.parse()
+    }
+}
+
+impl ::std::convert::TryFrom<&BigInt> for u128 {
+    type Error = ::std::num::ParseIntError;
+
+    fn try_from(v: &BigInt) -> ::std::result::Result<Self, Self::Error> {
+        v.0.parse()
+    }
+}
+
+impl ::serde::Serialize for BigInt {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de> for BigInt {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        deserializer.deserialize_any(WebrpcBigIntVisitor)
+    }
+}
+
+struct WebrpcBigIntVisitor;
+
+impl ::serde::de::Visitor<'_> for WebrpcBigIntVisitor {
+    type Value = BigInt;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("a bigint as a decimal string or a 64-bit integer")
+    }
+
+    fn visit_str<E: ::serde::de::Error>(self, v: &str) -> ::std::result::Result<BigInt, E> {
+        <BigInt as ::std::str::FromStr>::from_str(v).map_err(|_| E::invalid_value(::serde::de::Unexpected::Str(v), &self))
+    }
+
+    fn visit_i64<E: ::serde::de::Error>(self, v: i64) -> ::std::result::Result<BigInt, E> {
+        ::std::result::Result::Ok(BigInt::from(v))
+    }
+
+    fn visit_u64<E: ::serde::de::Error>(self, v: u64) -> ::std::result::Result<BigInt, E> {
+        ::std::result::Result::Ok(BigInt::from(v))
+    }
+}
+{{- end}}
+{{- if exists $uses "bytes" }}
+
+/// webrpc `[]byte`: a standard padded base64 string on the wire.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct Base64Bytes(pub ::std::vec::Vec<u8>);
+
+impl ::std::convert::From<::std::vec::Vec<u8>> for Base64Bytes {
+    fn from(v: ::std::vec::Vec<u8>) -> Self {
+        Self(v)
+    }
+}
+
+impl ::std::convert::From<&[u8]> for Base64Bytes {
+    fn from(v: &[u8]) -> Self {
+        Self(v.to_vec())
+    }
+}
+
+impl ::std::convert::From<Base64Bytes> for ::std::vec::Vec<u8> {
+    fn from(v: Base64Bytes) -> Self {
+        v.0
+    }
+}
+
+impl ::std::convert::AsRef<[u8]> for Base64Bytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl ::std::ops::Deref for Base64Bytes {
+    type Target = ::std::vec::Vec<u8>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl ::std::ops::DerefMut for Base64Bytes {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl ::serde::Serialize for Base64Bytes {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&webrpc_base64_encode(&self.0))
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de> for Base64Bytes {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        deserializer.deserialize_str(WebrpcBase64Visitor)
+    }
+}
+
+struct WebrpcBase64Visitor;
+
+impl ::serde::de::Visitor<'_> for WebrpcBase64Visitor {
+    type Value = Base64Bytes;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("a standard padded base64 string")
+    }
+
+    fn visit_str<E: ::serde::de::Error>(self, v: &str) -> ::std::result::Result<Base64Bytes, E> {
+        match webrpc_base64_decode(v) {
+            ::std::option::Option::Some(bytes) => ::std::result::Result::Ok(Base64Bytes(bytes)),
+            ::std::option::Option::None => ::std::result::Result::Err(E::invalid_value(::serde::de::Unexpected::Str(v), &self)),
+        }
+    }
+}
+
+const WEBRPC_BASE64_ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn webrpc_base64_encode(data: &[u8]) -> ::std::string::String {
+    let mut out = ::std::string::String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b1 = chunk.get(1).copied().unwrap_or(0);
+        let b2 = chunk.get(2).copied().unwrap_or(0);
+        let n = (u32::from(chunk[0]) << 16) | (u32::from(b1) << 8) | u32::from(b2);
+        out.push(char::from(WEBRPC_BASE64_ALPHABET[(n >> 18 & 63) as usize]));
+        out.push(char::from(WEBRPC_BASE64_ALPHABET[(n >> 12 & 63) as usize]));
+        out.push(if chunk.len() > 1 { char::from(WEBRPC_BASE64_ALPHABET[(n >> 6 & 63) as usize]) } else { '=' });
+        out.push(if chunk.len() > 2 { char::from(WEBRPC_BASE64_ALPHABET[(n & 63) as usize]) } else { '=' });
+    }
+    out
+}
+
+fn webrpc_base64_value(c: u8) -> ::std::option::Option<u32> {
+    match c {
+        b'A'..=b'Z' => ::std::option::Option::Some(u32::from(c - b'A')),
+        b'a'..=b'z' => ::std::option::Option::Some(u32::from(c - b'a') + 26),
+        b'0'..=b'9' => ::std::option::Option::Some(u32::from(c - b'0') + 52),
+        b'+' => ::std::option::Option::Some(62),
+        b'/' => ::std::option::Option::Some(63),
+        _ => ::std::option::Option::None,
+    }
+}
+
+// Decodes standard padded base64; None for any other input.
+fn webrpc_base64_decode(s: &str) -> ::std::option::Option<::std::vec::Vec<u8>> {
+    let input = s.as_bytes();
+    if !input.len().is_multiple_of(4) {
+        return ::std::option::Option::None;
+    }
+    let (chunks, _) = input.as_chunks::<4>();
+    let mut out = ::std::vec::Vec::with_capacity(chunks.len() * 3);
+    for (i, chunk) in chunks.iter().enumerate() {
+        let pad = if i + 1 == chunks.len() { chunk.iter().rev().take_while(|&&c| c == b'=').count() } else { 0 };
+        if pad > 2 {
+            return ::std::option::Option::None;
+        }
+        let mut n = 0u32;
+        for (j, &c) in chunk.iter().enumerate() {
+            let v = if j >= 4 - pad { 0 } else { webrpc_base64_value(c)? };
+            n = (n << 6) | v;
+        }
+        out.push((n >> 16) as u8);
+        if pad < 2 {
+            out.push((n >> 8) as u8);
+        }
+        if pad < 1 {
+            out.push(n as u8);
+        }
+    }
+    ::std::option::Option::Some(out)
+}
+{{- end}}
+{{- if exists $uses "null" }}
+
+/// webrpc `null`: written as null; reads null or {}.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Null;
+
+impl ::serde::Serialize for Null {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_unit()
+    }
+}
+
+impl<'de> ::serde::Deserialize<'de> for Null {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        deserializer.deserialize_any(WebrpcNullVisitor)
+    }
+}
+
+struct WebrpcNullVisitor;
+
+impl<'de> ::serde::de::Visitor<'de> for WebrpcNullVisitor {
+    type Value = Null;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("null or {}")
+    }
+
+    fn visit_unit<E: ::serde::de::Error>(self) -> ::std::result::Result<Null, E> {
+        ::std::result::Result::Ok(Null)
+    }
+
+    fn visit_map<A: ::serde::de::MapAccess<'de>>(self, mut map: A) -> ::std::result::Result<Null, A::Error> {
+        match map.next_key::<::serde::de::IgnoredAny>()? {
+            ::std::option::Option::None => ::std::result::Result::Ok(Null),
+            ::std::option::Option::Some(_) => ::std::result::Result::Err(<A::Error as ::serde::de::Error>::invalid_value(::serde::de::Unexpected::Map, &self)),
+        }
+    }
+}
+{{- end}}
+
+// Go sends null for nil slices, maps and struct pointers: decode it as the
+// default value. A missing field is still an error.
+fn webrpc_null_as_default<'de, D, T>(deserializer: D) -> ::std::result::Result<T, D::Error>
+where
+    D: ::serde::Deserializer<'de>,
+    T: ::std::default::Default + ::serde::Deserialize<'de>,
+{
+    let value = <::std::option::Option<T> as ::serde::Deserialize>::deserialize(deserializer)?;
+    ::std::result::Result::Ok(value.unwrap_or_default())
+}
+
+// Reads a struct from a JSON object only. serde's derived Deserialize also
+// takes an array of the field values in order; Go rejects that. The derive
+// calls deserialize_struct, which lands in deserialize_any here and asks for a
+// map: an array is then an "invalid type" error, and duplicate keys are still
+// errors of the derived visitor. Schema structs and WebrpcError use it in
+// their Deserialize impl, private structs through WebrpcObjectOnly.
+struct WebrpcObjectDeserializer<D>(D);
+
+impl<'de, D: ::serde::Deserializer<'de>> ::serde::Deserializer<'de> for WebrpcObjectDeserializer<D> {
+    type Error = D::Error;
+
+    fn deserialize_any<V: ::serde::de::Visitor<'de>>(self, visitor: V) -> ::std::result::Result<V::Value, Self::Error> {
+        self.0.deserialize_map(visitor)
+    }
+
+    ::serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option unit
+        unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier ignored_any
+    }
+
+    fn is_human_readable(&self) -> bool {
+        self.0.is_human_readable()
+    }
+}
+
+{{- if exists $uses "enum" }}
+// Reads an enum from a JSON string only, as Go does: names holds the wire
+// values and values the members, in the same order. "" is the first member
+// unless a member has that wire value: Go writes "" for an enum that was never
+// set, when it is string-backed or has no member with the value 0.
+fn webrpc_deserialize_enum<'de, D: ::serde::Deserializer<'de>, T: ::std::marker::Copy>(
+    deserializer: D,
+    name: &'static str,
+    names: &'static [&'static str],
+    values: &[T],
+) -> ::std::result::Result<T, D::Error> {
+    struct WebrpcEnumVisitor<'a, T> {
+        name: &'static str,
+        names: &'static [&'static str],
+        values: &'a [T],
+    }
+
+    impl<'de, T: ::std::marker::Copy> ::serde::de::Visitor<'de> for WebrpcEnumVisitor<'_, T> {
+        type Value = T;
+
+        fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            ::std::write!(f, "enum {}", self.name)
+        }
+
+        fn visit_str<E: ::serde::de::Error>(self, v: &str) -> ::std::result::Result<T, E> {
+            match self.names.iter().position(|name| *name == v) {
+                ::std::option::Option::Some(idx) => ::std::result::Result::Ok(self.values[idx]),
+                ::std::option::Option::None if v.is_empty() && !self.values.is_empty() => ::std::result::Result::Ok(self.values[0]),
+                ::std::option::Option::None => ::std::result::Result::Err(E::unknown_variant(v, self.names)),
+            }
+        }
+    }
+
+    deserializer.deserialize_str(WebrpcEnumVisitor { name, names, values })
+}
+{{- if exists $uses "enumKeyMap" }}
+
+// A map keyed by an enum is read by WebrpcEnumMapOf, which refuses "" next to
+// the key it stands for. A WebrpcShape says how to read a type that holds such
+// a map: WebrpcVecOf, WebrpcMapOf, WebrpcOptOf and WebrpcOrDefault are the
+// lists, maps and optional values around it, WebrpcPlain every other type.
+trait WebrpcShape<'de> {
+    type Value;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error>;
+}
+
+struct WebrpcPlain<T>(::std::marker::PhantomData<T>);
+
+impl<'de, T: ::serde::Deserialize<'de>> WebrpcShape<'de> for WebrpcPlain<T> {
+    type Value = T;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<T, D::Error> {
+        T::deserialize(deserializer)
+    }
+}
+
+struct WebrpcShapeSeed<S>(::std::marker::PhantomData<S>);
+
+impl<'de, S: WebrpcShape<'de>> ::serde::de::DeserializeSeed<'de> for WebrpcShapeSeed<S> {
+    type Value = S::Value;
+
+    fn deserialize<D: ::serde::Deserializer<'de>>(self, deserializer: D) -> ::std::result::Result<S::Value, D::Error> {
+        S::webrpc_decode(deserializer)
+    }
+}
+
+struct WebrpcVecOf<S>(::std::marker::PhantomData<S>);
+
+impl<'de, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcVecOf<S> {
+    type Value = ::std::vec::Vec<S::Value>;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_seq(WebrpcVecOf::<S>(::std::marker::PhantomData))
+    }
+}
+
+impl<'de, S: WebrpcShape<'de>> ::serde::de::Visitor<'de> for WebrpcVecOf<S> {
+    type Value = ::std::vec::Vec<S::Value>;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("a sequence")
+    }
+
+    fn visit_seq<A: ::serde::de::SeqAccess<'de>>(self, mut seq: A) -> ::std::result::Result<Self::Value, A::Error> {
+        let mut out = ::std::vec::Vec::new();
+        while let ::std::option::Option::Some(value) = seq.next_element_seed(WebrpcShapeSeed::<S>(::std::marker::PhantomData))? {
+            out.push(value);
+        }
+        ::std::result::Result::Ok(out)
+    }
+}
+
+struct WebrpcMapOf<K, S>(::std::marker::PhantomData<(K, S)>);
+
+impl<'de, K: ::serde::Deserialize<'de> + ::std::cmp::Ord, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcMapOf<K, S> {
+    type Value = ::std::collections::BTreeMap<K, S::Value>;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_map(WebrpcMapOf::<K, S>(::std::marker::PhantomData))
+    }
+}
+
+impl<'de, K: ::serde::Deserialize<'de> + ::std::cmp::Ord, S: WebrpcShape<'de>> ::serde::de::Visitor<'de> for WebrpcMapOf<K, S> {
+    type Value = ::std::collections::BTreeMap<K, S::Value>;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("a map")
+    }
+
+    fn visit_map<A: ::serde::de::MapAccess<'de>>(self, mut map: A) -> ::std::result::Result<Self::Value, A::Error> {
+        let mut out = ::std::collections::BTreeMap::new();
+        while let ::std::option::Option::Some(key) = map.next_key::<K>()? {
+            out.insert(key, map.next_value_seed(WebrpcShapeSeed::<S>(::std::marker::PhantomData))?);
+        }
+        ::std::result::Result::Ok(out)
+    }
+}
+
+struct WebrpcEnumMapOf<K, S>(::std::marker::PhantomData<(K, S)>);
+
+impl<'de, K: ::serde::Deserialize<'de> + ::std::cmp::Ord + ::std::marker::Copy, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcEnumMapOf<K, S> {
+    type Value = ::std::collections::BTreeMap<K, S::Value>;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_map(WebrpcEnumMapOf::<K, S>(::std::marker::PhantomData))
+    }
+}
+
+impl<'de, K: ::serde::Deserialize<'de> + ::std::cmp::Ord + ::std::marker::Copy, S: WebrpcShape<'de>> ::serde::de::Visitor<'de> for WebrpcEnumMapOf<K, S> {
+    type Value = ::std::collections::BTreeMap<K, S::Value>;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("a map")
+    }
+
+    // An enum reads the key "" as its first member (webrpc_deserialize_enum).
+    // Go keeps "" and that member's name as two keys, so a map with both has no
+    // Rust value: it is an error, in either order. A key that is written twice
+    // keeps its last value, as in any other map and as in Go.
+    fn visit_map<A: ::serde::de::MapAccess<'de>>(self, mut map: A) -> ::std::result::Result<Self::Value, A::Error> {
+        let mut out = ::std::collections::BTreeMap::new();
+        let mut empty = ::std::option::Option::None;
+        while let ::std::option::Option::Some(raw) = map.next_key::<::std::string::String>()? {
+            let key = K::deserialize(::serde::de::value::StrDeserializer::<A::Error>::new(&raw))?;
+            let same = if raw.is_empty() {
+                empty.is_none() && out.contains_key(&key)
+            } else {
+                empty == ::std::option::Option::Some(key)
+            };
+            if same {
+                return ::std::result::Result::Err(<A::Error as ::serde::de::Error>::custom(
+                    "duplicate map key after normalization: \"\" is the first member of the enum, which is another key of the map",
+                ));
+            }
+            if raw.is_empty() {
+                empty = ::std::option::Option::Some(key);
+            }
+            out.insert(key, map.next_value_seed(WebrpcShapeSeed::<S>(::std::marker::PhantomData))?);
+        }
+        ::std::result::Result::Ok(out)
+    }
+}
+
+struct WebrpcOptOf<S>(::std::marker::PhantomData<S>);
+
+impl<'de, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcOptOf<S> {
+    type Value = ::std::option::Option<S::Value>;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        deserializer.deserialize_option(WebrpcOptOf::<S>(::std::marker::PhantomData))
+    }
+}
+
+impl<'de, S: WebrpcShape<'de>> ::serde::de::Visitor<'de> for WebrpcOptOf<S> {
+    type Value = ::std::option::Option<S::Value>;
+
+    fn expecting(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("option")
+    }
+
+    fn visit_none<E: ::serde::de::Error>(self) -> ::std::result::Result<Self::Value, E> {
+        ::std::result::Result::Ok(::std::option::Option::None)
+    }
+
+    fn visit_unit<E: ::serde::de::Error>(self) -> ::std::result::Result<Self::Value, E> {
+        ::std::result::Result::Ok(::std::option::Option::None)
+    }
+
+    fn visit_some<D: ::serde::Deserializer<'de>>(self, deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        S::webrpc_decode(deserializer).map(::std::option::Option::Some)
+    }
+}
+
+// Go sends null for a nil slice or map: the default value, as in
+// webrpc_null_as_default.
+struct WebrpcOrDefault<S>(::std::marker::PhantomData<S>);
+
+impl<'de, S: WebrpcShape<'de>> WebrpcShape<'de> for WebrpcOrDefault<S>
+where
+    S::Value: ::std::default::Default,
+{
+    type Value = S::Value;
+
+    fn webrpc_decode<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self::Value, D::Error> {
+        WebrpcOptOf::<S>::webrpc_decode(deserializer).map(::std::option::Option::unwrap_or_default)
+    }
+}
+
+// A whole JSON value of type T, read through the shape S.
+struct WebrpcShaped<T, S>(T, ::std::marker::PhantomData<S>);
+
+impl<T: ::std::default::Default, S> ::std::default::Default for WebrpcShaped<T, S> {
+    fn default() -> Self {
+        WebrpcShaped(T::default(), ::std::marker::PhantomData)
+    }
+}
+
+impl<'de, T, S: WebrpcShape<'de, Value = T>> ::serde::Deserialize<'de> for WebrpcShaped<T, S> {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        S::webrpc_decode(deserializer).map(|value| WebrpcShaped(value, ::std::marker::PhantomData))
+    }
+}
+{{- end }}
+
+{{ end -}}
+// Decodes T, a derived struct private to generated code (the arguments or
+// return values of a method, a REST body, a stream line), from a JSON object
+// only. Where null is legal, wrap it as Option<WebrpcObjectOnly<T>>.
+struct WebrpcObjectOnly<T>(T);
+
+impl<'de, T: ::serde::Deserialize<'de>> ::serde::Deserialize<'de> for WebrpcObjectOnly<T> {
+    fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {
+        T::deserialize(WebrpcObjectDeserializer(deserializer)).map(Self)
+    }
+}
+{{- end -}}

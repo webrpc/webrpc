@@ -1,0 +1,81 @@
+webrpc = v1
+
+name = client-rest
+version = v0.1.0
+basepath = /rpc
+
+enum RestKind: uint32
+  - ALPHA
+    + json = alpha_wire
+  - BETA
+
+enum RestRegion: string
+  - US = "us-east"
+  - EU = "eu-west"
+
+struct Empty
+
+struct SkipWithBodyRequest
+  - id: uint64
+  - name: string
+  - hidden: string
+    + json = -
+
+struct SkipOnlyRequest
+  - id: uint64
+  - hidden: string
+    + json = -
+
+struct HiddenOnlyRequest
+  - hidden: string
+    + json = -
+
+struct OkResponse
+  - ok: bool
+
+struct RestNode
+  - id: uint64
+  - parent: RestNode
+  - next?: RestNode
+
+struct AllShapesRequest
+  - id: uint64
+  - kind: RestKind
+  - region: RestRegion
+  - at: timestamp
+  - optAt?: timestamp
+  - meta: map<string, uint32>
+  - optMeta?: map<string, uint32>
+  - blob: []byte
+  - node: RestNode
+  - skipped: string
+    + json = -
+
+service ClientRest
+  - GetSlug(slug: string, q?: string) => (ok: bool)
+      + GET /slugs/{slug}
+  - GetPair(a: string, b: string) => (ok: bool)
+      + GET /pairs/{a}/{b}
+  - GetMixed(a: string, b: string, c: string) => (ok: bool)
+      + GET /mix/{a}/{b}/mid/{c}/end
+  - GetBytes(req: []uint8, opt?: []uint8) => (ok: bool)
+      + GET /bytes
+  - PostSkipWithBody(SkipWithBodyRequest) => (OkResponse)
+      + POST /skip/{id}
+  - PostSkipOnly(SkipOnlyRequest) => (OkResponse)
+      + POST /skip-only/{id}
+  - GetHidden(HiddenOnlyRequest) => (OkResponse)
+      + GET /hidden
+  - PostHidden(HiddenOnlyRequest) => (OkResponse)
+      + POST /hidden
+  - PutNode(RestNode) => (OkResponse)
+      + PUT /nodes/{id}
+  - GetThirteen() => (a1: uint8, a2: uint8, a3: uint8, a4: uint8, a5: uint8, a6: uint8, a7: uint8, a8: uint8, a9: uint8, a10: uint8, a11: uint8, a12: uint8, a13: uint8)
+      + GET /thirteen
+  - DeleteEmptyStruct(id: uint64) => (empty: Empty)
+      + success 200|204
+      + DELETE /empty-resp/{id}
+  - PostAllShapes(AllShapesRequest) => (OkResponse)
+      + POST /shapes/{id}/{kind}/{region}
+  - GetEnumAndTime(kind: RestKind, region: RestRegion, at: timestamp, optKind?: RestKind) => (ok: bool)
+      + GET /enum-time/{kind}/{region}

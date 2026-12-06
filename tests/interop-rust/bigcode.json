@@ -1,0 +1,13 @@
+{
+  "webrpc": "v1",
+  "name": "bigcode",
+  "version": "v0.1.0",
+  "errors": [
+    {
+      "code": 4294967296,
+      "name": "BigCode",
+      "message": "big code",
+      "httpStatus": 400
+    }
+  ]
+}
