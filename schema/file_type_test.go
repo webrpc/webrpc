@@ -206,4 +206,29 @@ func TestFileTypeForbiddenPlacements(t *testing.T) {
 	`)
 	assert.ErrorContains(t, err, "StreamUpload")
 	assert.ErrorContains(t, err, "streaming")
+
+	// succinct direct file input.
+	_, err = parseFileTestSchema(t, ``, `
+		{
+			"name": "Echo",
+			"succinct": true,
+			"inputs": [{"name": "file", "type": "file"}],
+			"outputs": [{"name": "file", "type": "file"}]
+		}
+	`)
+	assert.ErrorContains(t, err, "Echo")
+	assert.ErrorContains(t, err, "succinct file input")
+	assert.ErrorContains(t, err, "Echo(data: file)")
+
+	// succinct direct []file input.
+	_, err = parseFileTestSchema(t, ``, `
+		{
+			"name": "UploadAll",
+			"succinct": true,
+			"inputs": [{"name": "files", "type": "[]file"}],
+			"outputs": [{"name": "file", "type": "file"}]
+		}
+	`)
+	assert.ErrorContains(t, err, "UploadAll")
+	assert.ErrorContains(t, err, "succinct file input")
 }

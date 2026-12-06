@@ -7,7 +7,7 @@ import (
 // validateFileTypeUsage enforces the placement rules of the `file` core type.
 //
 // `file` and `[]file` are allowed only as:
-//   - the type of a method input argument, or
+//   - the type of a named (non-succinct) method input argument, or
 //   - the type of a top-level field of a struct that is used as a method input.
 //
 // A method may return `file` only as its single output (a download method).
@@ -56,6 +56,9 @@ func (s *WebRPCSchema) validateFileTypeUsage() error {
 			for _, in := range m.Inputs {
 				switch {
 				case isFileArgType(in.Type):
+					if m.Succinct {
+						return fmt.Errorf("schema error: method '%s' in service '%s' cannot use a succinct file input: use a named argument such as %s(data: file) or wrap it in a request struct", m.Name, svc.Name, m.Name)
+					}
 					usesFile = true
 				case in.Type.Type == T_Struct && fileStructs[in.Type.Struct.Name]:
 					usesFile = true

@@ -1185,6 +1185,21 @@ func TestRIDLFileType(t *testing.T) {
 		assert.Equal(t, "downloadAvatarRequest", m.Inputs[0].Name)
 		assert.Equal(t, "file", m.Outputs[0].Type.String())
 	}
+
+	{
+		// Succinct form: direct file input is forbidden; suggest named form.
+		input := `
+			webrpc = v1
+			version = v0.1.0
+			name = test
+
+			service FileService
+				- Echo(file) => (file)
+		`
+		_, err := parseString(input)
+		assert.ErrorContains(t, err, "succinct file input")
+		assert.ErrorContains(t, err, "Echo(data: file)")
+	}
 }
 
 func TestRIDLTypeAliasUsage(t *testing.T) {
