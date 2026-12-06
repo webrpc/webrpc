@@ -18,6 +18,10 @@ service ArgNames
   - Split(Halves) => (Reply)
     + GET /split/{c}/{c_}
   - Watch(Ctx) => stream (Reply)
+  # Succinct stream outputs named i, len and make, used by the writer's loop.
+  - Loop(I) => stream (I)
+  - Size(Len) => stream (Len)
+  - Alloc(Make) => stream (Make)
 
 struct Halves
   - c: string
@@ -27,4 +31,13 @@ struct Ctx
   - value: string
 
 struct Reply
+  - value: string
+
+struct I
+  - value: string
+
+struct Len
+  - value: string
+
+struct Make
   - value: string

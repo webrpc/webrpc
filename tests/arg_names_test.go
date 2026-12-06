@@ -46,6 +46,18 @@ func (argNamesServer) Watch(_ context.Context, in argnames.Ctx, stream argnames.
 	return stream.Write(&argnames.Reply{Value: in.Value})
 }
 
+func (argNamesServer) Loop(_ context.Context, in argnames.I, stream argnames.LoopStreamWriter) error {
+	return stream.Write(&in)
+}
+
+func (argNamesServer) Size(_ context.Context, in argnames.Len, stream argnames.SizeStreamWriter) error {
+	return stream.Write(&in)
+}
+
+func (argNamesServer) Alloc(_ context.Context, in argnames.Make, stream argnames.AllocStreamWriter) error {
+	return stream.Write(&in)
+}
+
 // TestArgNamesLikeGoLocals checks that arguments and outputs named like the
 // generated code's own locals (ctx, err, r, w, ...) compile and keep their
 // JSON names (#583).
@@ -89,6 +101,27 @@ func TestArgNamesLikeGoLocals(t *testing.T) {
 	}
 	if got, err := watch.Read(); err != nil || got.Value != "kept" {
 		t.Errorf("Watch Read = %+v, %v; want kept", got, err)
+	}
+	loop, err := api.Loop(ctx, argnames.I{Value: "i"})
+	if err != nil {
+		t.Fatalf("Loop: %v", err)
+	}
+	if got, err := loop.Read(); err != nil || got.Value != "i" {
+		t.Errorf("Loop Read = %+v, %v; want i", got, err)
+	}
+	size, err := api.Size(ctx, argnames.Len{Value: "len"})
+	if err != nil {
+		t.Fatalf("Size: %v", err)
+	}
+	if got, err := size.Read(); err != nil || got.Value != "len" {
+		t.Errorf("Size Read = %+v, %v; want len", got, err)
+	}
+	alloc, err := api.Alloc(ctx, argnames.Make{Value: "make"})
+	if err != nil {
+		t.Fatalf("Alloc: %v", err)
+	}
+	if got, err := alloc.Read(); err != nil || got.Value != "make" {
+		t.Errorf("Alloc Read = %+v, %v; want make", got, err)
 	}
 
 	// The wire keeps the schema's names.
