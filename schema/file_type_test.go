@@ -218,7 +218,8 @@ func TestFileTypeForbiddenPlacements(t *testing.T) {
 	`)
 	assert.ErrorContains(t, err, "Echo")
 	assert.ErrorContains(t, err, "succinct file input")
-	assert.ErrorContains(t, err, "Echo(data: file)")
+	assert.ErrorContains(t, err, "Echo(data: file) => (data: file)")
+	assert.ErrorContains(t, err, "Echo(EchoRequest) => (file)")
 
 	// succinct direct []file input.
 	_, err = parseFileTestSchema(t, ``, `
@@ -230,5 +231,6 @@ func TestFileTypeForbiddenPlacements(t *testing.T) {
 		}
 	`)
 	assert.ErrorContains(t, err, "UploadAll")
-	assert.ErrorContains(t, err, "succinct file input")
+	assert.ErrorContains(t, err, "succinct []file input")
+	assert.ErrorContains(t, err, "UploadAll(data: []file) => (data: file)")
 }

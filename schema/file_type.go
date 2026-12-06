@@ -57,7 +57,7 @@ func (s *WebRPCSchema) validateFileTypeUsage() error {
 				switch {
 				case isFileArgType(in.Type):
 					if m.Succinct {
-						return fmt.Errorf("schema error: method '%s' in service '%s' cannot use a succinct file input: use a named argument such as %s(data: file) or wrap it in a request struct", m.Name, svc.Name, m.Name)
+						return fmt.Errorf("schema error: method '%s' in service '%s' cannot use a succinct %s input: name the input and any outputs (e.g. %s(data: %s) => (data: file)), or wrap it in a request struct (e.g. %s(%sRequest) => (file))", m.Name, svc.Name, in.Type, m.Name, in.Type, m.Name, m.Name)
 					}
 					usesFile = true
 				case in.Type.Type == T_Struct && fileStructs[in.Type.Struct.Name]:

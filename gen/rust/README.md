@@ -631,8 +631,10 @@ or `_`, and a stream output named `webrpcError`, also fail generation.
 - A panic becomes a `500` only when the crate is built with unwinding panics
   (not `panic = "abort"`).
 - Stream inputs (`stream Foo(...)`) are not supported and fail generation.
-- Succinct direct file inputs (`Echo(file)`) are not supported and fail
-  generation; use a named argument (`Echo(data: file)`).
+- Succinct direct file inputs (`Echo(file) => (file)`) are rejected by schema
+  validation for every target; name the input and any outputs
+  (`Echo(data: file) => (data: file)`) or wrap the input in a request struct
+  (`Echo(EchoRequest) => (file)`).
 - File uploads: a missing required file part is `400 WebrpcBadRequest` (Go
   passes a nil file). An optional `[]file` that is `None` is sent as `[]`
   (Go servers refuse a missing one).

@@ -1198,7 +1198,8 @@ func TestRIDLFileType(t *testing.T) {
 		`
 		_, err := parseString(input)
 		assert.ErrorContains(t, err, "succinct file input")
-		assert.ErrorContains(t, err, "Echo(data: file)")
+		assert.ErrorContains(t, err, "Echo(data: file) => (data: file)")
+		assert.ErrorContains(t, err, "Echo(EchoRequest) => (file)")
 	}
 }
 
