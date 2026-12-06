@@ -589,3 +589,28 @@ async fn error_table_transport_body_server_and_decode_failures() {
             .starts_with("failed to unmarshal JSON response body:")
     );
 }
+
+#[tokio::test]
+async fn transport_for_ref_and_arc_and_client_debug() {
+    let t = CaptureTransport::ok(StatusCode::OK, "{}");
+    let by_ref = api::TestApiClient::new(
+        "https://user:SECRET_PASS@127.0.0.1:9996/api?tok=SECRET_QUERY",
+        &t,
+    );
+    let dbg = format!("{by_ref:?}");
+    assert_eq!(dbg, "TestApiClient { .. }");
+    assert!(!dbg.contains("SECRET_PASS"), "Debug leaked password: {dbg}");
+    assert!(
+        !dbg.contains("SECRET_QUERY"),
+        "Debug leaked query token: {dbg}"
+    );
+    by_ref.get_empty().await.unwrap();
+
+    let arc = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "{}"));
+    let by_arc = api::TestApiClient::new("http://127.0.0.1:9996", arc.clone());
+    by_arc.get_empty().await.unwrap();
+    assert_eq!(
+        arc.take_captured().uri.to_string(),
+        "http://127.0.0.1:9996/rpc/TestApi/GetEmpty"
+    );
+}

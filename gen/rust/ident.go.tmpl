@@ -73,12 +73,69 @@
   {{- end -}}
 {{- end -}}
 
+{{- /* rustEnumRepr maps a webrpc int enum base type expression to its Rust
+       #[repr(..)] integer type, storing the result in .Out.v. */ -}}
+{{- define "rustEnumRepr" -}}
+  {{- $e := printf "%v" .Type -}}
+  {{- if in $e "byte" "uint8" -}}{{- set .Out "v" "u8" -}}
+  {{- else if eq $e "uint16" -}}{{- set .Out "v" "u16" -}}
+  {{- else if eq $e "uint32" -}}{{- set .Out "v" "u32" -}}
+  {{- else if in $e "uint" "uint64" -}}{{- set .Out "v" "u64" -}}
+  {{- else if eq $e "int8" -}}{{- set .Out "v" "i8" -}}
+  {{- else if eq $e "int16" -}}{{- set .Out "v" "i16" -}}
+  {{- else if eq $e "int32" -}}{{- set .Out "v" "i32" -}}
+  {{- else if in $e "int" "int64" -}}{{- set .Out "v" "i64" -}}
+  {{- else -}}{{- set .Out "v" $e -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* rustEnumDiscriminant parses, range-checks and canonicalizes .Value for
+       an int-backed enum with Rust repr .Repr (i8..i64, u8..u64). Stores the
+       canonical decimal string in .Out.v or exits with a generator error. */ -}}
+{{- define "rustEnumDiscriminant" -}}
+  {{- $raw := .Value -}}
+  {{- $repr := .Repr -}}
+  {{- if not (regexMatch "^[+-]?[0-9]+$" $raw) -}}
+    {{- stderrPrintf "%s generator error: enum %s.%s has invalid %s discriminant %q\n" .Target .Enum .Member $repr $raw -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- $neg := hasPrefix $raw "-" -}}
+  {{- $digits := trimPrefix (trimPrefix $raw "-") "+" -}}
+  {{- $digits = regexReplaceAll "^0+" $digits "" -}}
+  {{- if eq $digits "" -}}
+    {{- $digits = "0" -}}
+    {{- $neg = false -}}
+  {{- end -}}
+  {{- $max := "" -}}
+  {{- if eq $repr "u8" -}}{{- $max = "255" -}}
+  {{- else if eq $repr "u16" -}}{{- $max = "65535" -}}
+  {{- else if eq $repr "u32" -}}{{- $max = "4294967295" -}}
+  {{- else if eq $repr "u64" -}}{{- $max = "18446744073709551615" -}}
+  {{- else if eq $repr "i8" -}}{{- $max = ternary $neg "128" "127" -}}
+  {{- else if eq $repr "i16" -}}{{- $max = ternary $neg "32768" "32767" -}}
+  {{- else if eq $repr "i32" -}}{{- $max = ternary $neg "2147483648" "2147483647" -}}
+  {{- else if eq $repr "i64" -}}{{- $max = ternary $neg "9223372036854775808" "9223372036854775807" -}}
+  {{- else -}}
+    {{- stderrPrintf "%s generator error: enum %s has unsupported integer repr %q\n" .Target .Enum $repr -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if and $neg (hasPrefix $repr "u") -}}
+    {{- stderrPrintf "%s generator error: enum %s.%s discriminant %q is out of range for %s\n" .Target .Enum .Member $raw $repr -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if or (gt (len $digits) (len $max)) (and (eq (len $digits) (len $max)) (gt $digits $max)) -}}
+    {{- stderrPrintf "%s generator error: enum %s.%s discriminant %q is out of range for %s\n" .Target .Enum .Member $raw $repr -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- set .Out "v" (ternary $neg (printf "-%s" $digits) $digits) -}}
+{{- end -}}
+
 {{- /* checks fails generation, naming both sides, when schema names cannot
        become distinct Rust names or would collide with generated code
        (plan section 3.3, rule 5). */ -}}
 {{- define "checks" -}}
 {{- $target := .WebrpcTarget -}}
-{{- $reserved := list "Self" "BoxError" "BodyError" "BigInt" "Base64Bytes" "Null" "FileBody" "RequestContext" "ServerOptions" "ErrorHook" "KeepAlive" "ResponseBody" "RequestBody" "Transport" -}}
+{{- $reserved := list "Self" "BoxError" "BodyError" "BigInt" "ParseBigIntError" "Base64Bytes" "Null" "FileBody" "RequestContext" "ServerOptions" "ErrorHook" "KeepAlive" "ResponseBody" "RequestBody" "Transport" -}}
 
 {{- /* Type, error and service names. */ -}}
 {{- $names := dict -}}
@@ -168,6 +225,14 @@
       {{- exit 1 -}}
     {{- end -}}
     {{- $seen := dict -}}
+    {{- $vals := dict -}}
+    {{- $isIntEnum := ne $type.Type.Expr "string" -}}
+    {{- $repr := "" -}}
+    {{- if $isIntEnum -}}
+      {{- $ro := dict -}}
+      {{- template "rustEnumRepr" (dict "Type" $type.Type "Out" $ro) -}}
+      {{- $repr = get $ro "v" -}}
+    {{- end -}}
     {{- range $_, $member := $type.Fields -}}
       {{- $out := dict -}}
       {{- template "rustEscape" (dict "Name" $member.Name "Kind" "member" "Out" $out) -}}
@@ -177,6 +242,16 @@
         {{- exit 1 -}}
       {{- end -}}
       {{- set $seen $id $member.Name -}}
+      {{- if $isIntEnum -}}
+        {{- $d := dict -}}
+        {{- template "rustEnumDiscriminant" (dict "Target" $target "Enum" $type.Name "Member" $member.Name "Repr" $repr "Value" $member.Value "Out" $d) -}}
+        {{- $canon := get $d "v" -}}
+        {{- if exists $vals $canon -}}
+          {{- stderrPrintf "%s generator error: enum %s members %s and %s have duplicate numeric value %s\n" $target $type.Name (get $vals $canon) $member.Name $canon -}}
+          {{- exit 1 -}}
+        {{- end -}}
+        {{- set $vals $canon $member.Name -}}
+      {{- end -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

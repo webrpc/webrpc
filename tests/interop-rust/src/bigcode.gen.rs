@@ -139,6 +139,7 @@ pub enum WebrpcErrorKind {
 }
 
 impl WebrpcError {
+    #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
             name: ::std::borrow::Cow::Borrowed(name),
@@ -168,6 +169,7 @@ impl WebrpcError {
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
     /// itself is kept as `source()`.
+    #[must_use]
     pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
         let cause: BoxError = cause.into();
         self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
@@ -176,11 +178,13 @@ impl WebrpcError {
     }
 
     /// True when both errors have the same code.
+    #[must_use]
     pub fn is(&self, other: &Self) -> bool {
         self.code == other.code
     }
 
     /// The known error with this code, or None for a code this schema does not declare.
+    #[must_use]
     pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
         ::std::option::Option::Some(match self.code {
             0 => WebrpcErrorKind::WebrpcEndpoint,
@@ -229,4 +233,8 @@ impl ::std::fmt::Display for BodyError {
     }
 }
 
-impl ::std::error::Error for BodyError {}
+impl ::std::error::Error for BodyError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        self.0.source()
+    }
+}

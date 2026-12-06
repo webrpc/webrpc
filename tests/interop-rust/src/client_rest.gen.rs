@@ -34,19 +34,33 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 // Types
 //
 
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum RestKind {
     #[default]
-    Alpha,
-    Beta,
+    Alpha = 0,
+    Beta = 1,
+}
+
+impl self::RestKind {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Alpha => "alpha_wire",
+            Self::Beta => "BETA",
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::RestKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl ::serde::Serialize for self::RestKind {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
-            Self::Alpha => "alpha_wire",
-            Self::Beta => "BETA",
-        })
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -68,12 +82,25 @@ pub enum RestRegion {
     Eu,
 }
 
-impl ::serde::Serialize for self::RestRegion {
-    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
+impl self::RestRegion {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
             Self::Us => "us-east",
             Self::Eu => "eu-west",
-        })
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::RestRegion {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl ::serde::Serialize for self::RestRegion {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -88,7 +115,7 @@ impl<'de> ::serde::Deserialize<'de> for self::RestRegion {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Empty {
 }
 
@@ -111,7 +138,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct SkipWithBodyRequest {
     pub id: u64,
     pub name: ::std::string::String,
@@ -143,7 +170,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct SkipOnlyRequest {
     pub id: u64,
     pub hidden: ::std::string::String,
@@ -172,7 +199,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct HiddenOnlyRequest {
     pub hidden: ::std::string::String,
 }
@@ -198,7 +225,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct OkResponse {
     pub ok: bool,
 }
@@ -224,7 +251,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct RestNode {
     pub id: u64,
     pub parent: ::std::option::Option<::std::boxed::Box<self::RestNode>>,
@@ -256,7 +283,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct AllShapesRequest {
     pub id: u64,
     pub kind: self::RestKind,
@@ -319,11 +346,35 @@ impl ::std::convert::From<::std::vec::Vec<u8>> for Base64Bytes {
     }
 }
 
+impl ::std::convert::From<&[u8]> for Base64Bytes {
+    fn from(v: &[u8]) -> Self {
+        Self(v.to_vec())
+    }
+}
+
+impl ::std::convert::From<Base64Bytes> for ::std::vec::Vec<u8> {
+    fn from(v: Base64Bytes) -> Self {
+        v.0
+    }
+}
+
+impl ::std::convert::AsRef<[u8]> for Base64Bytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 impl ::std::ops::Deref for Base64Bytes {
     type Target = ::std::vec::Vec<u8>;
 
     fn deref(&self) -> &Self::Target {
         &self.0
+    }
+}
+
+impl ::std::ops::DerefMut for Base64Bytes {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
     }
 }
 
@@ -559,6 +610,7 @@ pub enum WebrpcErrorKind {
 }
 
 impl WebrpcError {
+    #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
             name: ::std::borrow::Cow::Borrowed(name),
@@ -585,6 +637,7 @@ impl WebrpcError {
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
     /// itself is kept as `source()`.
+    #[must_use]
     pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
         let cause: BoxError = cause.into();
         self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
@@ -593,11 +646,13 @@ impl WebrpcError {
     }
 
     /// True when both errors have the same code.
+    #[must_use]
     pub fn is(&self, other: &Self) -> bool {
         self.code == other.code
     }
 
     /// The known error with this code, or None for a code this schema does not declare.
+    #[must_use]
     pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
         ::std::option::Option::Some(match self.code {
             0 => WebrpcErrorKind::WebrpcEndpoint,
@@ -645,7 +700,11 @@ impl ::std::fmt::Display for BodyError {
     }
 }
 
-impl ::std::error::Error for BodyError {}
+impl ::std::error::Error for BodyError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
 //
 // Client
 //
@@ -653,6 +712,14 @@ impl ::std::error::Error for BodyError {}
 /// Request body of the generated clients: Send + Sync + Unpin.
 pub struct RequestBody {
     inner: WebrpcRequestBodyInner,
+}
+
+impl ::std::fmt::Debug for RequestBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => f.debug_struct("RequestBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+        }
+    }
 }
 
 enum WebrpcRequestBodyInner {
@@ -694,6 +761,22 @@ pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
+impl<T: Transport + ?::std::marker::Sized> Transport for &T {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
+impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
 impl Transport for ::reqwest::Client {
     type ResponseBody = ::reqwest::Body;
 
@@ -707,6 +790,12 @@ impl Transport for ::reqwest::Client {
 pub struct ClientRestClient<T> {
     base_url: WebrpcBaseUrl,
     transport: T,
+}
+
+impl<T> ::std::fmt::Debug for ClientRestClient<T> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("ClientRestClient").finish_non_exhaustive()
+    }
 }
 
 impl<T: Transport> ClientRestClient<T> {

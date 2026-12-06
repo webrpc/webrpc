@@ -34,21 +34,35 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 // Types
 //
 
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum StreamKind {
     #[default]
-    Info,
-    Warn,
-    Error,
+    Info = 0,
+    Warn = 1,
+    Error = 2,
+}
+
+impl self::StreamKind {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Info => "Info",
+            Self::Warn => "Warn",
+            Self::Error => "Error",
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::StreamKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl ::serde::Serialize for self::StreamKind {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
-            Self::Info => "Info",
-            Self::Warn => "Warn",
-            Self::Error => "Error",
-        })
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -70,12 +84,25 @@ pub enum StreamState {
     Closed,
 }
 
-impl ::serde::Serialize for self::StreamState {
-    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
+impl self::StreamState {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
             Self::Open => "Open",
             Self::Closed => "Closed",
-        })
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::StreamState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl ::serde::Serialize for self::StreamState {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -90,7 +117,7 @@ impl<'de> ::serde::Deserialize<'de> for self::StreamState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct WatchRequest {
     pub key: ::std::string::String,
     pub count: u32,
@@ -119,7 +146,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct WatchResponse {
     pub key: ::std::string::String,
     pub seq: u32,
@@ -148,7 +175,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct StreamNode {
     pub id: u32,
     pub parent: ::std::option::Option<::std::boxed::Box<self::StreamNode>>,
@@ -180,7 +207,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct StreamShapesRequest {
     pub count: u32,
 }
@@ -206,7 +233,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct StreamShapesResponse {
     pub kind: self::StreamKind,
     pub state: ::std::option::Option<self::StreamState>,
@@ -263,11 +290,35 @@ impl ::std::convert::From<::std::vec::Vec<u8>> for Base64Bytes {
     }
 }
 
+impl ::std::convert::From<&[u8]> for Base64Bytes {
+    fn from(v: &[u8]) -> Self {
+        Self(v.to_vec())
+    }
+}
+
+impl ::std::convert::From<Base64Bytes> for ::std::vec::Vec<u8> {
+    fn from(v: Base64Bytes) -> Self {
+        v.0
+    }
+}
+
+impl ::std::convert::AsRef<[u8]> for Base64Bytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 impl ::std::ops::Deref for Base64Bytes {
     type Target = ::std::vec::Vec<u8>;
 
     fn deref(&self) -> &Self::Target {
         &self.0
+    }
+}
+
+impl ::std::ops::DerefMut for Base64Bytes {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
     }
 }
 
@@ -505,6 +556,7 @@ pub enum WebrpcErrorKind {
 }
 
 impl WebrpcError {
+    #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
             name: ::std::borrow::Cow::Borrowed(name),
@@ -535,6 +587,7 @@ impl WebrpcError {
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
     /// itself is kept as `source()`.
+    #[must_use]
     pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
         let cause: BoxError = cause.into();
         self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
@@ -543,11 +596,13 @@ impl WebrpcError {
     }
 
     /// True when both errors have the same code.
+    #[must_use]
     pub fn is(&self, other: &Self) -> bool {
         self.code == other.code
     }
 
     /// The known error with this code, or None for a code this schema does not declare.
+    #[must_use]
     pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
         ::std::option::Option::Some(match self.code {
             0 => WebrpcErrorKind::WebrpcEndpoint,
@@ -597,7 +652,11 @@ impl ::std::fmt::Display for BodyError {
     }
 }
 
-impl ::std::error::Error for BodyError {}
+impl ::std::error::Error for BodyError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
 //
 // Client
 //
@@ -605,6 +664,14 @@ impl ::std::error::Error for BodyError {}
 /// Request body of the generated clients: Send + Sync + Unpin.
 pub struct RequestBody {
     inner: WebrpcRequestBodyInner,
+}
+
+impl ::std::fmt::Debug for RequestBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => f.debug_struct("RequestBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+        }
+    }
 }
 
 enum WebrpcRequestBodyInner {
@@ -646,6 +713,22 @@ pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
+impl<T: Transport + ?::std::marker::Sized> Transport for &T {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
+impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
 impl Transport for ::reqwest::Client {
     type ResponseBody = ::reqwest::Body;
 
@@ -660,6 +743,12 @@ impl Transport for ::reqwest::Client {
 pub struct StreamClient<T> {
     base_url: WebrpcBaseUrl,
     transport: T,
+}
+
+impl<T> ::std::fmt::Debug for StreamClient<T> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("StreamClient").finish_non_exhaustive()
+    }
 }
 
 impl<T: Transport> StreamClient<T> {
@@ -750,8 +839,16 @@ impl<T: Transport> StreamClient<T> {
         let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Stream/StreamShapesSuccinct", req).await?;
         ::std::result::Result::Ok(StreamStreamShapesSuccinctReader { inner })
     }
-}pub struct StreamCountdownReader<B> {
+}
+
+pub struct StreamCountdownReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for StreamCountdownReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("StreamCountdownReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> StreamCountdownReader<B>
@@ -774,8 +871,16 @@ where
             })
             .await
     }
-}pub struct StreamWatchReader<B> {
+}
+
+pub struct StreamWatchReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for StreamWatchReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("StreamWatchReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> StreamWatchReader<B>
@@ -791,8 +896,16 @@ where
             })
             .await
     }
-}pub struct StreamCountdownFailReader<B> {
+}
+
+pub struct StreamCountdownFailReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for StreamCountdownFailReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("StreamCountdownFailReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> StreamCountdownFailReader<B>
@@ -813,8 +926,16 @@ where
             })
             .await
     }
-}pub struct StreamPulseReader<B> {
+}
+
+pub struct StreamPulseReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for StreamPulseReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("StreamPulseReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> StreamPulseReader<B>
@@ -829,8 +950,16 @@ where
             .next_item(false, |webrpc_line| ::serde_json::from_slice::<WebrpcObjectOnly<WebrpcRet>>(webrpc_line).map(|_| ()))
             .await
     }
-}pub struct StreamFailImmediatelyReader<B> {
+}
+
+pub struct StreamFailImmediatelyReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for StreamFailImmediatelyReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("StreamFailImmediatelyReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> StreamFailImmediatelyReader<B>
@@ -851,8 +980,16 @@ where
             })
             .await
     }
-}pub struct StreamNullListReader<B> {
+}
+
+pub struct StreamNullListReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for StreamNullListReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("StreamNullListReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> StreamNullListReader<B>
@@ -873,8 +1010,16 @@ where
             })
             .await
     }
-}pub struct StreamStreamShapesReader<B> {
+}
+
+pub struct StreamStreamShapesReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for StreamStreamShapesReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("StreamStreamShapesReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> StreamStreamShapesReader<B>
@@ -907,8 +1052,16 @@ where
             })
             .await
     }
-}pub struct StreamStreamShapesSuccinctReader<B> {
+}
+
+pub struct StreamStreamShapesSuccinctReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for StreamStreamShapesSuccinctReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("StreamStreamShapesSuccinctReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> StreamStreamShapesSuccinctReader<B>

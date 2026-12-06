@@ -40,19 +40,33 @@ pub type ItemAlias = self::Item;
 
 pub type MutualBAlias = self::MutualB;
 
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Kind {
     #[default]
-    Admin,
-    User,
+    Admin = 0,
+    User = 1,
+}
+
+impl self::Kind {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Admin => "ADMIN",
+            Self::User => "User",
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Kind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl ::serde::Serialize for self::Kind {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
-            Self::Admin => "ADMIN",
-            Self::User => "User",
-        })
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -74,12 +88,25 @@ pub enum Country {
     Us,
 }
 
-impl ::serde::Serialize for self::Country {
-    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
+impl self::Country {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
             Self::Ca => "Canada",
             Self::Us => "USA",
-        })
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Country {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl ::serde::Serialize for self::Country {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -94,19 +121,33 @@ impl<'de> ::serde::Deserialize<'de> for self::Country {
     }
 }
 
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Level {
     #[default]
-    Low,
-    High,
+    Low = 1,
+    High = 2,
+}
+
+impl self::Level {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::High => "High",
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Level {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl ::serde::Serialize for self::Level {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
-            Self::Low => "Low",
-            Self::High => "High",
-        })
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -121,7 +162,7 @@ impl<'de> ::serde::Deserialize<'de> for self::Level {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Item {
     pub id: u64,
     pub name: ::std::string::String,
@@ -150,7 +191,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct T {
     pub v: ::std::string::String,
 }
@@ -176,7 +217,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Node {
     pub parent: ::std::option::Option<::std::boxed::Box<self::Node>>,
     pub next: ::std::option::Option<::std::boxed::Box<self::Node>>,
@@ -208,7 +249,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct MutualA {
     pub b: ::std::option::Option<::std::boxed::Box<self::MutualBAlias>>,
 }
@@ -234,7 +275,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct MutualB {
     pub a: ::std::option::Option<::std::boxed::Box<self::MutualA>>,
 }
@@ -260,7 +301,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Keywords {
     pub r#type: ::std::string::String,
     pub self_: ::std::string::String,
@@ -499,14 +540,45 @@ const _: () = {
     }
 };
 
+/// Error returned when parsing a `BigInt` from a string fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParseBigIntError;
+
+impl ::std::fmt::Display for ParseBigIntError {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("invalid BigInt")
+    }
+}
+
+impl ::std::error::Error for ParseBigIntError {}
+
+impl ::std::convert::From<ParseBigIntError> for WebrpcError {
+    fn from(err: ParseBigIntError) -> Self {
+        WebrpcError::WEBRPC_BAD_REQUEST.with_cause(err)
+    }
+}
+
 /// webrpc `bigint`: a decimal string on the wire, kept in canonical form (no
 /// "+", no leading zeros, no "-0"). Parse it with any bigint crate via `as_str`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BigInt(::std::string::String);
 
 impl BigInt {
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+impl ::std::convert::AsRef<str> for BigInt {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl ::std::convert::From<BigInt> for ::std::string::String {
+    fn from(v: BigInt) -> Self {
+        v.0
     }
 }
 
@@ -523,7 +595,7 @@ impl ::std::fmt::Display for BigInt {
 }
 
 impl ::std::str::FromStr for BigInt {
-    type Err = WebrpcError;
+    type Err = ParseBigIntError;
 
     /// Accepts an optional sign and decimal digits, nothing else.
     fn from_str(s: &str) -> ::std::result::Result<Self, Self::Err> {
@@ -533,7 +605,7 @@ impl ::std::str::FromStr for BigInt {
             _ => (false, s),
         };
         if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-            return ::std::result::Result::Err(WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("invalid bigint {s:?}")));
+            return ::std::result::Result::Err(ParseBigIntError);
         }
         let digits = digits.trim_start_matches('0');
         if digits.is_empty() {
@@ -564,6 +636,38 @@ impl ::std::convert::From<i128> for BigInt {
 impl ::std::convert::From<u128> for BigInt {
     fn from(v: u128) -> Self {
         Self(::std::string::ToString::to_string(&v))
+    }
+}
+
+impl ::std::convert::TryFrom<&BigInt> for i64 {
+    type Error = ::std::num::ParseIntError;
+
+    fn try_from(v: &BigInt) -> ::std::result::Result<Self, Self::Error> {
+        v.0.parse()
+    }
+}
+
+impl ::std::convert::TryFrom<&BigInt> for u64 {
+    type Error = ::std::num::ParseIntError;
+
+    fn try_from(v: &BigInt) -> ::std::result::Result<Self, Self::Error> {
+        v.0.parse()
+    }
+}
+
+impl ::std::convert::TryFrom<&BigInt> for i128 {
+    type Error = ::std::num::ParseIntError;
+
+    fn try_from(v: &BigInt) -> ::std::result::Result<Self, Self::Error> {
+        v.0.parse()
+    }
+}
+
+impl ::std::convert::TryFrom<&BigInt> for u128 {
+    type Error = ::std::num::ParseIntError;
+
+    fn try_from(v: &BigInt) -> ::std::result::Result<Self, Self::Error> {
+        v.0.parse()
     }
 }
 
@@ -611,11 +715,35 @@ impl ::std::convert::From<::std::vec::Vec<u8>> for Base64Bytes {
     }
 }
 
+impl ::std::convert::From<&[u8]> for Base64Bytes {
+    fn from(v: &[u8]) -> Self {
+        Self(v.to_vec())
+    }
+}
+
+impl ::std::convert::From<Base64Bytes> for ::std::vec::Vec<u8> {
+    fn from(v: Base64Bytes) -> Self {
+        v.0
+    }
+}
+
+impl ::std::convert::AsRef<[u8]> for Base64Bytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 impl ::std::ops::Deref for Base64Bytes {
     type Target = ::std::vec::Vec<u8>;
 
     fn deref(&self) -> &Self::Target {
         &self.0
+    }
+}
+
+impl ::std::ops::DerefMut for Base64Bytes {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
     }
 }
 
@@ -705,7 +833,7 @@ fn webrpc_base64_decode(s: &str) -> ::std::option::Option<::std::vec::Vec<u8>> {
 }
 
 /// webrpc `null`: written as null; reads null or {}.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Null;
 
 impl ::serde::Serialize for Null {
@@ -1076,6 +1204,7 @@ pub enum WebrpcErrorKind {
 }
 
 impl WebrpcError {
+    #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
             name: ::std::borrow::Cow::Borrowed(name),
@@ -1105,6 +1234,7 @@ impl WebrpcError {
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
     /// itself is kept as `source()`.
+    #[must_use]
     pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
         let cause: BoxError = cause.into();
         self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
@@ -1113,11 +1243,13 @@ impl WebrpcError {
     }
 
     /// True when both errors have the same code.
+    #[must_use]
     pub fn is(&self, other: &Self) -> bool {
         self.code == other.code
     }
 
     /// The known error with this code, or None for a code this schema does not declare.
+    #[must_use]
     pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
         ::std::option::Option::Some(match self.code {
             0 => WebrpcErrorKind::WebrpcEndpoint,
@@ -1166,4 +1298,8 @@ impl ::std::fmt::Display for BodyError {
     }
 }
 
-impl ::std::error::Error for BodyError {}
+impl ::std::error::Error for BodyError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        self.0.source()
+    }
+}

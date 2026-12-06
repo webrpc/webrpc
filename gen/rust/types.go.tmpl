@@ -1,7 +1,22 @@
 {{- define "types" -}}
+{{- $aliases := dict -}}
+{{- $structs := dict -}}
+{{- range $_, $type := .Types -}}
+  {{- if isAliasType $type -}}
+    {{- set $aliases $type.Name $type.Type -}}
+  {{- else if isStructType $type -}}
+    {{- set $structs $type.Name $type -}}
+  {{- end -}}
+{{- end -}}
 {{- range $_, $type := .Types}}
 {{if isEnumType $type}}
+{{- $isIntEnum := ne $type.Type.Expr "string"}}
+{{- $repr := "" -}}
+{{- if $isIntEnum -}}{{- $ro := dict -}}{{- template "rustEnumRepr" (dict "Type" $type.Type "Out" $ro) -}}{{- $repr = get $ro "v" -}}{{- end -}}
 {{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
+{{- if $isIntEnum}}
+#[repr({{$repr}})]
+{{- end}}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum {{$type.Name}} {
 {{- range $i, $member := $type.Fields}}
@@ -9,8 +24,31 @@ pub enum {{$type.Name}} {
 {{- if eq $i 0}}
     #[default]
 {{- end}}
+{{- if $isIntEnum}}
+{{- $d := dict -}}
+{{- template "rustEnumDiscriminant" (dict "Target" "rust" "Enum" $type.Name "Member" $member.Name "Repr" $repr "Value" $member.Value "Out" $d)}}
+    {{template "rustIdent" (dict "Name" $member.Name "Kind" "member")}} = {{get $d "v"}},
+{{- else}}
     {{template "rustIdent" (dict "Name" $member.Name "Kind" "member")}},
 {{- end}}
+{{- end}}
+}
+
+impl self::{{$type.Name}} {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+{{- range $_, $member := $type.Fields}}
+            Self::{{template "rustIdent" (dict "Name" $member.Name "Kind" "member")}} => {{template "rustStr" (ternary (eq $type.Type.Expr "string") $member.Value (enumWireValue $member))}},
+{{- end}}
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::{{$type.Name}} {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 {{- /* The serde impls of an enum are written out, not derived: a derived
@@ -19,11 +57,7 @@ pub enum {{$type.Name}} {
 
 impl ::serde::Serialize for self::{{$type.Name}} {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
-{{- range $_, $member := $type.Fields}}
-            Self::{{template "rustIdent" (dict "Name" $member.Name "Kind" "member")}} => {{template "rustStr" (ternary (eq $type.Type.Expr "string") $member.Value (enumWireValue $member))}},
-{{- end}}
-        })
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -48,9 +82,16 @@ impl<'de> ::serde::Deserialize<'de> for self::{{$type.Name}} {
     {{- set $hf "v" true -}}
   {{- end -}}
 {{- end -}}
+{{- $eqHash := dict "v" true -}}
+{{- $visited := dict $type.Name true -}}
+{{- range $_, $field := $type.Fields -}}
+  {{- template "rustCanEqHash" (dict "Type" $field.Type "Aliases" $aliases "Structs" $structs "Visited" $visited "Out" $eqHash) -}}
+{{- end -}}
 {{- template "rustDoc" (dict "Comments" $type.Comments "Indent" "")}}
 {{- if exists $hf "v"}}
 #[derive(Debug, Default)]
+{{- else if get $eqHash "v"}}
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 {{- else}}
 #[derive(Debug, Clone, PartialEq, Default)]
 {{- end}}

@@ -32,19 +32,33 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 // Types
 //
 
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Mode {
     #[default]
-    On,
-    Off,
+    On = 0,
+    Off = 1,
+}
+
+impl self::Mode {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::On => "ON",
+            Self::Off => "OFF",
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Mode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl ::serde::Serialize for self::Mode {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
-            Self::On => "ON",
-            Self::Off => "OFF",
-        })
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -59,7 +73,7 @@ impl<'de> ::serde::Deserialize<'de> for self::Mode {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Inner {
     pub display_name: ::std::string::String,
 }
@@ -85,7 +99,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Wrap {
     pub id: u64,
     pub inner: self::Inner,
@@ -270,6 +284,7 @@ pub enum WebrpcErrorKind {
 }
 
 impl WebrpcError {
+    #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
             name: ::std::borrow::Cow::Borrowed(name),
@@ -296,6 +311,7 @@ impl WebrpcError {
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
     /// itself is kept as `source()`.
+    #[must_use]
     pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
         let cause: BoxError = cause.into();
         self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
@@ -304,11 +320,13 @@ impl WebrpcError {
     }
 
     /// True when both errors have the same code.
+    #[must_use]
     pub fn is(&self, other: &Self) -> bool {
         self.code == other.code
     }
 
     /// The known error with this code, or None for a code this schema does not declare.
+    #[must_use]
     pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
         ::std::option::Option::Some(match self.code {
             0 => WebrpcErrorKind::WebrpcEndpoint,
@@ -356,7 +374,11 @@ impl ::std::fmt::Display for BodyError {
     }
 }
 
-impl ::std::error::Error for BodyError {}
+impl ::std::error::Error for BodyError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
 
 //
 // Server
@@ -366,6 +388,15 @@ impl ::std::error::Error for BodyError {}
 pub struct RequestContext {
     parts: ::http::request::Parts,
     status: ::std::sync::atomic::AtomicU16,
+}
+
+impl ::std::fmt::Debug for RequestContext {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("RequestContext")
+            .field("method", &self.parts.method)
+            .field("version", &self.parts.version)
+            .finish_non_exhaustive()
+    }
 }
 
 impl RequestContext {
@@ -411,9 +442,25 @@ impl ::std::default::Default for ServerOptions {
     }
 }
 
+impl ::std::fmt::Debug for ServerOptions {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        let mut d = f.debug_struct("ServerOptions");
+        d.field("max_body_size", &self.max_body_size);
+        d.finish_non_exhaustive()
+    }
+}
+
 /// Response body of the generated servers: Send + Sync + Unpin.
 pub struct ResponseBody {
     inner: WebrpcResponseBodyInner,
+}
+
+impl ::std::fmt::Debug for ResponseBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcResponseBodyInner::Full(data) => f.debug_struct("ResponseBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+        }
+    }
 }
 
 enum WebrpcResponseBodyInner {
@@ -464,6 +511,12 @@ impl<S> ::std::clone::Clone for ArgMetaRestServer<S> {
     }
 }
 
+impl<S> ::std::fmt::Debug for ArgMetaRestServer<S> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("ArgMetaRestServer").field("options", &self.options).finish_non_exhaustive()
+    }
+}
+
 impl<S: self::ArgMetaRest> ArgMetaRestServer<S> {
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
@@ -473,6 +526,7 @@ impl<S: self::ArgMetaRest> ArgMetaRestServer<S> {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);
         self
@@ -1049,6 +1103,14 @@ pub struct RequestBody {
     inner: WebrpcRequestBodyInner,
 }
 
+impl ::std::fmt::Debug for RequestBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => f.debug_struct("RequestBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+        }
+    }
+}
+
 enum WebrpcRequestBodyInner {
     Full(::std::option::Option<::bytes::Bytes>),
 }
@@ -1087,10 +1149,32 @@ pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
 
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
+
+impl<T: Transport + ?::std::marker::Sized> Transport for &T {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
+impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
 #[derive(Clone)]
 pub struct ArgMetaRestClient<T> {
     base_url: WebrpcBaseUrl,
     transport: T,
+}
+
+impl<T> ::std::fmt::Debug for ArgMetaRestClient<T> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("ArgMetaRestClient").finish_non_exhaustive()
+    }
 }
 
 impl<T: Transport> ArgMetaRestClient<T> {

@@ -68,7 +68,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct SuccinctUploadResponse {
     pub ok: bool,
 }
@@ -400,6 +400,7 @@ pub enum WebrpcErrorKind {
 }
 
 impl WebrpcError {
+    #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
             name: ::std::borrow::Cow::Borrowed(name),
@@ -426,6 +427,7 @@ impl WebrpcError {
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
     /// itself is kept as `source()`.
+    #[must_use]
     pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
         let cause: BoxError = cause.into();
         self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
@@ -434,11 +436,13 @@ impl WebrpcError {
     }
 
     /// True when both errors have the same code.
+    #[must_use]
     pub fn is(&self, other: &Self) -> bool {
         self.code == other.code
     }
 
     /// The known error with this code, or None for a code this schema does not declare.
+    #[must_use]
     pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
         ::std::option::Option::Some(match self.code {
             0 => WebrpcErrorKind::WebrpcEndpoint,
@@ -486,7 +490,11 @@ impl ::std::fmt::Display for BodyError {
     }
 }
 
-impl ::std::error::Error for BodyError {}
+impl ::std::error::Error for BodyError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
 //
 // Client
 //
@@ -494,6 +502,15 @@ impl ::std::error::Error for BodyError {}
 /// Request body of the generated clients: Send + Sync + Unpin.
 pub struct RequestBody {
     inner: WebrpcRequestBodyInner,
+}
+
+impl ::std::fmt::Debug for RequestBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => f.debug_struct("RequestBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+            WebrpcRequestBodyInner::Multipart(_) => f.debug_struct("RequestBody").finish_non_exhaustive(),
+        }
+    }
 }
 
 enum WebrpcRequestBodyInner {
@@ -569,6 +586,22 @@ pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
+impl<T: Transport + ?::std::marker::Sized> Transport for &T {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
+impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
 impl Transport for ::reqwest::Client {
     type ResponseBody = ::reqwest::Body;
 
@@ -582,6 +615,12 @@ impl Transport for ::reqwest::Client {
 pub struct ClientFilesClient<T> {
     base_url: WebrpcBaseUrl,
     transport: T,
+}
+
+impl<T> ::std::fmt::Debug for ClientFilesClient<T> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("ClientFilesClient").finish_non_exhaustive()
+    }
 }
 
 impl<T: Transport> ClientFilesClient<T> {

@@ -941,3 +941,11 @@ async fn malformed_base_url_escape_fails_stream_call_before_transport() {
         "transport must not be called"
     );
 }
+
+#[test]
+fn stream_reader_and_request_body_implement_debug() {
+    fn assert_debug<T: std::fmt::Debug>() {}
+    assert_debug::<api::RequestBody>();
+    assert_debug::<api::StreamClient<ScriptTransport>>();
+    assert_debug::<api::StreamCountdownReader<ScriptBody>>();
+}

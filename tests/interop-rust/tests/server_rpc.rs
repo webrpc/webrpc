@@ -480,3 +480,33 @@ async fn mounts_in_axum() {
         json!({"id": 1, "tags": []})
     );
 }
+
+#[tokio::test]
+async fn request_context_debug_does_not_leak_headers_or_query() {
+    let seen = Arc::new(std::sync::Mutex::new(String::new()));
+    let seen_hook = seen.clone();
+    let srv = ServerRpcServer::new(Service).with_options(ServerOptions {
+        on_error: Some(Arc::new(move |ctx, _err| {
+            *seen_hook.lock().unwrap() = format!("{ctx:?}");
+        })),
+        ..ServerOptions::default()
+    });
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/rpc/ServerRpc/NoSuchMethod?token=SECRET_QUERY")
+        .header("authorization", "Bearer SECRET_AUTH")
+        .body(Full::new(Bytes::new()))
+        .unwrap();
+    let _ = srv.handle(req).await;
+    let dbg = seen.lock().unwrap().clone();
+    assert!(dbg.contains("RequestContext"), "{dbg}");
+    assert!(dbg.contains("POST"), "{dbg}");
+    assert!(
+        !dbg.contains("SECRET_AUTH"),
+        "Debug leaked Authorization header: {dbg}"
+    );
+    assert!(
+        !dbg.contains("SECRET_QUERY"),
+        "Debug leaked query token: {dbg}"
+    );
+}

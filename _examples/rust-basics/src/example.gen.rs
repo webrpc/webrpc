@@ -36,19 +36,33 @@ pub type BoxError = ::std::boxed::Box<dyn ::std::error::Error + ::std::marker::S
 // Types
 //
 
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Kind {
     #[default]
-    User,
-    Admin,
+    User = 0,
+    Admin = 1,
+}
+
+impl self::Kind {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::User => "USER",
+            Self::Admin => "ADMIN",
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Kind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl ::serde::Serialize for self::Kind {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
-            Self::User => "USER",
-            Self::Admin => "ADMIN",
-        })
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -71,13 +85,26 @@ pub enum Intent {
     ValidateSession,
 }
 
-impl ::serde::Serialize for self::Intent {
-    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
+impl self::Intent {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
             Self::OpenSession => "openSession",
             Self::CloseSession => "closeSession",
             Self::ValidateSession => "validateSession",
-        })
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Intent {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl ::serde::Serialize for self::Intent {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -99,12 +126,25 @@ pub enum ProtocolVersion {
     V15,
 }
 
-impl ::serde::Serialize for self::ProtocolVersion {
-    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
+impl self::ProtocolVersion {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
             Self::V1 => "v1",
             Self::V15 => "v1.5",
-        })
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::ProtocolVersion {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl ::serde::Serialize for self::ProtocolVersion {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -126,12 +166,25 @@ pub enum Country {
     Ca,
 }
 
-impl ::serde::Serialize for self::Country {
-    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
+impl self::Country {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
             Self::Us => "United States",
             Self::Ca => "Canada",
-        })
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Country {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl ::serde::Serialize for self::Country {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -146,7 +199,7 @@ impl<'de> ::serde::Deserialize<'de> for self::Country {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Empty {
 }
 
@@ -172,7 +225,7 @@ const _: () = {
 /// User struct
 ///
 /// More information about user struct
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct User {
     pub id: u64,
     pub username: ::std::string::String,
@@ -210,7 +263,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct SearchFilter {
     pub q: ::std::string::String,
 }
@@ -236,7 +289,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Version {
     pub webrpc_version: ::std::string::String,
     pub schema_version: ::std::string::String,
@@ -318,7 +371,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct GetUserRequest {
     pub user_id: u64,
     pub prefs: ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
@@ -347,7 +400,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct GetUserResponse {
     pub code: u32,
     pub user: self::User,
@@ -408,7 +461,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct UploadAvatarResponse {
     pub size: u64,
 }
@@ -434,7 +487,7 @@ const _: () = {
     }
 };
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct DownloadAvatarRequest {
     pub user_id: u64,
 }
@@ -992,6 +1045,7 @@ pub enum WebrpcErrorKind {
 }
 
 impl WebrpcError {
+    #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
             name: ::std::borrow::Cow::Borrowed(name),
@@ -1023,6 +1077,7 @@ impl WebrpcError {
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
     /// itself is kept as `source()`.
+    #[must_use]
     pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
         let cause: BoxError = cause.into();
         self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
@@ -1031,11 +1086,13 @@ impl WebrpcError {
     }
 
     /// True when both errors have the same code.
+    #[must_use]
     pub fn is(&self, other: &Self) -> bool {
         self.code == other.code
     }
 
     /// The known error with this code, or None for a code this schema does not declare.
+    #[must_use]
     pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
         ::std::option::Option::Some(match self.code {
             0 => WebrpcErrorKind::WebrpcEndpoint,
@@ -1086,7 +1143,11 @@ impl ::std::fmt::Display for BodyError {
     }
 }
 
-impl ::std::error::Error for BodyError {}
+impl ::std::error::Error for BodyError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
 
 //
 // Server
@@ -1095,6 +1156,15 @@ impl ::std::error::Error for BodyError {}
 /// Request data a service method can read: method, URI, headers and extensions.
 pub struct RequestContext {
     parts: ::http::request::Parts,
+}
+
+impl ::std::fmt::Debug for RequestContext {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("RequestContext")
+            .field("method", &self.parts.method)
+            .field("version", &self.parts.version)
+            .finish_non_exhaustive()
+    }
 }
 
 impl RequestContext {
@@ -1133,9 +1203,26 @@ impl ::std::default::Default for ServerOptions {
     }
 }
 
+impl ::std::fmt::Debug for ServerOptions {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        let mut d = f.debug_struct("ServerOptions");
+        d.field("max_body_size", &self.max_body_size);
+        d.finish_non_exhaustive()
+    }
+}
+
 /// Response body of the generated servers: Send + Sync + Unpin.
 pub struct ResponseBody {
     inner: WebrpcResponseBodyInner,
+}
+
+impl ::std::fmt::Debug for ResponseBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcResponseBodyInner::Full(data) => f.debug_struct("ResponseBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+            WebrpcResponseBodyInner::File(file) => f.debug_struct("ResponseBody").field("file", file).finish(),
+        }
+    }
 }
 
 enum WebrpcResponseBodyInner {
@@ -1197,6 +1284,12 @@ impl<S> ::std::clone::Clone for ExampleServer<S> {
     }
 }
 
+impl<S> ::std::fmt::Debug for ExampleServer<S> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("ExampleServer").field("options", &self.options).finish_non_exhaustive()
+    }
+}
+
 impl<S: self::Example> ExampleServer<S> {
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
@@ -1206,6 +1299,7 @@ impl<S: self::Example> ExampleServer<S> {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);
         self
@@ -1943,6 +2037,15 @@ pub struct RequestBody {
     inner: WebrpcRequestBodyInner,
 }
 
+impl ::std::fmt::Debug for RequestBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => f.debug_struct("RequestBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+            WebrpcRequestBodyInner::Multipart(_) => f.debug_struct("RequestBody").finish_non_exhaustive(),
+        }
+    }
+}
+
 enum WebrpcRequestBodyInner {
     Full(::std::option::Option<::bytes::Bytes>),
     Multipart(::std::collections::VecDeque<WebrpcMultipartChunk>),
@@ -2016,6 +2119,22 @@ pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
+impl<T: Transport + ?::std::marker::Sized> Transport for &T {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
+impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
 impl Transport for ::reqwest::Client {
     type ResponseBody = ::reqwest::Body;
 
@@ -2029,6 +2148,12 @@ impl Transport for ::reqwest::Client {
 pub struct ExampleClient<T> {
     base_url: WebrpcBaseUrl,
     transport: T,
+}
+
+impl<T> ::std::fmt::Debug for ExampleClient<T> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("ExampleClient").finish_non_exhaustive()
+    }
 }
 
 impl<T: Transport> ExampleClient<T> {

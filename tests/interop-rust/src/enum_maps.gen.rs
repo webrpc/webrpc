@@ -43,12 +43,25 @@ pub enum Color {
     Blue,
 }
 
-impl ::serde::Serialize for self::Color {
-    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
+impl self::Color {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
             Self::Red => "Red",
             Self::Blue => "Blue",
-        })
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Color {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl ::serde::Serialize for self::Color {
+    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -63,19 +76,33 @@ impl<'de> ::serde::Deserialize<'de> for self::Color {
     }
 }
 
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Level {
     #[default]
-    Low,
-    High,
+    Low = 1,
+    High = 2,
+}
+
+impl self::Level {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::High => "High",
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Level {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl ::serde::Serialize for self::Level {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
-            Self::Low => "Low",
-            Self::High => "High",
-        })
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -90,19 +117,33 @@ impl<'de> ::serde::Deserialize<'de> for self::Level {
     }
 }
 
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Kind {
     #[default]
-    Plain,
-    Fancy,
+    Plain = 0,
+    Fancy = 1,
+}
+
+impl self::Kind {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Plain => "Plain",
+            Self::Fancy => "Fancy",
+        }
+    }
+}
+
+impl ::std::fmt::Display for self::Kind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl ::serde::Serialize for self::Kind {
     fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(match self {
-            Self::Plain => "Plain",
-            Self::Fancy => "Fancy",
-        })
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -117,7 +158,7 @@ impl<'de> ::serde::Deserialize<'de> for self::Kind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Maps {
     pub by_color: ::std::collections::BTreeMap<self::Color, u32>,
     pub by_level: ::std::collections::BTreeMap<self::Level, u32>,
@@ -495,6 +536,7 @@ pub enum WebrpcErrorKind {
 }
 
 impl WebrpcError {
+    #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
             name: ::std::borrow::Cow::Borrowed(name),
@@ -521,6 +563,7 @@ impl WebrpcError {
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
     /// itself is kept as `source()`.
+    #[must_use]
     pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
         let cause: BoxError = cause.into();
         self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
@@ -529,11 +572,13 @@ impl WebrpcError {
     }
 
     /// True when both errors have the same code.
+    #[must_use]
     pub fn is(&self, other: &Self) -> bool {
         self.code == other.code
     }
 
     /// The known error with this code, or None for a code this schema does not declare.
+    #[must_use]
     pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
         ::std::option::Option::Some(match self.code {
             0 => WebrpcErrorKind::WebrpcEndpoint,
@@ -581,7 +626,11 @@ impl ::std::fmt::Display for BodyError {
     }
 }
 
-impl ::std::error::Error for BodyError {}
+impl ::std::error::Error for BodyError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
 
 //
 // Server
@@ -591,6 +640,15 @@ impl ::std::error::Error for BodyError {}
 pub struct RequestContext {
     parts: ::http::request::Parts,
     status: ::std::sync::atomic::AtomicU16,
+}
+
+impl ::std::fmt::Debug for RequestContext {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("RequestContext")
+            .field("method", &self.parts.method)
+            .field("version", &self.parts.version)
+            .finish_non_exhaustive()
+    }
 }
 
 impl RequestContext {
@@ -639,9 +697,27 @@ impl ::std::default::Default for ServerOptions {
     }
 }
 
+impl ::std::fmt::Debug for ServerOptions {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        let mut d = f.debug_struct("ServerOptions");
+        d.field("max_body_size", &self.max_body_size);
+        d.field("keep_alive", &self.keep_alive);
+        d.finish_non_exhaustive()
+    }
+}
+
 /// Response body of the generated servers: Send + Sync + Unpin.
 pub struct ResponseBody {
     inner: WebrpcResponseBodyInner,
+}
+
+impl ::std::fmt::Debug for ResponseBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcResponseBodyInner::Full(data) => f.debug_struct("ResponseBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+            WebrpcResponseBodyInner::Stream(_) => f.debug_struct("ResponseBody").finish_non_exhaustive(),
+        }
+    }
 }
 
 enum WebrpcResponseBodyInner {
@@ -690,6 +766,12 @@ pub struct EnumMapsItemsWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
+impl ::std::fmt::Debug for EnumMapsItemsWriter {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("EnumMapsItemsWriter").finish_non_exhaustive()
+    }
+}
+
 impl EnumMapsItemsWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
@@ -715,6 +797,12 @@ impl EnumMapsItemsWriter {
 /// Sends the items of EnumMaps.SuccinctItems, one JSON line each.
 pub struct EnumMapsSuccinctItemsWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
+}
+
+impl ::std::fmt::Debug for EnumMapsSuccinctItemsWriter {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("EnumMapsSuccinctItemsWriter").finish_non_exhaustive()
+    }
 }
 
 impl EnumMapsSuccinctItemsWriter {
@@ -743,6 +831,12 @@ impl<S> ::std::clone::Clone for EnumMapsServer<S> {
     }
 }
 
+impl<S> ::std::fmt::Debug for EnumMapsServer<S> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("EnumMapsServer").field("options", &self.options).finish_non_exhaustive()
+    }
+}
+
 impl<S: self::EnumMaps> EnumMapsServer<S> {
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
@@ -752,6 +846,7 @@ impl<S: self::EnumMaps> EnumMapsServer<S> {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);
         self
@@ -1333,6 +1428,12 @@ pub struct KeepAlive {
     pub sleep: ::std::sync::Arc<dyn ::std::ops::Fn(::std::time::Duration) -> ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>> + ::std::marker::Send + ::std::marker::Sync>,
 }
 
+impl ::std::fmt::Debug for KeepAlive {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("KeepAlive").field("interval", &self.interval).finish_non_exhaustive()
+    }
+}
+
 type WebrpcStreamHandler = ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send>>;
 
 // The ndjson body of a streaming response (plan section 3.10). It runs the
@@ -1494,6 +1595,14 @@ pub struct RequestBody {
     inner: WebrpcRequestBodyInner,
 }
 
+impl ::std::fmt::Debug for RequestBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => f.debug_struct("RequestBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+        }
+    }
+}
+
 enum WebrpcRequestBodyInner {
     Full(::std::option::Option<::bytes::Bytes>),
 }
@@ -1532,10 +1641,32 @@ pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
 
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
+
+impl<T: Transport + ?::std::marker::Sized> Transport for &T {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
+impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
 #[derive(Clone)]
 pub struct EnumMapsClient<T> {
     base_url: WebrpcBaseUrl,
     transport: T,
+}
+
+impl<T> ::std::fmt::Debug for EnumMapsClient<T> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("EnumMapsClient").finish_non_exhaustive()
+    }
 }
 
 impl<T: Transport> EnumMapsClient<T> {
@@ -1630,8 +1761,16 @@ impl<T: Transport> EnumMapsClient<T> {
         let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/EnumMaps/SuccinctItems", req).await?;
         ::std::result::Result::Ok(EnumMapsSuccinctItemsReader { inner })
     }
-}pub struct EnumMapsItemsReader<B> {
+}
+
+pub struct EnumMapsItemsReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for EnumMapsItemsReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("EnumMapsItemsReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> EnumMapsItemsReader<B>
@@ -1654,8 +1793,16 @@ where
             })
             .await
     }
-}pub struct EnumMapsSuccinctItemsReader<B> {
+}
+
+pub struct EnumMapsSuccinctItemsReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for EnumMapsSuccinctItemsReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("EnumMapsSuccinctItemsReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> EnumMapsSuccinctItemsReader<B>

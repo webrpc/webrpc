@@ -26,6 +26,15 @@ pub struct RequestContext {
 {{- end}}
 }
 
+impl ::std::fmt::Debug for RequestContext {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("RequestContext")
+            .field("method", &self.parts.method)
+            .field("version", &self.parts.version)
+            .finish_non_exhaustive()
+    }
+}
+
 impl RequestContext {
     pub fn method(&self) -> &::http::Method {
         &self.parts.method
@@ -76,9 +85,34 @@ impl ::std::default::Default for ServerOptions {
     }
 }
 
+impl ::std::fmt::Debug for ServerOptions {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        let mut d = f.debug_struct("ServerOptions");
+        d.field("max_body_size", &self.max_body_size);
+{{- if $hasStream}}
+        d.field("keep_alive", &self.keep_alive);
+{{- end}}
+        d.finish_non_exhaustive()
+    }
+}
+
 /// Response body of the generated servers: Send + Sync + Unpin.
 pub struct ResponseBody {
     inner: WebrpcResponseBodyInner,
+}
+
+impl ::std::fmt::Debug for ResponseBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcResponseBodyInner::Full(data) => f.debug_struct("ResponseBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+{{- if $hasDownload}}
+            WebrpcResponseBodyInner::File(file) => f.debug_struct("ResponseBody").field("file", file).finish(),
+{{- end}}
+{{- if $hasStream}}
+            WebrpcResponseBodyInner::Stream(_) => f.debug_struct("ResponseBody").finish_non_exhaustive(),
+{{- end}}
+        }
+    }
 }
 
 enum WebrpcResponseBodyInner {
@@ -176,6 +210,12 @@ impl<S> ::std::clone::Clone for {{$svc}}Server<S> {
     }
 }
 
+impl<S> ::std::fmt::Debug for {{$svc}}Server<S> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct({{template "rustStr" (printf "%sServer" $svc)}}).field("options", &self.options).finish_non_exhaustive()
+    }
+}
+
 impl<S: self::{{$trait}}> {{$svc}}Server<S> {
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
@@ -185,6 +225,7 @@ impl<S: self::{{$trait}}> {{$svc}}Server<S> {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);
         self

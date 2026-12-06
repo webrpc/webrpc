@@ -710,3 +710,27 @@ async fn succinct_scalar_and_empty_lines() {
         ["\n", "{}\n", "{}\n"]
     );
 }
+
+#[test]
+fn server_stream_types_implement_debug() {
+    struct NoDebug;
+    fn assert_debug<T: std::fmt::Debug>() {}
+    assert_debug::<api::RequestContext>();
+    assert_debug::<api::ServerOptions>();
+    assert_debug::<api::KeepAlive>();
+    assert_debug::<api::ResponseBody>();
+    assert_debug::<api::StreamServer<NoDebug>>();
+    assert_debug::<api::StreamCountdownWriter>();
+
+    let opts = api::ServerOptions {
+        keep_alive: Some(api::KeepAlive {
+            interval: Duration::from_secs(5),
+            sleep: Arc::new(|d| Box::pin(tokio::time::sleep(d))),
+        }),
+        ..api::ServerOptions::default()
+    };
+    let s = format!("{opts:?}");
+    assert!(s.contains("ServerOptions"), "{s}");
+    assert!(s.contains("KeepAlive"), "{s}");
+    assert!(s.contains(".."), "{s}");
+}

@@ -396,7 +396,7 @@ After EOF or any error, `next()` returns `None` and drops the response body.
 | `int`, `uint` | `i64`, `u64` |
 | `float32`, `float64` | `f32`, `f64` |
 | `string` | `String` |
-| `bigint` | `BigInt`, a decimal string |
+| `bigint` | `BigInt`, a decimal string (`FromStr` returns `ParseBigIntError`, which converts to `WebrpcError::WEBRPC_BAD_REQUEST`) |
 | `timestamp` | `chrono::DateTime<chrono::Utc>` |
 | `any` | `serde_json::Value` |
 | `null` | `Null` |

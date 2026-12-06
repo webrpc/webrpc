@@ -210,3 +210,38 @@ fn marker_traits() {
         "FileBody { .. }"
     );
 }
+
+#[tokio::test]
+async fn body_error_source_delegates() {
+    #[derive(Debug)]
+    struct InnerErr;
+    impl std::fmt::Display for InnerErr {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("inner cause")
+        }
+    }
+    impl std::error::Error for InnerErr {}
+
+    #[derive(Debug)]
+    struct OuterErr(InnerErr);
+    impl std::fmt::Display for OuterErr {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("outer error")
+        }
+    }
+    impl std::error::Error for OuterErr {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    let mut body =
+        FileBody::from_body(frames(vec![Err(std::io::Error::other(OuterErr(InnerErr)))]));
+    let frame = http_body_util::BodyExt::frame(&mut body)
+        .await
+        .expect("frame");
+    let body_err = frame.expect_err("expected BodyError");
+    assert_eq!(body_err.to_string(), "outer error");
+    let source = std::error::Error::source(&body_err).expect("source should delegate");
+    assert_eq!(source.to_string(), "inner cause");
+}

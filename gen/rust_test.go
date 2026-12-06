@@ -59,7 +59,7 @@ func TestRustGenerate(t *testing.T) {
 		// A struct has no serde derive of its own. The derive is on a private copy
 		// of its fields, and the struct's Deserialize reads a JSON object only,
 		// through WebrpcObjectDeserializer.
-		"#[derive(Debug, Clone, PartialEq, Default)]\npub struct Item {\n    pub id: u64,\n    pub r#type: ::std::string::String,\n",
+		"#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]\npub struct Item {\n    pub id: u64,\n    pub r#type: ::std::string::String,\n",
 		"const _: () = {\n    #[derive(::serde::Serialize, ::serde::Deserialize)]\n    #[serde(remote = \"self::Item\", rename = \"Item\")]\n    struct WebrpcDef {\n        #[serde(rename = \"id\")]\n        id: u64,\n",
 		"    impl ::serde::Serialize for self::Item {\n        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {\n            WebrpcDef::serialize(self, serializer)\n",
 		"    impl<'de> ::serde::Deserialize<'de> for self::Item {\n        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {\n            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))\n",
@@ -70,8 +70,9 @@ func TestRustGenerate(t *testing.T) {
 		"        self.0.deserialize_map(visitor)\n",
 		"struct WebrpcObjectOnly<T>(T);\n",
 		// An enum has written-out serde impls and reads a JSON string only.
-		"#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]\npub enum Kind {\n    #[default]\n    User,\n    Admin,\n}\n",
-		"        serializer.serialize_str(match self {\n            Self::User => \"USER\",\n            Self::Admin => \"admin\",\n        })\n",
+		"#[repr(u32)]\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]\npub enum Kind {\n    #[default]\n    User = 0,\n    Admin = 1,\n}\n",
+		"    #[must_use]\n    pub const fn as_str(&self) -> &'static str {\n        match self {\n            Self::User => \"USER\",\n            Self::Admin => \"admin\",\n        }\n    }\n",
+		"        serializer.serialize_str(self.as_str())\n",
 		"        webrpc_deserialize_enum(\n            deserializer,\n            \"Kind\",\n            &[\"USER\", \"admin\"],\n            &[Self::User, Self::Admin],\n        )\n",
 		"fn webrpc_deserialize_enum<'de, D: ::serde::Deserializer<'de>, T: ::std::marker::Copy>(\n",
 		"    deserializer.deserialize_str(WebrpcEnumVisitor { name, names, values })\n",
@@ -248,7 +249,7 @@ service Files
 		"        #[serde(rename = \"maybe\", default, skip_serializing_if = \"::std::option::Option::is_none\", skip_deserializing)]\n        maybe: ::std::option::Option<WebrpcFile>,\n",
 		"        #[serde(rename = \"files\", deserialize_with = \"webrpc_deserialize_files\")]\n        files: ::std::vec::Vec<WebrpcFile>,\n",
 		"        #[serde(rename = \"moreFiles\", default, serialize_with = \"webrpc_serialize_optional_files\", deserialize_with = \"webrpc_deserialize_optional_files\")]\n        more_files: ::std::option::Option<::std::vec::Vec<WebrpcFile>>,\n",
-		"#[derive(Debug, Clone, PartialEq, Default)]\npub struct DownloadRequest {\n",
+		"#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]\npub struct DownloadRequest {\n",
 		"pub struct WebrpcFile {\n",
 		"pub struct FileBody {\n",
 	} {
@@ -719,6 +720,36 @@ service Items
 			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"alias","name":"Inner","type":"map<string,string>"},{"kind":"alias","name":"Outer","type":"Inner"}],"services":[{"name":"S","methods":[{"name":"Watch","streamOutput":true,"inputs":[],"outputs":[{"name":"item","type":"Outer"}]}]}]}`,
 			err:    `rust generator error: alias Inner to map type map<string,string> is not supported in JSON schemas`,
 		},
+		{
+			name:   "int enum invalid discriminant",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"enum","name":"Bad","type":"uint8","fields":[{"name":"A","value":"notanint"}]}]}`,
+			err:    `rust generator error: enum Bad.A has invalid u8 discriminant "notanint"`,
+		},
+		{
+			name:   "int enum out of range u8",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"enum","name":"Bad","type":"uint8","fields":[{"name":"A","value":"256"}]}]}`,
+			err:    `rust generator error: enum Bad.A discriminant "256" is out of range for u8`,
+		},
+		{
+			name:   "int enum negative in unsigned",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"enum","name":"Bad","type":"uint64","fields":[{"name":"A","value":"-1"}]}]}`,
+			err:    `rust generator error: enum Bad.A discriminant "-1" is out of range for u64`,
+		},
+		{
+			name:   "int enum out of range u64",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"enum","name":"Bad","type":"uint64","fields":[{"name":"A","value":"18446744073709551616"}]}]}`,
+			err:    `rust generator error: enum Bad.A discriminant "18446744073709551616" is out of range for u64`,
+		},
+		{
+			name:   "int enum out of range i64 min",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"enum","name":"Bad","type":"int64","fields":[{"name":"A","value":"-9223372036854775809"}]}]}`,
+			err:    `rust generator error: enum Bad.A discriminant "-9223372036854775809" is out of range for i64`,
+		},
+		{
+			name:   "int enum duplicate numeric value",
+			schema: `{"webrpc":"v1","name":"s","version":"v1","types":[{"kind":"enum","name":"Dup","type":"int32","fields":[{"name":"First","value":"+00"},{"name":"Second","value":"-0"}]}]}`,
+			err:    `rust generator error: enum Dup members First and Second have duplicate numeric value 0`,
+		},
 	}
 
 	for _, tc := range tt {
@@ -907,6 +938,141 @@ service Api
 	// Non-deprecated method must not carry #[deprecated] or #[allow(deprecated)].
 	if strings.Contains(out.Code, "#[allow(deprecated)] <S as self::Api>::current(") {
 		t.Errorf("non-deprecated method current should not have #[allow(deprecated)]")
+	}
+}
+
+func TestRustS2StyleAudit(t *testing.T) {
+	const src = `webrpc = v1
+
+name = rust-s2
+version = v1.0.0
+
+enum IntKind: int32
+  - ZERO = 0
+  - ONE = 1
+  - TEN = 10
+    + json = ten
+
+enum StrKind: string
+  - ALPHA = "alpha"
+  - BETA = "beta"
+
+struct Plain
+  - id: uint64
+  - kind: IntKind
+  - counts: map<IntKind, uint32>
+  - n: null
+
+struct WithFloat
+  - score: float64
+
+struct TransitiveFloat
+  - inner: WithFloat
+
+struct WithAny
+  - dynVal: any
+
+struct RecHash
+  - id: uint64
+  - next?: RecHash
+
+service S2
+  - Watch() => stream (n: uint32)
+`
+	out, err := Generate(parseCSharpTestSchema(t, src), "rust", &Config{
+		TemplateOptions: map[string]any{"client": "", "server": ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		// M2: #[repr(i32)] + explicit discriminants for int enum, no repr for string enum, as_str + Display
+		"#[repr(i32)]\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]\npub enum IntKind {\n    #[default]\n    Zero = 0,\n    One = 1,\n    Ten = 10,\n}\n",
+		"\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]\npub enum StrKind {\n    #[default]\n    Alpha,\n    Beta,\n}\n",
+		"impl ::std::fmt::Display for self::IntKind {",
+		"impl ::std::fmt::Display for self::StrKind {",
+		// M4: Eq + Hash on Plain and RecHash; omitted on WithFloat, TransitiveFloat, WithAny
+		"#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]\npub struct Plain {",
+		"#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]\npub struct RecHash {",
+		"#[derive(Debug, Clone, PartialEq, Default)]\npub struct WithFloat {",
+		"#[derive(Debug, Clone, PartialEq, Default)]\npub struct TransitiveFloat {",
+		"#[derive(Debug, Clone, PartialEq, Default)]\npub struct WithAny {",
+		// M1: Debug on client, server, options, RequestContext, bodies, writer, reader
+		"impl ::std::fmt::Debug for RequestContext {",
+		"impl ::std::fmt::Debug for ServerOptions {",
+		"impl ::std::fmt::Debug for KeepAlive {",
+		"impl ::std::fmt::Debug for ResponseBody {",
+		"impl<S> ::std::fmt::Debug for S2Server<S> {",
+		"impl ::std::fmt::Debug for S2WatchWriter {",
+		"impl ::std::fmt::Debug for RequestBody {",
+		"impl<T> ::std::fmt::Debug for S2Client<T> {",
+		"impl<B> ::std::fmt::Debug for S2WatchReader<B> {",
+		// M8: #[must_use]
+		"    #[must_use]\n    pub const fn new(",
+		"    #[must_use]\n    pub fn with_cause(",
+		"    #[must_use]\n    pub fn is(",
+		"    #[must_use]\n    pub fn kind(",
+		"    #[must_use]\n    pub fn with_options(",
+		// L3: Transport for &T and Arc<T>
+		"impl<T: Transport + ?::std::marker::Sized> Transport for &T {",
+		"impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {",
+		// L4: BodyError::source() delegates
+		"impl ::std::error::Error for BodyError {\n    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {\n        self.0.source()\n    }\n}",
+		// L10: blank line before reader struct (no "}pub struct")
+		"}\n\npub struct S2WatchReader<B> {",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated code does not contain:\n%s", want)
+		}
+	}
+	if strings.Contains(out.Code, "}pub struct ") {
+		t.Errorf("generated code must not contain %q", "}pub struct ")
+	}
+
+	// JSON schema: full signed/u64 enum ranges with canonicalized discriminants,
+	// plus chained alias to float64 disabling Eq/Hash on Point.
+	const jsonSrc = `{
+		"webrpc": "v1",
+		"name": "s2-json",
+		"version": "v1.0.0",
+		"types": [
+			{"kind": "enum", "name": "SignedExtremes", "type": "int64", "fields": [
+				{"name": "Min", "value": "-9223372036854775808"},
+				{"name": "Zero", "value": "-0"},
+				{"name": "Seven", "value": "+007"},
+				{"name": "Max", "value": "9223372036854775807"}
+			]},
+			{"kind": "enum", "name": "UnsignedExtremes", "type": "uint64", "fields": [
+				{"name": "Zero", "value": "000"},
+				{"name": "Max", "value": "18446744073709551615"}
+			]},
+			{"kind": "alias", "name": "Real", "type": "float64"},
+			{"kind": "alias", "name": "Num", "type": "Real"},
+			{"kind": "struct", "name": "Point", "fields": [
+				{"name": "x", "type": "Num"}
+			]},
+			{"kind": "struct", "name": "Plain", "fields": [
+				{"name": "id", "type": "uint64"}
+			]}
+		]
+	}`
+	s, err := schema.ParseSchemaJSON([]byte(jsonSrc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonOut, err := Generate(s, "rust", &Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"#[repr(i64)]\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]\npub enum SignedExtremes {\n    #[default]\n    Min = -9223372036854775808,\n    Zero = 0,\n    Seven = 7,\n    Max = 9223372036854775807,\n}\n",
+		"#[repr(u64)]\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]\npub enum UnsignedExtremes {\n    #[default]\n    Zero = 0,\n    Max = 18446744073709551615,\n}\n",
+		"#[derive(Debug, Clone, PartialEq, Default)]\npub struct Point {",
+		"#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]\npub struct Plain {",
+	} {
+		if !strings.Contains(jsonOut.Code, want) {
+			t.Errorf("JSON generated code does not contain:\n%s", want)
+		}
 	}
 }
 

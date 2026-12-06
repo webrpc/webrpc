@@ -154,6 +154,41 @@
   {{- end -}}
 {{- end -}}
 
+{{- /* rustCanEqHash sets .Out.v to false if .Type contains float32, float64,
+       any, or file at any depth (through lists, maps, aliases and structs).
+       Callers initialize .Out.v = true and pass .Aliases, .Structs and a shared
+       .Visited dict. */ -}}
+{{- define "rustCanEqHash" -}}
+  {{- if get .Out "v" -}}
+    {{- $r := dict -}}
+    {{- template "rustResolve" (dict "Type" .Type "Aliases" .Aliases "Out" $r) -}}
+    {{- $t := get $r "v" -}}
+    {{- $s := printf "%v" $t -}}
+    {{- if in $s "float32" "float64" "any" "file" -}}
+      {{- set .Out "v" false -}}
+    {{- else if and (isListType $t) $t.List -}}
+      {{- template "rustCanEqHash" (dict "Type" $t.List.Elem "Aliases" .Aliases "Structs" .Structs "Visited" .Visited "Out" .Out) -}}
+    {{- else if and (isMapType $t) $t.Map -}}
+      {{- template "rustCanEqHash" (dict "Type" $t.Map.Key "Aliases" .Aliases "Structs" .Structs "Visited" .Visited "Out" .Out) -}}
+      {{- template "rustCanEqHash" (dict "Type" $t.Map.Value "Aliases" .Aliases "Structs" .Structs "Visited" .Visited "Out" .Out) -}}
+    {{- else if isStructType $t -}}
+      {{- if not (exists .Visited $t.Struct.Name) -}}
+        {{- set .Visited $t.Struct.Name true -}}
+        {{- range $_, $field := $t.Struct.Type.Fields -}}
+          {{- template "rustCanEqHash" (dict "Type" $field.Type "Aliases" $.Aliases "Structs" $.Structs "Visited" $.Visited "Out" $.Out) -}}
+        {{- end -}}
+      {{- end -}}
+    {{- else if and .Structs (exists .Structs $s) -}}
+      {{- if not (exists .Visited $s) -}}
+        {{- set .Visited $s true -}}
+        {{- range $_, $field := (get .Structs $s).Fields -}}
+          {{- template "rustCanEqHash" (dict "Type" $field.Type "Aliases" $.Aliases "Structs" $.Structs "Visited" $.Visited "Out" $.Out) -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- /* rustFileShape stores in .Out.v "file" when the alias-resolved .Type is
        file, "files" when it is a list of file, and "" otherwise (plan 3.8). */ -}}
 {{- define "rustFileShape" -}}

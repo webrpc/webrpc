@@ -808,3 +808,77 @@ fn structs_and_error_envelopes_decode_from_objects_only() {
             .unwrap();
     assert!(ok.is(&wire::WebrpcError::WIRE_NOT_FOUND));
 }
+
+#[test]
+fn enum_as_str_display_and_repr() {
+    assert_eq!(wire::Kind::User.as_str(), "User");
+    assert_eq!(wire::Kind::Admin.as_str(), "ADMIN");
+    assert_eq!(wire::Kind::User.to_string(), "User");
+    assert_eq!(wire::Kind::Admin.to_string(), "ADMIN");
+    assert_eq!(wire::Kind::Admin as u32, 0);
+    assert_eq!(wire::Kind::User as u32, 1);
+
+    assert_eq!(wire::Country::Ca.as_str(), "Canada");
+    assert_eq!(wire::Country::Us.as_str(), "USA");
+    assert_eq!(wire::Country::Ca.to_string(), "Canada");
+    assert_eq!(wire::Country::Us.to_string(), "USA");
+}
+
+#[test]
+fn structs_without_floats_any_or_files_impl_eq_and_hash() {
+    let mut items = std::collections::HashSet::new();
+    items.insert(wire::Item {
+        id: 1,
+        name: "a".into(),
+    });
+    items.insert(wire::Item {
+        id: 1,
+        name: "a".into(),
+    });
+    items.insert(wire::Item {
+        id: 2,
+        name: "b".into(),
+    });
+    assert_eq!(items.len(), 2);
+
+    let mut nodes = std::collections::HashSet::new();
+    nodes.insert(wire::Node {
+        parent: Some(Box::new(wire::Node::default())),
+        children: vec![wire::Node::default()],
+        ..wire::Node::default()
+    });
+    assert_eq!(nodes.len(), 1);
+}
+
+#[test]
+fn bigint_and_base64_conversions() {
+    let err: wire::ParseBigIntError = "not-a-bigint".parse::<wire::BigInt>().unwrap_err();
+    assert_eq!(err, wire::ParseBigIntError);
+    assert_eq!(err.to_string(), "invalid BigInt");
+    let _: &dyn std::error::Error = &err;
+    let rpc_err: wire::WebrpcError = err.into();
+    assert!(rpc_err.is(&wire::WebrpcError::WEBRPC_BAD_REQUEST));
+    assert_eq!(rpc_err.cause.as_deref(), Some("invalid BigInt"));
+
+    let neg = wire::BigInt::from(-42_i64);
+    assert_eq!(<wire::BigInt as AsRef<str>>::as_ref(&neg), "-42");
+    assert_eq!(i64::try_from(&neg).unwrap(), -42);
+    assert_eq!(i128::try_from(&neg).unwrap(), -42);
+    assert!(u64::try_from(&neg).is_err());
+    assert!(u128::try_from(&neg).is_err());
+    let s: String = neg.into();
+    assert_eq!(s, "-42");
+
+    let big_u128 = wire::BigInt::from(u128::MAX);
+    assert_eq!(u128::try_from(&big_u128).unwrap(), u128::MAX);
+    assert!(i64::try_from(&big_u128).is_err());
+    assert!(u64::try_from(&big_u128).is_err());
+    assert!(i128::try_from(&big_u128).is_err());
+
+    let mut b = wire::Base64Bytes::from(&b"hi"[..]);
+    assert_eq!(<wire::Base64Bytes as AsRef<[u8]>>::as_ref(&b), b"hi");
+    b.push(b'!');
+    assert_eq!(&*b, b"hi!");
+    let v: Vec<u8> = b.into();
+    assert_eq!(v, b"hi!");
+}

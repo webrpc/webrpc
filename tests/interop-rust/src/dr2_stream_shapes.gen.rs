@@ -147,6 +147,7 @@ pub enum WebrpcErrorKind {
 }
 
 impl WebrpcError {
+    #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
             name: ::std::borrow::Cow::Borrowed(name),
@@ -173,6 +174,7 @@ impl WebrpcError {
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
     /// itself is kept as `source()`.
+    #[must_use]
     pub fn with_cause(mut self, cause: impl ::std::convert::Into<BoxError>) -> Self {
         let cause: BoxError = cause.into();
         self.cause = ::std::option::Option::Some(::std::string::ToString::to_string(&cause));
@@ -181,11 +183,13 @@ impl WebrpcError {
     }
 
     /// True when both errors have the same code.
+    #[must_use]
     pub fn is(&self, other: &Self) -> bool {
         self.code == other.code
     }
 
     /// The known error with this code, or None for a code this schema does not declare.
+    #[must_use]
     pub fn kind(&self) -> ::std::option::Option<WebrpcErrorKind> {
         ::std::option::Option::Some(match self.code {
             0 => WebrpcErrorKind::WebrpcEndpoint,
@@ -233,7 +237,11 @@ impl ::std::fmt::Display for BodyError {
     }
 }
 
-impl ::std::error::Error for BodyError {}
+impl ::std::error::Error for BodyError {
+    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
 
 //
 // Server
@@ -242,6 +250,15 @@ impl ::std::error::Error for BodyError {}
 /// Request data a service method can read: method, URI, headers and extensions.
 pub struct RequestContext {
     parts: ::http::request::Parts,
+}
+
+impl ::std::fmt::Debug for RequestContext {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("RequestContext")
+            .field("method", &self.parts.method)
+            .field("version", &self.parts.version)
+            .finish_non_exhaustive()
+    }
 }
 
 impl RequestContext {
@@ -283,9 +300,27 @@ impl ::std::default::Default for ServerOptions {
     }
 }
 
+impl ::std::fmt::Debug for ServerOptions {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        let mut d = f.debug_struct("ServerOptions");
+        d.field("max_body_size", &self.max_body_size);
+        d.field("keep_alive", &self.keep_alive);
+        d.finish_non_exhaustive()
+    }
+}
+
 /// Response body of the generated servers: Send + Sync + Unpin.
 pub struct ResponseBody {
     inner: WebrpcResponseBodyInner,
+}
+
+impl ::std::fmt::Debug for ResponseBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcResponseBodyInner::Full(data) => f.debug_struct("ResponseBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+            WebrpcResponseBodyInner::Stream(_) => f.debug_struct("ResponseBody").finish_non_exhaustive(),
+        }
+    }
 }
 
 enum WebrpcResponseBodyInner {
@@ -331,6 +366,12 @@ pub struct Dr2StreamScalarStreamWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
 }
 
+impl ::std::fmt::Debug for Dr2StreamScalarStreamWriter {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("Dr2StreamScalarStreamWriter").finish_non_exhaustive()
+    }
+}
+
 impl Dr2StreamScalarStreamWriter {
     /// Sends one item. Returns once the item is queued, after the previous
     /// one has been taken by the response body. Fails with WebrpcBadResponse
@@ -348,6 +389,12 @@ impl Dr2StreamScalarStreamWriter {
 /// Sends the items of Dr2Stream.EmptySuccinctStream, one JSON line each.
 pub struct Dr2StreamEmptySuccinctStreamWriter {
     tx: ::futures_channel::mpsc::Sender<::bytes::Bytes>,
+}
+
+impl ::std::fmt::Debug for Dr2StreamEmptySuccinctStreamWriter {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("Dr2StreamEmptySuccinctStreamWriter").finish_non_exhaustive()
+    }
 }
 
 impl Dr2StreamEmptySuccinctStreamWriter {
@@ -375,6 +422,12 @@ impl<S> ::std::clone::Clone for Dr2StreamServer<S> {
     }
 }
 
+impl<S> ::std::fmt::Debug for Dr2StreamServer<S> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("Dr2StreamServer").field("options", &self.options).finish_non_exhaustive()
+    }
+}
+
 impl<S: self::Dr2Stream> Dr2StreamServer<S> {
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
@@ -384,6 +437,7 @@ impl<S: self::Dr2Stream> Dr2StreamServer<S> {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);
         self
@@ -557,6 +611,12 @@ pub struct KeepAlive {
     pub sleep: ::std::sync::Arc<dyn ::std::ops::Fn(::std::time::Duration) -> ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ()> + ::std::marker::Send>> + ::std::marker::Send + ::std::marker::Sync>,
 }
 
+impl ::std::fmt::Debug for KeepAlive {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("KeepAlive").field("interval", &self.interval).finish_non_exhaustive()
+    }
+}
+
 type WebrpcStreamHandler = ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send>>;
 
 // The ndjson body of a streaming response (plan section 3.10). It runs the
@@ -718,6 +778,14 @@ pub struct RequestBody {
     inner: WebrpcRequestBodyInner,
 }
 
+impl ::std::fmt::Debug for RequestBody {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match &self.inner {
+            WebrpcRequestBodyInner::Full(data) => f.debug_struct("RequestBody").field("len", &data.as_ref().map_or(0, |d| d.len())).finish(),
+        }
+    }
+}
+
 enum WebrpcRequestBodyInner {
     Full(::std::option::Option<::bytes::Bytes>),
 }
@@ -757,6 +825,22 @@ pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
+impl<T: Transport + ?::std::marker::Sized> Transport for &T {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
+impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
+    type ResponseBody = T::ResponseBody;
+
+    fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send {
+        (**self).send(request)
+    }
+}
+
 impl Transport for ::reqwest::Client {
     type ResponseBody = ::reqwest::Body;
 
@@ -770,6 +854,12 @@ impl Transport for ::reqwest::Client {
 pub struct Dr2StreamClient<T> {
     base_url: WebrpcBaseUrl,
     transport: T,
+}
+
+impl<T> ::std::fmt::Debug for Dr2StreamClient<T> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("Dr2StreamClient").finish_non_exhaustive()
+    }
 }
 
 impl<T: Transport> Dr2StreamClient<T> {
@@ -790,8 +880,16 @@ impl<T: Transport> Dr2StreamClient<T> {
         let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/Dr2Stream/EmptySuccinctStream", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new()).await?;
         ::std::result::Result::Ok(Dr2StreamEmptySuccinctStreamReader { inner })
     }
-}pub struct Dr2StreamScalarStreamReader<B> {
+}
+
+pub struct Dr2StreamScalarStreamReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for Dr2StreamScalarStreamReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("Dr2StreamScalarStreamReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> Dr2StreamScalarStreamReader<B>
@@ -807,8 +905,16 @@ where
             })
             .await
     }
-}pub struct Dr2StreamEmptySuccinctStreamReader<B> {
+}
+
+pub struct Dr2StreamEmptySuccinctStreamReader<B> {
     inner: WebrpcStreamReader<B>,
+}
+
+impl<B> ::std::fmt::Debug for Dr2StreamEmptySuccinctStreamReader<B> {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.debug_struct("Dr2StreamEmptySuccinctStreamReader").finish_non_exhaustive()
+    }
 }
 
 impl<B> Dr2StreamEmptySuccinctStreamReader<B>
