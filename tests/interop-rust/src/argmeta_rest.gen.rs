@@ -19,10 +19,15 @@
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+/// The name of the HTTP header that carries `WEBRPC_HEADER_VALUE`.
 pub const WEBRPC_HEADER: &str = "Webrpc";
+/// The value of the `Webrpc` header: protocol, target and schema version.
 pub const WEBRPC_HEADER_VALUE: &str = "webrpc;rust;argmeta-rest@v0.1.0";
+/// The webrpc protocol version of the schema.
 pub const WEBRPC_VERSION: &str = "v1";
+/// The version of the schema.
 pub const WEBRPC_SCHEMA_VERSION: &str = "v0.1.0";
+/// The hash of the schema.
 pub const WEBRPC_SCHEMA_HASH: &str = "b3b1e9e97c3b47696448196778eb72497995c19d";
 
 /// Boxed error used for causes and transport failures.
@@ -41,6 +46,7 @@ pub enum Mode {
 }
 
 impl self::Mode {
+    /// The name of the value in JSON.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
@@ -226,10 +232,15 @@ impl<'de, T: ::serde::Deserialize<'de>> ::serde::Deserialize<'de> for WebrpcObje
 /// its cause. Compare errors with `is` or `kind`.
 #[derive(Debug, Clone)]
 pub struct WebrpcError {
+    /// The error name, such as `WebrpcBadRequest`: "error" in JSON.
     pub name: ::std::borrow::Cow<'static, str>,
+    /// The error code: negative for webrpc errors, the schema's code otherwise.
     pub code: i64,
+    /// The error message: "msg" in JSON.
     pub message: ::std::borrow::Cow<'static, str>,
+    /// What went wrong in this case, if known.
     pub cause: ::std::option::Option<::std::string::String>,
+    /// The HTTP status of the error response: "status" in JSON.
     pub http_status: u16,
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
@@ -270,20 +281,32 @@ const _: () = {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // every variant starts with Webrpc when the schema declares no errors
 pub enum WebrpcErrorKind {
+    /// [`WebrpcError::WEBRPC_ENDPOINT`]
     WebrpcEndpoint,
+    /// [`WebrpcError::WEBRPC_REQUEST_FAILED`]
     WebrpcRequestFailed,
+    /// [`WebrpcError::WEBRPC_BAD_ROUTE`]
     WebrpcBadRoute,
+    /// [`WebrpcError::WEBRPC_BAD_METHOD`]
     WebrpcBadMethod,
+    /// [`WebrpcError::WEBRPC_BAD_REQUEST`]
     WebrpcBadRequest,
+    /// [`WebrpcError::WEBRPC_BAD_RESPONSE`]
     WebrpcBadResponse,
+    /// [`WebrpcError::WEBRPC_SERVER_PANIC`]
     WebrpcServerPanic,
+    /// [`WebrpcError::WEBRPC_INTERNAL_ERROR`]
     WebrpcInternalError,
+    /// [`WebrpcError::WEBRPC_CLIENT_ABORTED`]
     WebrpcClientAborted,
+    /// [`WebrpcError::WEBRPC_STREAM_LOST`]
     WebrpcStreamLost,
+    /// [`WebrpcError::WEBRPC_STREAM_FINISHED`]
     WebrpcStreamFinished,
 }
 
 impl WebrpcError {
+    /// An error with no cause. Schema errors are the constants below.
     #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
@@ -297,16 +320,27 @@ impl WebrpcError {
     }
 
     // webrpc errors
+    /// endpoint error: code 0, HTTP 400.
     pub const WEBRPC_ENDPOINT: Self = Self::new(0, "WebrpcEndpoint", "endpoint error", 400);
+    /// request failed: code -1, HTTP 400.
     pub const WEBRPC_REQUEST_FAILED: Self = Self::new(-1, "WebrpcRequestFailed", "request failed", 400);
+    /// bad route: code -2, HTTP 404.
     pub const WEBRPC_BAD_ROUTE: Self = Self::new(-2, "WebrpcBadRoute", "bad route", 404);
+    /// bad method: code -3, HTTP 405.
     pub const WEBRPC_BAD_METHOD: Self = Self::new(-3, "WebrpcBadMethod", "bad method", 405);
+    /// bad request: code -4, HTTP 400.
     pub const WEBRPC_BAD_REQUEST: Self = Self::new(-4, "WebrpcBadRequest", "bad request", 400);
+    /// bad response: code -5, HTTP 500.
     pub const WEBRPC_BAD_RESPONSE: Self = Self::new(-5, "WebrpcBadResponse", "bad response", 500);
+    /// server panic: code -6, HTTP 500.
     pub const WEBRPC_SERVER_PANIC: Self = Self::new(-6, "WebrpcServerPanic", "server panic", 500);
+    /// internal error: code -7, HTTP 500.
     pub const WEBRPC_INTERNAL_ERROR: Self = Self::new(-7, "WebrpcInternalError", "internal error", 500);
+    /// request aborted by client: code -8, HTTP 499.
     pub const WEBRPC_CLIENT_ABORTED: Self = Self::new(-8, "WebrpcClientAborted", "request aborted by client", 499);
+    /// stream lost: code -9, HTTP 400.
     pub const WEBRPC_STREAM_LOST: Self = Self::new(-9, "WebrpcStreamLost", "stream lost", 400);
+    /// stream finished: code -10, HTTP 200.
     pub const WEBRPC_STREAM_FINISHED: Self = Self::new(-10, "WebrpcStreamFinished", "stream finished", 200);
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
@@ -400,18 +434,22 @@ impl ::std::fmt::Debug for RequestContext {
 }
 
 impl RequestContext {
+    /// The HTTP method of the request.
     pub fn method(&self) -> &::http::Method {
         &self.parts.method
     }
 
+    /// The URI of the request.
     pub fn uri(&self) -> &::http::Uri {
         &self.parts.uri
     }
 
+    /// The headers of the request.
     pub fn headers(&self) -> &::http::HeaderMap {
         &self.parts.headers
     }
 
+    /// The extensions of the request, such as values a middleware added.
     pub fn extensions(&self) -> &::http::Extensions {
         &self.parts.extensions
     }
@@ -517,14 +555,19 @@ impl ::http_body::Body for ResponseBody {
         }
     }
 }
+/// The `ArgMetaRest` service: implement it with `async fn`s and serve it with [`ArgMetaRestServer`].
 pub trait ArgMetaRest: ::std::marker::Send + ::std::marker::Sync + 'static {
+    /// `POST /rpc/users/{userId}`
     fn update(&self, ctx: &RequestContext, user_id: u64, display_name: ::std::string::String, note: ::std::option::Option<::std::string::String>, secret: ::std::string::String, profile: ::std::option::Option<self::Inner>) -> impl ::std::future::Future<Output = ::std::result::Result<::std::string::String, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/hide`
     fn hide(&self, ctx: &RequestContext, secret: ::std::string::String, token: ::std::option::Option<::std::string::String>) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `GET /rpc/users`
     fn find(&self, ctx: &RequestContext, first_name: ::std::string::String) -> impl ::std::future::Future<Output = ::std::result::Result<u32, WebrpcError>> + ::std::marker::Send;
+    /// `PUT /rpc/wraps/{id}`
     fn put_wrap(&self, ctx: &RequestContext, req: self::Wrap) -> impl ::std::future::Future<Output = ::std::result::Result<self::Wrap, WebrpcError>> + ::std::marker::Send;
 }
 
-/// Serves ArgMetaRest on any HTTP server: a tower `Service` over `http` types.
+/// Serves `ArgMetaRest` on any HTTP server: a tower `Service` over `http` types.
 pub struct ArgMetaRestServer<S> {
     service: ::std::sync::Arc<S>,
     options: ::std::sync::Arc<ServerOptions>,
@@ -543,14 +586,17 @@ impl<S> ::std::fmt::Debug for ArgMetaRestServer<S> {
 }
 
 impl<S: self::ArgMetaRest> ArgMetaRestServer<S> {
+    /// A server for this service, with the default options.
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
     }
 
+    /// A server for a service that is shared elsewhere too.
     pub fn from_arc(service: ::std::sync::Arc<S>) -> Self {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    /// Replaces the options: `ServerOptions::default().max_body_size(1 << 20)`.
     #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);
@@ -1170,8 +1216,11 @@ impl ::http_body::Body for RequestBody {
 
 /// Sends the HTTP requests of the generated clients.
 pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
+    /// The body of the responses.
     type ResponseBody: ::http_body::Body<Data = ::bytes::Bytes, Error: ::std::convert::Into<BoxError>> + ::std::marker::Send + 'static;
 
+    /// Sends a request and returns its response, whatever its status. An
+    /// error means no response was received.
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
@@ -1190,6 +1239,7 @@ impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
         (**self).send(request)
     }
 }
+/// A client of the `ArgMetaRest` service, sending its requests with a [`Transport`].
 #[derive(Clone)]
 pub struct ArgMetaRestClient<T> {
     base_url: WebrpcBaseUrl,
@@ -1203,9 +1253,18 @@ impl<T> ::std::fmt::Debug for ArgMetaRestClient<T> {
 }
 
 impl<T: Transport> ArgMetaRestClient<T> {
+    /// A client of the server at `base_url`, such as `http://localhost:4242`:
+    /// the part of the URL before `/rpc/`.
     pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
+    /// `POST /rpc/users/{userId}`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn update(
         &self, user_id: u64, display_name: &str, note: ::std::option::Option<&str>, secret: &str, profile: ::std::option::Option<&self::Inner>,
     ) -> ::std::result::Result<::std::string::String, WebrpcError> {
@@ -1244,6 +1303,13 @@ impl<T: Transport> ArgMetaRestClient<T> {
             }
         }
     }
+    /// `POST /rpc/hide`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn hide(
         &self, secret: &str, token: ::std::option::Option<&str>,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -1256,6 +1322,13 @@ impl<T: Transport> ArgMetaRestClient<T> {
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
+    /// `GET /rpc/users`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn find(
         &self, first_name: &str,
     ) -> ::std::result::Result<u32, WebrpcError> {
@@ -1278,6 +1351,13 @@ impl<T: Transport> ArgMetaRestClient<T> {
             }
         }
     }
+    /// `PUT /rpc/wraps/{id}`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn put_wrap(
         &self, req: &self::Wrap,
     ) -> ::std::result::Result<self::Wrap, WebrpcError> {

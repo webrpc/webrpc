@@ -35,6 +35,7 @@ pub enum {{$type.Name}} {
 }
 
 impl self::{{$type.Name}} {
+    /// The name of the value in JSON.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {

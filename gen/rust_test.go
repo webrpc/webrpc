@@ -63,7 +63,7 @@ func TestRustGenerate(t *testing.T) {
 		"const _: () = {\n    #[derive(::serde::Serialize, ::serde::Deserialize)]\n    #[serde(remote = \"self::Item\", rename = \"Item\")]\n    struct WebrpcDef {\n        #[serde(rename = \"id\")]\n        id: u64,\n",
 		"    impl ::serde::Serialize for self::Item {\n        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::std::result::Result<S::Ok, S::Error> {\n            WebrpcDef::serialize(self, serializer)\n",
 		"    impl<'de> ::serde::Deserialize<'de> for self::Item {\n        fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::std::result::Result<Self, D::Error> {\n            WebrpcDef::deserialize(WebrpcObjectDeserializer(deserializer))\n",
-		"#[derive(Debug, Clone)]\npub struct WebrpcError {\n    pub name: ::std::borrow::Cow<'static, str>,\n",
+		"#[derive(Debug, Clone)]\npub struct WebrpcError {\n    /// The error name, such as `WebrpcBadRequest`: \"error\" in JSON.\n    pub name: ::std::borrow::Cow<'static, str>,\n",
 		"    #[serde(remote = \"WebrpcError\", rename = \"WebrpcError\")]\n    struct WebrpcDef {\n",
 		"    impl<'de> ::serde::Deserialize<'de> for WebrpcError {\n",
 		"struct WebrpcObjectDeserializer<D>(D);\n",
@@ -128,6 +128,8 @@ func TestRustServer(t *testing.T) {
 	for _, want := range []string{
 		"// tower-service = \"0.3\"\n",
 		"pub trait Items: ::std::marker::Send + ::std::marker::Sync + 'static {\n",
+		// A method without a comment is documented with its route.
+		"    /// `POST /rpc/Items/GetItem`\n",
 		"    fn get_item(&self, ctx: &RequestContext, id: u64) -> impl ::std::future::Future<Output = ::std::result::Result<self::Item, WebrpcError>> + ::std::marker::Send;\n",
 		"impl<S: self::Items> ItemsServer<S> {\n",
 		"            \"/rpc/Items/GetItem\" => {\n",
@@ -159,6 +161,8 @@ func TestRustServerRest(t *testing.T) {
 		"    pub fn set_status(&self, status: ::http::StatusCode) {\n",
 		"        Self { parts, status: ::std::sync::atomic::AtomicU16::new(0) }\n",
 		"let ctx = RequestContext::from(parts);",
+		// A method without a comment is documented with its first route.
+		"    /// `GET /rpc/items/{id}`\n    fn get_item(",
 		"if let ::std::option::Option::Some([webrpc_p0]) = webrpc_rest_match::<1>(webrpc_segs, matches!(webrpc_method, \"GET\" | \"HEAD\"), &[\"rpc\", \"items\", \"\"]) {",
 		"                        id: ::std::option::Option::Some(webrpc_rest_param(\"path\", \"id\", \"uint64\", webrpc_p0, <u64 as WebrpcRestScalar>::webrpc_parse)?),\n",
 		"<S as self::Items>::get_item(&self.service, &ctx, webrpc_args.id.unwrap_or_default())",
@@ -1027,7 +1031,7 @@ service S2
 		// L4: BodyError::source() delegates
 		"impl ::std::error::Error for BodyError {\n    fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {\n        self.0.source()\n    }\n}",
 		// L10: blank line before reader struct (no "}pub struct")
-		"}\n\npub struct S2WatchReader<B> {",
+		"}\n\n/// Reads the items of S2.Watch: call `next`, or use it as a\n/// `futures_core::Stream`.\npub struct S2WatchReader<B> {",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("generated code does not contain:\n%s", want)

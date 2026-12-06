@@ -21,10 +21,15 @@
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+/// The name of the HTTP header that carries `WEBRPC_HEADER_VALUE`.
 pub const WEBRPC_HEADER: &str = "Webrpc";
+/// The value of the `Webrpc` header: protocol, target and schema version.
 pub const WEBRPC_HEADER_VALUE: &str = "webrpc;rust;enum-maps@v0.1.0";
+/// The webrpc protocol version of the schema.
 pub const WEBRPC_VERSION: &str = "v1";
+/// The version of the schema.
 pub const WEBRPC_SCHEMA_VERSION: &str = "v0.1.0";
+/// The hash of the schema.
 pub const WEBRPC_SCHEMA_HASH: &str = "acacad13b089c2427371ddb5f80c3097cc893c30";
 
 /// Boxed error used for causes and transport failures.
@@ -44,6 +49,7 @@ pub enum Color {
 }
 
 impl self::Color {
+    /// The name of the value in JSON.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
@@ -85,6 +91,7 @@ pub enum Level {
 }
 
 impl self::Level {
+    /// The name of the value in JSON.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
@@ -126,6 +133,7 @@ pub enum Kind {
 }
 
 impl self::Kind {
+    /// The name of the value in JSON.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
@@ -478,10 +486,15 @@ impl<'de, T: ::serde::Deserialize<'de>> ::serde::Deserialize<'de> for WebrpcObje
 /// its cause. Compare errors with `is` or `kind`.
 #[derive(Debug, Clone)]
 pub struct WebrpcError {
+    /// The error name, such as `WebrpcBadRequest`: "error" in JSON.
     pub name: ::std::borrow::Cow<'static, str>,
+    /// The error code: negative for webrpc errors, the schema's code otherwise.
     pub code: i64,
+    /// The error message: "msg" in JSON.
     pub message: ::std::borrow::Cow<'static, str>,
+    /// What went wrong in this case, if known.
     pub cause: ::std::option::Option<::std::string::String>,
+    /// The HTTP status of the error response: "status" in JSON.
     pub http_status: u16,
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
@@ -522,20 +535,32 @@ const _: () = {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // every variant starts with Webrpc when the schema declares no errors
 pub enum WebrpcErrorKind {
+    /// [`WebrpcError::WEBRPC_ENDPOINT`]
     WebrpcEndpoint,
+    /// [`WebrpcError::WEBRPC_REQUEST_FAILED`]
     WebrpcRequestFailed,
+    /// [`WebrpcError::WEBRPC_BAD_ROUTE`]
     WebrpcBadRoute,
+    /// [`WebrpcError::WEBRPC_BAD_METHOD`]
     WebrpcBadMethod,
+    /// [`WebrpcError::WEBRPC_BAD_REQUEST`]
     WebrpcBadRequest,
+    /// [`WebrpcError::WEBRPC_BAD_RESPONSE`]
     WebrpcBadResponse,
+    /// [`WebrpcError::WEBRPC_SERVER_PANIC`]
     WebrpcServerPanic,
+    /// [`WebrpcError::WEBRPC_INTERNAL_ERROR`]
     WebrpcInternalError,
+    /// [`WebrpcError::WEBRPC_CLIENT_ABORTED`]
     WebrpcClientAborted,
+    /// [`WebrpcError::WEBRPC_STREAM_LOST`]
     WebrpcStreamLost,
+    /// [`WebrpcError::WEBRPC_STREAM_FINISHED`]
     WebrpcStreamFinished,
 }
 
 impl WebrpcError {
+    /// An error with no cause. Schema errors are the constants below.
     #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
@@ -549,16 +574,27 @@ impl WebrpcError {
     }
 
     // webrpc errors
+    /// endpoint error: code 0, HTTP 400.
     pub const WEBRPC_ENDPOINT: Self = Self::new(0, "WebrpcEndpoint", "endpoint error", 400);
+    /// request failed: code -1, HTTP 400.
     pub const WEBRPC_REQUEST_FAILED: Self = Self::new(-1, "WebrpcRequestFailed", "request failed", 400);
+    /// bad route: code -2, HTTP 404.
     pub const WEBRPC_BAD_ROUTE: Self = Self::new(-2, "WebrpcBadRoute", "bad route", 404);
+    /// bad method: code -3, HTTP 405.
     pub const WEBRPC_BAD_METHOD: Self = Self::new(-3, "WebrpcBadMethod", "bad method", 405);
+    /// bad request: code -4, HTTP 400.
     pub const WEBRPC_BAD_REQUEST: Self = Self::new(-4, "WebrpcBadRequest", "bad request", 400);
+    /// bad response: code -5, HTTP 500.
     pub const WEBRPC_BAD_RESPONSE: Self = Self::new(-5, "WebrpcBadResponse", "bad response", 500);
+    /// server panic: code -6, HTTP 500.
     pub const WEBRPC_SERVER_PANIC: Self = Self::new(-6, "WebrpcServerPanic", "server panic", 500);
+    /// internal error: code -7, HTTP 500.
     pub const WEBRPC_INTERNAL_ERROR: Self = Self::new(-7, "WebrpcInternalError", "internal error", 500);
+    /// request aborted by client: code -8, HTTP 499.
     pub const WEBRPC_CLIENT_ABORTED: Self = Self::new(-8, "WebrpcClientAborted", "request aborted by client", 499);
+    /// stream lost: code -9, HTTP 400.
     pub const WEBRPC_STREAM_LOST: Self = Self::new(-9, "WebrpcStreamLost", "stream lost", 400);
+    /// stream finished: code -10, HTTP 200.
     pub const WEBRPC_STREAM_FINISHED: Self = Self::new(-10, "WebrpcStreamFinished", "stream finished", 200);
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
@@ -652,18 +688,22 @@ impl ::std::fmt::Debug for RequestContext {
 }
 
 impl RequestContext {
+    /// The HTTP method of the request.
     pub fn method(&self) -> &::http::Method {
         &self.parts.method
     }
 
+    /// The URI of the request.
     pub fn uri(&self) -> &::http::Uri {
         &self.parts.uri
     }
 
+    /// The headers of the request.
     pub fn headers(&self) -> &::http::HeaderMap {
         &self.parts.headers
     }
 
+    /// The extensions of the request, such as values a middleware added.
     pub fn extensions(&self) -> &::http::Extensions {
         &self.parts.extensions
     }
@@ -785,11 +825,17 @@ impl ::http_body::Body for ResponseBody {
         }
     }
 }
+/// The `EnumMaps` service: implement it with `async fn`s and serve it with [`EnumMapsServer`].
 pub trait EnumMaps: ::std::marker::Send + ::std::marker::Sync + 'static {
+    /// `POST /rpc/EnumMaps/Fields`
     fn fields(&self, ctx: &RequestContext, by_color: ::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>, nested: ::std::vec::Vec<::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>>) -> impl ::std::future::Future<Output = ::std::result::Result<(::std::collections::BTreeMap<self::Color, u32>, ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>, ::std::vec::Vec<::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>>), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/EnumMaps/Succinct`
     fn succinct(&self, ctx: &RequestContext, req: self::Maps) -> impl ::std::future::Future<Output = ::std::result::Result<self::Maps, WebrpcError>> + ::std::marker::Send;
+    /// `PUT /rpc/maps/{id}`
     fn put(&self, ctx: &RequestContext, id: u64, by_color: ::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>) -> impl ::std::future::Future<Output = ::std::result::Result<(::std::collections::BTreeMap<self::Color, u32>, ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/EnumMaps/Items`
     fn items(&self, ctx: &RequestContext, n: u32, stream: EnumMapsItemsWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/EnumMaps/SuccinctItems`
     fn succinct_items(&self, ctx: &RequestContext, req: self::Maps, stream: EnumMapsSuccinctItemsWriter) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
 }
 
@@ -806,9 +852,13 @@ impl ::std::fmt::Debug for EnumMapsItemsWriter {
 
 impl EnumMapsItemsWriter {
     /// Sends one item. Returns once the item is queued, after the previous
-    /// one has been taken by the response body. Fails with WebrpcBadResponse
-    /// when the item does not serialize, and with WebrpcStreamFinished once
-    /// the method has returned or the response body is gone.
+    /// one has been taken by the response body.
+    ///
+    /// # Errors
+    ///
+    /// `WEBRPC_BAD_RESPONSE` when the item does not serialize, and
+    /// `WEBRPC_STREAM_FINISHED` once the method has returned or the response
+    /// body is gone.
     pub async fn send(
         &mut self,
         by_color: &::std::collections::BTreeMap<self::Color, u32>,
@@ -839,9 +889,13 @@ impl ::std::fmt::Debug for EnumMapsSuccinctItemsWriter {
 
 impl EnumMapsSuccinctItemsWriter {
     /// Sends one item. Returns once the item is queued, after the previous
-    /// one has been taken by the response body. Fails with WebrpcBadResponse
-    /// when the item does not serialize, and with WebrpcStreamFinished once
-    /// the method has returned or the response body is gone.
+    /// one has been taken by the response body.
+    ///
+    /// # Errors
+    ///
+    /// `WEBRPC_BAD_RESPONSE` when the item does not serialize, and
+    /// `WEBRPC_STREAM_FINISHED` once the method has returned or the response
+    /// body is gone.
     pub async fn send(
         &mut self,
         resp: &self::Maps,
@@ -851,7 +905,7 @@ impl EnumMapsSuccinctItemsWriter {
     }
 }
 
-/// Serves EnumMaps on any HTTP server: a tower `Service` over `http` types.
+/// Serves `EnumMaps` on any HTTP server: a tower `Service` over `http` types.
 pub struct EnumMapsServer<S> {
     service: ::std::sync::Arc<S>,
     options: ::std::sync::Arc<ServerOptions>,
@@ -870,14 +924,17 @@ impl<S> ::std::fmt::Debug for EnumMapsServer<S> {
 }
 
 impl<S: self::EnumMaps> EnumMapsServer<S> {
+    /// A server for this service, with the default options.
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
     }
 
+    /// A server for a service that is shared elsewhere too.
     pub fn from_arc(service: ::std::sync::Arc<S>) -> Self {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    /// Replaces the options: `ServerOptions::default().max_body_size(1 << 20)`.
     #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);
@@ -1685,8 +1742,11 @@ impl ::http_body::Body for RequestBody {
 
 /// Sends the HTTP requests of the generated clients.
 pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
+    /// The body of the responses.
     type ResponseBody: ::http_body::Body<Data = ::bytes::Bytes, Error: ::std::convert::Into<BoxError>> + ::std::marker::Send + 'static;
 
+    /// Sends a request and returns its response, whatever its status. An
+    /// error means no response was received.
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
@@ -1705,6 +1765,7 @@ impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
         (**self).send(request)
     }
 }
+/// A client of the `EnumMaps` service, sending its requests with a [`Transport`].
 #[derive(Clone)]
 pub struct EnumMapsClient<T> {
     base_url: WebrpcBaseUrl,
@@ -1718,9 +1779,18 @@ impl<T> ::std::fmt::Debug for EnumMapsClient<T> {
 }
 
 impl<T: Transport> EnumMapsClient<T> {
+    /// A client of the server at `base_url`, such as `http://localhost:4242`:
+    /// the part of the URL before `/rpc/`.
     pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
+    /// `POST /rpc/EnumMaps/Fields`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn fields(
         &self, by_color: &::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<&::std::collections::BTreeMap<self::Level, u32>>, nested: &[::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>],
     ) -> ::std::result::Result<(::std::collections::BTreeMap<self::Color, u32>, ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>, ::std::vec::Vec<::std::collections::BTreeMap<::std::string::String, ::std::collections::BTreeMap<self::Kind, u32>>>), WebrpcError> {
@@ -1747,6 +1817,13 @@ impl<T: Transport> EnumMapsClient<T> {
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.by_color, webrpc_ret.by_level, webrpc_ret.nested))
     }
+    /// `POST /rpc/EnumMaps/Succinct`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn succinct(
         &self, req: &self::Maps,
     ) -> ::std::result::Result<self::Maps, WebrpcError> {
@@ -1754,6 +1831,13 @@ impl<T: Transport> EnumMapsClient<T> {
         let webrpc_body = webrpc_call(&self.transport, webrpc_base_url, "/rpc/EnumMaps/Succinct", req, true).await?;
         webrpc_from_json::<::std::option::Option<self::Maps>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
+    /// `PUT /rpc/maps/{id}`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn put(
         &self, id: u64, by_color: &::std::collections::BTreeMap<self::Color, u32>, by_level: ::std::option::Option<&::std::collections::BTreeMap<self::Level, u32>>,
     ) -> ::std::result::Result<(::std::collections::BTreeMap<self::Color, u32>, ::std::option::Option<::std::collections::BTreeMap<self::Level, u32>>), WebrpcError> {
@@ -1790,6 +1874,13 @@ impl<T: Transport> EnumMapsClient<T> {
             }
         }
     }
+    /// `POST /rpc/EnumMaps/Items`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn items(
         &self, n: u32,
     ) -> ::std::result::Result<EnumMapsItemsReader<T::ResponseBody>, WebrpcError> {
@@ -1802,6 +1893,13 @@ impl<T: Transport> EnumMapsClient<T> {
         let inner = webrpc_call_stream(&self.transport, webrpc_base_url, "/rpc/EnumMaps/Items", &WebrpcArgs { n: &n }).await?;
         ::std::result::Result::Ok(EnumMapsItemsReader { inner })
     }
+    /// `POST /rpc/EnumMaps/SuccinctItems`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn succinct_items(
         &self, req: &self::Maps,
     ) -> ::std::result::Result<EnumMapsSuccinctItemsReader<T::ResponseBody>, WebrpcError> {
@@ -1811,6 +1909,8 @@ impl<T: Transport> EnumMapsClient<T> {
     }
 }
 
+/// Reads the items of EnumMaps.Items: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct EnumMapsItemsReader<B> {
     inner: WebrpcStreamReader<B>,
 }
@@ -1860,6 +1960,8 @@ where
     }
 }
 
+/// Reads the items of EnumMaps.SuccinctItems: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct EnumMapsSuccinctItemsReader<B> {
     inner: WebrpcStreamReader<B>,
 }

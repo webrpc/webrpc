@@ -22,10 +22,15 @@
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+/// The name of the HTTP header that carries `WEBRPC_HEADER_VALUE`.
 pub const WEBRPC_HEADER: &str = "Webrpc";
+/// The value of the `Webrpc` header: protocol, target and schema version.
 pub const WEBRPC_HEADER_VALUE: &str = "webrpc;rust;Stream@v1.0.0";
+/// The webrpc protocol version of the schema.
 pub const WEBRPC_VERSION: &str = "v1";
+/// The version of the schema.
 pub const WEBRPC_SCHEMA_VERSION: &str = "v1.0.0";
+/// The hash of the schema.
 pub const WEBRPC_SCHEMA_HASH: &str = "544082b5688dda13aa362b38bb5471a0516c76db";
 
 /// Boxed error used for causes and transport failures.
@@ -45,6 +50,7 @@ pub enum StreamKind {
 }
 
 impl self::StreamKind {
+    /// The name of the value in JSON.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
@@ -86,6 +92,7 @@ pub enum StreamState {
 }
 
 impl self::StreamState {
+    /// The name of the value in JSON.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
@@ -497,10 +504,15 @@ impl<'de, T: ::serde::Deserialize<'de>> ::serde::Deserialize<'de> for WebrpcObje
 /// its cause. Compare errors with `is` or `kind`.
 #[derive(Debug, Clone)]
 pub struct WebrpcError {
+    /// The error name, such as `WebrpcBadRequest`: "error" in JSON.
     pub name: ::std::borrow::Cow<'static, str>,
+    /// The error code: negative for webrpc errors, the schema's code otherwise.
     pub code: i64,
+    /// The error message: "msg" in JSON.
     pub message: ::std::borrow::Cow<'static, str>,
+    /// What went wrong in this case, if known.
     pub cause: ::std::option::Option<::std::string::String>,
+    /// The HTTP status of the error response: "status" in JSON.
     pub http_status: u16,
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
@@ -541,22 +553,36 @@ const _: () = {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // every variant starts with Webrpc when the schema declares no errors
 pub enum WebrpcErrorKind {
+    /// [`WebrpcError::WEBRPC_ENDPOINT`]
     WebrpcEndpoint,
+    /// [`WebrpcError::WEBRPC_REQUEST_FAILED`]
     WebrpcRequestFailed,
+    /// [`WebrpcError::WEBRPC_BAD_ROUTE`]
     WebrpcBadRoute,
+    /// [`WebrpcError::WEBRPC_BAD_METHOD`]
     WebrpcBadMethod,
+    /// [`WebrpcError::WEBRPC_BAD_REQUEST`]
     WebrpcBadRequest,
+    /// [`WebrpcError::WEBRPC_BAD_RESPONSE`]
     WebrpcBadResponse,
+    /// [`WebrpcError::WEBRPC_SERVER_PANIC`]
     WebrpcServerPanic,
+    /// [`WebrpcError::WEBRPC_INTERNAL_ERROR`]
     WebrpcInternalError,
+    /// [`WebrpcError::WEBRPC_CLIENT_ABORTED`]
     WebrpcClientAborted,
+    /// [`WebrpcError::WEBRPC_STREAM_LOST`]
     WebrpcStreamLost,
+    /// [`WebrpcError::WEBRPC_STREAM_FINISHED`]
     WebrpcStreamFinished,
+    /// [`WebrpcError::COUNTDOWN_FAILED`]
     CountdownFailed,
+    /// [`WebrpcError::IMMEDIATE_FAIL`]
     ImmediateFail,
 }
 
 impl WebrpcError {
+    /// An error with no cause. Schema errors are the constants below.
     #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
@@ -570,20 +596,33 @@ impl WebrpcError {
     }
 
     // webrpc errors
+    /// endpoint error: code 0, HTTP 400.
     pub const WEBRPC_ENDPOINT: Self = Self::new(0, "WebrpcEndpoint", "endpoint error", 400);
+    /// request failed: code -1, HTTP 400.
     pub const WEBRPC_REQUEST_FAILED: Self = Self::new(-1, "WebrpcRequestFailed", "request failed", 400);
+    /// bad route: code -2, HTTP 404.
     pub const WEBRPC_BAD_ROUTE: Self = Self::new(-2, "WebrpcBadRoute", "bad route", 404);
+    /// bad method: code -3, HTTP 405.
     pub const WEBRPC_BAD_METHOD: Self = Self::new(-3, "WebrpcBadMethod", "bad method", 405);
+    /// bad request: code -4, HTTP 400.
     pub const WEBRPC_BAD_REQUEST: Self = Self::new(-4, "WebrpcBadRequest", "bad request", 400);
+    /// bad response: code -5, HTTP 500.
     pub const WEBRPC_BAD_RESPONSE: Self = Self::new(-5, "WebrpcBadResponse", "bad response", 500);
+    /// server panic: code -6, HTTP 500.
     pub const WEBRPC_SERVER_PANIC: Self = Self::new(-6, "WebrpcServerPanic", "server panic", 500);
+    /// internal error: code -7, HTTP 500.
     pub const WEBRPC_INTERNAL_ERROR: Self = Self::new(-7, "WebrpcInternalError", "internal error", 500);
+    /// request aborted by client: code -8, HTTP 499.
     pub const WEBRPC_CLIENT_ABORTED: Self = Self::new(-8, "WebrpcClientAborted", "request aborted by client", 499);
+    /// stream lost: code -9, HTTP 400.
     pub const WEBRPC_STREAM_LOST: Self = Self::new(-9, "WebrpcStreamLost", "stream lost", 400);
+    /// stream finished: code -10, HTTP 200.
     pub const WEBRPC_STREAM_FINISHED: Self = Self::new(-10, "WebrpcStreamFinished", "stream finished", 200);
 
     // Schema errors
+    /// countdown failed: code 1000, HTTP 500.
     pub const COUNTDOWN_FAILED: Self = Self::new(1000, "CountdownFailed", "countdown failed", 500);
+    /// immediate fail: code 1001, HTTP 400.
     pub const IMMEDIATE_FAIL: Self = Self::new(1001, "ImmediateFail", "immediate fail", 400);
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
@@ -709,8 +748,11 @@ impl ::http_body::Body for RequestBody {
 
 /// Sends the HTTP requests of the generated clients.
 pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
+    /// The body of the responses.
     type ResponseBody: ::http_body::Body<Data = ::bytes::Bytes, Error: ::std::convert::Into<BoxError>> + ::std::marker::Send + 'static;
 
+    /// Sends a request and returns its response, whatever its status. An
+    /// error means no response was received.
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
@@ -753,10 +795,18 @@ impl<T> ::std::fmt::Debug for StreamClient<T> {
 }
 
 impl<T: Transport> StreamClient<T> {
+    /// A client of the server at `base_url`, such as `http://localhost:4242`:
+    /// the part of the URL before `/rpc/`.
     pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     /// Multiple outputs (from tests/interop-csharp/csharp.ridl).
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn countdown(
         &self, from: u32,
     ) -> ::std::result::Result<StreamCountdownReader<T::ResponseBody>, WebrpcError> {
@@ -770,6 +820,12 @@ impl<T: Transport> StreamClient<T> {
         ::std::result::Result::Ok(StreamCountdownReader { inner })
     }
     /// Succinct output (from tests/interop-csharp/csharp.ridl).
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn watch(
         &self, req: &self::WatchRequest,
     ) -> ::std::result::Result<StreamWatchReader<T::ResponseBody>, WebrpcError> {
@@ -778,6 +834,12 @@ impl<T: Transport> StreamClient<T> {
         ::std::result::Result::Ok(StreamWatchReader { inner })
     }
     /// Error mid-stream (from tests/interop-csharp/csharp.ridl).
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn countdown_fail(
         &self, from: u32,
     ) -> ::std::result::Result<StreamCountdownFailReader<T::ResponseBody>, WebrpcError> {
@@ -791,6 +853,12 @@ impl<T: Transport> StreamClient<T> {
         ::std::result::Result::Ok(StreamCountdownFailReader { inner })
     }
     /// Stream with no outputs.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn pulse(
         &self, count: u32,
     ) -> ::std::result::Result<StreamPulseReader<T::ResponseBody>, WebrpcError> {
@@ -804,6 +872,12 @@ impl<T: Transport> StreamClient<T> {
         ::std::result::Result::Ok(StreamPulseReader { inner })
     }
     /// Stream that fails before its first item.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn fail_immediately(
         &self,
     ) -> ::std::result::Result<StreamFailImmediatelyReader<T::ResponseBody>, WebrpcError> {
@@ -812,6 +886,12 @@ impl<T: Transport> StreamClient<T> {
         ::std::result::Result::Ok(StreamFailImmediatelyReader { inner })
     }
     /// Stream whose item has a required list that the Go server sends as null.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn null_list(
         &self,
     ) -> ::std::result::Result<StreamNullListReader<T::ResponseBody>, WebrpcError> {
@@ -820,6 +900,12 @@ impl<T: Transport> StreamClient<T> {
         ::std::result::Result::Ok(StreamNullListReader { inner })
     }
     /// Multi-output stream shapes: optional, recursive, bytes, enum.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn stream_shapes(
         &self, count: u32,
     ) -> ::std::result::Result<StreamStreamShapesReader<T::ResponseBody>, WebrpcError> {
@@ -833,6 +919,12 @@ impl<T: Transport> StreamClient<T> {
         ::std::result::Result::Ok(StreamStreamShapesReader { inner })
     }
     /// Succinct stream shapes: optional, recursive, bytes, enum, required list.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn stream_shapes_succinct(
         &self, req: &self::StreamShapesRequest,
     ) -> ::std::result::Result<StreamStreamShapesSuccinctReader<T::ResponseBody>, WebrpcError> {
@@ -842,6 +934,8 @@ impl<T: Transport> StreamClient<T> {
     }
 }
 
+/// Reads the items of Stream.Countdown: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct StreamCountdownReader<B> {
     inner: WebrpcStreamReader<B>,
 }
@@ -891,6 +985,8 @@ where
     }
 }
 
+/// Reads the items of Stream.Watch: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct StreamWatchReader<B> {
     inner: WebrpcStreamReader<B>,
 }
@@ -933,6 +1029,8 @@ where
     }
 }
 
+/// Reads the items of Stream.CountdownFail: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct StreamCountdownFailReader<B> {
     inner: WebrpcStreamReader<B>,
 }
@@ -980,6 +1078,8 @@ where
     }
 }
 
+/// Reads the items of Stream.Pulse: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct StreamPulseReader<B> {
     inner: WebrpcStreamReader<B>,
 }
@@ -1021,6 +1121,8 @@ where
     }
 }
 
+/// Reads the items of Stream.FailImmediately: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct StreamFailImmediatelyReader<B> {
     inner: WebrpcStreamReader<B>,
 }
@@ -1068,6 +1170,8 @@ where
     }
 }
 
+/// Reads the items of Stream.NullList: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct StreamNullListReader<B> {
     inner: WebrpcStreamReader<B>,
 }
@@ -1115,6 +1219,8 @@ where
     }
 }
 
+/// Reads the items of Stream.StreamShapes: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct StreamStreamShapesReader<B> {
     inner: WebrpcStreamReader<B>,
 }
@@ -1174,6 +1280,8 @@ where
     }
 }
 
+/// Reads the items of Stream.StreamShapesSuccinct: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct StreamStreamShapesSuccinctReader<B> {
     inner: WebrpcStreamReader<B>,
 }

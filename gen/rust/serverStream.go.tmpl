@@ -21,9 +21,13 @@ impl ::std::fmt::Debug for {{.Service}}{{$method.Name}}Writer {
 
 impl {{.Service}}{{$method.Name}}Writer {
     /// Sends one item. Returns once the item is queued, after the previous
-    /// one has been taken by the response body. Fails with WebrpcBadResponse
-    /// when the item does not serialize, and with WebrpcStreamFinished once
-    /// the method has returned or the response body is gone.
+    /// one has been taken by the response body.
+    ///
+    /// # Errors
+    ///
+    /// `WEBRPC_BAD_RESPONSE` when the item does not serialize, and
+    /// `WEBRPC_STREAM_FINISHED` once the method has returned or the response
+    /// body is gone.
     pub async fn send(
         &mut self,
 {{- if $succinct}}

@@ -47,6 +47,8 @@ func TestRustClientGenerate(t *testing.T) {
 		"impl Transport for ::reqwest::Client {",
 		"pub struct ItemsClient<T> {",
 		"pub async fn ping(",
+		// A method without a comment is documented with its route and its errors.
+		"    /// `POST /rpc/Items/GetItem`\n    ///\n    /// # Errors\n",
 		"pub async fn get_item(",
 		"req: &self::GetItemRequest",
 		"pub async fn find(",

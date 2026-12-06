@@ -18,10 +18,15 @@
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+/// The name of the HTTP header that carries `WEBRPC_HEADER_VALUE`.
 pub const WEBRPC_HEADER: &str = "Webrpc";
+/// The value of the `Webrpc` header: protocol, target and schema version.
 pub const WEBRPC_HEADER_VALUE: &str = "webrpc;rust;ServerFiles@v1.0.0";
+/// The webrpc protocol version of the schema.
 pub const WEBRPC_VERSION: &str = "v1";
+/// The version of the schema.
 pub const WEBRPC_SCHEMA_VERSION: &str = "v1.0.0";
+/// The hash of the schema.
 pub const WEBRPC_SCHEMA_HASH: &str = "d694ac6319148100f27744cedaeda7b380a00daf";
 
 /// Boxed error used for causes and transport failures.
@@ -367,6 +372,10 @@ impl FileBody {
     }
 
     /// Reads the content to its end.
+    ///
+    /// # Errors
+    ///
+    /// The error of the underlying body, such as a dropped connection.
     pub async fn bytes(self) -> ::std::result::Result<::bytes::Bytes, BoxError> {
         match self.inner {
             WebrpcFileBodyInner::Bytes(bytes) => ::std::result::Result::Ok(bytes.unwrap_or_default()),
@@ -487,10 +496,15 @@ fn webrpc_serialize_optional_files<S: ::serde::Serializer, T: ::serde::Serialize
 /// its cause. Compare errors with `is` or `kind`.
 #[derive(Debug, Clone)]
 pub struct WebrpcError {
+    /// The error name, such as `WebrpcBadRequest`: "error" in JSON.
     pub name: ::std::borrow::Cow<'static, str>,
+    /// The error code: negative for webrpc errors, the schema's code otherwise.
     pub code: i64,
+    /// The error message: "msg" in JSON.
     pub message: ::std::borrow::Cow<'static, str>,
+    /// What went wrong in this case, if known.
     pub cause: ::std::option::Option<::std::string::String>,
+    /// The HTTP status of the error response: "status" in JSON.
     pub http_status: u16,
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
@@ -531,20 +545,32 @@ const _: () = {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // every variant starts with Webrpc when the schema declares no errors
 pub enum WebrpcErrorKind {
+    /// [`WebrpcError::WEBRPC_ENDPOINT`]
     WebrpcEndpoint,
+    /// [`WebrpcError::WEBRPC_REQUEST_FAILED`]
     WebrpcRequestFailed,
+    /// [`WebrpcError::WEBRPC_BAD_ROUTE`]
     WebrpcBadRoute,
+    /// [`WebrpcError::WEBRPC_BAD_METHOD`]
     WebrpcBadMethod,
+    /// [`WebrpcError::WEBRPC_BAD_REQUEST`]
     WebrpcBadRequest,
+    /// [`WebrpcError::WEBRPC_BAD_RESPONSE`]
     WebrpcBadResponse,
+    /// [`WebrpcError::WEBRPC_SERVER_PANIC`]
     WebrpcServerPanic,
+    /// [`WebrpcError::WEBRPC_INTERNAL_ERROR`]
     WebrpcInternalError,
+    /// [`WebrpcError::WEBRPC_CLIENT_ABORTED`]
     WebrpcClientAborted,
+    /// [`WebrpcError::WEBRPC_STREAM_LOST`]
     WebrpcStreamLost,
+    /// [`WebrpcError::WEBRPC_STREAM_FINISHED`]
     WebrpcStreamFinished,
 }
 
 impl WebrpcError {
+    /// An error with no cause. Schema errors are the constants below.
     #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
@@ -558,16 +584,27 @@ impl WebrpcError {
     }
 
     // webrpc errors
+    /// endpoint error: code 0, HTTP 400.
     pub const WEBRPC_ENDPOINT: Self = Self::new(0, "WebrpcEndpoint", "endpoint error", 400);
+    /// request failed: code -1, HTTP 400.
     pub const WEBRPC_REQUEST_FAILED: Self = Self::new(-1, "WebrpcRequestFailed", "request failed", 400);
+    /// bad route: code -2, HTTP 404.
     pub const WEBRPC_BAD_ROUTE: Self = Self::new(-2, "WebrpcBadRoute", "bad route", 404);
+    /// bad method: code -3, HTTP 405.
     pub const WEBRPC_BAD_METHOD: Self = Self::new(-3, "WebrpcBadMethod", "bad method", 405);
+    /// bad request: code -4, HTTP 400.
     pub const WEBRPC_BAD_REQUEST: Self = Self::new(-4, "WebrpcBadRequest", "bad request", 400);
+    /// bad response: code -5, HTTP 500.
     pub const WEBRPC_BAD_RESPONSE: Self = Self::new(-5, "WebrpcBadResponse", "bad response", 500);
+    /// server panic: code -6, HTTP 500.
     pub const WEBRPC_SERVER_PANIC: Self = Self::new(-6, "WebrpcServerPanic", "server panic", 500);
+    /// internal error: code -7, HTTP 500.
     pub const WEBRPC_INTERNAL_ERROR: Self = Self::new(-7, "WebrpcInternalError", "internal error", 500);
+    /// request aborted by client: code -8, HTTP 499.
     pub const WEBRPC_CLIENT_ABORTED: Self = Self::new(-8, "WebrpcClientAborted", "request aborted by client", 499);
+    /// stream lost: code -9, HTTP 400.
     pub const WEBRPC_STREAM_LOST: Self = Self::new(-9, "WebrpcStreamLost", "stream lost", 400);
+    /// stream finished: code -10, HTTP 200.
     pub const WEBRPC_STREAM_FINISHED: Self = Self::new(-10, "WebrpcStreamFinished", "stream finished", 200);
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
@@ -726,8 +763,11 @@ impl ::http_body::Body for RequestBody {
 
 /// Sends the HTTP requests of the generated clients.
 pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
+    /// The body of the responses.
     type ResponseBody: ::http_body::Body<Data = ::bytes::Bytes, Error: ::std::convert::Into<BoxError>> + ::std::marker::Send + 'static;
 
+    /// Sends a request and returns its response, whatever its status. An
+    /// error means no response was received.
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
@@ -746,6 +786,7 @@ impl<T: Transport + ?::std::marker::Sized> Transport for ::std::sync::Arc<T> {
         (**self).send(request)
     }
 }
+/// A client of the `ServerFiles` service, sending its requests with a [`Transport`].
 #[derive(Clone)]
 pub struct ServerFilesClient<T> {
     base_url: WebrpcBaseUrl,
@@ -759,10 +800,18 @@ impl<T> ::std::fmt::Debug for ServerFilesClient<T> {
 }
 
 impl<T: Transport> ServerFilesClient<T> {
+    /// A client of the server at `base_url`, such as `http://localhost:4242`:
+    /// the part of the URL before `/rpc/`.
     pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
     /// Streamed: one file and no other argument.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn only(
         &self, data: WebrpcFile,
     ) -> ::std::result::Result<self::Info, WebrpcError> {
@@ -786,6 +835,12 @@ impl<T: Transport> ServerFilesClient<T> {
         ::std::result::Result::Ok(webrpc_ret.info)
     }
     /// Streamed: reads none, part or all of the file, as mode says.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn read(
         &self, mode: &str, data: WebrpcFile,
     ) -> ::std::result::Result<(u64, ::std::option::Option<::std::string::String>), WebrpcError> {
@@ -813,6 +868,12 @@ impl<T: Transport> ServerFilesClient<T> {
         ::std::result::Result::Ok((webrpc_ret.read, webrpc_ret.error))
     }
     /// Streamed: an optional file.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn maybe(
         &self, note: &str, data: ::std::option::Option<WebrpcFile>,
     ) -> ::std::result::Result<::std::option::Option<self::Info>, WebrpcError> {
@@ -838,6 +899,12 @@ impl<T: Transport> ServerFilesClient<T> {
         ::std::result::Result::Ok(webrpc_ret.info)
     }
     /// Buffered: two files.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn two(
         &self, a: WebrpcFile, b: WebrpcFile,
     ) -> ::std::result::Result<(self::Info, self::Info), WebrpcError> {
@@ -866,6 +933,12 @@ impl<T: Transport> ServerFilesClient<T> {
         ::std::result::Result::Ok((webrpc_ret.a, webrpc_ret.b))
     }
     /// Buffered: a []file.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn many(
         &self, files: ::std::vec::Vec<WebrpcFile>,
     ) -> ::std::result::Result<::std::vec::Vec<self::Info>, WebrpcError> {
@@ -889,6 +962,12 @@ impl<T: Transport> ServerFilesClient<T> {
         ::std::result::Result::Ok(webrpc_ret.infos)
     }
     /// Buffered: a succinct request with file fields.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn store(
         &self, req: self::Doc,
     ) -> ::std::result::Result<self::Stored, WebrpcError> {
@@ -905,6 +984,12 @@ impl<T: Transport> ServerFilesClient<T> {
         webrpc_from_json::<::std::option::Option<self::Stored>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
     /// Buffered: an optional struct argument with file fields.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn optional(
         &self, doc: ::std::option::Option<self::Doc>,
     ) -> ::std::result::Result<(::std::string::String, self::Info), WebrpcError> {
@@ -937,6 +1022,12 @@ impl<T: Transport> ServerFilesClient<T> {
         ::std::result::Result::Ok((webrpc_ret.title, webrpc_ret.main))
     }
     /// Renamed fields, succinct and as a struct argument.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn rename(
         &self, req: self::Renamed,
     ) -> ::std::result::Result<self::RenamedInfo, WebrpcError> {
@@ -951,6 +1042,13 @@ impl<T: Transport> ServerFilesClient<T> {
         let webrpc_body = webrpc_call_upload(&self.transport, webrpc_base_url, "/rpc/ServerFiles/Rename", webrpc_json, webrpc_parts, true).await?;
         webrpc_from_json::<::std::option::Option<self::RenamedInfo>>(&webrpc_body).map(::std::option::Option::unwrap_or_default)
     }
+    /// `POST /rpc/ServerFiles/RenameArg`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn rename_arg(
         &self, doc: self::Renamed,
     ) -> ::std::result::Result<self::RenamedInfo, WebrpcError> {
@@ -978,6 +1076,12 @@ impl<T: Transport> ServerFilesClient<T> {
         ::std::result::Result::Ok(webrpc_ret.info)
     }
     /// A download, described by its arguments.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get(
         &self, name: ::std::option::Option<&str>, content_type: ::std::option::Option<&str>, size: ::std::option::Option<u64>, fail: bool,
     ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
@@ -996,6 +1100,12 @@ impl<T: Transport> ServerFilesClient<T> {
         webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/ServerFiles/Get", &WebrpcArgs { name, content_type, size: size.as_ref(), fail: &fail }).await
     }
     /// An optional download: an empty file, or None.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_maybe(
         &self, present: bool,
     ) -> ::std::result::Result<::std::option::Option<WebrpcFile>, WebrpcError> {
@@ -1008,6 +1118,12 @@ impl<T: Transport> ServerFilesClient<T> {
         webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/ServerFiles/GetMaybe", &WebrpcArgs { present: &present }).await.map(::std::option::Option::Some)
     }
     /// Streamed in and out: the live part is the response body, or None.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn echo_maybe(
         &self, keep: bool, data: WebrpcFile,
     ) -> ::std::result::Result<::std::option::Option<WebrpcFile>, WebrpcError> {

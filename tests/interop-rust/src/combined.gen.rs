@@ -24,10 +24,15 @@
 #![allow(clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+/// The name of the HTTP header that carries `WEBRPC_HEADER_VALUE`.
 pub const WEBRPC_HEADER: &str = "Webrpc";
+/// The value of the `Webrpc` header: protocol, target and schema version.
 pub const WEBRPC_HEADER_VALUE: &str = "webrpc;rust;Test@v1.0.0";
+/// The webrpc protocol version of the schema.
 pub const WEBRPC_VERSION: &str = "v1";
+/// The version of the schema.
 pub const WEBRPC_SCHEMA_VERSION: &str = "v1.0.0";
+/// The hash of the schema.
 pub const WEBRPC_SCHEMA_HASH: &str = "16101a9c33ebe6c0b1b28294cea88e019eae90d0";
 
 /// Boxed error used for causes and transport failures.
@@ -46,6 +51,7 @@ pub enum Status {
 }
 
 impl self::Status {
+    /// The name of the value in JSON.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
@@ -90,6 +96,7 @@ pub enum Access {
 }
 
 impl self::Access {
+    /// The name of the value in JSON.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
@@ -893,6 +900,10 @@ impl FileBody {
     }
 
     /// Reads the content to its end.
+    ///
+    /// # Errors
+    ///
+    /// The error of the underlying body, such as a dropped connection.
     pub async fn bytes(self) -> ::std::result::Result<::bytes::Bytes, BoxError> {
         match self.inner {
             WebrpcFileBodyInner::Bytes(bytes) => ::std::result::Result::Ok(bytes.unwrap_or_default()),
@@ -1013,10 +1024,15 @@ fn webrpc_serialize_optional_files<S: ::serde::Serializer, T: ::serde::Serialize
 /// its cause. Compare errors with `is` or `kind`.
 #[derive(Debug, Clone)]
 pub struct WebrpcError {
+    /// The error name, such as `WebrpcBadRequest`: "error" in JSON.
     pub name: ::std::borrow::Cow<'static, str>,
+    /// The error code: negative for webrpc errors, the schema's code otherwise.
     pub code: i64,
+    /// The error message: "msg" in JSON.
     pub message: ::std::borrow::Cow<'static, str>,
+    /// What went wrong in this case, if known.
     pub cause: ::std::option::Option<::std::string::String>,
+    /// The HTTP status of the error response: "status" in JSON.
     pub http_status: u16,
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
@@ -1057,38 +1073,68 @@ const _: () = {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // every variant starts with Webrpc when the schema declares no errors
 pub enum WebrpcErrorKind {
+    /// [`WebrpcError::WEBRPC_ENDPOINT`]
     WebrpcEndpoint,
+    /// [`WebrpcError::WEBRPC_REQUEST_FAILED`]
     WebrpcRequestFailed,
+    /// [`WebrpcError::WEBRPC_BAD_ROUTE`]
     WebrpcBadRoute,
+    /// [`WebrpcError::WEBRPC_BAD_METHOD`]
     WebrpcBadMethod,
+    /// [`WebrpcError::WEBRPC_BAD_REQUEST`]
     WebrpcBadRequest,
+    /// [`WebrpcError::WEBRPC_BAD_RESPONSE`]
     WebrpcBadResponse,
+    /// [`WebrpcError::WEBRPC_SERVER_PANIC`]
     WebrpcServerPanic,
+    /// [`WebrpcError::WEBRPC_INTERNAL_ERROR`]
     WebrpcInternalError,
+    /// [`WebrpcError::WEBRPC_CLIENT_ABORTED`]
     WebrpcClientAborted,
+    /// [`WebrpcError::WEBRPC_STREAM_LOST`]
     WebrpcStreamLost,
+    /// [`WebrpcError::WEBRPC_STREAM_FINISHED`]
     WebrpcStreamFinished,
+    /// [`WebrpcError::UNAUTHORIZED`]
     Unauthorized,
+    /// [`WebrpcError::EXPIRED_TOKEN`]
     ExpiredToken,
+    /// [`WebrpcError::INVALID_TOKEN`]
     InvalidToken,
+    /// [`WebrpcError::DEACTIVATED`]
     Deactivated,
+    /// [`WebrpcError::CONFIRM_ACCOUNT`]
     ConfirmAccount,
+    /// [`WebrpcError::ACCESS_DENIED`]
     AccessDenied,
+    /// [`WebrpcError::MISSING_ARGUMENT`]
     MissingArgument,
+    /// [`WebrpcError::UNEXPECTED_VALUE`]
     UnexpectedValue,
+    /// [`WebrpcError::RATE_LIMITED`]
     RateLimited,
+    /// [`WebrpcError::DATABASE_DOWN`]
     DatabaseDown,
+    /// [`WebrpcError::ELASTIC_DOWN`]
     ElasticDown,
+    /// [`WebrpcError::NOT_IMPLEMENTED`]
     NotImplemented,
+    /// [`WebrpcError::USER_NOT_FOUND`]
     UserNotFound,
+    /// [`WebrpcError::USER_BUSY`]
     UserBusy,
+    /// [`WebrpcError::INVALID_USERNAME`]
     InvalidUsername,
+    /// [`WebrpcError::FILE_TOO_BIG`]
     FileTooBig,
+    /// [`WebrpcError::FILE_INFECTED`]
     FileInfected,
+    /// [`WebrpcError::FILE_TYPE`]
     FileType,
 }
 
 impl WebrpcError {
+    /// An error with no cause. Schema errors are the constants below.
     #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
@@ -1102,36 +1148,65 @@ impl WebrpcError {
     }
 
     // webrpc errors
+    /// endpoint error: code 0, HTTP 400.
     pub const WEBRPC_ENDPOINT: Self = Self::new(0, "WebrpcEndpoint", "endpoint error", 400);
+    /// request failed: code -1, HTTP 400.
     pub const WEBRPC_REQUEST_FAILED: Self = Self::new(-1, "WebrpcRequestFailed", "request failed", 400);
+    /// bad route: code -2, HTTP 404.
     pub const WEBRPC_BAD_ROUTE: Self = Self::new(-2, "WebrpcBadRoute", "bad route", 404);
+    /// bad method: code -3, HTTP 405.
     pub const WEBRPC_BAD_METHOD: Self = Self::new(-3, "WebrpcBadMethod", "bad method", 405);
+    /// bad request: code -4, HTTP 400.
     pub const WEBRPC_BAD_REQUEST: Self = Self::new(-4, "WebrpcBadRequest", "bad request", 400);
+    /// bad response: code -5, HTTP 500.
     pub const WEBRPC_BAD_RESPONSE: Self = Self::new(-5, "WebrpcBadResponse", "bad response", 500);
+    /// server panic: code -6, HTTP 500.
     pub const WEBRPC_SERVER_PANIC: Self = Self::new(-6, "WebrpcServerPanic", "server panic", 500);
+    /// internal error: code -7, HTTP 500.
     pub const WEBRPC_INTERNAL_ERROR: Self = Self::new(-7, "WebrpcInternalError", "internal error", 500);
+    /// request aborted by client: code -8, HTTP 499.
     pub const WEBRPC_CLIENT_ABORTED: Self = Self::new(-8, "WebrpcClientAborted", "request aborted by client", 499);
+    /// stream lost: code -9, HTTP 400.
     pub const WEBRPC_STREAM_LOST: Self = Self::new(-9, "WebrpcStreamLost", "stream lost", 400);
+    /// stream finished: code -10, HTTP 200.
     pub const WEBRPC_STREAM_FINISHED: Self = Self::new(-10, "WebrpcStreamFinished", "stream finished", 200);
 
     // Schema errors
+    /// unauthorized: code 1, HTTP 401.
     pub const UNAUTHORIZED: Self = Self::new(1, "Unauthorized", "unauthorized", 401);
+    /// expired token: code 2, HTTP 401.
     pub const EXPIRED_TOKEN: Self = Self::new(2, "ExpiredToken", "expired token", 401);
+    /// invalid token: code 3, HTTP 401.
     pub const INVALID_TOKEN: Self = Self::new(3, "InvalidToken", "invalid token", 401);
+    /// account deactivated: code 4, HTTP 403.
     pub const DEACTIVATED: Self = Self::new(4, "Deactivated", "account deactivated", 403);
+    /// confirm your email: code 5, HTTP 403.
     pub const CONFIRM_ACCOUNT: Self = Self::new(5, "ConfirmAccount", "confirm your email", 403);
+    /// access denied: code 6, HTTP 403.
     pub const ACCESS_DENIED: Self = Self::new(6, "AccessDenied", "access denied", 403);
+    /// missing argument: code 7, HTTP 400.
     pub const MISSING_ARGUMENT: Self = Self::new(7, "MissingArgument", "missing argument", 400);
+    /// unexpected value: code 8, HTTP 400.
     pub const UNEXPECTED_VALUE: Self = Self::new(8, "UnexpectedValue", "unexpected value", 400);
+    /// too many requests: code 100, HTTP 429.
     pub const RATE_LIMITED: Self = Self::new(100, "RateLimited", "too many requests", 429);
+    /// service outage: code 101, HTTP 503.
     pub const DATABASE_DOWN: Self = Self::new(101, "DatabaseDown", "service outage", 503);
+    /// search is degraded: code 102, HTTP 503.
     pub const ELASTIC_DOWN: Self = Self::new(102, "ElasticDown", "search is degraded", 503);
+    /// not implemented: code 103, HTTP 501.
     pub const NOT_IMPLEMENTED: Self = Self::new(103, "NotImplemented", "not implemented", 501);
+    /// user not found: code 200, HTTP 400.
     pub const USER_NOT_FOUND: Self = Self::new(200, "UserNotFound", "user not found", 400);
+    /// user busy: code 201, HTTP 400.
     pub const USER_BUSY: Self = Self::new(201, "UserBusy", "user busy", 400);
+    /// invalid username: code 202, HTTP 400.
     pub const INVALID_USERNAME: Self = Self::new(202, "InvalidUsername", "invalid username", 400);
+    /// file is too big (max 1GB): code 300, HTTP 400.
     pub const FILE_TOO_BIG: Self = Self::new(300, "FileTooBig", "file is too big (max 1GB)", 400);
+    /// file is infected: code 301, HTTP 400.
     pub const FILE_INFECTED: Self = Self::new(301, "FileInfected", "file is infected", 400);
+    /// unsupported file type: code 302, HTTP 400.
     pub const FILE_TYPE: Self = Self::new(302, "FileType", "unsupported file type", 400);
 
     /// Attaches a cause: its text travels in the "cause" field, and the error
@@ -1243,18 +1318,22 @@ impl ::std::fmt::Debug for RequestContext {
 }
 
 impl RequestContext {
+    /// The HTTP method of the request.
     pub fn method(&self) -> &::http::Method {
         &self.parts.method
     }
 
+    /// The URI of the request.
     pub fn uri(&self) -> &::http::Uri {
         &self.parts.uri
     }
 
+    /// The headers of the request.
     pub fn headers(&self) -> &::http::HeaderMap {
         &self.parts.headers
     }
 
+    /// The extensions of the request, such as values a middleware added.
     pub fn extensions(&self) -> &::http::Extensions {
         &self.parts.extensions
     }
@@ -1365,27 +1444,41 @@ impl ::http_body::Body for ResponseBody {
         }
     }
 }
+/// The `TestApi` service: implement it with `async fn`s and serve it with [`TestApiServer`].
 pub trait TestApi: ::std::marker::Send + ::std::marker::Sync + 'static {
+    /// `POST /rpc/TestApi/GetEmpty`
     fn get_empty(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/GetError`
     fn get_error(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/GetOne`
     fn get_one(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<self::Simple, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/SendOne`
     fn send_one(&self, ctx: &RequestContext, one: self::Simple) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/GetMulti`
     fn get_multi(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<(self::Simple, self::Simple, self::Simple), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/SendMulti`
     fn send_multi(&self, ctx: &RequestContext, one: self::Simple, two: self::Simple, three: self::Simple) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/GetComplex`
     fn get_complex(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<self::Complex, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/SendComplex`
     fn send_complex(&self, ctx: &RequestContext, complex: self::Complex) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/GetEnumList`
     fn get_enum_list(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<::std::vec::Vec<self::Status>, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/GetEnumMap`
     fn get_enum_map(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<::std::collections::BTreeMap<self::Access, u64>, WebrpcError>> + ::std::marker::Send;
     /// added in v0.11.0
     fn get_schema_error(&self, ctx: &RequestContext, code: i64) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
     /// added in v0.46.0
     fn upload_file(&self, ctx: &RequestContext, name: ::std::string::String, data: WebrpcFile) -> impl ::std::future::Future<Output = ::std::result::Result<u64, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/UploadFiles`
     fn upload_files(&self, ctx: &RequestContext, files: ::std::vec::Vec<WebrpcFile>) -> impl ::std::future::Future<Output = ::std::result::Result<u32, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/DownloadFile`
     fn download_file(&self, ctx: &RequestContext, name: ::std::string::String) -> impl ::std::future::Future<Output = ::std::result::Result<WebrpcFile, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApi/EchoFile`
     fn echo_file(&self, ctx: &RequestContext, data: WebrpcFile) -> impl ::std::future::Future<Output = ::std::result::Result<WebrpcFile, WebrpcError>> + ::std::marker::Send;
 }
 
-/// Serves TestApi on any HTTP server: a tower `Service` over `http` types.
+/// Serves `TestApi` on any HTTP server: a tower `Service` over `http` types.
 pub struct TestApiServer<S> {
     service: ::std::sync::Arc<S>,
     options: ::std::sync::Arc<ServerOptions>,
@@ -1404,14 +1497,17 @@ impl<S> ::std::fmt::Debug for TestApiServer<S> {
 }
 
 impl<S: self::TestApi> TestApiServer<S> {
+    /// A server for this service, with the default options.
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
     }
 
+    /// A server for a service that is shared elsewhere too.
     pub fn from_arc(service: ::std::sync::Arc<S>) -> Self {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    /// Replaces the options: `ServerOptions::default().max_body_size(1 << 20)`.
     #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);
@@ -1706,25 +1802,41 @@ where
 }
 /// added in v0.47.0 (REST routes)
 pub trait TestApiRest: ::std::marker::Send + ::std::marker::Sync + 'static {
+    /// `GET /rpc/items/{id}`
     fn get_item(&self, ctx: &RequestContext, req: self::GetItemRequest) -> impl ::std::future::Future<Output = ::std::result::Result<self::GetItemResponse, WebrpcError>> + ::std::marker::Send;
+    /// `GET /rpc/items`
     fn list_items(&self, ctx: &RequestContext, req: self::ListItemsRequest) -> impl ::std::future::Future<Output = ::std::result::Result<self::ListItemsResponse, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/items`
     fn create_item(&self, ctx: &RequestContext, req: self::CreateItemRequest) -> impl ::std::future::Future<Output = ::std::result::Result<self::CreateItemResponse, WebrpcError>> + ::std::marker::Send;
+    /// `PUT /rpc/items/{id}`
     fn update_item(&self, ctx: &RequestContext, id: u64, name: ::std::string::String) -> impl ::std::future::Future<Output = ::std::result::Result<self::Item, WebrpcError>> + ::std::marker::Send;
+    /// `PATCH /rpc/items/{id}`
     fn patch_item(&self, ctx: &RequestContext, id: u64, name: ::std::option::Option<::std::string::String>) -> impl ::std::future::Future<Output = ::std::result::Result<self::Item, WebrpcError>> + ::std::marker::Send;
+    /// `PUT /rpc/items`
     fn upsert_item(&self, ctx: &RequestContext, item: self::Item) -> impl ::std::future::Future<Output = ::std::result::Result<self::Item, WebrpcError>> + ::std::marker::Send;
+    /// `DELETE /rpc/items/{id}`
     fn delete_item(&self, ctx: &RequestContext, id: u64) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/items/purge`
     fn purge_items(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `QUERY /rpc/items/search`
     fn query_items(&self, ctx: &RequestContext, q: ::std::string::String) -> impl ::std::future::Future<Output = ::std::result::Result<::std::vec::Vec<self::Item>, WebrpcError>> + ::std::marker::Send;
+    /// `GET /rpc/items/echo/params`
     fn echo_params(&self, ctx: &RequestContext, str: ::std::string::String, num: i64, flag: bool, fl: f64, ts: ::chrono::DateTime<::chrono::Utc>, status: self::Status, tags: ::std::vec::Vec<::std::string::String>, opt: ::std::option::Option<::std::string::String>) -> impl ::std::future::Future<Output = ::std::result::Result<::std::string::String, WebrpcError>> + ::std::marker::Send;
+    /// `GET /rpc/items/{id}/children/{childId}`
     fn get_child(&self, ctx: &RequestContext, id: u64, child_id: u64) -> impl ::std::future::Future<Output = ::std::result::Result<::std::string::String, WebrpcError>> + ::std::marker::Send;
+    /// `GET /rpc/items/{id}/status/latest`
     fn get_item_status(&self, ctx: &RequestContext, id: u64) -> impl ::std::future::Future<Output = ::std::result::Result<::std::string::String, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/items/reset`
     fn reset_items(&self, ctx: &RequestContext) -> impl ::std::future::Future<Output = ::std::result::Result<(), WebrpcError>> + ::std::marker::Send;
+    /// `GET /rpc/items/lookup/{id}`
     fn lookup_item(&self, ctx: &RequestContext, id: u64) -> impl ::std::future::Future<Output = ::std::result::Result<self::Item, WebrpcError>> + ::std::marker::Send;
+    /// `GET /rpc/items/find`
     fn find_items(&self, ctx: &RequestContext, q: ::std::string::String) -> impl ::std::future::Future<Output = ::std::result::Result<::std::vec::Vec<self::Item>, WebrpcError>> + ::std::marker::Send;
+    /// `POST /rpc/TestApiRest/RpcMethod`
     fn rpc_method(&self, ctx: &RequestContext, id: u64) -> impl ::std::future::Future<Output = ::std::result::Result<self::Item, WebrpcError>> + ::std::marker::Send;
 }
 
-/// Serves TestApiRest on any HTTP server: a tower `Service` over `http` types.
+/// Serves `TestApiRest` on any HTTP server: a tower `Service` over `http` types.
 pub struct TestApiRestServer<S> {
     service: ::std::sync::Arc<S>,
     options: ::std::sync::Arc<ServerOptions>,
@@ -1743,14 +1855,17 @@ impl<S> ::std::fmt::Debug for TestApiRestServer<S> {
 }
 
 impl<S: self::TestApiRest> TestApiRestServer<S> {
+    /// A server for this service, with the default options.
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
     }
 
+    /// A server for a service that is shared elsewhere too.
     pub fn from_arc(service: ::std::sync::Arc<S>) -> Self {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    /// Replaces the options: `ServerOptions::default().max_body_size(1 << 20)`.
     #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);
@@ -3366,8 +3481,11 @@ impl ::http_body::Body for RequestBody {
 
 /// Sends the HTTP requests of the generated clients.
 pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
+    /// The body of the responses.
     type ResponseBody: ::http_body::Body<Data = ::bytes::Bytes, Error: ::std::convert::Into<BoxError>> + ::std::marker::Send + 'static;
 
+    /// Sends a request and returns its response, whatever its status. An
+    /// error means no response was received.
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
@@ -3396,6 +3514,7 @@ impl Transport for ::reqwest::Client {
         ::std::result::Result::Ok(::http::Response::from(response))
     }
 }
+/// A client of the `TestApi` service, sending its requests with a [`Transport`].
 #[derive(Clone)]
 pub struct TestApiClient<T> {
     base_url: WebrpcBaseUrl,
@@ -3409,9 +3528,18 @@ impl<T> ::std::fmt::Debug for TestApiClient<T> {
 }
 
 impl<T: Transport> TestApiClient<T> {
+    /// A client of the server at `base_url`, such as `http://localhost:4242`:
+    /// the part of the URL before `/rpc/`.
     pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
+    /// `POST /rpc/TestApi/GetEmpty`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_empty(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -3419,6 +3547,13 @@ impl<T: Transport> TestApiClient<T> {
         webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/GetEmpty", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), false).await?;
         ::std::result::Result::Ok(())
     }
+    /// `POST /rpc/TestApi/GetError`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_error(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -3426,6 +3561,13 @@ impl<T: Transport> TestApiClient<T> {
         webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/GetError", &::serde_json::Map::<::std::string::String, ::serde_json::Value>::new(), false).await?;
         ::std::result::Result::Ok(())
     }
+    /// `POST /rpc/TestApi/GetOne`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_one(
         &self,
     ) -> ::std::result::Result<self::Simple, WebrpcError> {
@@ -3439,6 +3581,13 @@ impl<T: Transport> TestApiClient<T> {
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.one)
     }
+    /// `POST /rpc/TestApi/SendOne`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn send_one(
         &self, one: &self::Simple,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -3451,6 +3600,13 @@ impl<T: Transport> TestApiClient<T> {
         webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/SendOne", &WebrpcArgs { one }, false).await?;
         ::std::result::Result::Ok(())
     }
+    /// `POST /rpc/TestApi/GetMulti`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_multi(
         &self,
     ) -> ::std::result::Result<(self::Simple, self::Simple, self::Simple), WebrpcError> {
@@ -3468,6 +3624,13 @@ impl<T: Transport> TestApiClient<T> {
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok((webrpc_ret.one, webrpc_ret.two, webrpc_ret.three))
     }
+    /// `POST /rpc/TestApi/SendMulti`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn send_multi(
         &self, one: &self::Simple, two: &self::Simple, three: &self::Simple,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -3484,6 +3647,13 @@ impl<T: Transport> TestApiClient<T> {
         webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/SendMulti", &WebrpcArgs { one, two, three }, false).await?;
         ::std::result::Result::Ok(())
     }
+    /// `POST /rpc/TestApi/GetComplex`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_complex(
         &self,
     ) -> ::std::result::Result<self::Complex, WebrpcError> {
@@ -3497,6 +3667,13 @@ impl<T: Transport> TestApiClient<T> {
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.complex)
     }
+    /// `POST /rpc/TestApi/SendComplex`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn send_complex(
         &self, complex: &self::Complex,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -3509,6 +3686,13 @@ impl<T: Transport> TestApiClient<T> {
         webrpc_call(&self.transport, webrpc_base_url, "/rpc/TestApi/SendComplex", &WebrpcArgs { complex }, false).await?;
         ::std::result::Result::Ok(())
     }
+    /// `POST /rpc/TestApi/GetEnumList`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_enum_list(
         &self,
     ) -> ::std::result::Result<::std::vec::Vec<self::Status>, WebrpcError> {
@@ -3522,6 +3706,13 @@ impl<T: Transport> TestApiClient<T> {
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.list)
     }
+    /// `POST /rpc/TestApi/GetEnumMap`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_enum_map(
         &self,
     ) -> ::std::result::Result<::std::collections::BTreeMap<self::Access, u64>, WebrpcError> {
@@ -3536,6 +3727,12 @@ impl<T: Transport> TestApiClient<T> {
         ::std::result::Result::Ok(webrpc_ret.map)
     }
     /// added in v0.11.0
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_schema_error(
         &self, code: i64,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -3549,6 +3746,12 @@ impl<T: Transport> TestApiClient<T> {
         ::std::result::Result::Ok(())
     }
     /// added in v0.46.0
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn upload_file(
         &self, name: &str, data: WebrpcFile,
     ) -> ::std::result::Result<u64, WebrpcError> {
@@ -3573,6 +3776,13 @@ impl<T: Transport> TestApiClient<T> {
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.size)
     }
+    /// `POST /rpc/TestApi/UploadFiles`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn upload_files(
         &self, files: ::std::vec::Vec<WebrpcFile>,
     ) -> ::std::result::Result<u32, WebrpcError> {
@@ -3595,6 +3805,13 @@ impl<T: Transport> TestApiClient<T> {
         let WebrpcObjectOnly(webrpc_ret) = webrpc_from_json::<WebrpcObjectOnly<WebrpcRet>>(&webrpc_body)?;
         ::std::result::Result::Ok(webrpc_ret.count)
     }
+    /// `POST /rpc/TestApi/DownloadFile`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn download_file(
         &self, name: &str,
     ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
@@ -3606,6 +3823,13 @@ impl<T: Transport> TestApiClient<T> {
         }
         webrpc_call_download(&self.transport, webrpc_base_url, "/rpc/TestApi/DownloadFile", &WebrpcArgs { name }).await
     }
+    /// `POST /rpc/TestApi/EchoFile`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn echo_file(
         &self, data: WebrpcFile,
     ) -> ::std::result::Result<WebrpcFile, WebrpcError> {
@@ -3636,9 +3860,18 @@ impl<T> ::std::fmt::Debug for TestApiRestClient<T> {
 }
 
 impl<T: Transport> TestApiRestClient<T> {
+    /// A client of the server at `base_url`, such as `http://localhost:4242`:
+    /// the part of the URL before `/rpc/`.
     pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
+    /// `GET /rpc/items/{id}`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_item(
         &self, req: &self::GetItemRequest,
     ) -> ::std::result::Result<self::GetItemResponse, WebrpcError> {
@@ -3657,6 +3890,13 @@ impl<T: Transport> TestApiRestClient<T> {
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::GetItemResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
         }
     }
+    /// `GET /rpc/items`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn list_items(
         &self, req: &self::ListItemsRequest,
     ) -> ::std::result::Result<self::ListItemsResponse, WebrpcError> {
@@ -3678,6 +3918,13 @@ impl<T: Transport> TestApiRestClient<T> {
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::ListItemsResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
         }
     }
+    /// `POST /rpc/items`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn create_item(
         &self, req: &self::CreateItemRequest,
     ) -> ::std::result::Result<self::CreateItemResponse, WebrpcError> {
@@ -3699,6 +3946,13 @@ impl<T: Transport> TestApiRestClient<T> {
             ::std::option::Option::Some(webrpc_body) => webrpc_from_json::<::std::option::Option<self::CreateItemResponse>>(&webrpc_body).map(::std::option::Option::unwrap_or_default),
         }
     }
+    /// `PUT /rpc/items/{id}`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn update_item(
         &self, id: u64, name: &str,
     ) -> ::std::result::Result<self::Item, WebrpcError> {
@@ -3730,6 +3984,13 @@ impl<T: Transport> TestApiRestClient<T> {
             }
         }
     }
+    /// `PATCH /rpc/items/{id}`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn patch_item(
         &self, id: u64, name: ::std::option::Option<&str>,
     ) -> ::std::result::Result<self::Item, WebrpcError> {
@@ -3761,6 +4022,13 @@ impl<T: Transport> TestApiRestClient<T> {
             }
         }
     }
+    /// `PUT /rpc/items`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn upsert_item(
         &self, item: &self::Item,
     ) -> ::std::result::Result<self::Item, WebrpcError> {
@@ -3790,6 +4058,13 @@ impl<T: Transport> TestApiRestClient<T> {
             }
         }
     }
+    /// `DELETE /rpc/items/{id}`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn delete_item(
         &self, id: u64,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -3802,6 +4077,13 @@ impl<T: Transport> TestApiRestClient<T> {
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
+    /// `POST /rpc/items/purge`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn purge_items(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -3812,6 +4094,13 @@ impl<T: Transport> TestApiRestClient<T> {
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
+    /// `QUERY /rpc/items/search`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn query_items(
         &self, q: &str,
     ) -> ::std::result::Result<::std::vec::Vec<self::Item>, WebrpcError> {
@@ -3841,6 +4130,13 @@ impl<T: Transport> TestApiRestClient<T> {
             }
         }
     }
+    /// `GET /rpc/items/echo/params`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn echo_params(
         &self, str: &str, num: i64, flag: bool, fl: f64, ts: ::chrono::DateTime<::chrono::Utc>, status: self::Status, tags: &[::std::string::String], opt: ::std::option::Option<&str>,
     ) -> ::std::result::Result<::std::string::String, WebrpcError> {
@@ -3874,6 +4170,13 @@ impl<T: Transport> TestApiRestClient<T> {
             }
         }
     }
+    /// `GET /rpc/items/{id}/children/{childId}`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_child(
         &self, id: u64, child_id: u64,
     ) -> ::std::result::Result<::std::string::String, WebrpcError> {
@@ -3899,6 +4202,13 @@ impl<T: Transport> TestApiRestClient<T> {
             }
         }
     }
+    /// `GET /rpc/items/{id}/status/latest`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn get_item_status(
         &self, id: u64,
     ) -> ::std::result::Result<::std::string::String, WebrpcError> {
@@ -3922,6 +4232,13 @@ impl<T: Transport> TestApiRestClient<T> {
             }
         }
     }
+    /// `POST /rpc/items/reset`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn reset_items(
         &self,
     ) -> ::std::result::Result<(), WebrpcError> {
@@ -3932,6 +4249,13 @@ impl<T: Transport> TestApiRestClient<T> {
         let _ = webrpc_resp;
         ::std::result::Result::Ok(())
     }
+    /// `GET /rpc/items/lookup/{id}`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn lookup_item(
         &self, id: u64,
     ) -> ::std::result::Result<self::Item, WebrpcError> {
@@ -3954,6 +4278,13 @@ impl<T: Transport> TestApiRestClient<T> {
             }
         }
     }
+    /// `GET /rpc/items/find`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn find_items(
         &self, q: &str,
     ) -> ::std::result::Result<::std::vec::Vec<self::Item>, WebrpcError> {
@@ -3976,6 +4307,13 @@ impl<T: Transport> TestApiRestClient<T> {
             }
         }
     }
+    /// `POST /rpc/TestApiRest/RpcMethod`
+    ///
+    /// # Errors
+    ///
+    /// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+    /// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+    /// could not be read.
     pub async fn rpc_method(
         &self, id: u64,
     ) -> ::std::result::Result<self::Item, WebrpcError> {

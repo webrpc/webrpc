@@ -122,8 +122,11 @@ impl ::http_body::Body for RequestBody {
 
 /// Sends the HTTP requests of the generated clients.
 pub trait Transport: ::std::marker::Send + ::std::marker::Sync {
+    /// The body of the responses.
     type ResponseBody: ::http_body::Body<Data = ::bytes::Bytes, Error: ::std::convert::Into<BoxError>> + ::std::marker::Send + 'static;
 
+    /// Sends a request and returns its response, whatever its status. An
+    /// error means no response was received.
     fn send(&self, request: ::http::Request<RequestBody>) -> impl ::std::future::Future<Output = ::std::result::Result<::http::Response<Self::ResponseBody>, BoxError>> + ::std::marker::Send;
 }
 
@@ -156,7 +159,11 @@ impl Transport for ::reqwest::Client {
 {{- end}}
 {{- range $_, $service := .Services}}
 
+{{- if $service.Comments}}
 {{- template "rustDoc" (dict "Comments" $service.Comments "Indent" "")}}
+{{- else}}
+/// A client of the `{{$service.Name}}` service, sending its requests with a [`Transport`].
+{{- end}}
 #[derive(Clone)]
 pub struct {{$service.Name}}Client<T> {
     base_url: WebrpcBaseUrl,
@@ -170,6 +177,8 @@ impl<T> ::std::fmt::Debug for {{$service.Name}}Client<T> {
 }
 
 impl<T: Transport> {{$service.Name}}Client<T> {
+    /// A client of the server at `base_url`, such as `http://localhost:4242`:
+    /// the part of the URL before {{if $basepath}}`{{$basepath}}`{{else}}the method paths{{end}}.
     pub fn new(base_url: impl ::std::convert::Into<::std::string::String>, transport: T) -> Self {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
@@ -185,7 +194,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
 {{- if get $o "v"}}{{$req = "req"}}{{end}}
 {{- end}}
 
-{{- template "rustDoc" (dict "Comments" $method.Comments "Indent" "    ")}}
+{{- template "rustMethodDoc" (dict "Method" $method "Path" $path "Indent" "    " "Errors" true)}}
 {{- template "rustDeprecated" (dict "Method" $method "Indent" "    ")}}
     pub async fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(
         &self{{template "rustClientParams" $method}},

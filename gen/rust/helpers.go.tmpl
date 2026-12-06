@@ -26,6 +26,7 @@ impl ::std::convert::From<ParseBigIntError> for WebrpcError {
 pub struct BigInt(::std::string::String);
 
 impl BigInt {
+    /// The decimal digits.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0

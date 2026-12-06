@@ -4,10 +4,15 @@
 /// its cause. Compare errors with `is` or `kind`.
 #[derive(Debug, Clone)]
 pub struct WebrpcError {
+    /// The error name, such as `WebrpcBadRequest`: "error" in JSON.
     pub name: ::std::borrow::Cow<'static, str>,
+    /// The error code: negative for webrpc errors, the schema's code otherwise.
     pub code: i64,
+    /// The error message: "msg" in JSON.
     pub message: ::std::borrow::Cow<'static, str>,
+    /// What went wrong in this case, if known.
     pub cause: ::std::option::Option<::std::string::String>,
+    /// The HTTP status of the error response: "status" in JSON.
     pub http_status: u16,
     source: ::std::option::Option<::std::sync::Arc<dyn ::std::error::Error + ::std::marker::Send + ::std::marker::Sync + 'static>>,
 }
@@ -39,11 +44,13 @@ const _: () = {
 #[allow(clippy::enum_variant_names)] // every variant starts with Webrpc when the schema declares no errors
 pub enum WebrpcErrorKind {
 {{- range $_, $err := $errors}}
+    /// [`WebrpcError::{{template "rustIdent" (dict "Name" $err.Name "Kind" "const")}}`]
     {{$err.Name}},
 {{- end}}
 }
 
 impl WebrpcError {
+    /// An error with no cause. Schema errors are the constants below.
     #[must_use]
     pub const fn new(code: i64, name: &'static str, message: &'static str, http_status: u16) -> Self {
         Self {
@@ -58,12 +65,14 @@ impl WebrpcError {
 
     // webrpc errors
 {{- range $_, $err := .WebrpcErrors}}
+    /// {{$err.Message}}: code {{$err.Code}}, HTTP {{$err.HTTPStatus}}.
     pub const {{template "rustIdent" (dict "Name" $err.Name "Kind" "const")}}: Self = Self::new({{$err.Code}}, {{template "rustStr" $err.Name}}, {{template "rustStr" $err.Message}}, {{$err.HTTPStatus}});
 {{- end}}
 {{- if .Errors}}
 
     // Schema errors
 {{- range $_, $err := .Errors}}
+    /// {{$err.Message}}: code {{$err.Code}}, HTTP {{$err.HTTPStatus}}.
     pub const {{template "rustIdent" (dict "Name" $err.Name "Kind" "const")}}: Self = Self::new({{$err.Code}}, {{template "rustStr" $err.Name}}, {{template "rustStr" $err.Message}}, {{$err.HTTPStatus}});
 {{- end}}
 {{- end}}

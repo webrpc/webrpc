@@ -3,6 +3,8 @@
 {{- $service := .Service -}}
 {{- $method := .Method}}
 
+/// Reads the items of {{$service.Name}}.{{$method.Name}}: call `next`, or use it as a
+/// `futures_core::Stream`.
 pub struct {{$service.Name}}{{$method.Name}}Reader<B> {
     inner: WebrpcStreamReader<B>,
 }

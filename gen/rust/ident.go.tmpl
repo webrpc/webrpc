@@ -64,6 +64,29 @@
   {{- end -}}
 {{- end -}}
 
+{{- /* rustMethodDoc prints the doc comment of service method .Method: its
+       schema comment, or its route (RPC path .Path, or the first REST route)
+       when it has none. With .Errors, a client method's
+       # Errors section follows. */ -}}
+{{- define "rustMethodDoc" -}}
+  {{- if .Method.Comments -}}
+    {{- template "rustDoc" (dict "Comments" .Method.Comments "Indent" .Indent) -}}
+  {{- else if MethodHasRoute .Method -}}
+    {{- $route := MethodCanonicalRoute .Method}}
+{{.Indent}}/// `{{$route.Verb}} {{RoutePath $route}}`
+  {{- else}}
+{{.Indent}}/// `POST {{.Path}}`
+  {{- end -}}
+  {{- if .Errors}}
+{{.Indent}}///
+{{.Indent}}/// # Errors
+{{.Indent}}///
+{{.Indent}}/// The server's error, [`WebrpcError::WEBRPC_REQUEST_FAILED`] when the request
+{{.Indent}}/// could not be sent, or [`WebrpcError::WEBRPC_BAD_RESPONSE`] when the response
+{{.Indent}}/// could not be read.
+  {{- end -}}
+{{- end -}}
+
 {{- /* rustDeprecated prints a #[deprecated] attribute for a method annotated
        @deprecated, indented by .Indent. */ -}}
 {{- define "rustDeprecated" -}}

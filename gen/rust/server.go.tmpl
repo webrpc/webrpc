@@ -36,18 +36,22 @@ impl ::std::fmt::Debug for RequestContext {
 }
 
 impl RequestContext {
+    /// The HTTP method of the request.
     pub fn method(&self) -> &::http::Method {
         &self.parts.method
     }
 
+    /// The URI of the request.
     pub fn uri(&self) -> &::http::Uri {
         &self.parts.uri
     }
 
+    /// The headers of the request.
     pub fn headers(&self) -> &::http::HeaderMap {
         &self.parts.headers
     }
 
+    /// The extensions of the request, such as values a middleware added.
     pub fn extensions(&self) -> &::http::Extensions {
         &self.parts.extensions
     }
@@ -217,10 +221,14 @@ impl ::http_body::Body for ResponseBody {
 {{- else if $method.Inputs}}{{$anyInputs = true}}{{end}}
 {{- end}}
 
+{{- if $service.Comments}}
 {{- template "rustDoc" (dict "Comments" $service.Comments "Indent" "")}}
+{{- else}}
+/// The `{{$svc}}` service: implement it with `async fn`s and serve it with [`{{$svc}}Server`].
+{{- end}}
 pub trait {{$trait}}: ::std::marker::Send + ::std::marker::Sync + 'static {
 {{- range $_, $method := $service.Methods}}
-{{- template "rustDoc" (dict "Comments" $method.Comments "Indent" "    ")}}
+{{- template "rustMethodDoc" (dict "Method" $method "Path" (printf "%s%s/%s" $basePath $svc $method.Name) "Indent" "    ")}}
 {{- template "rustDeprecated" (dict "Method" $method "Indent" "    ")}}
     fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(&self, ctx: &RequestContext{{template "rustParams" $method}}{{if $method.StreamOutput}}, stream: {{$svc}}{{$method.Name}}Writer{{end}}) -> impl ::std::future::Future<Output = ::std::result::Result<{{if $method.StreamOutput}}(){{else}}{{template "rustReturnType" $method}}{{end}}, WebrpcError>> + ::std::marker::Send;
 {{- end}}
@@ -232,7 +240,7 @@ pub trait {{$trait}}: ::std::marker::Send + ::std::marker::Sync + 'static {
 {{- end}}
 {{- end}}
 
-/// Serves {{$svc}} on any HTTP server: a tower `Service` over `http` types.
+/// Serves `{{$svc}}` on any HTTP server: a tower `Service` over `http` types.
 pub struct {{$svc}}Server<S> {
     service: ::std::sync::Arc<S>,
     options: ::std::sync::Arc<ServerOptions>,
@@ -251,14 +259,17 @@ impl<S> ::std::fmt::Debug for {{$svc}}Server<S> {
 }
 
 impl<S: self::{{$trait}}> {{$svc}}Server<S> {
+    /// A server for this service, with the default options.
     pub fn new(service: S) -> Self {
         Self::from_arc(::std::sync::Arc::new(service))
     }
 
+    /// A server for a service that is shared elsewhere too.
     pub fn from_arc(service: ::std::sync::Arc<S>) -> Self {
         Self { service, options: ::std::sync::Arc::new(<ServerOptions as ::std::default::Default>::default()) }
     }
 
+    /// Replaces the options: `ServerOptions::default().max_body_size(1 << 20)`.
     #[must_use]
     pub fn with_options(mut self, options: ServerOptions) -> Self {
         self.options = ::std::sync::Arc::new(options);

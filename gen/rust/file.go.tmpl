@@ -110,6 +110,10 @@ impl FileBody {
     }
 
     /// Reads the content to its end.
+    ///
+    /// # Errors
+    ///
+    /// The error of the underlying body, such as a dropped connection.
     pub async fn bytes(self) -> ::std::result::Result<::bytes::Bytes, BoxError> {
         match self.inner {
             WebrpcFileBodyInner::Bytes(bytes) => ::std::result::Result::Ok(bytes.unwrap_or_default()),
