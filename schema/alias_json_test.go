@@ -93,3 +93,17 @@ service EchoService
 	require.NotNil(t, outer.Type.Alias.Type.Type)
 	assert.Equal(t, schema.T_String, outer.Type.Alias.Type.Type.Type)
 }
+
+func TestAliasUnknownTypeFromJSON(t *testing.T) {
+	_, err := schema.ParseSchemaJSON([]byte(`{
+		"webrpc": "v1",
+		"name": "aliases",
+		"version": "v1.0.0",
+		"types": [
+			{"kind": "alias", "name": "MissingAlias", "type": "NoSuchType"}
+		],
+		"services": []
+	}`))
+	assert.ErrorContains(t, err, "invalid type")
+	assert.ErrorContains(t, err, "NoSuchType")
+}
