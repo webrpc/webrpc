@@ -58,7 +58,7 @@ func TestGetUser(t *testing.T) {
 		arg1 := map[string]string{"a": "1"}
 		resp, err := client.GetUserV2(context.Background(), GetUserRequest{UserID: 12, Prefs: arg1})
 		intent := Intent_openSession
-		kind := Kind_ADMIN
+		kind := KindAdmin
 
 		assert.Equal(t, uint32(200), resp.Code)
 		assert.Equal(t, &User{ID: 12, Username: "hihi", Intent: intent, Kind: kind}, resp.User)
