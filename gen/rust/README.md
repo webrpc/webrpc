@@ -16,7 +16,9 @@ webrpc-gen -schema=example.ridl -target=rust -client -server -out=./src/example.
 ```
 
 The output is one self-contained module. Declare it with `#[rustfmt::skip]`;
-the generated code does not promise rustfmt-stable formatting:
+the generated code does not promise rustfmt-stable formatting. To keep a
+formatted copy instead, drop the attribute and run `cargo fmt` after each
+generate:
 
 ```rust
 #[rustfmt::skip]
@@ -184,7 +186,9 @@ with its code and HTTP status; `with_cause` adds a message for this case.
 
 The server answers `POST <basepath><Service>/<Method>`, and the REST routes
 of its methods (see [REST routes](#rest-routes)): mount it under that prefix,
-or as a fallback when routes leave the prefix.
+or as a fallback when routes leave the prefix. The prefix is the schema's
+`basepath`, `/rpc/` when it is unset; rust-basics sets `/v1/`, so the
+snippets mount `/v1/Example/{*method}`.
 
 ### axum
 
@@ -271,26 +275,23 @@ HttpServer::new(move || {
 
 ### Unit tests
 
-A service method is a plain `async fn`, so a test calls it without a server,
-with a `RequestContext` built from the parts of a request:
+A service method is a plain `async fn`, so a test calls it without a server.
+`RequestContext::default()` is the context of an empty `GET /` request:
 
 ```rust
-fn ctx() -> RequestContext {
-    let (parts, ()) = http::Request::new(()).into_parts();
-    RequestContext::from(parts)
-}
-
 #[tokio::test]
 async fn unknown_user() {
     let req = GetUserRequest { user_id: 911, ..Default::default() };
-    let err = MyService.get_user_v2(&ctx(), req).await.unwrap_err();
+    let err = MyService.get_user_v2(&RequestContext::default(), req).await.unwrap_err();
     assert!(err.is(&WebrpcError::USER_NOT_FOUND));
 }
 ```
 
-Add headers or extensions with `http::Request::builder()` before
-`into_parts`. `_examples/rust-basics` has this test in `src/lib.rs` and
-calls the server over HTTP in `tests/example.rs`.
+For a method that reads headers or extensions, build the context from a
+request: `RequestContext::from(http::Request::builder().header("x-user", "7").body(()).unwrap().into_parts().0)`.
+`_examples/rust-basics` has this test in `src/lib.rs` and calls the server
+over HTTP in `tests/example.rs`. To test a streaming method, see
+[Streaming](#streaming).
 
 ### Request size and middleware
 
@@ -316,7 +317,7 @@ the service, for example with `tower-http` (features `limit`, `timeout`):
 ```rust
 // sketch: needs tower-http, which rust-basics does not use.
 let app = axum::Router::new()
-    .route_service("/rpc/Example/{*method}", server)
+    .route_service("/v1/Example/{*method}", server)
     .layer(tower_http::limit::RequestBodyLimitLayer::new(1 << 20))
     .layer(tower_http::timeout::TimeoutLayer::with_status_code(
         http::StatusCode::REQUEST_TIMEOUT,
@@ -492,6 +493,35 @@ item, yielding the server error, `WebrpcBadResponse` on a malformed line or
 error payload, or `WebrpcStreamLost` if the response body fails mid-stream.
 After EOF or any error, `next()` returns `None` and drops the response body.
 
+To test a streaming method, serve one in-memory request with
+`<Service>Server::handle` and read the lines of the response body:
+
+```rust
+// sketch: for the Stream service of tests/interop-rust/stream.ridl.
+use http_body_util::{BodyExt, Full};
+
+#[tokio::test]
+async fn countdown_sends_three_items() {
+    let request = http::Request::post("/rpc/Stream/Countdown")
+        .header("content-type", "application/json")
+        .body(Full::new(bytes::Bytes::from_static(br#"{"from":3}"#)))
+        .unwrap();
+    let response = StreamServer::new(MyStreamService).handle(request).await;
+    assert_eq!(response.status(), http::StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let items: Vec<serde_json::Value> = body
+        .split(|&b| b == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice(line).unwrap())
+        .collect();
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0]["n"], 3);
+}
+```
+
+`tests/interop-rust/tests/server_stream.rs` tests the stream server this way,
+frame by frame.
+
 ## Types
 
 | webrpc | Rust |
@@ -510,7 +540,8 @@ After EOF or any error, `next()` returns `None` and drops the response body.
 | `file`, `[]file` | `WebrpcFile`, `Vec<WebrpcFile>` |
 | optional `name?: T` | `Option<T>` |
 
-- Structs derive `Debug, Clone, PartialEq, Default` and implement serde's
+- Structs derive `Debug, Clone, PartialEq, Default`, plus `Eq` and `Hash`
+  when no field, at any depth, is a float, `any` or a file, and implement serde's
   `Serialize` and `Deserialize`. Fields are `snake_case` and always keep
   their wire name; only the `json` meta changes it. `go.*` metas are ignored. A method argument or
   return value with a `json` meta (a JSON schema can declare one) has that
@@ -520,6 +551,10 @@ After EOF or any error, `next()` returns `None` and drops the response body.
   are read from a JSON object only. An array of the values in field order,
   which serde's derive would also accept, is an error, as in Go. The trait
   impl is the only `deserialize` function of a generated type.
+- Enums derive `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash,
+  Default`; `as_str()` and `Display` give a member's JSON name. An
+  int-backed enum is `#[repr]` of its integer type, with the schema values
+  as discriminants, so `Kind::Admin as u32` is its number.
 - Enums, int-backed or string-backed, are JSON strings on the wire, as Go
   writes them, and are read from a string only. The first member is the
   default, and the empty string `""` is read as the first member, in JSON

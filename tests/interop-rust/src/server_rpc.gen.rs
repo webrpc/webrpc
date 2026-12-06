@@ -400,11 +400,19 @@ impl RequestContext {
 }
 
 /// Builds the context the server gives a service method from the parts of a
-/// request, so that a unit test can call the method directly:
-/// `RequestContext::from(http::Request::new(()).into_parts().0)`.
+/// request, so that a unit test can call the method with the request's headers:
+/// `RequestContext::from(http::Request::builder().header("x-user", "7").body(()).unwrap().into_parts().0)`.
 impl ::std::convert::From<::http::request::Parts> for RequestContext {
     fn from(parts: ::http::request::Parts) -> Self {
         Self { parts }
+    }
+}
+
+/// The context of an empty `GET /` request, for unit tests of service methods:
+/// `service.ping(&RequestContext::default())`.
+impl ::std::default::Default for RequestContext {
+    fn default() -> Self {
+        Self::from(::http::Request::new(()).into_parts().0)
     }
 }
 

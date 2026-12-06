@@ -74,15 +74,10 @@ mod snippets {
     }
 
     // README "Unit tests", SKILL "Unit-test a method without a server".
-    fn ctx() -> RequestContext {
-        let (parts, ()) = http::Request::new(()).into_parts();
-        RequestContext::from(parts)
-    }
-
     #[tokio::test]
     async fn unknown_user() {
         let req = GetUserRequest { user_id: 911, ..Default::default() };
-        let err = MyService.get_user_v2(&ctx(), req).await.unwrap_err();
+        let err = MyService.get_user_v2(&RequestContext::default(), req).await.unwrap_err();
         assert!(err.is(&WebrpcError::USER_NOT_FOUND));
     }
 

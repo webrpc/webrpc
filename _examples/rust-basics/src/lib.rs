@@ -177,32 +177,28 @@ pub fn router_with_options(options: ServerOptions) -> axum::Router {
 }
 
 // Service methods are plain async functions: a unit test calls them directly,
-// with a RequestContext built from the parts of a request.
+// with the RequestContext of an empty request.
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn ctx() -> RequestContext {
-        let (parts, ()) = http::Request::new(()).into_parts();
-        RequestContext::from(parts)
-    }
-
     #[tokio::test]
     async fn get_user_v2() {
         let service = ExampleService::default();
+        let ctx = RequestContext::default();
 
         let req = GetUserRequest {
             user_id: 7,
             ..GetUserRequest::default()
         };
-        let resp = service.get_user_v2(&ctx(), req).await.unwrap();
+        let resp = service.get_user_v2(&ctx, req).await.unwrap();
         assert_eq!(resp.user.id, 7);
 
         let req = GetUserRequest {
             user_id: 911,
             ..GetUserRequest::default()
         };
-        let err = service.get_user_v2(&ctx(), req).await.unwrap_err();
+        let err = service.get_user_v2(&ctx, req).await.unwrap_err();
         assert!(err.is(&WebrpcError::USER_NOT_FOUND));
     }
 }

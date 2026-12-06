@@ -1197,3 +1197,14 @@ async fn errors_and_hooks() {
     );
     assert_eq!(errors.load(Ordering::SeqCst), 4);
 }
+
+// RequestContext::default() is an empty GET /, and status() reads back set_status.
+#[test]
+fn request_context_default_and_status() {
+    let ctx = RequestContext::default();
+    assert_eq!(ctx.method(), Method::GET);
+    assert_eq!(ctx.uri().path(), "/");
+    assert_eq!(ctx.status(), None);
+    ctx.set_status(StatusCode::CREATED);
+    assert_eq!(ctx.status(), Some(StatusCode::CREATED));
+}

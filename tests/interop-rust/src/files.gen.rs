@@ -804,11 +804,19 @@ impl RequestContext {
 }
 
 /// Builds the context the server gives a service method from the parts of a
-/// request, so that a unit test can call the method directly:
-/// `RequestContext::from(http::Request::new(()).into_parts().0)`.
+/// request, so that a unit test can call the method with the request's headers:
+/// `RequestContext::from(http::Request::builder().header("x-user", "7").body(()).unwrap().into_parts().0)`.
 impl ::std::convert::From<::http::request::Parts> for RequestContext {
     fn from(parts: ::http::request::Parts) -> Self {
         Self { parts }
+    }
+}
+
+/// The context of an empty `GET /` request, for unit tests of service methods:
+/// `service.ping(&RequestContext::default())`.
+impl ::std::default::Default for RequestContext {
+    fn default() -> Self {
+        Self::from(::http::Request::new(()).into_parts().0)
     }
 }
 
@@ -2041,12 +2049,25 @@ fn webrpc_check_base_url(base_url: &WebrpcBaseUrl) -> ::std::result::Result<&str
     }
 }
 
+// The base URL for an error cause, without its userinfo, which can hold a password.
+fn webrpc_shown_base_url(base_url: &str) -> ::std::string::String {
+    let auth_start = base_url.find("://").map_or(0, |idx| idx + 3);
+    let auth_end = base_url[auth_start..].find('/').map_or(base_url.len(), |idx| auth_start + idx);
+    match base_url[auth_start..auth_end].rfind('@') {
+        ::std::option::Option::Some(at) => ::std::format!("{}{}", &base_url[..auth_start], &base_url[auth_start + at + 1..]),
+        ::std::option::Option::None => ::std::string::String::from(base_url),
+    }
+}
+
 fn webrpc_build_uri(base_url: &str, path: &str) -> ::std::result::Result<::http::Uri, WebrpcError> {
-    let uri: ::http::Uri = ::std::format!("{base_url}{path}")
-        .parse()
-        .map_err(|err| WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: {err}")))?;
+    let uri: ::http::Uri = ::std::format!("{base_url}{path}").parse().map_err(|err| {
+        WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!("could not build request: base URL {:?}: {err}", webrpc_shown_base_url(base_url)))
+    })?;
     if uri.scheme().is_none() || uri.authority().is_none() {
-        return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause("could not build request: base URL must include scheme and host"));
+        return ::std::result::Result::Err(WebrpcError::WEBRPC_REQUEST_FAILED.with_cause(::std::format!(
+            "could not build request: base URL {:?} must include scheme and host",
+            webrpc_shown_base_url(base_url)
+        )));
     }
     ::std::result::Result::Ok(uri)
 }

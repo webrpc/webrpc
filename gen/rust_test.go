@@ -161,6 +161,8 @@ func TestRustServerRest(t *testing.T) {
 		"    status: ::std::sync::atomic::AtomicU16,\n",
 		"    pub fn set_status(&self, status: ::http::StatusCode) {\n",
 		"        Self { parts, status: ::std::sync::atomic::AtomicU16::new(0) }\n",
+		"    pub fn status(&self) -> ::std::option::Option<::http::StatusCode> {\n",
+		"impl ::std::default::Default for RequestContext {\n",
 		"let ctx = RequestContext::from(parts);",
 		// A method without a comment is documented with its first route.
 		"    /// `GET /rpc/items/{id}`\n    fn get_item(",

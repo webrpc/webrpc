@@ -112,10 +112,16 @@ if errors.Is(err, api.ErrUserNotFound) {
 
 ## Rust server and client
 `webrpc-gen -schema=example.ridl -target=rust -server -client -out=./src/example.gen.rs`
-generates one module; its header comment lists the Cargo dependencies to add. Declare it
-with `#[path = "example.gen.rs"] mod example;`. The snippets use the schema of
-`_examples/rust-basics`, whose `tests/doc_snippets.rs` compiles them. Full guide:
-`gen/rust/README.md` in the webrpc repo.
+generates one module; its header comment lists the Cargo dependencies to add. It needs
+Rust 1.88+ and edition 2024. Declare it unformatted (or drop the skip and run `cargo fmt`
+after each generate):
+```rust
+#[rustfmt::skip]
+#[path = "example.gen.rs"]
+mod example;
+```
+The snippets use the schema of `_examples/rust-basics`, whose `tests/doc_snippets.rs`
+compiles them. Full guide: `gen/rust/README.md` in the webrpc repo.
 ```rust
 use example::{Example, ExampleServer, GetUserRequest, GetUserResponse, RequestContext, User, WebrpcError};
 
@@ -157,15 +163,10 @@ axum::serve(listener, app).await
 - Without tower (`-tower=false`): drops `tower-service`; call `server.handle(req).await` from hyper or any framework.
 - Unit-test a method without a server:
   ```rust
-  fn ctx() -> RequestContext {
-      let (parts, ()) = http::Request::new(()).into_parts();
-      RequestContext::from(parts)
-  }
-
   #[tokio::test]
   async fn unknown_user() {
       let req = GetUserRequest { user_id: 911, ..Default::default() };
-      let err = MyService.get_user_v2(&ctx(), req).await.unwrap_err();
+      let err = MyService.get_user_v2(&RequestContext::default(), req).await.unwrap_err();
       assert!(err.is(&WebrpcError::USER_NOT_FOUND));
   }
   ```
@@ -329,7 +330,7 @@ service Users
   one with `context.WithValue(ctx, HTTPResponseWriterCtxKey, httptest.NewRecorder())`.
 - Routed endpoints ignore unknown fields in the JSON body. A strict-decode opt-in is
   proposed in [#530](https://github.com/webrpc/webrpc/issues/530).
-- Only the golang and typescript targets support routes. Other targets exit with an error.
+- Only the golang, typescript and rust targets support routes. Other targets exit with an error.
 
 ## Field metadata
 ```

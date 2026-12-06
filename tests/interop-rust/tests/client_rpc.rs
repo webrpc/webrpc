@@ -410,6 +410,29 @@ async fn bad_base_urls_fail_with_request_failed() {
     }
 }
 
+// The cause names the base URL, without its userinfo.
+#[tokio::test]
+async fn bad_base_url_cause_names_it() {
+    for (bad, shown) in [
+        ("localhost:1", "\"localhost:1\""),
+        ("http://user:secretpass@bad host/p", "\"http://bad host/p\""),
+    ] {
+        let cap = std::sync::Arc::new(CaptureTransport::ok(StatusCode::OK, "{}"));
+        let client = api::TestApiClient::new(bad, SharedCapture(cap.clone()));
+        let err = client
+            .get_empty()
+            .await
+            .expect_err("bad base URL must fail");
+        let cause = err.cause.unwrap_or_default();
+        assert!(
+            cause.starts_with("could not build request: base URL "),
+            "{cause}"
+        );
+        assert!(cause.contains(shown), "{bad:?}: {cause}");
+        assert!(!cause.contains("secretpass"), "{cause}");
+    }
+}
+
 #[tokio::test]
 async fn zero_output_ignores_any_2xx_body_including_204_and_unreadable_body() {
     for (status, body) in [
