@@ -42,9 +42,9 @@ type {{$service.Name}}Server interface {
 type {{$method.Name}}StreamWriter interface {
 	{{ if $method.Succinct }}
 	{{- $output := index $method.Outputs 0 -}}
-	Write({{$output.Name}} ...{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}) error
+	Write({{$output.Name}}{{if index $keywordMap $output.Name}}_{{end}} ...{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}) error
 	{{- else -}}
-	Write({{range $i, $output := $method.Outputs}}{{if gt $i 0}}, {{end}}{{$output.Name}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{end}}) error
+	Write({{range $i, $output := $method.Outputs}}{{if gt $i 0}}, {{end}}{{$output.Name}}{{if index $keywordMap $output.Name}}_{{end}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{end}}) error
 	{{ end }}
 }
 {{- end }}
@@ -58,22 +58,22 @@ type {{firstLetterToLower $method.Name}}StreamWriter struct {
 
 {{ if $method.Succinct }}
 {{- $output := index $method.Outputs 0 -}}
-func (w *{{firstLetterToLower $method.Name}}StreamWriter) Write({{$output.Name}} ...{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}) error {
-	out := make([]interface{}, len({{$output.Name}}))
-	for i, _ := range {{$output.Name}} {
-		out[i] = {{$output.Name}}[i]
+func (w *{{firstLetterToLower $method.Name}}StreamWriter) Write({{$output.Name}}{{if index $keywordMap $output.Name}}_{{end}} ...{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}) error {
+	out := make([]interface{}, len({{$output.Name}}{{if index $keywordMap $output.Name}}_{{end}}))
+	for i, _ := range {{$output.Name}}{{if index $keywordMap $output.Name}}_{{end}} {
+		out[i] = {{$output.Name}}{{if index $keywordMap $output.Name}}_{{end}}[i]
 	}
 	return w.streamWriter.write(out...)
 }
 {{ else }}
-func (w *{{firstLetterToLower $method.Name}}StreamWriter) Write({{range $i, $output := $method.Outputs}}{{if gt $i 0}}, {{end}}{{$output.Name}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{end}}) error {
+func (w *{{firstLetterToLower $method.Name}}StreamWriter) Write({{range $i, $output := $method.Outputs}}{{if gt $i 0}}, {{end}}{{$output.Name}}{{if index $keywordMap $output.Name}}_{{end}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}{{end}}) error {
 	out := struct {
 	{{- range $i, $output := $method.Outputs}}
 		Ret{{$i}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta "JsonTags" true}}
 	{{- end}}
 	}{
 	{{- range $i, $output := $method.Outputs}}
-		Ret{{$i}}: {{$output.Name}},
+		Ret{{$i}}: {{$output.Name}}{{if index $keywordMap $output.Name}}_{{end}},
 	{{- end}}
 	}
 

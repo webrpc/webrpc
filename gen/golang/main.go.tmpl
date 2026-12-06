@@ -66,6 +66,37 @@
 {{- set $keywordMap "type" true -}}
 {{- set $keywordMap "var" true -}}
 
+{{- /* Names the generated code declares or calls where method arguments and
+       outputs are Go locals. An argument or output with one of these names gets
+       a trailing underscore in Go; its JSON name is unchanged. */ -}}
+{{- set $keywordMap "ctx" true -}}
+{{- set $keywordMap "c" true -}}
+{{- set $keywordMap "r" true -}}
+{{- set $keywordMap "w" true -}}
+{{- set $keywordMap "in" true -}}
+{{- set $keywordMap "out" true -}}
+{{- set $keywordMap "err" true -}}
+{{- set $keywordMap "resp" true -}}
+{{- set $keywordMap "buf" true -}}
+{{- set $keywordMap "ub" true -}}
+{{- set $keywordMap "parts" true -}}
+{{- set $keywordMap "stream" true -}}
+{{- set $keywordMap "append" true -}}
+{{- set $keywordMap "nil" true -}}
+{{- set $keywordMap "true" true -}}
+{{- set $keywordMap "false" true -}}
+{{- set $keywordMap "int" true -}}
+{{- set $keywordMap "string" true -}}
+{{- set $keywordMap "bufio" true -}}
+{{- set $keywordMap "filePart" true -}}
+{{- set $keywordMap "streamReader" true -}}
+{{- set $keywordMap "doHTTPRequest" true -}}
+{{- set $keywordMap "doHTTPRequestRaw" true -}}
+{{- set $keywordMap "doHTTPUploadRequest" true -}}
+{{- set $keywordMap "doRESTRequest" true -}}
+{{- set $keywordMap "restFormatString" true -}}
+{{- set $keywordMap "restURL" true -}}
+
 {{- /* Map webrpc core types to Go. */ -}}
 {{- $typeMap := dict -}}
 {{- set $typeMap "null" "struct{}" -}}

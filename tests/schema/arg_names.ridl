@@ -1,0 +1,14 @@
+webrpc = v1
+
+name = argnames
+version = v1.0.0
+basepath = /rpc
+
+# Arguments and outputs named like locals of the generated Go code (#583).
+# Go renames them with a trailing underscore; their JSON names stay.
+service ArgNames
+  - Echo(ctx: string, c: string, in: string, out: string, err: string) => (ctx: string, out: string)
+  - Route(ctx: string, r: string, w: string, ub: string, resp: string) => (ctx: string)
+    + GET /route/{ctx}/{r}/{w}
+  - Upload(ctx: string, parts: string, f: file) => (ctx: string)
+  - Feed(ctx: string, buf: string, stream: string) => stream (ctx: string, w: string, err: string)
