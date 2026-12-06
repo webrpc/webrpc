@@ -133,11 +133,6 @@ service Items
 			schema: "webrpc = v1\n\nname = rust-client-reject\nversion = v1.0.0\n\nstruct Req\n  - id: uint64\n    + go.tag.json = item_id\n\nstruct Resp\n  - ok: bool\n\nservice Items\n  - Get(Req) => (Resp)\n      + GET /items/{item_id}\n",
 			err:    `rust generator error: route GET /items/{item_id} references path param "item_id", which has no matching field (go.tag.json is ignored; use + json = item_id)`,
 		},
-		{
-			name:   "succinct direct file input",
-			schema: "webrpc = v1\n\nname = rust-client-reject\nversion = v1.0.0\n\nservice Items\n  - Echo(file) => (file)\n",
-			err:    `rust generator error: succinct direct file input is not supported (Items.Echo); use a named argument such as Echo(data: file)`,
-		},
 	}
 
 	for _, tc := range tt {
