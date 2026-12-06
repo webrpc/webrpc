@@ -187,8 +187,8 @@ with its code and HTTP status; `with_cause` adds a message for this case.
 The server answers `POST <basepath><Service>/<Method>`, and the REST routes
 of its methods (see [REST routes](#rest-routes)): mount it under that prefix,
 or as a fallback when routes leave the prefix. The prefix is the schema's
-`basepath`, `/rpc/` when it is unset; rust-basics sets `/v1/`, so the
-snippets mount `/v1/Example/{*method}`.
+`basepath`; rust-basics sets `/v1/`, so the snippets mount
+`/v1/Example/{*method}`.
 
 ### axum
 
