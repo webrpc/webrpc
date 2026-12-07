@@ -179,6 +179,8 @@ const service: PetStoreServer<Ctx> = {
 await servePetStoreRpc(service, ctx, request, { streamKeepAliveInterval: 5_000 }) // 0 or unset = 10 s; negative = off
 ```
 
+  Generated TypeScript clients assume pings at least every ~10 s (11 s idle timeout); only raise or disable `streamKeepAliveInterval` when clients do not enforce that limit (for example, Go or Rust clients, or a custom client).
+
 - Host notes:
   - On `node:http`, write `response.body` with `pipeline(Readable.fromWeb(response.body), res)` (not `.pipe(res)`), so a client disconnect cancels the web stream and aborts `stream.signal`.
   - Disable response buffering or compression middleware on streaming endpoints, as buffering delays individual NDJSON lines.

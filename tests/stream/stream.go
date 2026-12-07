@@ -138,7 +138,9 @@ func (s *Impl) StreamShapesSuccinct(ctx context.Context, req StreamShapesRequest
 	return nil
 }
 
-// Wait polls a Stream server until Countdown(0) opens and drains cleanly.
+// Wait polls a Stream server until Countdown(1) sends its item and then ends
+// cleanly. An empty 2xx response, as a proxy may give before the server is up,
+// does not count as ready.
 func Wait(serverURL string, timeout time.Duration) error {
 	c := NewStreamClient(serverURL, &http.Client{})
 
@@ -146,12 +148,8 @@ func Wait(serverURL string, timeout time.Duration) error {
 	defer cancel()
 
 	for {
-		s, err := c.Countdown(ctx, 0)
-		if err == nil {
-			_, _, err = s.Read()
-			if errors.Is(err, ErrWebrpcStreamFinished) {
-				return nil
-			}
+		if probe(ctx, c) {
+			return nil
 		}
 
 		select {
@@ -161,6 +159,24 @@ func Wait(serverURL string, timeout time.Duration) error {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+// probe makes one attempt. Its context is cancelled on return, so a failed
+// attempt cannot leave a response body open.
+func probe(ctx context.Context, c StreamClient) bool {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	s, err := c.Countdown(ctx, 1)
+	if err != nil {
+		return false
+	}
+	n, at, err := s.Read()
+	if err != nil || n != 1 || !at.Equal(countdownBaseTime.Add(time.Second)) {
+		return false
+	}
+	_, _, err = s.Read()
+	return errors.Is(err, ErrWebrpcStreamFinished)
 }
 
 // RunTests calls a Stream server and checks every streaming method.

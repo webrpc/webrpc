@@ -95,6 +95,13 @@ const flush = () => new Promise<void>((res) => setImmediate(res))
 const listeners = (s: AbortSignal) => getEventListeners(s, 'abort').length
 const noopCbs = { onMessage: () => {}, onError: () => {} }
 
+// Compile-time check: an empty stream output uses Record<string, never>, rejecting scalar writes.
+const _checkEmptyStreamRejectsScalar: StreamServer<null>['pulse'] = async (_ctx, _req, stream) => {
+  // @ts-expect-error empty stream response must reject scalar writes
+  await stream.write(42)
+}
+void _checkEmptyStreamRejectsScalar
+
 const runInProcessTests = async (): Promise<void> => {
   console.log('==> TypeScript server streaming (in-process)')
 
@@ -448,6 +455,30 @@ const runInProcessTests = async (): Promise<void> => {
     assert.equal(listeners(req.signal) - base, 0)
   }
 
+  // 16b. A stream.signal abort listener that synchronously aborts request.signal during close()
+  // must not cause run() to enqueue or close an already-errored controller ("Invalid state").
+  for (const shouldThrow of [false, true]) {
+    const ac = new AbortController()
+    const req = post('Pulse', { count: 1 }, { signal: ac.signal })
+    const base = listeners(req.signal)
+    const svc: StreamServer<null> = {
+      ...baseService,
+      async pulse(_c, _q, stream) {
+        stream.signal.addEventListener('abort', () => ac.abort(new DOMException('listener abort', 'AbortError')))
+        if (shouldThrow) throw new Error('boom')
+      },
+    }
+    const r = (await serveStreamRpc(svc, null, req))!
+    let readErr = ''
+    try {
+      await r.text()
+    } catch (e) {
+      readErr = (e as Error).name
+    }
+    assert.equal(readErr, 'AbortError')
+    assert.equal(listeners(req.signal) - base, 0)
+  }
+
   // 17. Keep-alive pings with mocked setInterval.
   mock.timers.enable({ apis: ['setInterval'] })
   try {
@@ -606,6 +637,19 @@ const runInProcessTests = async (): Promise<void> => {
     await retried
     await flush()
     assert.equal(second?.aborted, true)
+    assert.equal(listeners(ext.signal), 0)
+  }
+  // Synchronous throw in fetch or JsonEncode must not leak the caller's abort listener.
+  {
+    const ext = new AbortController()
+    const throwingFetch: typeof fetch = () => { throw new Error('sync fetch throw') }
+    assert.throws(() => new StreamClient('http://x', throwingFetch).watch({ key: 'k', count: 1 }, { ...noopCbs, signal: ext.signal }), /sync fetch throw/)
+    assert.equal(listeners(ext.signal), 0)
+
+    const cyclic: any = { key: 'k', count: 1 }
+    cyclic.self = cyclic
+    const neverFetch: typeof fetch = async () => new Response('\n')
+    assert.throws(() => new StreamClient('http://x', neverFetch).watch(cyclic, { ...noopCbs, signal: ext.signal }), TypeError)
     assert.equal(listeners(ext.signal), 0)
   }
 
@@ -842,15 +886,24 @@ const main = async (): Promise<void> => {
         try {
           const ext = new AbortController()
           const client = new StreamClient(srvUrl, fetch)
+          let firstSettled = false
           let gotFirst!: () => void
-          const firstMsg = new Promise<void>((res) => { gotFirst = res })
+          let failFirst!: (err: Error) => void
+          const firstMsg = new Promise<void>((res, rej) => {
+            gotFirst = () => { if (!firstSettled) { firstSettled = true; res() } }
+            failFirst = (err) => { if (!firstSettled) { firstSettled = true; rej(err) } }
+          })
           const opts = {
             onMessage: () => { gotFirst() },
-            onError: () => {},
+            onError: (err: unknown) => { failFirst(new Error(`early stream error before first message: ${err}`)) },
+            onClose: () => { failFirst(new Error('stream closed before first message')) },
             signal: how === 'options.signal' ? ext.signal : undefined,
           }
           const ctl = m === 'nullList' ? client.nullList(opts) : client.pulse({ count: 1 }, opts)
-          await firstMsg
+          await Promise.race([
+            firstMsg,
+            new Promise<void>((_, rej) => setTimeout(() => rej(new Error(`first message timeout: ${m} via ${how}`)), 3000)),
+          ])
           if (how === 'abort()') ctl.abort()
           else ext.abort()
           await Promise.race([
