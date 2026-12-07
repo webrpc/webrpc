@@ -1847,10 +1847,15 @@ class _Server:
         except Exception as err:
             error = _stream_error(await self._report_async(ctx, err))
         finally:
-            if (aclose := getattr(cast(object, result), "aclose", None)) is not None:
-                await aclose()
-            elif worker is not None:
-                worker.submit(work.run, close)
+            try:
+                if (aclose := getattr(cast(object, result), "aclose", None)) is not None:
+                    await aclose()
+                elif worker is not None:
+                    closing = worker.submit(work.run, close)
+                    if error is not None:  # the error line goes out once the close is done
+                        await _asyncio.wrap_future(closing)
+            except Exception:
+                _logger.error("webrpc: %s.%s: failed to close the stream", ctx.service, ctx.method, exc_info=True)
             if worker is not None:
                 worker.shutdown(wait=False)
         if error is not None:
