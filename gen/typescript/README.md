@@ -123,10 +123,11 @@ service Users
       + GET /users/{id}
 ```
 
-The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route paths are absolute and are unaffected by `pathcase` (which applies only to default RPC paths).
+The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route paths are absolute.
 
 - Declaring any route replaces the method's default RPC path. The old `/v1/Users/GetUser` path returns 404.
 - To keep the RPC path, list it explicitly: `+ POST /Users/GetUser`. It then works as a normal REST route.
+- The schema's `pathcase` changes default RPC paths only. Routes are served as written.
 - A method can declare several routes, each with its own verb and path params.
 - The first route is canonical. The generated client always calls it.
 - Later routes are server-only aliases. The server binds each by its own verb.

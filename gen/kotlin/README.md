@@ -54,11 +54,13 @@ harness in `Tests` use Kotlin `1.8.21` on JVM `11`.
 Generated output also exposes low-level method helpers for custom flows:
 
 - schema-aware service symbols, for example `WaasWalletApi` / `WaasWalletClient`
-- `SchemaServiceApi.basePath` (honors `pathcase`)
-- `SchemaServiceApi.Method.path` (honors `pathcase`)
-- `SchemaServiceApi.Method.urlPath` (honors `pathcase`)
+- `SchemaServiceApi.basePath`
+- `SchemaServiceApi.Method.path`
+- `SchemaServiceApi.Method.urlPath`
 - `SchemaServiceApi.Method.encodeRequest(...)`
 - `SchemaServiceApi.Method.decodeResponse(...)`
+
+`basePath`, `path` and `urlPath` follow the schema's `pathcase`.
 
 ## Usage
 

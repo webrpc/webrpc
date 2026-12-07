@@ -188,7 +188,8 @@ The server answers `POST <basepath><Service>/<Method>`, and the REST routes
 of its methods (see [REST routes](#rest-routes)): mount it under that prefix,
 or as a fallback when routes leave the prefix. The prefix is the schema's
 `basepath`; rust-basics sets `/v1/`, so the snippets mount
-`/v1/Example/{*method}`.
+`/v1/Example/{*method}`. With `pathcase = camelCase` in the schema the default
+paths start with `/v1/example/`, so mount that prefix instead.
 
 ### axum
 
@@ -440,8 +441,7 @@ is `{}`.
 
 The client calls a method's first route: path params percent-encoded, the
 other fields as query params on GET and DELETE (repeated keys for lists) or
-as the JSON body. Any 2xx is success. Explicit routes are used as written
-and are unaffected by `pathcase` (which applies only to default RPC paths).
+as the JSON body. Any 2xx is success.
 
 ### Streaming
 

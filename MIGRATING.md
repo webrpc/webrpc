@@ -4,7 +4,7 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
-### Schema: service names must start with an uppercase ASCII letter (`A–Z`)
+### Service names must start with an uppercase letter
 
 **Error**
 
@@ -12,13 +12,21 @@ Breaking changes per release, newest first. Each entry starts with the error you
 schema error: service name must start with upper case: 'users'
 ```
 
-**Why**
+**Fix**
 
-Service names become type names in every target, and lowercase or `_`-prefixed names caused module-shadowing bugs.
+Rename the service, for example `service users` to `service Users`.
 
-**How to migrate**
+The default RPC path uses the service name, so the rename moves `/rpc/users/getUser` to `/rpc/Users/getUser`. To keep the old URLs, add `pathcase = camelCase` to the schema header:
 
-Rename the service to PascalCase (e.g. `service Users`). To keep existing lowercase-first RPC URLs such as `/rpc/users/getUser`, add `pathcase = camelCase` to the schema header.
+```ridl
+basepath = /rpc
+pathcase = camelCase
+
+service Users
+  - GetUser(GetUserRequest) => (GetUserResponse)
+```
+
+`pathcase` lowers the first letter of the service and method names in default RPC paths, so `Users.GetUser` and `Users.getUser` are both served at `/rpc/users/getUser`. REST routes and generated names do not change. The values are `literal` (default), `camelCase` and `PascalCase`.
 
 ## v0.52.0
 

@@ -89,7 +89,7 @@ server answers `400 WebrpcBadRequest` and the client raises
   generator fails when the schema uses them.
 - REST routes (`+ GET /path`) are not supported yet. With `-client` or
   `-server` the generator fails on a routed method, since the generated code
-  would only call and serve `POST <basepath><Service>/<Method>` (with `pathcase` applied), which a
+  would only call and serve `POST <basepath><Service>/<Method>`, which a
   routed method doesn't answer on. Generating the types only still works.
 - Timestamps keep microsecond precision: the nanoseconds of a Go timestamp are
   truncated on decode.
