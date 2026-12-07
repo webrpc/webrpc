@@ -601,6 +601,48 @@ class InProcessTest(unittest.TestCase):
         self.assertEqual([b"\n", b'{"n":1,"at":"2026-01-01T00:00:00Z"}\n'], asyncio.run(main()))
         self.assertTrue(items.closed)
 
+    def test_asgi_async_generator_starts_no_thread(self):
+        """An async generator method is called and pulled on the loop: the stream starts no worker thread."""
+        started = []
+
+        class Service:
+            async def countdown(self, ctx, from_):
+                started.extend(set(threading.enumerate()) - before)
+                yield 1, BASE_TIME
+
+        async def main():
+            server = api.StreamServer(Service(), stream_keep_alive=None)
+            return await chunks_async(await server.handle_async(request("Countdown", b'{"from":1}')))
+
+        before = set(threading.enumerate())
+        self.assertEqual([b"\n", b'{"n":1,"at":"2026-01-01T00:00:00Z"}\n'], asyncio.run(main()))
+        self.assertEqual([], started)
+
+    def test_asgi_iterator_is_closed_before_the_error_line(self):
+        """An item that fails to encode ends the stream: the generator is
+        closed, its finally done, before the error line goes out, so a client
+        that leaves on reading it cannot cut the cleanup short."""
+        cleaned = []
+
+        class Service:
+            async def countdown(self, ctx, from_):
+                try:
+                    yield object(), BASE_TIME
+                finally:
+                    await asyncio.sleep(0.05)
+                    cleaned.append(True)
+
+        async def main():
+            server = api.StreamServer(Service(), stream_keep_alive=None)
+            response = await server.handle_async(request("Countdown", b'{"from":1}'))
+            self.assertEqual(b"\n", await anext(response.stream))
+            self.assertIn(b"webrpcError", await anext(response.stream))
+            self.assertEqual([True], cleaned)
+            await response.stream.aclose()
+
+        with self.assertLogs("stream_gen", "ERROR"):
+            asyncio.run(main())
+
     def test_asgi_missing_method_is_a_panic_line(self):
         """A service without the stream method: a WebrpcServerPanic line, not an exception."""
 
