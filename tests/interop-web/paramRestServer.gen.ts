@@ -625,6 +625,9 @@ const validateType = (value: any, type: string): boolean => {
     return Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
   }
   if (JS_TYPES.indexOf(type) > -1) {
+    if (type === "object") {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
     return typeof value === type;
   }
   const validator = TYPE_VALIDATORS[type];

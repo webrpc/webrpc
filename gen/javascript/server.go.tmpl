@@ -51,14 +51,14 @@ import express from 'express'
                                         throw new WebRPCError("Missing Argument `{{ $input.Name }}`")
                                     }
 
-                                    if (typeof req.body["{{$input.Name}}"] !== "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}") {
+                                    if (req.body["{{$input.Name}}"] === null || typeof req.body["{{$input.Name}}"] !== "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}"{{if isMapType $input.Type}} || Array.isArray(req.body["{{$input.Name}}"]){{end}}) {
                                         throw new WebRPCError("Invalid arg: {{ $input.Name }}, got type " + typeof req.body["{{ $input.Name }}"] + " expected " + "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}", 400);
                                     }
                                 {{- else }}
                                     if ("{{ $input.Name }}" in req.body) {
                                         if (req.body["{{$input.Name}}"] == null) {
                                             delete req.body["{{$input.Name}}"]
-                                        } else if (typeof req.body["{{$input.Name}}"] !== "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}") {
+                                        } else if (typeof req.body["{{$input.Name}}"] !== "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}"{{if isMapType $input.Type}} || Array.isArray(req.body["{{$input.Name}}"]){{end}}) {
                                             throw new WebRPCError("Invalid arg: {{ $input.Name }}, got type " + typeof req.body["{{ $input.Name }}"] + " expected " + "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}", 400);
                                         }
                                     }

@@ -60,7 +60,7 @@ import express from 'express'
                                         throw new WebRPCError("Missing Argument `id`")
                                     }
 
-                                    if (typeof req.body["id"] !== "number") {
+                                    if (req.body["id"] === null || typeof req.body["id"] !== "number") {
                                         throw new WebRPCError("Invalid arg: id, got type " + typeof req.body["id"] + " expected " + "number", 400);
                                     }
                             

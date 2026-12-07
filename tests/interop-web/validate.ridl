@@ -6,7 +6,8 @@ basepath = /rpc
 
 service Validate
   - Check(CheckRequest) => (CheckResponse)
-  - Optional(req: string, opt?: string, item?: Item) => (hasOpt: bool, hasItem: bool, hasNote: bool)
+  - Optional(req: string, opt?: string, item?: Item, aliased?: ItemAlias) => (hasOpt: bool, hasItem: bool, hasNote: bool)
+  - WithMap(meta: map<string,string>) => (ok: bool)
 
 enum Empty: uint32
 
@@ -23,6 +24,8 @@ enum Tier: string
 struct Item
   - id: uint64
   - note?: string
+
+type ItemAlias: Item
 
 struct CheckRequest
   - kinds: []Kind

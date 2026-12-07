@@ -11,18 +11,23 @@ import { ValidateServer, serveValidateRpc } from './validate.gen'
 
 const service: ValidateServer<null> = {
   check: async () => ({ ok: true }),
-  optional: async (_ctx, { opt, item }) => {
+  optional: async (_ctx, { opt, item, aliased }) => {
     assert.notEqual(opt, null, 'optional arg null must be normalized to undefined')
     assert.notEqual(item, null, 'optional struct arg null must be normalized to undefined')
+    assert.notEqual(aliased, null, 'optional aliased struct arg null must be normalized to undefined')
     if (item !== undefined) {
       assert.notEqual(item.note, null, 'optional struct field null must be normalized to undefined')
+    }
+    if (aliased !== undefined) {
+      assert.notEqual(aliased.note, null, 'optional aliased struct field null must be normalized to undefined')
     }
     return {
       hasOpt: opt !== undefined,
       hasItem: item !== undefined,
-      hasNote: item?.note !== undefined,
+      hasNote: item?.note !== undefined || aliased?.note !== undefined,
     }
   },
+  withMap: async () => ({ ok: true }),
 }
 
 const post = async (method: string, body: object): Promise<Response> => {
@@ -56,6 +61,8 @@ const main = async () => {
     'string enum by field name, not its value': { ...valid, tiers: ['Pro'] },
     'number in a nested string array': { ...valid, matrix: [['a', 1]] },
     'string in an array of maps': { ...valid, maps: ['a'] },
+    'null in an array of maps': { ...valid, maps: [null] },
+    'array in an array of maps': { ...valid, maps: [[]] },
     'invalid struct in an array': { ...valid, items: [{ id: 'one' }] },
     'null required struct field': { ...valid, items: [{ id: null }] },
     'null struct element in required array': { ...valid, items: [null] },
@@ -65,12 +72,12 @@ const main = async () => {
     assert.equal(await check(body), 400, name)
   }
 
-  // Optional args: absent, null, and populated.
+  // Optional args: absent, null, aliased struct with null field, and populated.
   const optAbsent = await post('Optional', { req: 'hi' })
   assert.equal(optAbsent.status, 200, 'absent optional args')
   assert.deepEqual(await optAbsent.json(), { hasOpt: false, hasItem: false, hasNote: false })
 
-  const optNull = await post('Optional', { req: 'hi', opt: null, item: null })
+  const optNull = await post('Optional', { req: 'hi', opt: null, item: null, aliased: null })
   assert.equal(optNull.status, 200, 'explicit null optional args')
   assert.deepEqual(await optNull.json(), { hasOpt: false, hasItem: false, hasNote: false })
 
@@ -78,18 +85,29 @@ const main = async () => {
   assert.equal(optFieldNull.status, 200, 'explicit null optional struct field')
   assert.deepEqual(await optFieldNull.json(), { hasOpt: false, hasItem: true, hasNote: false })
 
+  const optAliasedNull = await post('Optional', { req: 'hi', aliased: { id: 7, note: null } })
+  assert.equal(optAliasedNull.status, 200, 'explicit null optional field inside aliased struct')
+  assert.deepEqual(await optAliasedNull.json(), { hasOpt: false, hasItem: false, hasNote: false })
+
   const optPopulated = await post('Optional', { req: 'hi', opt: 'v', item: { id: 7, note: 'n' } })
   assert.equal(optPopulated.status, 200, 'populated optional args')
   assert.deepEqual(await optPopulated.json(), { hasOpt: true, hasItem: true, hasNote: true })
 
-  // Required args and wrong types on optional args still fail with 400.
+  // Required args, aliased struct validation, and wrong types on optional args still fail with 400.
   assert.equal((await post('Optional', {})).status, 400, 'missing required arg')
   assert.equal((await post('Optional', { req: null })).status, 400, 'null required arg')
   assert.equal((await post('Optional', { req: 'hi', opt: 123 })).status, 400, 'wrong type optional arg')
   assert.equal((await post('Optional', { req: 'hi', item: 'bad' })).status, 400, 'wrong type optional struct arg')
   assert.equal((await post('Optional', { req: 'hi', item: { id: 7, note: 123 } })).status, 400, 'wrong type optional struct field')
+  assert.equal((await post('Optional', { req: 'hi', aliased: { id: 'bad' } })).status, 400, 'invalid field inside aliased struct')
+  assert.equal((await post('Optional', { req: 'hi', aliased: { id: 7, note: 123 } })).status, 400, 'wrong type optional field inside aliased struct')
 
-  // Go client -> TypeScript server RPC with optional args set to nil.
+  // Required map arg rejects null and arrays.
+  assert.equal((await post('WithMap', { meta: { a: 'b' } })).status, 200, 'valid required map arg')
+  assert.equal((await post('WithMap', { meta: null })).status, 400, 'null required map arg')
+  assert.equal((await post('WithMap', { meta: [] })).status, 400, 'array for required map arg')
+
+  // Go client -> TypeScript server RPC with optional args (nil and explicit null).
   const tsServer = http.createServer(async (req, res) => {
     const headers = new Headers()
     for (const [k, v] of Object.entries(req.headers)) {
@@ -127,7 +145,7 @@ const main = async () => {
     tsServer.close()
   }
 
-  // JavaScript server: optional args absent or null are accepted and normalized.
+  // JavaScript server: optional args absent/null accepted & normalized; required map rejects null/array.
   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
   // @ts-ignore generated JS module has no .d.ts
   const { createValidateApp } = await import('./validate.gen.mjs')
@@ -137,13 +155,14 @@ const main = async () => {
       assert.notEqual(item, null, 'JS server optional struct arg null must be normalized to undefined')
       return { hasOpt: opt !== undefined, hasItem: item !== undefined, hasNote: item?.note !== undefined }
     },
+    WithMap: async () => ({ ok: true }),
   })
   const jsServer = jsApp.listen(0, '127.0.0.1')
   await once(jsServer, 'listening')
   const jsAddr = jsServer.address() as import('node:net').AddressInfo
   try {
-    const jsUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/Optional`
     const json = { 'Content-Type': 'application/json' }
+    const jsUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/Optional`
     const jsNull = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: 'hi', opt: null, item: null }) })
     assert.equal(jsNull.status, 200, 'JS server accepts null optional args')
     assert.deepEqual(await jsNull.json(), { hasOpt: false, hasItem: false, hasNote: false })
@@ -157,6 +176,11 @@ const main = async () => {
 
     const jsReqNull = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: null }) })
     assert.equal(jsReqNull.status, 400, 'JS server rejects null on required arg')
+
+    const jsMapUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/WithMap`
+    assert.equal((await fetch(jsMapUrl, { method: 'POST', headers: json, body: JSON.stringify({ meta: { a: 'b' } }) })).status, 200, 'JS server accepts valid required map arg')
+    assert.equal((await fetch(jsMapUrl, { method: 'POST', headers: json, body: JSON.stringify({ meta: null }) })).status, 400, 'JS server rejects null required map arg')
+    assert.equal((await fetch(jsMapUrl, { method: 'POST', headers: json, body: JSON.stringify({ meta: [] }) })).status, 400, 'JS server rejects array required map arg')
   } finally {
     jsServer.close()
   }
