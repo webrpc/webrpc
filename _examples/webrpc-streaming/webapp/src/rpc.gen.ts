@@ -95,19 +95,26 @@ export class Chat implements ChatClient {
     const abortController = new AbortController()
     const abortSignal = abortController.signal
 
-    if (options.signal) {
-      abortSignal.addEventListener("abort", () => abortController.abort(options.signal?.reason), {
-        signal: options.signal,
-      })
+    const _fetch = (): Promise<void> => {
+      // The caller's signal aborts the call while a request is open.
+      const forward = () => abortController.abort(options.signal?.reason)
+      if (options.signal?.aborted) forward()
+      options.signal?.addEventListener("abort", forward, { once: true })
+      let reqPromise: Promise<Response>
+      try {
+        reqPromise = this.fetch(this.url('SubscribeMessages'),
+          createHttpRequest(JsonEncode(req), options.headers, abortSignal)
+        )
+      } catch (error) {
+        options.signal?.removeEventListener("abort", forward)
+        throw error
+      }
+      return reqPromise.then(async (res) => {
+        await sseResponse(res, options, _fetch)
+      }, (error) => {
+        options.onError(error, _fetch)
+      }).finally(() => options.signal?.removeEventListener("abort", forward))
     }
-
-    const _fetch = () => this.fetch(this.url('SubscribeMessages'),
-      createHttpRequest(JsonEncode(req), options.headers, abortSignal)
-    ).then(async (res) => {
-      await sseResponse(res, options, _fetch)
-    }, (error) => {
-      options.onError(error, _fetch)
-    })
 
     const resp = _fetch()
     return {

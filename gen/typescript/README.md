@@ -154,7 +154,37 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - A missing required query param returns 400, e.g. `missing query param 'limit'`.
 - Integer params are range-checked per type. `int8` value `300` returns 400.
 - 64-bit integer params must be safe integers (`Number.isSafeInteger`). Larger values return 400.
+- `bigint` params are an optional `-` and decimal digits, of any size. `0x1f`, `1e3`, `+5`, `1_000` and whitespace return 400.
 - The JavaScript, Kotlin, Dart, Swift and OpenAPI targets exit with an error on routed methods.
+
+## Streaming
+
+A method with `=> stream (...)` in RIDL generates a server method that takes a typed `WebrpcStreamWriter<T>` as its third argument and returns `Promise<void>`:
+
+```ts
+const service: PetStoreServer<Ctx> = {
+  async watchPets(ctx, req, stream) {
+    for await (const event of pets.subscribe({ signal: stream.signal })) {
+      await stream.write(event)
+    }
+  },
+}
+```
+
+- `await stream.write(message)` sends one message as a line of NDJSON (`application/x-ndjson`) and resolves once the response body has taken it. Always `await` each write: calling `write` while another write is waiting rejects.
+- Returning from the method ends the stream cleanly. Throwing a `WebrpcError` (including schema errors) sends that error as the final line; throwing any other error sends `WebrpcEndpoint` with the error message as its cause.
+- `stream.signal` is an `AbortSignal` that aborts when the client disconnects or when the method settles. After the stream closes, `write` rejects with `WebrpcStreamFinishedError`.
+- Keep-alive pings (`\n`) are sent every `DefaultStreamKeepAliveInterval` (10,000 ms) while the method runs. Override or disable this via the optional fourth argument of `serve<Service>Rpc`:
+
+```ts
+await servePetStoreRpc(service, ctx, request, { streamKeepAliveInterval: 5_000 }) // 0 or unset = 10 s; negative = off
+```
+
+  Generated TypeScript clients assume pings at least every ~10 s (11 s idle timeout); only raise or disable `streamKeepAliveInterval` when clients do not enforce that limit (for example, Go or Rust clients, or a custom client).
+
+- Host notes:
+  - On `node:http`, write `response.body` with `pipeline(Readable.fromWeb(response.body), res)` (not `.pipe(res)`), so a client disconnect cancels the web stream and aborts `stream.signal`.
+  - Disable response buffering or compression middleware on streaming endpoints, as buffering delays individual NDJSON lines.
 
 ## Usage
 

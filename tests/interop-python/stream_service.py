@@ -1,5 +1,5 @@
-"""The Stream service of ../interop-rust/stream.ridl, a port of the Go
-fixture's (../interop-rust/go/stream/main.go), sync and async, for the
+"""The Stream service of ../schema/stream.ridl, a port of the Go
+fixture's (../stream/stream.go), sync and async, for the
 stream interop and in-process tests; and the items each method sends."""
 import importlib.util
 import pathlib

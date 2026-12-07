@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"slices"
 	"strings"
@@ -178,6 +179,40 @@ func RunRESTTests(ctx context.Context, serverURL string, skip ...string) error {
 			if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"name":"carol"`) {
 				errs = append(errs, fmt.Errorf("QUERY /rpc/items/find: got %d %s", resp.StatusCode, body))
 			}
+		}
+	}
+
+	// GET /rpc/items/big/{id}?n=... — bigint path and query params past 64
+	// bits, and negative ones, round-trip as decimal text.
+	maxU256, _ := new(big.Int).SetString("115792089237316195423570985008687907853269984665640564039457584007913129639935", 10)
+	for _, pair := range [][2]*big.Int{{maxU256, big.NewInt(-42)}, {big.NewInt(-7), maxU256}} {
+		id, n, err := api.EchoBigInt(ctx, BigInt(*pair[0]), BigInt(*pair[1]))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("EchoBigInt(%v, %v): %w", pair[0], pair[1], err))
+		} else if id.String() != pair[0].String() || n.String() != pair[1].String() {
+			errs = append(errs, fmt.Errorf("EchoBigInt(%v, %v): got (%v, %v)", pair[0], pair[1], id.String(), n.String()))
+		}
+	}
+
+	// A bigint param is an optional '-' and decimal digits; anything else is a 400.
+	for _, path := range []string{
+		"/rpc/items/big/0x1f?n=1",
+		"/rpc/items/big/%2B5?n=1",
+		"/rpc/items/big/1?n=1e3",
+		"/rpc/items/big/1?n=%2B5",
+		"/rpc/items/big/1?n=1_000",
+		"/rpc/items/big/1?n=%205",
+		"/rpc/items/big/1?n=",
+	} {
+		resp, err := http.Get(serverURL + path)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("GET %s: %w", path, err))
+			continue
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), "is not a valid bigint") {
+			errs = append(errs, fmt.Errorf("GET %s: expected 400 invalid bigint, got %d %s", path, resp.StatusCode, body))
 		}
 	}
 

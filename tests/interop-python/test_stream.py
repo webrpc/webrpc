@@ -1,4 +1,4 @@
-"""Output streams (../interop-rust/stream.ridl): the generated clients and
+"""Output streams (../schema/stream.ridl): the generated clients and
 servers in process, and against the Go fixture (../interop-rust/go/stream).
 
 Usage:

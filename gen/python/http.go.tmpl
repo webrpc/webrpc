@@ -113,7 +113,7 @@ _Param({{template "pyStr" $p.Name}}, {{template "paramKind" $p}}
 {{- /* A param's kind: a core scalar type's name, "bytes" for []uint8, or the enum class. */ -}}
 {{- if and .Repeated (in .TypeExpr "uint8" "byte") -}}
 "bytes"
-{{- else if in .TypeExpr "bool" "string" "timestamp" "float32" "float64" "int" "int8" "int16" "int32" "int64" "uint" "uint8" "uint16" "uint32" "uint64" "byte" -}}
+{{- else if in .TypeExpr "bool" "string" "timestamp" "bigint" "float32" "float64" "int" "int8" "int16" "int32" "int64" "uint" "uint8" "uint16" "uint32" "uint64" "byte" -}}
 {{template "pyStr" .TypeExpr}}
 {{- else -}}
 {{.TypeExpr}}

@@ -4,7 +4,7 @@
 # against the Go reference implementation (webrpc-test): the generated client
 # against the Go server, and the Go client against the generated WSGI server,
 # for the RPC (TestApi, with its file methods) and the REST (TestApiRest)
-# suites; and the output streams of ../interop-rust/stream.ridl and the file
+# suites; and the output streams of ../schema/stream.ridl and the file
 # methods of ../interop-rust/files.ridl against their Go fixtures, both ways.
 # Requires go and Python 3.13+; the static checks need the tools of
 # requirements-dev.txt (see `make venv`). Set $PYTHON to pick the interpreter.
@@ -79,9 +79,9 @@ gen -schema=example.ridl -out="$STATIC/example_types.py" >/dev/null
 gen -schema=../schema/test.ridl -out="$STATIC/test_types.py" >/dev/null
 gen -schema=wire.ridl -out="$STATIC/wire_types.py" >/dev/null
 gen -schema=../interop-rust/wire.ridl -out="$STATIC/go_wire_types.py" >/dev/null
-gen -schema=../interop-rust/stream.ridl -out="$STATIC/stream_types.py" >/dev/null
+gen -schema=../schema/stream.ridl -out="$STATIC/stream_types.py" >/dev/null
 gen -schema=../interop-rust/files.ridl -out="$STATIC/files_types.py" >/dev/null
-for schema in example ../schema/test wire rest-empty ../interop-rust/client-rest ../interop-rust/server-rest ../interop-rust/stream ../interop-rust/files ../interop-rust/server-files; do
+for schema in example ../schema/test wire rest-empty ../interop-rust/client-rest ../interop-rust/server-rest ../schema/stream ../interop-rust/files ../interop-rust/server-files; do
     name=$(basename $schema | tr - _)
     gen -schema=$schema.ridl -client -server -out="$STATIC/${name}_full.py" >/dev/null
     gen -schema=$schema.ridl -client -out="$STATIC/${name}_client.py" >/dev/null

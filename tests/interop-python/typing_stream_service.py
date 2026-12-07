@@ -1,7 +1,7 @@
 """Typing fixture for the static checks in test.sh: implements the Stream and
 AsyncStream protocols with generators and async generators, and reads the
 streams of StreamClient and AsyncStreamClient, against the module generated
-from ../interop-rust/stream.ridl with -client and -server."""
+from ../schema/stream.ridl with -client and -server."""
 
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime

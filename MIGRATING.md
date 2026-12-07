@@ -2,6 +2,69 @@
 
 Breaking changes per release, newest first. Each entry starts with the error you see after regenerating with the new `webrpc-gen`, so you can search this page for it.
 
+## v0.58.0
+
+### TypeScript server: streaming methods take a `WebrpcStreamWriter`
+
+**Error**
+
+```
+error TS2322: Type '(_ctx: null, req: WatchRequest) => Promise<WatchResponse>' is not assignable to type '(ctx: null, req: WatchRequest, stream: WebrpcStreamWriter<WatchResponse>) => Promise<void>'.
+  Type 'Promise<WatchResponse>' is not assignable to type 'Promise<void>'.
+```
+
+**Fix**
+
+Previously, the TypeScript server generated a unary signature for `=> stream (...)` methods, which no stream client could read. Update streaming method implementations to write messages through the third `stream` argument and return `Promise<void>`:
+
+```ts
+// Before: one JSON response, which no stream client could read.
+async watch(ctx, req) { return { key: req.key, seq: 1 } }
+
+// After
+async watch(ctx, req, stream) { await stream.write({ key: req.key, seq: 1 }) }
+```
+
+In addition, a schema with a stream output (or a succinct stream output struct field) whose wire name is `webrpcError` no longer generates for TypeScript: `webrpcError` is reserved for stream error frames, and the client previously read every message carrying it as an error. Rename the output or its `+ json` meta.
+
+### Python, Rust and Kotlin: acronyms in snake_case names
+
+**Error**
+
+```
+AttributeError: 'ExampleClient' object has no attribute 'get_https_tatus_v2'
+```
+
+```
+error[E0407]: method `get_https_tatus_v2` is not a member of trait `Example`
+```
+
+`Example` stands for your service. Other errors are possible, depending on which names your code uses.
+
+**Why**
+
+The `snakeCase` template function split a run of capitals after its last letter, so `HTTPStatusV2` became `https_tatus_v2`. A run of capitals is now one word, except its last letter when a lowercase letter follows, so `HTTPStatusV2` becomes `http_status_v2`. Only names with an acronym before a lowercase letter change. `userID` and `V2` don't.
+
+**Fix**
+
+If generation reports a collision, first rename one of the schema declarations. For example, Python and Rust now generate `http_status` for both `HTTPStatus` and `http_status`. To keep the existing JSON wire key when renaming a field, set its `json` metadata:
+
+```ridl
+struct Result
+  - responseStatus: uint32
+    + json = HTTPStatus
+  - http_status: uint32
+```
+
+Regenerate, then rename what your code uses:
+
+- Python: field attributes, method names and argument names, such as `get_https_tatus_v2(httpc_ode=...)` to `get_http_status_v2(http_code=...)`.
+- Rust: struct fields, service trait and client method names, argument names, and `WebrpcError` constants, such as `INVALID_HTTPR_EQUEST` to `INVALID_HTTP_REQUEST`.
+- Kotlin: error enum constants, such as `INVALID_HTTPR_EQUEST` to `INVALID_HTTP_REQUEST`.
+- External generators that use `snakeCase` change the same way.
+
+For an unchanged schema, JSON keys, RPC paths, REST routes, and error names and codes stay the same.
+
 ## v0.57.0
 
 ### Service names must start with an ASCII A-Z letter

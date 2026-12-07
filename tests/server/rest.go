@@ -196,3 +196,7 @@ func (s *TestRESTServer) LookupItem(ctx context.Context, id uint64) (*Item, erro
 func (s *TestRESTServer) FindItems(ctx context.Context, q string) ([]*Item, error) {
 	return s.QueryItems(ctx, q)
 }
+
+func (s *TestRESTServer) EchoBigInt(ctx context.Context, id BigInt, n BigInt) (BigInt, BigInt, error) {
+	return id, n, nil
+}

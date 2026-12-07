@@ -1,0 +1,194 @@
+package gen
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/webrpc/webrpc/schema"
+)
+
+func parseTypeScriptTestSchema(t *testing.T, src string) *schema.WebRPCSchema {
+	t.Helper()
+	if strings.HasPrefix(strings.TrimSpace(src), "{") {
+		s, err := schema.ParseSchemaJSON([]byte(src))
+		require.NoError(t, err)
+		return s
+	}
+	return parseCSharpTestSchema(t, src)
+}
+
+func TestTypeScriptStreamGenerationErrors(t *testing.T) {
+	if rawOpts := os.Getenv("WEBRPC_TEST_TS_OPTS"); rawOpts != "" {
+		var opts map[string]any
+		if err := json.Unmarshal([]byte(rawOpts), &opts); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Generate(parseTypeScriptTestSchema(t, os.Getenv("WEBRPC_TEST_TS_SCHEMA")), "typescript", &Config{
+			TemplateOptions: opts,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	dr2JSON, err := os.ReadFile("../tests/interop-rust/dr2-stream-shapes.json")
+	require.NoError(t, err)
+
+	base := `
+webrpc = v1
+name = ts-test
+version = v1.0.0
+basepath = /rpc
+
+service Items
+`
+	cases := []struct {
+		name   string
+		schema string
+		want   string
+	}{
+		{
+			name:   "named stream output webrpcError",
+			schema: base + "  - Watch() => stream (webrpcError: string)\n",
+			want:   `typescript generator error: the stream output webrpcError of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
+		},
+		{
+			name:   "succinct stream output struct field json webrpcError",
+			schema: base + "  - Watch(WatchRequest) => stream (WatchEvent)\n\nstruct WatchRequest\n  - id: uint64\n\nstruct WatchEvent\n  - failure: string\n    + json = webrpcError\n",
+			want:   `typescript generator error: the field WatchEvent.failure of the stream output of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
+		},
+		{
+			name:   "succinct stream output struct field named webrpcError",
+			schema: base + "  - Watch(WatchRequest) => stream (WatchEvent)\n\nstruct WatchRequest\n  - id: uint64\n\nstruct WatchEvent\n  - webrpcError: string\n",
+			want:   `typescript generator error: the field WatchEvent.webrpcError of the stream output of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
+		},
+		{
+			name:   "dr2-stream-shapes succinct non-struct",
+			schema: string(dr2JSON),
+			want:   `typescript generator error: the succinct stream method Dr2Stream.ScalarStream must have one struct input and one struct output`,
+		},
+		{
+			name:   "succinct stream output map",
+			schema: `{"webrpc":"v1","name":"s","version":"v1.0.0","basepath":"/rpc","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"m","type":"map<string,any>"}]}]}]}`,
+			want:   `typescript generator error: the succinct stream method S.Watch must have one struct input and one struct output`,
+		},
+		{
+			name:   "succinct stream output any",
+			schema: `{"webrpc":"v1","name":"s","version":"v1.0.0","basepath":"/rpc","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"any"}]}]}]}`,
+			want:   `typescript generator error: the succinct stream method S.Watch must have one struct input and one struct output`,
+		},
+	}
+
+	for _, tc := range cases {
+		for _, mode := range []string{"client", "server"} {
+			t.Run(tc.name+"/"+mode, func(t *testing.T) {
+				opts, err := json.Marshal(map[string]any{mode: ""})
+				require.NoError(t, err)
+
+				cmd := exec.Command(os.Args[0], "-test.run=^TestTypeScriptStreamGenerationErrors$")
+				cmd.Env = append(os.Environ(), "WEBRPC_TEST_TS_OPTS="+string(opts), "WEBRPC_TEST_TS_SCHEMA="+tc.schema)
+				out, err := cmd.CombinedOutput()
+
+				exitErr, ok := err.(*exec.ExitError)
+				if !ok || exitErr.ExitCode() != 1 {
+					t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
+				}
+				assert.Contains(t, string(out), tc.want)
+			})
+		}
+	}
+}
+
+func TestTypeScriptServerStreamingHelpers(t *testing.T) {
+	t.Run("all-streaming schema omits unary helpers", func(t *testing.T) {
+		s := parseTypeScriptTestSchema(t, `
+webrpc = v1
+name = stream-only
+version = v1.0.0
+basepath = /rpc
+
+service Events
+  - Watch(topic: string) => stream (msg: string)
+`)
+		out, err := Generate(s, "typescript", &Config{
+			TemplateOptions: map[string]interface{}{"server": ""},
+		})
+		require.NoError(t, err)
+		assert.Contains(t, out.Code, "export interface WebrpcStreamWriter<T>")
+		assert.Contains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.NotContains(t, out.Code, "const webrpcJsonResponse")
+		assert.NotContains(t, out.Code, "const webrpcSuccessResponse")
+		assert.NotContains(t, out.Code, "const webrpcTaggedStatus")
+		assert.NotContains(t, out.Code, "status = 200")
+	})
+
+	t.Run("mixed schema emits both unary and streaming helpers", func(t *testing.T) {
+		s := parseTypeScriptTestSchema(t, `
+webrpc = v1
+name = mixed
+version = v1.0.0
+basepath = /rpc
+
+service Events
+  - Ping() => (ok: bool)
+  - Watch(topic: string) => stream (msg: string)
+`)
+		out, err := Generate(s, "typescript", &Config{
+			TemplateOptions: map[string]interface{}{"server": ""},
+		})
+		require.NoError(t, err)
+		assert.Contains(t, out.Code, "export interface WebrpcStreamWriter<T>")
+		assert.Contains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.Contains(t, out.Code, "const webrpcJsonResponse")
+		assert.Contains(t, out.Code, "const webrpcSuccessResponse")
+		assert.Contains(t, out.Code, "const webrpcTaggedStatus")
+	})
+
+	t.Run("unary-only schema omits streaming helpers and options", func(t *testing.T) {
+		s := parseTypeScriptTestSchema(t, `
+webrpc = v1
+name = unary-only
+version = v1.0.0
+basepath = /rpc
+
+service Events
+  - Ping() => (ok: bool)
+`)
+		out, err := Generate(s, "typescript", &Config{
+			TemplateOptions: map[string]interface{}{"server": ""},
+		})
+		require.NoError(t, err)
+		assert.NotContains(t, out.Code, "WebrpcStreamWriter")
+		assert.NotContains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.Contains(t, out.Code, "const webrpcJsonResponse")
+		assert.Contains(t, out.Code, "const webrpcSuccessResponse")
+		assert.Contains(t, out.Code, "const webrpcTaggedStatus")
+	})
+
+	t.Run("zero-output stream uses generated response type and does not shadow Record", func(t *testing.T) {
+		s := parseTypeScriptTestSchema(t, `
+webrpc = v1
+name = record-shadow
+version = v1.0.0
+basepath = /rpc
+
+struct Record
+  - id: string
+
+service Events
+  - Pulse() => stream ()
+`)
+		out, err := Generate(s, "typescript", &Config{
+			TemplateOptions: map[string]interface{}{"server": ""},
+		})
+		require.NoError(t, err)
+		assert.Contains(t, out.Code, "pulse(ctx: Context, req: PulseRequest, stream: WebrpcStreamWriter<PulseResponse>): Promise<void>")
+		assert.NotContains(t, out.Code, "Record<string, never>")
+	})
+}

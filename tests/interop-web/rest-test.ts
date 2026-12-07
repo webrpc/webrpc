@@ -127,6 +127,10 @@ const createRestService = (): TestApiRestServer => {
       return { items: [...items.values()].filter((item) => item.name.includes(q)) }
     },
 
+    async echoBigInt(_ctx, { id, n }) {
+      return { id, n }
+    },
+
     async resetItems() {
       items.clear()
       return {}
@@ -321,6 +325,19 @@ const restSuite = async (addr: string, server: 'typescript' | 'go') => {
   assert.equal(foundQuery.status, 200, 'QUERY alias must work')
   assert.deepEqual((await foundQuery.json()).items, foundGet, 'GET and QUERY must agree')
   assert.equal(foundGet.length, 1, 'findItems count mismatch')
+
+  // bigint path and query params past 64 bits, and negative ones, round-trip as decimal text.
+  const maxU256 = 2n ** 256n - 1n
+  for (const [id, n] of [[maxU256, -42n], [-7n, maxU256]] as const) {
+    assert.deepEqual(await api.echoBigInt({ id, n }), { id, n }, `echoBigInt(${id}, ${n}) mismatch`)
+  }
+
+  // A bigint param is an optional '-' and decimal digits; anything else is a 400.
+  for (const path of ['0x1f?n=1', '%2B5?n=1', '1?n=1e3', '1?n=%2B5', '1?n=1_000', '1?n=%205', '1?n=']) {
+    const res = await fetch(`${addr}/rpc/items/big/${path}`)
+    assert.equal(res.status, 400, `GET /rpc/items/big/${path} must be a 400`)
+    assert.match((await res.json()).cause, /is not a valid bigint/, `GET /rpc/items/big/${path} cause`)
+  }
 
   // A method without a route keeps the default webrpc dispatch.
   const { item: rpcItem } = await api.rpcMethod({ id: 7 })

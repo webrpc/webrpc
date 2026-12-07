@@ -2598,6 +2598,15 @@ fn webrpc_rest_time(raw: &str) -> ::std::option::Option<::chrono::DateTime<::chr
     ::std::option::Option::Some(local.checked_sub_signed(::chrono::TimeDelta::try_seconds(offset)?)?.and_utc())
 }
 
+// A bigint param is an optional "-" and decimal digits; BigInt's FromStr
+// would also take a leading "+".
+fn webrpc_rest_bigint(raw: &str) -> ::std::option::Option<BigInt> {
+    if raw.starts_with('+') {
+        return ::std::option::Option::None;
+    }
+    raw.parse().ok()
+}
+
 // Parses an enum param as the JSON string of the same text.
 fn webrpc_rest_text<T: ::serde::de::DeserializeOwned>(raw: &str) -> ::std::option::Option<T> {
     ::serde_json::from_value(::serde_json::Value::String(::std::string::String::from(raw))).ok()

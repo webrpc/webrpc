@@ -14,6 +14,27 @@ service RestOverrides
   - Scale(factor: float32) => (value: float32)
       + GET /scale/{factor}
       + GET /scale/{factor}/half
+  - BigIntOverride(BigIntOverrideRequest) => (BigIntOverrideResponse)
+      + GET /big/{id}
+  - BigIntValue(BigIntValueRequest) => (BigIntOverrideResponse)
+      + GET /big-value/{id}
+
+struct BigIntOverrideRequest
+  - id: bigint
+    + go.field.type = string
+  - n?: bigint
+    + go.field.type = string
+
+struct BigIntOverrideResponse
+  - echo: string
+
+struct BigIntValueRequest
+  - id: bigint
+    + go.field.type = BigInt
+  - n?: bigint
+    + go.field.type = *BigInt
+  - values: []bigint
+    + go.field.type = []BigInt
 
 struct SearchRequest
   - label: string

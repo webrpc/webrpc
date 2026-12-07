@@ -163,24 +163,33 @@ func SchemaBigIntFieldsByType(s *WebRPCSchema, optCompatMode ...bool) map[string
 			if f.Type == nil {
 				continue
 			}
+			// Match the JSON wire / TypeScript property name (meta "json", stripping ",omitempty").
+			name := f.Name
+			for _, meta := range f.Meta {
+				if v, ok := meta["json"].(string); ok {
+					if v = strings.SplitN(v, ",", 2)[0]; v != "" && v != "-" {
+						name = v
+					}
+				}
+			}
 			// scalar bigint
 			if strings.EqualFold(f.Type.Expr, "bigint") {
-				list = append(list, string(f.Name))
+				list = append(list, name)
 				continue
 			}
 			// list of bigint
 			if f.Type.Type == T_List && f.Type.List != nil && strings.EqualFold(f.Type.List.Elem.Expr, "bigint") {
-				list = append(list, string(f.Name)+"[]")
+				list = append(list, name+"[]")
 				continue
 			}
 			// nested struct containing (directly or transitively) bigint
 			if f.Type.Type == T_Struct && f.Type.Struct != nil && structHasBigIntRecursive(f.Type.Struct.Type) {
-				list = append(list, [2]string{string(f.Name), f.Type.Struct.Name})
+				list = append(list, [2]string{name, f.Type.Struct.Name})
 				continue
 			}
 			// list of nested struct containing bigint
 			if f.Type.Type == T_List && f.Type.List != nil && f.Type.List.Elem.Type == T_Struct && f.Type.List.Elem.Struct != nil && structHasBigIntRecursive(f.Type.List.Elem.Struct.Type) {
-				list = append(list, [2]string{string(f.Name), f.Type.List.Elem.Struct.Name + "[]"})
+				list = append(list, [2]string{name, f.Type.List.Elem.Struct.Name + "[]"})
 				continue
 			}
 		}

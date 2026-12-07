@@ -67,6 +67,8 @@ service TestApiRest
   - FindItems(q: string) => (items: []Item)
       + GET /items/find
       + QUERY /items/find
+  - EchoBigInt(id: bigint, n: bigint) => (id: bigint, n: bigint)
+      + GET /items/big/{id}
 
   - RpcMethod(id: uint64) => (item: Item)
 

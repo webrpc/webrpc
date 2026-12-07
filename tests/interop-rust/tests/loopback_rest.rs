@@ -13,7 +13,7 @@ use http_body_util::{BodyExt, Full};
 mod combined;
 
 use combined::{
-    BoxError, CreateItemRequest, CreateItemResponse, GetItemRequest, GetItemResponse, Item,
+    BigInt, BoxError, CreateItemRequest, CreateItemResponse, GetItemRequest, GetItemResponse, Item,
     ListItemsRequest, ListItemsResponse, RequestBody, RequestContext, ResponseBody, Status,
     TestApiRest, TestApiRestClient, TestApiRestServer, Transport, WebrpcError,
 };
@@ -191,6 +191,15 @@ impl TestApiRest for TestRestService {
 
     async fn find_items(&self, _ctx: &RequestContext, q: String) -> Result<Vec<Item>, WebrpcError> {
         Ok(self.query(&q))
+    }
+
+    async fn echo_big_int(
+        &self,
+        _ctx: &RequestContext,
+        id: BigInt,
+        n: BigInt,
+    ) -> Result<(BigInt, BigInt), WebrpcError> {
+        Ok((id, n))
     }
 
     async fn rpc_method(&self, _ctx: &RequestContext, id: u64) -> Result<Item, WebrpcError> {
@@ -420,6 +429,41 @@ async fn rust_rest_client_against_rust_rest_server_loopback() {
     assert_eq!(raw_items.len(), 1);
     assert_eq!(raw_items[0]["id"], 7);
     assert_eq!(raw_items[0]["name"], "carol");
+
+    // 12c. bigint path and query params past 64 bits, and negative ones;
+    // anything but an optional '-' and decimal digits is a 400.
+    let max_u256: BigInt =
+        "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+            .parse()
+            .expect("bigint");
+    let neg = BigInt::from(-42i64);
+    let echoed = client
+        .echo_big_int(&max_u256, &neg)
+        .await
+        .expect("EchoBigInt");
+    assert_eq!(transport.take_status(), StatusCode::OK);
+    assert_eq!(echoed, (max_u256.clone(), neg.clone()));
+    let echoed = client
+        .echo_big_int(&neg, &max_u256)
+        .await
+        .expect("EchoBigInt");
+    assert_eq!(transport.take_status(), StatusCode::OK);
+    assert_eq!(echoed, (neg, max_u256));
+    for uri in [
+        "/rpc/items/big/%2B5?n=1",
+        "/rpc/items/big/1?n=0x1f",
+        "/rpc/items/big/1?n=1_000",
+    ] {
+        let req = Request::builder()
+            .uri(uri)
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        assert_eq!(
+            transport.server.handle(req).await.status(),
+            StatusCode::BAD_REQUEST,
+            "{uri}"
+        );
+    }
 
     // 13. PUT /rpc/items (200|201): 201 on create, 200 on update
     let upserted = client
