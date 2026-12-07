@@ -684,6 +684,44 @@ class InProcessTest(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_truncated_download_is_bad_response(self):
+        """A download cut short of its Content-Length is WebrpcBadResponse,
+        through UrllibTransport (sync and async) as through a custom transport."""
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", "100")
+                self.end_headers()
+                self.wfile.write(b"abc")
+                self.close_connection = True
+
+            def log_message(self, *args):
+                pass
+
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{httpd.server_port}"
+            with self.assertRaises(sf.WebrpcBadResponse):
+                sf.ServerFilesClient(base).get(None, None, None, False)
+
+            async def main():
+                with self.assertRaises(sf.WebrpcBadResponse):
+                    await sf.AsyncServerFilesClient(base).get(None, None, None, False)
+
+            asyncio.run(main())
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+        custom = sf.ServerFilesClient("http://test", lambda request: sf.HTTPResponse(200, {"Content-Length": "100"}, stream=iter([b"abc"])))
+        with self.assertRaises(sf.WebrpcBadResponse):
+            custom.get(None, None, None, False)
+
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["client"]:

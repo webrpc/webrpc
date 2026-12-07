@@ -939,6 +939,8 @@ def _buffered(response: HTTPResponse, limit: int) -> HTTPResponse:
                 if size > limit:
                     raise _too_large(limit)
                 chunks.append(chunk)
+        except WebrpcStreamLost as err:  # a body cut short, as UrllibTransport reports it: as from any transport
+            raise WebrpcBadResponse(f"failed to read response body: {err.cause}") from err
         except WebrpcError:
             raise
         except Exception as err:
@@ -965,6 +967,8 @@ async def _buffered_async(response: HTTPResponse, limit: int) -> HTTPResponse:
                 if size > limit:
                     raise _too_large(limit)
                 chunks.append(chunk)
+        except WebrpcStreamLost as err:  # a body cut short, as UrllibTransport reports it: as from any transport
+            raise WebrpcBadResponse(f"failed to read response body: {err.cause}") from err
         except WebrpcError:
             raise
         except Exception as err:
