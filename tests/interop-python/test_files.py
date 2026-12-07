@@ -360,6 +360,10 @@ class InProcessTest(unittest.TestCase):
         for bad in (SF(b"", "a\r\nX: y"), SF(b"", "a\nb"), SF(b"", None, "text/plain\r\nX: y"), SF(b"", "a\x00")):
             with self.subTest(bad), self.assertRaises(sf.WebrpcRequestFailed):
                 client.only(bad)
+        # A download's JSON request is capped too.
+        with self.assertRaises(sf.WebrpcRequestFailed) as raised:
+            client.get("x" * 200, None, None, False)
+        self.assertIn("over max_body_size (200 bytes)", raised.exception.cause)
         self.assertEqual([], transport.sent)
 
     def test_bound_as_parts_come(self):
@@ -469,7 +473,7 @@ class InProcessTest(unittest.TestCase):
     def test_framing(self):
         """A part's bytes are kept exactly, whatever looks like a boundary in them;
         a preamble, an epilogue and spaces after a delimiter are allowed."""
-        data = b"\r\n--b0undaryX\r\n--b0undary-\r\n--b0undar\r\n\x00\xff"
+        data = b"\r\n--b0undaryX\r\n--b0undary-\r\n--b0undar\r\n--b0undary--not-a-delimiter\r\n\x00\xff"
         boundary = "b0undary"
         cases = [
             ("plain", body(part("data", data))),
@@ -484,6 +488,8 @@ class InProcessTest(unittest.TestCase):
                 self.assertEqual(data.decode("latin-1"), json.loads(response.body)["info"]["content"])
         quoted = post(self.server, "Only", body(part("data", b"D"), boundary="a b:c"), 'multipart/form-data; boundary="a b:c"')
         self.assertEqual(200, quoted.status, quoted.body)
+        # A close delimiter may end the body without a CRLF.
+        self.assertEqual(200, post(self.server, "Only", body(part("data", b"D"))[:-2]).status)
         # Framing past the parts the method reads is never looked at.
         unread = body(part("data", b"D"), close=False) + b"garbage"
         self.assertEqual(200, post(self.server, "Only", unread).status)
@@ -561,21 +567,22 @@ class InProcessTest(unittest.TestCase):
         cases = [
             ("whole", {"Content-Length": "4", "Content-Type": "a/b", "Content-Disposition": "inline; filename=f.txt"}, [b"ab", b"cd"], SF(b"abcd", "f.txt", "a/b")),
             ("unknown length", {}, [b"ab", b"cd"], SF(b"abcd")),
-            ("at the limit", {"Content-Length": "8"}, [b"12345678"], SF(b"12345678")),
+            ("at the limit", {"Content-Length": "16"}, [b"1234567890abcdef"], SF(b"1234567890abcdef")),
             ("ext name", {"Content-Disposition": "attachment; filename*=UTF-8''%E2%82%AC.txt"}, [], SF(b"", "€.txt")),
             ("bad disposition", {"Content-Disposition": 'inline; filename="x'}, [], SF(b"")),
             ("compressed", {"Content-Length": "100", "Content-Encoding": "gzip"}, [b"abcd"], SF(b"abcd")),
+            ("leading zeros", {"Content-Length": "00000000000000000001"}, [b"a"], SF(b"a")),
         ]
         for name, headers, chunks, want in cases:
             with self.subTest(name):
                 transport = Scripted(200, headers, *chunks)
-                client = sf.ServerFilesClient("http://test", transport, max_body_size=8)
+                client = sf.ServerFilesClient("http://test", transport, max_body_size=16)
                 self.assertEqual(want, client.get(None, None, None, False))
                 self.assertTrue(transport.stream.closed)
                 self.assertEqual("identity", transport.sent[0].headers["Accept-Encoding"])
         failures = [
-            ("declared over", {"Content-Length": "9"}, [], "response body larger than max_body_size (8 bytes)"),
-            ("read over", {}, [b"12345", b"6789"], "response body larger than max_body_size (8 bytes)"),
+            ("declared over", {"Content-Length": "17"}, [], "response body larger than max_body_size (16 bytes)"),
+            ("read over", {}, [b"123456789", b"abcdefgh"], "response body larger than max_body_size (16 bytes)"),
             ("truncated", {"Content-Length": "6"}, [b"abc"], None),
             ("longer than declared", {"Content-Length": "2"}, [b"abc"], None),
             ("read error", {}, [b"ab", OSError("reset")], "failed to read response body: reset"),
@@ -584,12 +591,18 @@ class InProcessTest(unittest.TestCase):
         for name, headers, chunks, cause in failures:
             with self.subTest(name):
                 transport = Scripted(200, headers, *chunks)
-                client = sf.ServerFilesClient("http://test", transport, max_body_size=8)
+                client = sf.ServerFilesClient("http://test", transport, max_body_size=16)
                 with self.assertRaises(sf.WebrpcBadResponse) as raised:
                     client.get(None, None, None, False)
                 if cause is not None:
                     self.assertEqual(cause, raised.exception.cause)
                 self.assertTrue(transport.stream.closed)
+        # A buffered response, from a transport that ignores stream_response, is checked as a live one.
+        buffered = sf.ServerFilesClient("http://test", lambda request: sf.HTTPResponse(200, {"Content-Length": "4"}, b"abc"))
+        with self.assertRaises(sf.WebrpcBadResponse):
+            buffered.get(None, None, None, False)
+        buffered = sf.ServerFilesClient("http://test", lambda request: sf.HTTPResponse(200, {"Content-Length": "03"}, b"abc"))
+        self.assertEqual(SF(b"abc"), buffered.get(None, None, None, False))
         error = json.dumps({"error": "WebrpcEndpoint", "code": 0, "msg": "endpoint error", "cause": "gone", "status": 400}).encode()
         transport = Scripted(400, {"Content-Type": "application/json"}, error)
         with self.assertRaises(sf.WebrpcEndpoint) as raised:
@@ -599,11 +612,11 @@ class InProcessTest(unittest.TestCase):
 
         async def main():
             transport = Scripted(200, {"Content-Length": "4"}, b"ab", b"cd", cls=AsyncChunks)
-            client = sf.AsyncServerFilesClient("http://test", transport.send_async, max_body_size=8)
+            client = sf.AsyncServerFilesClient("http://test", transport.send_async, max_body_size=16)
             self.assertEqual(SF(b"abcd"), await client.get(None, None, None, False))
             self.assertTrue(transport.stream.closed)
-            transport = Scripted(200, {}, b"12345", b"6789", cls=AsyncChunks)
-            client = sf.AsyncServerFilesClient("http://test", transport.send_async, max_body_size=8)
+            transport = Scripted(200, {}, b"123456789", b"abcdefgh", cls=AsyncChunks)
+            client = sf.AsyncServerFilesClient("http://test", transport.send_async, max_body_size=16)
             with self.assertRaises(sf.WebrpcBadResponse):
                 await client.get(None, None, None, False)
             self.assertTrue(transport.stream.closed)
@@ -616,6 +629,31 @@ class InProcessTest(unittest.TestCase):
                 await client.only(SF(b"x" * 300))
 
         asyncio.run(main())
+
+    def test_wsgi_gateway_refuses_a_chunked_upload_over_the_limit(self):
+        """Through a real WSGI server: a chunked upload, with no Content-Length,
+        over max_body_size is the 400, and the method never runs."""
+        import http.client
+        import logging
+        import threading
+
+        from werkzeug.serving import make_server
+
+        logging.getLogger("werkzeug").setLevel(logging.ERROR)
+        payload = body(part("data", b"x" * 1000))
+        app = sf.wsgi_app(sf.ServerFilesServer(self.impl, max_body_size=len(payload) - 1))
+        httpd = make_server("127.0.0.1", 0, app, threaded=True)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        connection = http.client.HTTPConnection("127.0.0.1", httpd.server_port, timeout=10)
+        self.addCleanup(connection.close)
+        headers = {"Content-Type": f"multipart/form-data; boundary={BOUNDARY}", "Transfer-Encoding": "chunked"}
+        connection.request("POST", "/rpc/ServerFiles/Only", body=iter([payload[:500], payload[500:]]), headers=headers, encode_chunked=True)
+        response = connection.getresponse()
+        self.assertEqual(400, response.status)
+        self.assertEqual("request body too large", json.loads(response.read())["cause"])
+        self.assertEqual(0, self.impl.calls)
 
     def test_urllib_live_error(self):
         """UrllibTransport hands an error status over live too, for the client to read."""

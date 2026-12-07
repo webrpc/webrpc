@@ -62,16 +62,18 @@ except UserNotFound as err:
     print(err.status, err.cause)
 ```
 
-`<Service>Client(base_url, transport=None, *, headers=None, max_body_size=32 << 20)`:
+`<Service>Client(base_url, transport=None, *, headers=None)`, plus
+`max_body_size=32 << 20` when the service has stream or file methods:
 
 - `base_url` is the server's address, with the path of the app's mount point
   if any (`https://example.com/api`). It must be an `http` or `https` URL
   with a host and no query or fragment; a trailing `/` is dropped.
 - `headers` go on every request, after `Accept`, `Content-Type` and `Webrpc`.
-- `max_body_size=32 << 20`, with stream or file methods only, caps what the
+- `max_body_size`, only on a client of a service with stream or file methods, caps what the
   client reads itself: each item of a stream, and the whole response of a
-  file method, an error response included. It also caps an upload, which
-  the client refuses to send (`WebrpcRequestFailed`). Over the limit, a
+  file method, an error response included. It also caps a file method's
+  request, an upload or a download's arguments, which the client refuses
+  to send (`WebrpcRequestFailed`). Over the limit, a
   read is `WebrpcBadResponse`. The responses of other methods are read
   whole by the transport, uncapped: limit them in your HTTP library's
   client if you need to.
@@ -129,7 +131,8 @@ client = ExampleClient("https://api.example.com", requests_transport(requests.Se
 
 ### Async client
 
-`Async<Service>Client(base_url, transport=None, *, headers=None, max_body_size=32 << 20)` has the
+`Async<Service>Client(base_url, transport=None, *, headers=None)`, with
+`max_body_size=32 << 20` as above, has the
 same methods as `async def`, the same arguments, results and errors.
 Cancelling a call raises `CancelledError` in the caller and cancels an
 async transport's call. The default transport's blocking urllib call, once

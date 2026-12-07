@@ -1044,20 +1044,21 @@ def _declared_length(response: HTTPResponse, limit: int) -> int | None:
     length = length.strip()
     if not (length.isascii() and length.isdecimal()):
         raise WebrpcBadResponse(f"invalid Content-Length {length!r}")
-    if len(length) > len(str(limit)) or int(length) > limit:
+    digits = length.lstrip("0")  # the width guard counts no leading zeros
+    if len(digits) > len(str(limit)) or int(digits or "0") > limit:
         raise _too_large(limit)
-    return int(length)
+    return int(digits or "0")
 
 
 def _buffered(response: HTTPResponse, limit: int) -> HTTPResponse:
     """A response with its whole body read, at most limit bytes, and its stream
-    closed. A body over limit, a read error, or a live body that is not as long
-    as its Content-Length says, is WebrpcBadResponse."""
+    closed. A body over limit, a read error, or a body that is not as long as
+    its Content-Length says, is WebrpcBadResponse."""
     stream = response.stream
     if not isinstance(stream, Iterator):
         if len(response.body) > limit:
             raise _too_large(limit)
-        return response
+        return _whole(response, response.body, _declared_length(response, limit))
     try:
         declared = _declared_length(response, limit)
         chunks: list[bytes] = []

@@ -372,7 +372,7 @@ class {{if $async}}Async{{end}}{{$service.Name}}Client:
 {{- if $method.Comments}}
 {{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
 {{- end}}
-        _request = _{{$service.Name}}Codec.{{$m.Py}}_request(self._base, self._headers{{if $m.Files}}, self.max_body_size{{end}}{{range $_, $in := $m.In}}, {{$in.Py}}{{end}})
+        _request = _{{$service.Name}}Codec.{{$m.Py}}_request(self._base, self._headers{{if or $m.Files $m.Download}}, self.max_body_size{{end}}{{range $_, $in := $m.In}}, {{$in.Py}}{{end}})
 {{- if or $m.Files $m.Download}}
 {{- /* A file method's response is live: read it whole, up to max_body_size. */}}
 {{- $buffered := ternary $async (printf "await _buffered_async(%s(self._transport, _request), self.max_body_size)" $send) (printf "_buffered(%s(self._transport, _request), self.max_body_size)" $send)}}

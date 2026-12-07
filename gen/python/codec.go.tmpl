@@ -22,7 +22,7 @@ class _{{$service.Name}}Codec:
 {{- if $client}}
 
     @staticmethod
-    def {{$m.Py}}_request(_base: str, _headers: Mapping[str, str]{{if $m.Files}}, _limit: int{{end}}{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> HTTPRequest:
+    def {{$m.Py}}_request(_base: str, _headers: Mapping[str, str]{{if or $m.Files $m.Download}}, _limit: int{{end}}{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> HTTPRequest:
 {{- if and $method.Succinct $m.In}}
 {{- $in := index $m.In 0}}
         _body: Any = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
@@ -60,7 +60,7 @@ class _{{$service.Name}}Codec:
             _limit,
         )
 {{- else if $m.Download}}
-        return _file_request(_base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body))
+        return _file_request(_base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body), _limit)
 {{- else}}
         return HTTPRequest("POST", _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body){{if $method.StreamOutput}}, stream_response=True{{end}})
 {{- end}}

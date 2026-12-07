@@ -1116,11 +1116,11 @@ class _TestApiCodec:
         return {"count": _result}
 
     @staticmethod
-    def download_file_request(_base: str, _headers: Mapping[str, str], name: str) -> HTTPRequest:
+    def download_file_request(_base: str, _headers: Mapping[str, str], _limit: int, name: str) -> HTTPRequest:
         _body: dict[str, Any] = {
             "name": name,
         }
-        return _file_request(_base + _quote("/rpc/TestApi/DownloadFile", safe=_PATH_SAFE), _headers, _json_dumps(_body))
+        return _file_request(_base + _quote("/rpc/TestApi/DownloadFile", safe=_PATH_SAFE), _headers, _json_dumps(_body), _limit)
 
     @staticmethod
     def download_file_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -1904,20 +1904,21 @@ def _declared_length(response: HTTPResponse, limit: int) -> int | None:
     length = length.strip()
     if not (length.isascii() and length.isdecimal()):
         raise WebrpcBadResponse(f"invalid Content-Length {length!r}")
-    if len(length) > len(str(limit)) or int(length) > limit:
+    digits = length.lstrip("0")  # the width guard counts no leading zeros
+    if len(digits) > len(str(limit)) or int(digits or "0") > limit:
         raise _too_large(limit)
-    return int(length)
+    return int(digits or "0")
 
 
 def _buffered(response: HTTPResponse, limit: int) -> HTTPResponse:
     """A response with its whole body read, at most limit bytes, and its stream
-    closed. A body over limit, a read error, or a live body that is not as long
-    as its Content-Length says, is WebrpcBadResponse."""
+    closed. A body over limit, a read error, or a body that is not as long as
+    its Content-Length says, is WebrpcBadResponse."""
     stream = response.stream
     if not isinstance(stream, Iterator):
         if len(response.body) > limit:
             raise _too_large(limit)
-        return response
+        return _whole(response, response.body, _declared_length(response, limit))
     try:
         declared = _declared_length(response, limit)
         chunks: list[bytes] = []
@@ -1992,8 +1993,15 @@ def _file_headers(headers: Mapping[str, str], content_type: str | None) -> dict[
     return out
 
 
-def _file_request(url: str, headers: Mapping[str, str], body: bytes) -> HTTPRequest:
-    """The request of a download without files to upload: JSON, with a live response."""
+def _check_request_size(size: int, limit: int) -> None:
+    if size > limit:
+        raise WebrpcRequestFailed(f"request body of {size} bytes, over max_body_size ({limit} bytes)")
+
+
+def _file_request(url: str, headers: Mapping[str, str], body: bytes, limit: int) -> HTTPRequest:
+    """The request of a download without files to upload: JSON, with a live
+    response. A body over limit is WebrpcRequestFailed."""
+    _check_request_size(len(body), limit)
     return HTTPRequest("POST", url, _file_headers(headers, None), body, stream_response=True)
 
 
@@ -2023,9 +2031,7 @@ def _upload_request(url: str, headers: Mapping[str, str], body: bytes, parts: It
             pieces.append(f"\r\n--{boundary}\r\nContent-Disposition: {disposition}\r\nContent-Type: {content_type}\r\n\r\n".encode())
             pieces.append(file.data)
     pieces.append(f"\r\n--{boundary}--\r\n".encode())
-    size = sum(map(len, pieces))
-    if size > limit:
-        raise WebrpcRequestFailed(f"request body of {size} bytes, over max_body_size ({limit} bytes)")
+    _check_request_size(sum(map(len, pieces)), limit)
     return HTTPRequest("POST", url, _file_headers(headers, f"multipart/form-data; boundary={boundary}"), b"".join(pieces), stream_response=True)
 
 
@@ -2107,7 +2113,7 @@ class TestApiClient:
         return _result(_buffered(_send(self._transport, _request), self.max_body_size), _TestApiCodec.upload_files_result)
 
     def download_file(self, name: str) -> WebrpcFile:
-        _request = _TestApiCodec.download_file_request(self._base, self._headers, name)
+        _request = _TestApiCodec.download_file_request(self._base, self._headers, self.max_body_size, name)
         return _file_of(_buffered(_send(self._transport, _request), self.max_body_size))
 
     def echo_file(self, data: WebrpcFile) -> WebrpcFile:
@@ -2184,7 +2190,7 @@ class AsyncTestApiClient:
         return _result(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size), _TestApiCodec.upload_files_result)
 
     async def download_file(self, name: str) -> WebrpcFile:
-        _request = _TestApiCodec.download_file_request(self._base, self._headers, name)
+        _request = _TestApiCodec.download_file_request(self._base, self._headers, self.max_body_size, name)
         return _file_of(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size))
 
     async def echo_file(self, data: WebrpcFile) -> WebrpcFile:
@@ -2767,13 +2773,16 @@ def _boundary(content_type: str) -> str:
 
 
 def _ends_delimiter(body: bytes, end: int) -> bool:
-    """Whether the "--boundary" ending at end is a delimiter: followed by "--",
-    or by spaces and tabs and a CRLF. Boundary-like text in a part is not."""
-    if body.startswith(b"--", end):
-        return True
+    """Whether the "--boundary" ending at end is a delimiter: followed by
+    spaces and tabs and a CRLF, or, for the close delimiter, by "--", then
+    spaces and tabs and a CRLF or the end of the body. Boundary-like text in a
+    part is not."""
+    close = body.startswith(b"--", end)
+    if close:
+        end += 2
     while body[end : end + 1] in (b" ", b"\t"):
         end += 1
-    return body.startswith(b"\r\n", end)
+    return body.startswith(b"\r\n", end) or (close and end == len(body))
 
 
 def _next_delimiter(body: bytes, dash: bytes, start: int) -> int:
