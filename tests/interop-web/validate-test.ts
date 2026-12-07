@@ -30,6 +30,7 @@ const service: ValidateServer<null> = {
   },
   withMap: async () => ({ ok: true }),
   withStruct: async () => ({ ok: true }),
+  withBytes: async () => ({ ok: true }),
 }
 
 const post = async (method: string, body: object): Promise<Response> => {
@@ -176,6 +177,7 @@ const main = async () => {
     },
     WithMap: async () => ({ ok: true }),
     WithStruct: async () => ({ ok: true }),
+    WithBytes: async () => ({ ok: true }),
   })
   const jsServer = jsApp.listen(0, '127.0.0.1')
   await once(jsServer, 'listening')
@@ -212,6 +214,12 @@ const main = async () => {
     assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: 'bad' }) })).status, 400, 'JS server rejects string for required struct-alias arg')
     assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 }, tags: 'bad' }) })).status, 400, 'JS server rejects non-array for list arg')
     assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 }, kind: 123 }) })).status, 400, 'JS server rejects non-string for enum arg')
+
+    const jsBytesUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/WithBytes`
+    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: 'AQI=', one: 42 }) })).status, 200, 'JS server accepts []uint8, []Octet as base64 strings and scalar Octet as number')
+    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: [1, 2], octets: 'AQI=', one: 42 }) })).status, 400, 'JS server rejects array for []uint8')
+    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: [1, 2], one: 42 }) })).status, 400, 'JS server rejects array for []Octet')
+    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: 'AQI=', one: '42' }) })).status, 400, 'JS server rejects string for scalar Octet')
   } finally {
     jsServer.close()
   }
