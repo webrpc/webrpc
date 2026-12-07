@@ -50,7 +50,7 @@ Regenerate, then update your code:
 - Inline arguments and outputs with `json` metadata are sent under their `json` name, as the Go generator does. v0.56.0 sent their schema name. An argument or output with `json = -` is not sent. Struct fields and everything else keep their wire names.
 - `WebRPCError` is now `WebrpcError`. An error's first argument is its cause, as in `UserNotFound("no user 7")`, and its message is fixed.
 - Enums are `StrEnum`s.
-- Methods with REST routes now generate, and the client calls their routes.
+- A method with REST routes is served and called only on its routes. v0.56.0 ignored routes and used the default RPC path, `POST <basepath><Service>/<Method>`, for every method. So a v0.56.0 client gets a `404` from an upgraded server on a routed method, and an upgraded client fails against a v0.56.0 server. Upgrade clients and servers together, or keep old clients working with a route at the old RPC path, such as `+ POST /Items/GetItem` for `/rpc/Items/GetItem` with `basepath = /rpc`.
 
 See [gen/python/README.md](gen/python/README.md) for the full API.
 
