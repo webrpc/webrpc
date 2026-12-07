@@ -7,6 +7,7 @@ import json
 import logging
 import threading
 import unittest
+import weakref
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from common import api, asynced
@@ -275,17 +276,34 @@ class AsgiTest(unittest.TestCase):
         self.assertEqual((status, cause(body)), (400, "request body too large"))
 
     def test_body_frame_over_the_limit(self):
+        # One frame far over max_body_size: 11 bytes reach handle_async, and the
+        # frame itself is no longer referenced while the request is served.
         self.server.max_body_size = 10
-        bodies = []
+
+        class Message(dict):  # a dict that a weakref can point to
+            pass
+
+        frames = [Message(type="http.request", body=b"x" * 1_000_000, more_body=False)]
+        frame = weakref.ref(frames[0])
+        seen = []
         handle_async = self.server.handle_async
 
         async def recording(request):
-            bodies.append(len(request.body))
+            seen.append((len(request.body), frame() is None))
             return await handle_async(request)
 
+        async def receive():
+            return frames.pop()
+
+        sent = []
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "method": "POST", "path": "/rpc/items", "root_path": "", "query_string": b"", "headers": [(b"content-type", b"application/json")]}
         self.server.handle_async = recording
-        status, _, body = self.call("POST", "/rpc/items", headers=[(b"content-type", b"application/json")], chunks=(b"x" * 1_000_000,))
-        self.assertEqual((status, cause(body), bodies), (400, "request body too large", [11]))
+        run(self.app(scope, receive, send))
+        self.assertEqual((sent[0]["status"], cause(sent[1]["body"]), seen), (400, "request body too large", [(11, True)]))
 
     def test_preflight_hooks(self):
         loop_thread = threading.get_ident()

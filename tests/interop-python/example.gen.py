@@ -1649,6 +1649,24 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
     return app
 
 
+async def _asgi_body(receive: Callable[..., Any], limit: int) -> bytes | None:
+    """The request body, at most limit bytes however large one http.request
+    frame is, or None on http.disconnect. The frames received are dropped on
+    return, so an oversized one is not kept while the request is served."""
+    chunks: list[bytes] = []
+    size = 0
+    while True:
+        message = await receive()
+        if message["type"] == "http.disconnect":
+            return None
+        if message["type"] == "http.request":
+            chunk = bytes(message.get("body", b""))[: limit - size]
+            chunks.append(chunk)
+            size += len(chunk)
+            if size >= limit or not message.get("more_body", False):
+                return b"".join(chunks)
+
+
 def asgi_app(*servers: _Server) -> Callable[[Mapping[str, Any], Callable[..., Any], Callable[..., Any]], Awaitable[None]]:
     """An ASGI application serving servers with handle_async, under uvicorn,
     hypercorn or a framework that mounts ASGI apps. A request goes to the first
@@ -1674,21 +1692,10 @@ def asgi_app(*servers: _Server) -> Callable[[Mapping[str, Any], Callable[..., An
         # read the body, at most max_body_size + 1 bytes, which handle refuses.
         response = await server.preflight_async(head)
         if response is None:
-            limit = server.max_body_size + 1
-            chunks: list[bytes] = []
-            size = 0
-            while True:
-                message = await receive()
-                if message["type"] == "http.disconnect":
-                    return
-                if message["type"] == "http.request":
-                    # Keep at most one byte past max_body_size, however large the frame.
-                    chunk = bytes(message.get("body", b""))[: limit - size]
-                    chunks.append(chunk)
-                    size += len(chunk)
-                    if size >= limit or not message.get("more_body", False):
-                        break
-            response = await server.handle_async(HTTPRequest(method, url, headers, b"".join(chunks)))
+            body = await _asgi_body(receive, server.max_body_size + 1)
+            if body is None:
+                return
+            response = await server.handle_async(HTTPRequest(method, url, headers, body))
         response_headers = [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in response.headers.items()]
         await send({"type": "http.response.start", "status": response.status, "headers": response_headers})
         await send({"type": "http.response.body", "body": response.body})
