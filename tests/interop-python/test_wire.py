@@ -403,7 +403,12 @@ def test_wsgiref_answers_a_post_without_content_length():
         # EOF would block until the client gives up.
         with socket.create_connection(server.server_address, timeout=5) as sock:
             sock.sendall(b"POST /rpc/Wire/Import HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n\r\n{}")
-            response = sock.recv(65536)
+            response = b""
+            while b"\r\n" not in response:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                response += chunk
     finally:
         thread.join(5)
         server.server_close()
