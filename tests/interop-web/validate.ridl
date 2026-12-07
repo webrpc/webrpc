@@ -8,6 +8,7 @@ service Validate
   - Check(CheckRequest) => (CheckResponse)
   - Optional(req: string, opt?: string, item?: Item, aliased?: ItemAlias) => (hasOpt: bool, hasItem: bool, hasNote: bool)
   - WithMap(meta: map<string,string>) => (ok: bool)
+  - WithStruct(item: Item, aliased: ItemAlias, tags?: []string, kind?: Kind, extra?: any) => (ok: bool)
 
 enum Empty: uint32
 

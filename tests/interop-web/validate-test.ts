@@ -29,6 +29,7 @@ const service: ValidateServer<null> = {
     }
   },
   withMap: async () => ({ ok: true }),
+  withStruct: async () => ({ ok: true }),
 }
 
 const post = async (method: string, body: object): Promise<Response> => {
@@ -174,6 +175,7 @@ const main = async () => {
       return { hasOpt: opt !== undefined, hasItem: item !== undefined, hasNote: item?.note !== undefined }
     },
     WithMap: async () => ({ ok: true }),
+    WithStruct: async () => ({ ok: true }),
   })
   const jsServer = jsApp.listen(0, '127.0.0.1')
   await once(jsServer, 'listening')
@@ -199,6 +201,17 @@ const main = async () => {
     assert.equal((await fetch(jsMapUrl, { method: 'POST', headers: json, body: JSON.stringify({ meta: { a: 'b' } }) })).status, 200, 'JS server accepts valid required map arg')
     assert.equal((await fetch(jsMapUrl, { method: 'POST', headers: json, body: JSON.stringify({ meta: null }) })).status, 400, 'JS server rejects null required map arg')
     assert.equal((await fetch(jsMapUrl, { method: 'POST', headers: json, body: JSON.stringify({ meta: [] }) })).status, 400, 'JS server rejects array required map arg')
+
+    const jsStructUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/WithStruct`
+    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 } }) })).status, 200, 'JS server accepts struct and struct-alias args')
+    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 }, tags: ['a'], kind: 'USER', extra: 42 }) })).status, 200, 'JS server accepts list, enum, and any args')
+    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: null, aliased: { id: 2 } }) })).status, 400, 'JS server rejects null required struct arg')
+    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: 'bad', aliased: { id: 2 } }) })).status, 400, 'JS server rejects string for required struct arg')
+    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: [], aliased: { id: 2 } }) })).status, 400, 'JS server rejects array for required struct arg')
+    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: null }) })).status, 400, 'JS server rejects null required struct-alias arg')
+    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: 'bad' }) })).status, 400, 'JS server rejects string for required struct-alias arg')
+    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 }, tags: 'bad' }) })).status, 400, 'JS server rejects non-array for list arg')
+    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 }, kind: 123 }) })).status, 400, 'JS server rejects non-string for enum arg')
   } finally {
     jsServer.close()
   }
