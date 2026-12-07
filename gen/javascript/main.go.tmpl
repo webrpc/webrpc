@@ -32,6 +32,22 @@
   {{- exit 1 -}}
 {{- end -}}
 
+{{- /* Streams are not supported: fail instead of generating a unary call no client can read. Types alone are fine. */ -}}
+{{- if or $opts.client $opts.server -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if $method.StreamInput -}}
+        {{- stderrPrintf "%s generator error: stream input methods are not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
+        {{- exit 1 -}}
+      {{- end -}}
+      {{- if $method.StreamOutput -}}
+        {{- stderrPrintf "%s generator error: stream methods are not supported (%s.%s); use the typescript target\n" $.WebrpcTarget $service.Name $method.Name -}}
+        {{- exit 1 -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
