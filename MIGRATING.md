@@ -26,7 +26,7 @@ service Users
   - GetUser(GetUserRequest) => (GetUserResponse)
 ```
 
-`pathcase = camelCase` lowers the first ASCII letter of every service and method name in default RPC paths, so `Users.GetUser` and `Users.getUser` are both served at `/rpc/users/getUser`. For mixed paths that do not match `camelCase` (such as `/rpc/users/GetUser` or `/rpc/Admin/ping`), keep `literal` and add an explicit `+ POST` route at each old path instead. REST routes and generated names do not change. The values are `literal` (default), `camelCase` and `PascalCase`.
+`pathcase = camelCase` lowers the first ASCII letter of every service and method name in default RPC paths, so `Users.GetUser` and `Users.getUser` are both served at `/rpc/users/getUser`. For mixed paths that do not match `camelCase` (such as `/rpc/users/GetUser` or `/rpc/Admin/ping`), keep `literal`. Where every target you generate supports REST routes (Go, TypeScript, Rust, Python, and C# clients), add an explicit `+ POST` route at each old path instead. Stream and file methods cannot have routes: for those, or for other targets, rewrite the old URL to the new one on your server or proxy, or move clients to the new path. REST routes and generated names do not change. The values are `literal` (default), `camelCase` and `PascalCase`.
 
 ### Python: the generated API is redesigned
 
@@ -46,7 +46,8 @@ Regenerate, then update your code:
 - The client no longer uses httpx. `ExampleClient(base_url, client=httpx.Client())` becomes `ExampleClient(base_url)`, which uses `UrllibTransport`, or `ExampleClient(base_url, transport)` with your own transport ([examples](_examples/python-frameworks/transports.py)).
 - `ExampleServer(service)` is no longer a WSGI app. Serve `wsgi_app(ExampleServer(service))`, or `asgi_app(...)` for ASGI.
 - Service methods take a `RequestContext` first: `def get_user(self, ctx, user_id)`.
-- Fields and arguments are `snake_case` (`user.user_id` for `userId`), and dataclasses take keyword arguments only. The JSON on the wire does not change.
+- Fields and arguments are `snake_case` (`user.user_id` for `userId`), and dataclasses take keyword arguments only.
+- Inline arguments and outputs with `json` metadata are sent under their `json` name, as the Go generator does. v0.56.0 sent their schema name. An argument or output with `json = -` is not sent. Struct fields and everything else keep their wire names.
 - `WebRPCError` is now `WebrpcError`. An error's first argument is its cause, as in `UserNotFound("no user 7")`, and its message is fixed.
 - Enums are `StrEnum`s.
 - Methods with REST routes now generate, and the client calls their routes.
