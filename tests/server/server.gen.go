@@ -2039,7 +2039,9 @@ func (s *testApiRestService) restAllowMethods(path string) (string, bool) {
 		return "DELETE, GET, HEAD, PATCH, POST, PUT", true
 	case "/rpc/items/reset":
 		return "DELETE, GET, HEAD, PATCH, POST, PUT", true
-	case "/rpc/TestApiRest/LookupItem", "/rpc/TestApiRest/RpcMethod":
+	case "/rpc/TestApiRest/LookupItem":
+		return "POST", true
+	case "/rpc/TestApiRest/RpcMethod":
 		return "POST", true
 	}
 	if _, ok := restSeg1(path, "/rpc/items/"); ok {

@@ -4,6 +4,7 @@
 		SchemaName: (string) (len=4) "Test",
 		SchemaVersion: (string) (len=6) "v1.0.0",
 		BasePath: (string) (len=5) "/rpc/",
+		PathCase: (string) "",
 		Types: ([]*schema.Type) (len=14 cap=16) {
 			(*schema.Type)({
 				Kind: (string) (len=4) "enum",

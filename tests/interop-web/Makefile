@@ -22,6 +22,10 @@ generate: build
 	webrpc-gen -schema=$(REST_RIDL) -target=typescript -server -service=TestApiRest -out=./restServer.gen.ts
 	webrpc-gen -schema=./rest-params.ridl -target=typescript -client -service=ParamRest -out=./paramRestClient.gen.ts
 	webrpc-gen -schema=./rest-params.ridl -target=typescript -server -service=ParamRest -out=./paramRestServer.gen.ts
+	webrpc-gen -schema=../schema/pathcase.ridl -target=typescript -client -out=./pathcaseClient.gen.ts
+	webrpc-gen -schema=../schema/pathcase.ridl -target=typescript -server -out=./pathcaseServer.gen.ts
+	webrpc-gen -schema=../schema/pathcase.ridl -target=javascript -client -out=./pathcaseClient.gen.mjs
+	webrpc-gen -schema=../schema/pathcase_rest.ridl -target=typescript -server -out=./pathcaseRestServer.gen.ts
 
 # End-to-end interoperability tests of the file upload/download wire contract
 # between the Go and TypeScript/JavaScript generators.

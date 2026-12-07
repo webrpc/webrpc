@@ -2,6 +2,32 @@
 
 Breaking changes per release, newest first. Each entry starts with the error you see after regenerating with the new `webrpc-gen`, so you can search this page for it.
 
+## Unreleased
+
+### Service names must start with an ASCII A-Z letter
+
+**Error**
+
+```
+schema error: service name must start with upper case: 'users'
+```
+
+**Fix**
+
+Rename the service, for example `service users` to `service Users`.
+
+The default RPC path uses the service name, so the rename moves `/rpc/users/getUser` to `/rpc/Users/getUser`. If every service and method in the schema already starts with a lowercase letter in its URL, add `pathcase = camelCase` to the schema header to preserve those paths:
+
+```ridl
+basepath = /rpc
+pathcase = camelCase
+
+service Users
+  - GetUser(GetUserRequest) => (GetUserResponse)
+```
+
+`pathcase = camelCase` lowers the first ASCII letter of every service and method name in default RPC paths, so `Users.GetUser` and `Users.getUser` are both served at `/rpc/users/getUser`. For mixed paths that do not match `camelCase` (such as `/rpc/users/GetUser` or `/rpc/Admin/ping`), keep `literal` and add an explicit `+ POST` route at each old path instead. REST routes and generated names do not change. The values are `literal` (default), `camelCase` and `PascalCase`.
+
 ## v0.52.0
 
 ### Go server: `MethodNameCtxKey` and `ServiceNameCtxKey` removed

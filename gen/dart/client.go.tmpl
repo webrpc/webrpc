@@ -16,7 +16,7 @@
 {{- end}}
 class {{.Name}}Impl implements {{.Name}} {
     {{.Name}}Impl(String hostname, [WebrpcHttpClient? httpClient])
-        : _baseUrl = '$hostname{{$basepath}}{{.Name}}/',
+        : _baseUrl = '$hostname{{$basepath}}{{ServiceRPCName .}}/',
           _httpClient = httpClient ?? _MainWebrpcHttpClient();
 
     final String _baseUrl;
@@ -78,7 +78,7 @@ class {{.Name}}Impl implements {{.Name}} {
         {{- end}}
         ];
         final WebrpcHttpMultipartRequest request = WebrpcHttpMultipartRequest(
-            uri: _makeUri('{{.Name}}'),
+            uri: _makeUri('{{MethodRPCName .}}'),
             headers: _makeMultipartHeaders(),
             body: body,
             files: files,
@@ -104,7 +104,7 @@ class {{.Name}}Impl implements {{.Name}} {
         {{- end}}
         {{- else if MethodHasFileDownload $method -}}
         WebrpcHttpRequest request = WebrpcHttpRequest(
-            uri: _makeUri('{{.Name}}'),
+            uri: _makeUri('{{MethodRPCName .}}'),
             headers: _makeHeaders(),
             body: body,
         );
@@ -112,7 +112,7 @@ class {{.Name}}Impl implements {{.Name}} {
         return ({{(index .Outputs 0).Name}}: await _handleFileResponse(rawResponse));
         {{- else -}}
         WebrpcHttpRequest request = WebrpcHttpRequest(
-            uri: _makeUri('{{.Name}}'),
+            uri: _makeUri('{{MethodRPCName .}}'),
             headers: _makeHeaders(),
             body: body,
         );

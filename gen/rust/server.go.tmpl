@@ -249,7 +249,7 @@ impl ::http_body::Body for ResponseBody {
 {{- end}}
 pub trait {{$trait}}: ::std::marker::Send + ::std::marker::Sync + 'static {
 {{- range $_, $method := $service.Methods}}
-{{- template "rustMethodDoc" (dict "Method" $method "Path" (printf "%s%s/%s" $basePath $svc $method.Name) "Indent" "    ")}}
+{{- template "rustMethodDoc" (dict "Method" $method "Path" (MethodRPCPath $method) "Indent" "    ")}}
 {{- template "rustDeprecated" (dict "Method" $method "Indent" "    ")}}
     fn {{template "rustIdent" (dict "Name" $method.Name "Kind" "method")}}(&self, ctx: &RequestContext{{template "rustParams" $method}}{{if $method.StreamOutput}}, stream: {{$svc}}{{$method.Name}}Writer{{end}}) -> impl ::std::future::Future<Output = ::std::result::Result<{{if $method.StreamOutput}}(){{else}}{{template "rustReturnType" $method}}{{end}}, WebrpcError>> + ::std::marker::Send;
 {{- end}}
@@ -315,7 +315,7 @@ impl<S: self::{{$trait}}> {{$svc}}Server<S> {
 {{- else}}
         let result = match ctx.parts.uri.path() {
 {{- range $_, $method := $service.Methods}}
-            {{template "rustStr" (printf "%s%s/%s" $basePath $svc $method.Name)}} => {
+            {{template "rustStr" (MethodRPCPath $method)}} => {
                 async {
 {{- template "serverMethodBody" (dict "Method" $method "Service" $trait "Svc" $svc)}}
                 }

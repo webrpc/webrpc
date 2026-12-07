@@ -35,6 +35,8 @@ generate-wire: build
 	webrpc-gen -schema=./wire.ridl -target=rust -server -out=./crates/server-only/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -server -tower=false -out=./crates/server-no-tower/src/wire.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=rust -client -reqwest=false -out=./crates/client-custom/src/wire.gen.rs
+	webrpc-gen -schema=../schema/pathcase.ridl -target=rust -client -server -out=./src/pathcase.gen.rs
+	webrpc-gen -schema=../schema/pathcase_rest.ridl -target=rust -client -server -out=./src/pathcase_rest.gen.rs
 
 test: build
 	./test.sh

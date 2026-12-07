@@ -295,6 +295,14 @@ You have access to all template functions in [sprig v3](https://masterminds.gith
 | `mapValueType .MapType`                        | Returns map's value type (ie. `T2` from `map<T1,T2>`) | v0.7.0 |
 | `listElemType .ListType`                       | Returns list's element type (ie. `T` from `[]T`) | v0.7.0 |
 
+| Path helpers                                   | Description                    | webrpc-gen |
+|------------------------------------------------|-------------------------------------------------|-------------|
+| `MethodRPCPath METHOD`                         | Returns the method's default RPC path, `{basepath}{Service}/{Method}`, with the schema's `pathcase` applied | Unreleased |
+| `ServiceRPCName SERVICE`                       | Returns the service name as it appears in the default RPC path | Unreleased |
+| `MethodRPCName METHOD`                         | Returns the method name as it appears in the default RPC path | Unreleased |
+
+Build default RPC paths with these helpers. A template that joins the basepath, the service name and the method name itself ignores the schema's `pathcase`.
+
 | Dictionary (`map[string]any`)                  | Description                    | webrpc-gen |
 |------------------------------------------------|-------------------------------------------------|-------------|
 | `dict [KEY VALUE]...`                          | Create a new dictionary (`map[string]any`) | v0.7.0 |

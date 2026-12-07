@@ -32,14 +32,24 @@ type Parser struct {
 	fsys     fs.FS
 	warnings []string
 
-	// basePaths holds the basepath declared by each imported file, which
-	// must match the root's when the root declares one.
-	basePaths []importedBasePath
+	// headers holds the basepath and pathcase declared by each imported file,
+	// which must match the root's.
+	headers          []importedHeader
+	pathCaseDeclared bool
 }
 
-type importedBasePath struct {
-	file     string
-	basePath string
+type importedHeader struct {
+	file             string
+	basePath         string
+	pathCase         string
+	pathCaseDeclared bool
+}
+
+func displayPathCase(pc string) string {
+	if pc == "" {
+		return "literal"
+	}
+	return pc
 }
 
 func NewParser(fsys fs.FS, root, path string) *Parser {
@@ -60,7 +70,8 @@ func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 		p.imports = graph.New(p.path)
 		p.cache = make(map[string]*schema.WebRPCSchema)
 		p.warnings = nil
-		p.basePaths = nil
+		p.headers = nil
+		p.pathCaseDeclared = false
 	}
 
 	s, err := p.parse()
@@ -76,25 +87,31 @@ func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 		}
 	}
 
-	// run through schema validator, last step to ensure all is good.
-	err = s.Validate()
+	// Run schema validation. Imported files defer route/path validation so it
+	// runs once on the root schema with its effective basepath and pathcase.
+	if p.parent == nil {
+		err = s.Validate()
+	} else {
+		err = s.ValidateImport()
+	}
 	if err != nil {
 		return nil, err
 	}
 
-	// Only the root's basepath counts. When the root declares one, an
-	// imported file may omit it or declare the same one, compared after
-	// Validate normalizes both. When it doesn't, imports' basepaths are
-	// ignored, and a schema with services fails ValidateBasePath.
+	// Only the root's basepath and pathcase count. When the root declares a
+	// basepath, an imported file may omit it or declare the same one. An
+	// imported file that declares pathcase (literal included) must match the
+	// root's effective pathcase.
 	if p.parent == nil {
 		if err := s.ValidateBasePath(); err != nil {
 			return nil, err
 		}
-		if s.BasePath != "" {
-			for _, imported := range p.basePaths {
-				if imported.basePath != s.BasePath {
-					return nil, fmt.Errorf("schema error: basepath '%s' in %s conflicts with basepath '%s' in %s; a schema has a single basepath", imported.basePath, imported.file, s.BasePath, filepath.Join(p.root, p.path))
-				}
+		for _, imported := range p.headers {
+			if s.BasePath != "" && imported.basePath != "" && imported.basePath != s.BasePath {
+				return nil, fmt.Errorf("schema error: basepath '%s' in %s conflicts with basepath '%s' in %s; a schema has a single basepath", imported.basePath, imported.file, s.BasePath, filepath.Join(p.root, p.path))
+			}
+			if imported.pathCaseDeclared && imported.pathCase != s.PathCase {
+				return nil, fmt.Errorf("schema error: pathcase '%s' in %s conflicts with pathcase '%s' in %s; a schema has a single pathcase", displayPathCase(imported.pathCase), imported.file, displayPathCase(s.PathCase), filepath.Join(p.root, p.path))
 			}
 		}
 	}
@@ -205,6 +222,12 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 				return nil, fmt.Errorf(`basepath was previously declared`)
 			}
 			s.BasePath = value
+		case wordPathcase:
+			if p.pathCaseDeclared {
+				return nil, fmt.Errorf(`pathcase was previously declared`)
+			}
+			p.pathCaseDeclared = true
+			s.PathCase = value
 		case wordVersion:
 			if s.SchemaVersion != "" {
 				return nil, fmt.Errorf(`version was previously declared`)
@@ -229,10 +252,16 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 			}
 			// The child's warnings carry their own file:line prefix.
 			p.warnings = append(p.warnings, parser.warnings...)
-			if basePath := p.cache[importPath].BasePath; basePath != "" {
-				p.basePaths = append(p.basePaths, importedBasePath{file: filepath.Join(p.root, importPath), basePath: basePath})
+			imported := p.cache[importPath]
+			if imported.BasePath != "" || parser.pathCaseDeclared {
+				p.headers = append(p.headers, importedHeader{
+					file:             filepath.Join(p.root, importPath),
+					basePath:         imported.BasePath,
+					pathCase:         imported.PathCase,
+					pathCaseDeclared: parser.pathCaseDeclared,
+				})
 			}
-			p.basePaths = append(p.basePaths, parser.basePaths...)
+			p.headers = append(p.headers, parser.headers...)
 		}
 
 		members := []string{}

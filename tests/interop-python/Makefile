@@ -22,6 +22,7 @@ generate: build
 	$(FILTER_TEST_SCHEMA) $(TEST_SCHEMA) > ./test.ridl
 	webrpc-gen -schema=./test.ridl -target=python -client -server -out=./test.gen.py
 	webrpc-gen -schema=./wire.ridl -target=python -client -server -out=./wire.gen.py
+	webrpc-gen -schema=../schema/pathcase.ridl -target=python -client -server -out=./pathcase.gen.py
 
 # Create ./.venv with the test dependencies (requirements-dev.txt).
 venv:

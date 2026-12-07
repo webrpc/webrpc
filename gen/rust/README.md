@@ -188,7 +188,8 @@ The server answers `POST <basepath><Service>/<Method>`, and the REST routes
 of its methods (see [REST routes](#rest-routes)): mount it under that prefix,
 or as a fallback when routes leave the prefix. The prefix is the schema's
 `basepath`; rust-basics sets `/v1/`, so the snippets mount
-`/v1/Example/{*method}`.
+`/v1/Example/{*method}`. With `pathcase = camelCase` in the schema the default
+paths start with `/v1/example/`, so mount that prefix instead.
 
 ### axum
 

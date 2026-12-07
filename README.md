@@ -119,6 +119,8 @@ error 1001 DatabaseDown    "service outage"      HTTP 503
 
 Note: `basepath` and `version` are required when a schema defines services. Use `basepath = /v1` for new schemas, as above; `basepath = /rpc`, `/` or any other prefix also works.
 
+Each method is served at `POST {basepath}{Service}/{Method}`, here `POST /v1/ExampleService/Ping`. The optional `pathcase` header sets the case of the first letter of both names in that path: `literal` (the default, names as written), `camelCase` (`/v1/exampleService/ping`) or `PascalCase`. REST routes and the names in generated code do not change.
+
 Generate webrpc Go server+client code:
 
 ```

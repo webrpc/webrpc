@@ -104,13 +104,13 @@
     {{- set $methodNamespaceNames $method.Name (get $methodNamespaceState "name") -}}
 {{- end -}}
 object {{$serviceApiName}} {
-    const val basePath: String = "{{$basepath}}{{$service.Name}}"
+    const val basePath: String = "{{$basepath}}{{ServiceRPCName $service}}"
 {{ range $_, $method := $service.Methods -}}
 {{ $methodNamespaceName := get $methodNamespaceNames $method.Name }}
 
     object {{$methodNamespaceName}} {
-        const val path: String = "/{{$method.Name}}"
-        const val urlPath: String = "{{$basepath}}{{$service.Name}}/{{$method.Name}}"
+        const val path: String = "/{{MethodRPCName $method}}"
+        const val urlPath: String = "{{MethodRPCPath $method}}"
         {{- if and (not $method.Succinct) (gt (len $method.Inputs) 0) }}
         {{- $requestHasExportableFields := dict "value" false -}}
         {{- range $_, $field := $method.Inputs -}}

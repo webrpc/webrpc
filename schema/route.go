@@ -107,10 +107,12 @@ var routeParamCoreTypes = []CoreType{
 // resolveRouteScalar resolves aliases and reports whether the type is a
 // scalar bindable to a path/query param.
 func resolveRouteScalar(vt *VarType) (*VarType, bool) {
+	visited := map[*Type]bool{}
 	for vt != nil && vt.Type == T_Alias {
-		if vt.Alias == nil || vt.Alias.Type == nil {
+		if vt.Alias == nil || vt.Alias.Type == nil || visited[vt.Alias.Type] {
 			return nil, false
 		}
+		visited[vt.Alias.Type] = true
 		vt = vt.Alias.Type.Type
 	}
 	if vt == nil {
@@ -144,6 +146,23 @@ func methodRouteFields(m *Method) []*routeField {
 	return fields
 }
 
+// validateRouteDefinitions checks each declared route's own syntax, verb,
+// success codes, and field bindings without depending on basepath or pathcase.
+// Called on imported files as well as the root so excluded services cannot
+// hide malformed routes.
+func (s *WebRPCSchema) validateRouteDefinitions() error {
+	for _, svc := range s.Services {
+		for _, m := range svc.Methods {
+			for _, route := range m.Routes {
+				if err := s.validateMethodRoute(svc, m, route); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // validateRoutes enforces the REST route rules across the whole schema. It
 // runs after services are parsed, so all back-references and types are set.
 func (s *WebRPCSchema) validateRoutes() error {
@@ -167,11 +186,22 @@ func (s *WebRPCSchema) validateRoutes() error {
 		}
 	}
 
+	var seenDefaults map[string]string
+	if s.PathCase != "" {
+		seenDefaults = map[string]string{}
+	}
+
 	for _, svc := range s.Services {
 		for _, m := range svc.Methods {
 			id := fmt.Sprintf("%s.%s", svc.Name, m.Name)
 			if len(m.Routes) == 0 {
-				defaultPath := JoinRoutePath(s.BasePath, svc.Name, m.Name)
+				defaultPath := JoinRoutePath(MethodRPCPath(m))
+				if seenDefaults != nil {
+					if prev, ok := seenDefaults[defaultPath]; ok {
+						return fmt.Errorf("schema error: methods '%s' and '%s' have the same RPC path '%s' under pathcase '%s'", prev, id, defaultPath, s.PathCase)
+					}
+					seenDefaults[defaultPath] = id
+				}
 				defaults = append(defaults, declaredRoute{id: id, service: svc.Name, path: defaultPath, segments: routePathSegments(defaultPath)})
 				continue
 			}

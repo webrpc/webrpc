@@ -214,7 +214,7 @@ func (s *{{$serviceName}}) Methods() []Method {
 		{method: methods["{{RoutePattern $route}}"], Path: "{{RoutePattern $route}}", Handler: s.{{RouteHandlerField $route}}},
 		{{- end}}
 		{{- else}}
-		{method: methods["{{$basepath}}{{$name}}/{{$method.Name}}"], Path: "{{$basepath}}{{$name}}/{{$method.Name}}", Handler: http.HandlerFunc(s.handle{{$method.Name}})},
+		{method: methods["{{MethodRPCPath $method}}"], Path: "{{MethodRPCPath $method}}", Handler: http.HandlerFunc(s.handle{{$method.Name}})},
 		{{- end}}
 		{{- end}}
 	}
@@ -282,7 +282,7 @@ func (s *{{$serviceName}}) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // handle{{$method.Name}} serves the plain RPC method, self-contained so it works
 // both in ServeHTTP's dispatch and when mounted on an external mux.
 func (s *{{$serviceName}}) handle{{$method.Name}}(w http.ResponseWriter, r *http.Request) {
-	r.Pattern = "{{$basepath}}{{$name}}/{{$method.Name}}" // MethodCtx resolves the method by this key.
+	r.Pattern = "{{MethodRPCPath $method}}" // MethodCtx resolves the method by this key.
 	ctx := &reqCtx{Context: r.Context(), w: w, r: r}
 	r = r.WithContext(ctx)
 
@@ -359,7 +359,7 @@ func (s *{{$serviceName}}) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	{{- range $_, $method := $service.Methods}}
 	{{- if not (MethodHasRoute $method)}}
-	case "{{$basepath}}{{$name}}/{{$method.Name}}":
+	case "{{MethodRPCPath $method}}":
 		{{- if MethodHasFileUpload $method }}
 		handler = s.serve{{$method.Name | firstLetterToUpper}}Multipart
 		expectedContentType = "multipart/form-data"

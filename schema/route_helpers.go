@@ -246,13 +246,13 @@ func RouteHandlerField(r *MethodRoute) string {
 	if idx == 0 {
 		return name
 	}
-	if RoutePath(r) == MethodRPCPath(m) {
+	if RoutePath(r) == methodLiteralRPCPath(m) {
 		return name + "RPC"
 	}
 	suffix := strings.ToUpper(r.Verb[:1]) + strings.ToLower(r.Verb[1:])
 	n := 0
 	for _, prev := range m.Routes[1:idx] {
-		if prev.Verb == r.Verb && RoutePath(prev) != MethodRPCPath(m) {
+		if prev.Verb == r.Verb && RoutePath(prev) != methodLiteralRPCPath(m) {
 			n++
 		}
 	}
@@ -283,8 +283,10 @@ func truthy(v interface{}) bool {
 	return ok && b
 }
 
-// MethodRPCPath is a method's default webrpc path: {basepath}{Service}/{Method}.
-func MethodRPCPath(m *Method) string {
+// methodLiteralRPCPath is a method's literal RPC path, ignoring pathcase.
+// Used only for naming Go handler fields in RouteHandlerField so identifiers
+// do not depend on pathcase.
+func methodLiteralRPCPath(m *Method) string {
 	svc := m.Service
 	if svc == nil {
 		return ""
@@ -294,6 +296,20 @@ func MethodRPCPath(m *Method) string {
 		base = svc.Schema.BasePath
 	}
 	return base + svc.Name + "/" + m.Name
+}
+
+// MethodRPCPath is a method's default webrpc path: {basepath}{Service}/{Method},
+// with pathcase applied.
+func MethodRPCPath(m *Method) string {
+	svc := m.Service
+	if svc == nil {
+		return ""
+	}
+	base := ""
+	if svc.Schema != nil {
+		base = svc.Schema.BasePath
+	}
+	return base + ServiceRPCName(svc) + "/" + MethodRPCName(m)
 }
 
 // RestRoute is one entry of a generated REST router's dispatch tables.
@@ -357,7 +373,9 @@ func RestRouter(svc *Service) *RestRouterPlan {
 	allowVerbsByPath := map[string]map[string]bool{}
 	rpcPathSet := map[string]bool{}
 	for _, m := range svc.Methods {
-		rpcPathSet[MethodRPCPath(m)] = true
+		if len(m.Routes) == 0 {
+			rpcPathSet[MethodRPCPath(m)] = true
+		}
 	}
 
 	addRoute := func(r *RestRoute, shape *RouteShape) {
@@ -494,12 +512,6 @@ func RestRouter(svc *Service) *RestRouterPlan {
 		if len(m.Routes) == 0 {
 			if !slices.Contains(rpcPaths, MethodRPCPath(m)) {
 				rpcPaths = append(rpcPaths, MethodRPCPath(m))
-			}
-			continue
-		}
-		for _, route := range m.Routes {
-			if p := RoutePath(route); rpcPathSet[p] && !slices.Contains(rpcPaths, p) {
-				rpcPaths = append(rpcPaths, p)
 			}
 		}
 	}

@@ -38,7 +38,7 @@ import express from 'express'
                 switch(requestPath) {
                     {{range $_, $method := $service.Methods}}
 
-                    case "{{$basepath}}{{$service.Name}}/{{$method.Name}}": {                        
+                    case "{{MethodRPCPath $method}}": {                        
                         try {
                             {{ range $_, $input := $method.Inputs }}
                                 {{- if not $input.Optional}}

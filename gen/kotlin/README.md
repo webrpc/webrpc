@@ -60,6 +60,8 @@ Generated output also exposes low-level method helpers for custom flows:
 - `SchemaServiceApi.Method.encodeRequest(...)`
 - `SchemaServiceApi.Method.decodeResponse(...)`
 
+`basePath`, `path` and `urlPath` follow the schema's `pathcase`.
+
 ## Usage
 
 The built-in target is the simplest option:

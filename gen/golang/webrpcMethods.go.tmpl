@@ -34,7 +34,7 @@ var methods = map[string]*method{
 	},
 	{{- end }}
 	{{- else }}
-	"{{$basepath}}{{$service.Name}}/{{$method.Name}}": {
+	"{{MethodRPCPath $method}}": {
 		name: "{{$method.Name}}",
 		service: "{{$service.Name}}",
 		annotations: map[string]string{ {{- range $_, $annotation := $method.Annotations -}}"{{$annotation.AnnotationType}}": "{{$annotation.Value}}", {{- end -}} },

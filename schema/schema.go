@@ -20,6 +20,7 @@ type WebRPCSchema struct {
 	SchemaName    string `json:"name"`
 	SchemaVersion string `json:"version"`
 	BasePath      string `json:"basepath"`
+	PathCase      string `json:"pathcase,omitempty"`
 
 	Types    []*Type    `json:"types"`
 	Errors   []*Error   `json:"errors"`
@@ -30,6 +31,20 @@ type WebRPCSchema struct {
 // the json has been unmarshalled. It does not require a basepath: the parsers
 // enforce that (ParseSchemaJSON, and the RIDL parser for the root file).
 func (s *WebRPCSchema) Validate() error {
+	if err := s.ValidateImport(); err != nil {
+		return err
+	}
+	if err := s.validateRoutes(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ValidateImport validates types, errors, services, file placement, and header
+// syntax without validating route/path overlaps. Imported RIDL files call this
+// so route and path validation runs once on the root schema with its effective
+// basepath and pathcase.
+func (s *WebRPCSchema) ValidateImport() error {
 	if s.WebrpcVersion != SCHEMA_VERSION {
 		return fmt.Errorf("webrpc schema version, '%s' is invalid, try '%s'", s.WebrpcVersion, SCHEMA_VERSION)
 	}
@@ -67,11 +82,21 @@ func (s *WebRPCSchema) Validate() error {
 		}
 	}
 
+	pathCase, err := normalizePathCase(s.PathCase)
+	if err != nil {
+		return err
+	}
+	s.PathCase = pathCase
+
 	for i := range s.Types {
 		err := s.Types[i].Parse(s)
 		if err != nil {
 			return err
 		}
+	}
+
+	if err := s.validateAliasCycles(); err != nil {
+		return err
 	}
 
 	for _, e := range s.Errors {
@@ -92,7 +117,7 @@ func (s *WebRPCSchema) Validate() error {
 		return err
 	}
 
-	if err := s.validateRoutes(); err != nil {
+	if err := s.validateRouteDefinitions(); err != nil {
 		return err
 	}
 

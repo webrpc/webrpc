@@ -78,13 +78,13 @@
 {{- set $methodAPINames (printf "%d" $methodIndex) (get $methodAPIState "name") -}}
 {{- end -}}
 {{$access}} enum {{$serviceAPIName}} {
-    {{$access}} static let basePath = "{{$basePath}}{{$service.Name}}"
+    {{$access}} static let basePath = "{{$basePath}}{{ServiceRPCName $service}}"
 {{- range $methodIndex, $method := $service.Methods}}
 {{- $methodAPIName := get $methodAPINames (printf "%d" $methodIndex) }}
 
     {{$access}} enum {{$methodAPIName}} {
-        {{$access}} static let path = "/{{$method.Name}}"
-        {{$access}} static let urlPath = "{{$basePath}}{{$service.Name}}/{{$method.Name}}"
+        {{$access}} static let path = "/{{MethodRPCName $method}}"
+        {{$access}} static let urlPath = "{{MethodRPCPath $method}}"
         {{- if and (not $method.Succinct) (gt (len $method.Inputs) 0) }}
 
         {{$access}} struct Request: Codable, Sendable {

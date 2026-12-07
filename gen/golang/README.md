@@ -144,6 +144,7 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 
 - Declaring any route replaces the method's default RPC path. The old `/v1/Users/GetUser` path returns 404.
 - To keep the default RPC path, list it as a route: `+ POST /Users/GetUser`.
+- The schema's `pathcase` changes default RPC paths only. Routes are served as written.
 - A method can have several routes. The server registers every one of them.
 - A duplicate verb and path is a generation error.
 - An alias that overlaps an unrouted method's RPC path is a generation error.

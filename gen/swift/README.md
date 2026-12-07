@@ -47,6 +47,8 @@ Low-level helpers remain visible:
 - `ServiceAPI.Method.encodeRequest(...)`
 - `ServiceAPI.Method.decodeResponse(...)`
 
+`basePath`, `path` and `urlPath` follow the schema's `pathcase`.
+
 ## Tooling
 
 This repo pins the published webrpc tool module in `tools/go.mod` using Go tool

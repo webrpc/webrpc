@@ -46,7 +46,7 @@ class {{$service.Name}}Server:
         self._routes = {
 {{- range $_, $method := $service.Methods}}
 {{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
-            {{template "pyStr" (printf "%s%s/%s" $basepath $service.Name $method.Name)}}: self._rpc_{{$m.Py}},
+            {{template "pyStr" (MethodRPCPath $method)}}: self._rpc_{{$m.Py}},
 {{- end}}
         }
 

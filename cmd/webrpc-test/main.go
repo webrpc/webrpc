@@ -12,6 +12,7 @@ import (
 	"github.com/webrpc/webrpc"
 	"github.com/webrpc/webrpc/tests"
 	"github.com/webrpc/webrpc/tests/client"
+	"github.com/webrpc/webrpc/tests/pathcase"
 	"github.com/webrpc/webrpc/tests/server"
 )
 
@@ -27,15 +28,17 @@ var (
 
 	// webrpc-test -client -url=http://localhost:9988
 	clientFlags    = flag.NewFlagSet("webrpc-test -client", flag.ExitOnError)
-	clientUrlFlag  = clientFlags.String("url", "http://localhost:9988", "run client against given server URL")
-	clientRestFlag = clientFlags.Bool("rest", false, "run the REST routes suite (TestApiRest) instead")
-	clientSkipFlag = clientFlags.String("skip", "", "comma-separated case names to skip: \"files\" for the RPC suite, e.g. PatchItem(nil) for the REST suite")
+	clientUrlFlag      = clientFlags.String("url", "http://localhost:9988", "run client against given server URL")
+	clientRestFlag     = clientFlags.Bool("rest", false, "run the REST routes suite (TestApiRest) instead")
+	clientPathcaseFlag = clientFlags.Bool("pathcase", false, "run the pathcase suite (PathCase) instead")
+	clientSkipFlag     = clientFlags.String("skip", "", "comma-separated case names to skip: \"files\" for the RPC suite, e.g. PatchItem(nil) for the REST suite")
 
 	// webrpc-test -server -port=9988 -timeout=1m
-	serverFlags       = flag.NewFlagSet("webrpc-test -server", flag.ExitOnError)
-	serverPortFlag    = serverFlags.Int("port", 9988, "run server at given port")
-	serverTimeoutFlag = serverFlags.Duration("timeout", time.Minute, "exit after given timeout")
-	serverRestFlag    = serverFlags.Bool("rest", false, "serve the REST routes suite (TestApiRest) instead")
+	serverFlags        = flag.NewFlagSet("webrpc-test -server", flag.ExitOnError)
+	serverPortFlag     = serverFlags.Int("port", 9988, "run server at given port")
+	serverTimeoutFlag  = serverFlags.Duration("timeout", time.Minute, "exit after given timeout")
+	serverRestFlag     = serverFlags.Bool("rest", false, "serve the REST routes suite (TestApiRest) instead")
+	serverPathcaseFlag = serverFlags.Bool("pathcase", false, "serve the pathcase suite (PathCase) instead")
 
 	// webrpc-test -waitForServer -url=http://localhost:9988 -timeout=1m
 	waitFlags       = flag.NewFlagSet("webrpc-test -waitForServer", flag.ExitOnError)
@@ -68,7 +71,10 @@ func main() {
 
 		skip := strings.Split(*clientSkipFlag, ",")
 		run := func(ctx context.Context, url string) error { return client.RunTests(ctx, url, skip...) }
-		if *clientRestFlag {
+		switch {
+		case *clientPathcaseFlag:
+			run = pathcase.RunTests
+		case *clientRestFlag:
 			run = func(ctx context.Context, url string) error { return client.RunRESTTests(ctx, url, skip...) }
 		}
 		if err := run(context.Background(), *clientUrlFlag); err != nil {
@@ -82,17 +88,24 @@ func main() {
 			os.Exit(1)
 		}
 
-		run := server.RunTestServer
-		if *serverRestFlag {
-			run = server.RunRESTTestServer
+		type waiter interface{ Wait() error }
+		var srv waiter
+		var err error
+		addr := fmt.Sprintf("0.0.0.0:%v", *serverPortFlag)
+		switch {
+		case *serverPathcaseFlag:
+			srv, err = pathcase.RunTestServer(addr, *serverTimeoutFlag)
+		case *serverRestFlag:
+			srv, err = server.RunRESTTestServer(addr, *serverTimeoutFlag)
+		default:
+			srv, err = server.RunTestServer(addr, *serverTimeoutFlag)
 		}
-		server, err := run(fmt.Sprintf("0.0.0.0:%v", *serverPortFlag), *serverTimeoutFlag)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 
-		if err := server.Wait(); err != nil {
+		if err := srv.Wait(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

@@ -135,7 +135,7 @@ export const serveParamRestRpc = async <Context>(service: ParamRestServer<Contex
       }
     }
   }
-  if (!rpcPath) return null
+  if (!rpcPath || !paramRestUnroutedMethods.has(method)) return null
 
   if (request.method !== 'POST') {
     return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
@@ -148,20 +148,20 @@ export const serveParamRestRpc = async <Context>(service: ParamRestServer<Contex
   }
 }
 
-const paramRestUnroutedMethods = new Set<string>([])
+const paramRestUnroutedMethods = new globalThis.Set<string>([])
 
 const paramRestRestRoutes: WebrpcRestRoute[] = [
-  { method: 'GET', path: '/rpc/params/probe', rpcPath: '/rpc/ParamRest/Probe', name: 'Probe', hasBody: false, hasBodyFields: false, params: [{ name: 'constructor', type: 'string', optional: false, list: false }, { name: 'toString', type: 'string', optional: true, list: false }, { name: 'i8', type: 'int8', optional: false, list: false }, { name: 'u8', type: 'uint8', optional: false, list: false }, { name: 'i32', type: 'int32', optional: false, list: false }, { name: 'flag', type: 'bool', optional: false, list: false }] },
-  { method: 'POST', path: '/rpc/params/make', rpcPath: '/rpc/ParamRest/Make', name: 'Make', hasBody: true, hasBodyFields: true, params: [] },
-  { method: 'POST', path: '/rpc/ParamRest/OldMake', rpcPath: '/rpc/ParamRest/Make', name: 'Make', hasBody: true, hasBodyFields: true, params: [] },
-  { method: 'GET', path: '/rpc/params/tags/{name}', rpcPath: '/rpc/ParamRest/Tag', name: 'Tag', hasBody: false, hasBodyFields: false, params: [{ name: 'name', type: 'string', optional: false, list: false }] },
-  { method: 'GET', path: '/rpc/params/numbers', rpcPath: '/rpc/ParamRest/Numbers', name: 'Numbers', hasBody: false, hasBodyFields: false, params: [{ name: 'f32', type: 'float32', optional: false, list: false }, { name: 'f64', type: 'float64', optional: false, list: false }, { name: 'ts', type: 'timestamp', optional: false, list: false }] },
-  { method: 'GET', path: '/rpc/params/search', rpcPath: '/rpc/ParamRest/Search', name: 'Search', hasBody: false, hasBodyFields: false, params: [{ name: 'term', type: 'string', optional: false, list: false }, { name: 'dashed_term', type: 'string', optional: true, list: false }] },
-  { method: 'GET', path: '/rpc/params/legacy', rpcPath: '/rpc/ParamRest/Legacy', name: 'Legacy', hasBody: false, hasBodyFields: false, params: [{ name: 'name', type: 'string', optional: false, list: false }] },
-  { method: 'POST', path: '/rpc/ParamRest/Legacy', rpcPath: '/rpc/ParamRest/Legacy', name: 'Legacy', hasBody: true, hasBodyFields: true, params: [] },
-  { method: 'GET', path: '/rpc/params/both', rpcPath: '/rpc/ParamRest/Both', name: 'Both', hasBody: false, hasBodyFields: false, params: [{ name: 'q', type: 'string', optional: false, list: false }, { name: 'n', type: 'int32', optional: false, list: false }] },
-  { method: 'QUERY', path: '/rpc/params/both', rpcPath: '/rpc/ParamRest/Both', name: 'Both', hasBody: true, hasBodyFields: true, params: [] },
-  { method: 'POST', path: '/rpc/ParamRest/{x}', rpcPath: '/rpc/ParamRest/Wild', name: 'Wild', hasBody: true, hasBodyFields: false, params: [{ name: 'x', type: 'string', optional: false, list: false }] },
+  { method: 'GET', path: '/rpc/params/probe', name: 'Probe', hasBody: false, hasBodyFields: false, params: [{ name: 'constructor', type: 'string', optional: false, list: false }, { name: 'toString', type: 'string', optional: true, list: false }, { name: 'i8', type: 'int8', optional: false, list: false }, { name: 'u8', type: 'uint8', optional: false, list: false }, { name: 'i32', type: 'int32', optional: false, list: false }, { name: 'flag', type: 'bool', optional: false, list: false }] },
+  { method: 'POST', path: '/rpc/params/make', name: 'Make', hasBody: true, hasBodyFields: true, params: [] },
+  { method: 'POST', path: '/rpc/ParamRest/OldMake', name: 'Make', hasBody: true, hasBodyFields: true, params: [] },
+  { method: 'GET', path: '/rpc/params/tags/{name}', name: 'Tag', hasBody: false, hasBodyFields: false, params: [{ name: 'name', type: 'string', optional: false, list: false }] },
+  { method: 'GET', path: '/rpc/params/numbers', name: 'Numbers', hasBody: false, hasBodyFields: false, params: [{ name: 'f32', type: 'float32', optional: false, list: false }, { name: 'f64', type: 'float64', optional: false, list: false }, { name: 'ts', type: 'timestamp', optional: false, list: false }] },
+  { method: 'GET', path: '/rpc/params/search', name: 'Search', hasBody: false, hasBodyFields: false, params: [{ name: 'term', type: 'string', optional: false, list: false }, { name: 'dashed_term', type: 'string', optional: true, list: false }] },
+  { method: 'GET', path: '/rpc/params/legacy', name: 'Legacy', hasBody: false, hasBodyFields: false, params: [{ name: 'name', type: 'string', optional: false, list: false }] },
+  { method: 'POST', path: '/rpc/ParamRest/Legacy', name: 'Legacy', hasBody: true, hasBodyFields: true, params: [] },
+  { method: 'GET', path: '/rpc/params/both', name: 'Both', hasBody: false, hasBodyFields: false, params: [{ name: 'q', type: 'string', optional: false, list: false }, { name: 'n', type: 'int32', optional: false, list: false }] },
+  { method: 'QUERY', path: '/rpc/params/both', name: 'Both', hasBody: true, hasBodyFields: true, params: [] },
+  { method: 'POST', path: '/rpc/ParamRest/{x}', name: 'Wild', hasBody: true, hasBodyFields: false, params: [{ name: 'x', type: 'string', optional: false, list: false }] },
 ]
 
 const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Context>, ctx: Context, method: string, request: Request, data?: { [key: string]: any }, status = 200): Promise<Response> => {
@@ -399,11 +399,11 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 // Routes are generated data, so the server never parses RIDL param strings.
 type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }
 
-type WebrpcRestRoute = { method: string, path: string, rpcPath: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
+type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 
 type WebrpcRestMatch = { route: WebrpcRestRoute, pathParams: Map<string, string> }
 
-// Null lets the caller try the RPC path; a routed method's RPC path gets a 404.
+// Null lets the caller try the RPC path or another service.
 const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRestMatch | Response | null => {
   const url = new URL(request.url)
   const segments = url.pathname.slice(1).split('/')
@@ -422,10 +422,6 @@ const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRes
   }
   if (!match) {
     if (allowed.length === 0) {
-      // A routed method answers only on its routes, unless one of them is its RPC path.
-      if (routes.some((route) => route.rpcPath === url.pathname)) {
-        return webrpcErrorResponse(new WebrpcBadRouteError({ cause: `no webrpc method defined for path ${url.pathname}` }))
-      }
       return null
     }
     // HEAD is served by every GET route, so it is allowed wherever GET is.

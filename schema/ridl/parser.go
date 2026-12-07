@@ -23,6 +23,7 @@ const (
 	wordSuccess  = "success"
 	wordPath     = "path"
 	wordBasepath = "basepath"
+	wordPathcase = "pathcase"
 	wordVersion  = "version"
 	wordType     = "type"
 	wordWebRPC   = "webrpc"
@@ -454,7 +455,7 @@ func parserStateDeclaration(p *parser) parserState {
 	}
 
 	switch word.val {
-	case wordWebRPC, wordName, wordVersion, wordBasepath:
+	case wordWebRPC, wordName, wordVersion, wordBasepath, wordPathcase:
 		// <word> = <value> # optional comment
 		return parserStateDefinition
 	case wordImport:

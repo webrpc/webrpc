@@ -1,0 +1,11 @@
+webrpc = v1
+name = pathcase-rest
+version = v0.1.0
+basepath = /v1
+pathcase = camelCase
+
+service PathCaseRest
+  - GetUser(id: uint64) => (name: string)
+  - Ping()
+  - ListUsers() => (names: []string)
+      + GET /Users

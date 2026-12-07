@@ -121,3 +121,52 @@ wait_for_port $PY_SERVER_PORT
 # The file type is not supported by the Python generator.
 "$TMP/webrpc-test" -client -url="http://127.0.0.1:$PY_SERVER_PORT" -skip=files
 echo "GO CLIENT OK"
+
+GO_PATHCASE_PORT=9997
+PY_PATHCASE_PORT=9998
+
+echo "Python client -> Go server (pathcase)"
+"$TMP/webrpc-test" -server -pathcase -port=$GO_PATHCASE_PORT -timeout=10m &
+PIDS="$PIDS $!"
+wait_for_port $GO_PATHCASE_PORT
+"$PYTHON" - "http://127.0.0.1:$GO_PATHCASE_PORT" <<'PY'
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("pathcase_gen", "pathcase.gen.py")
+mod = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = mod
+spec.loader.exec_module(mod)
+
+client = mod.PathCaseClient(sys.argv[1])
+assert client.get_user(42) == "user-42"
+client.ping()
+print("PYTHON PATHCASE CLIENT OK")
+PY
+
+echo "Go client -> Python server (pathcase)"
+"$PYTHON" - "$PY_PATHCASE_PORT" <<'PY' &
+import importlib.util
+import sys
+from wsgiref.simple_server import make_server
+
+spec = importlib.util.spec_from_file_location("pathcase_gen", "pathcase.gen.py")
+mod = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = mod
+spec.loader.exec_module(mod)
+
+
+class Impl:
+    def get_user(self, id: int) -> str:
+        return f"user-{id}"
+
+    def ping(self) -> None:
+        return None
+
+
+make_server("127.0.0.1", int(sys.argv[1]), mod.PathCaseServer(Impl())).serve_forever()
+PY
+PIDS="$PIDS $!"
+wait_for_port $PY_PATHCASE_PORT
+"$TMP/webrpc-test" -client -pathcase -url="http://127.0.0.1:$PY_PATHCASE_PORT"
+echo "GO PATHCASE CLIENT OK"

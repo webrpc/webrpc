@@ -19,6 +19,7 @@ trap cleanup EXIT INT TERM
 TESTAPI_PORT=9991
 TESTAPI_REST_PORT=9992
 CSHARP_PORT=9993
+PATHCASE_PORT=9998
 
 # Build the servers first, so the started processes are the servers themselves.
 go build -o "$TMP/webrpc-test" "$ROOT/cmd/webrpc-test"
@@ -30,8 +31,10 @@ PIDS="$PIDS $!"
 PIDS="$PIDS $!"
 "$TMP/csharp-server" -port=$CSHARP_PORT &
 PIDS="$PIDS $!"
+"$TMP/webrpc-test" -server -pathcase -port=$PATHCASE_PORT -timeout=10m &
+PIDS="$PIDS $!"
 
-for port in $TESTAPI_PORT $TESTAPI_REST_PORT $CSHARP_PORT; do
+for port in $TESTAPI_PORT $TESTAPI_REST_PORT $CSHARP_PORT $PATHCASE_PORT; do
     tries=0
     until nc -z 127.0.0.1 $port 2>/dev/null; do
         tries=$((tries + 1))
@@ -53,6 +56,7 @@ for json in stj newtonsoft; do
     "$DOTNET" run --project test/$json -- \
         "http://127.0.0.1:$TESTAPI_PORT" \
         "http://127.0.0.1:$TESTAPI_REST_PORT" \
-        "http://127.0.0.1:$CSHARP_PORT" || status=1
+        "http://127.0.0.1:$CSHARP_PORT" \
+        "http://127.0.0.1:$PATHCASE_PORT" || status=1
 done
 exit $status
