@@ -4986,7 +4986,7 @@
 			}),
 			(*schema.Service)({
 				Name: (string) (len=11) "TestApiRest",
-				Methods: ([]*schema.Method) (len=16 cap=16) {
+				Methods: ([]*schema.Method) (len=17 cap=32) {
 					(*schema.Method)({
 						Name: (string) (len=7) "GetItem",
 						Annotations: (schema.Annotations) {
@@ -7128,6 +7128,116 @@
 						Service: (*schema.Service)(<already shown>)
 					}),
 					(*schema.Method)({
+						Name: (string) (len=10) "EchoBigInt",
+						Annotations: (schema.Annotations) {
+						},
+						Comments: ([]string) {
+						},
+						Succinct: (bool) false,
+						StreamInput: (bool) false,
+						StreamOutput: (bool) false,
+						Proxy: (bool) false,
+						Routes: ([]*schema.MethodRoute) (len=1 cap=1) {
+							(*schema.MethodRoute)({
+								Verb: (string) (len=3) "GET",
+								Path: (string) (len=15) "/items/big/{id}",
+								Success: ([]int) <nil>,
+								Method: (*schema.Method)(<already shown>)
+							})
+						},
+						Inputs: ([]*schema.MethodArgument) (len=2 cap=2) {
+							(*schema.MethodArgument)({
+								Name: (string) (len=2) "id",
+								Type: (*schema.VarType)({
+									Expr: (string) (len=6) "bigint",
+									Type: (schema.CoreType) 15,
+									Comments: ([]string) <nil>,
+									List: (*schema.VarListType)(<nil>),
+									Map: (*schema.VarMapType)(<nil>),
+									Struct: (*schema.VarStructType)(<nil>),
+									Enum: (*schema.VarEnumType)(<nil>),
+									Alias: (*schema.VarAliasType)(<nil>)
+								}),
+								Optional: (bool) false,
+								InputArg: (bool) true,
+								OutputArg: (bool) false,
+								TypeExtra: (schema.TypeExtra) {
+									Optional: (bool) false,
+									Value: (string) "",
+									Meta: ([]schema.TypeFieldMeta) <nil>
+								}
+							}),
+							(*schema.MethodArgument)({
+								Name: (string) (len=1) "n",
+								Type: (*schema.VarType)({
+									Expr: (string) (len=6) "bigint",
+									Type: (schema.CoreType) 15,
+									Comments: ([]string) <nil>,
+									List: (*schema.VarListType)(<nil>),
+									Map: (*schema.VarMapType)(<nil>),
+									Struct: (*schema.VarStructType)(<nil>),
+									Enum: (*schema.VarEnumType)(<nil>),
+									Alias: (*schema.VarAliasType)(<nil>)
+								}),
+								Optional: (bool) false,
+								InputArg: (bool) true,
+								OutputArg: (bool) false,
+								TypeExtra: (schema.TypeExtra) {
+									Optional: (bool) false,
+									Value: (string) "",
+									Meta: ([]schema.TypeFieldMeta) <nil>
+								}
+							})
+						},
+						Outputs: ([]*schema.MethodArgument) (len=2 cap=2) {
+							(*schema.MethodArgument)({
+								Name: (string) (len=2) "id",
+								Type: (*schema.VarType)({
+									Expr: (string) (len=6) "bigint",
+									Type: (schema.CoreType) 15,
+									Comments: ([]string) <nil>,
+									List: (*schema.VarListType)(<nil>),
+									Map: (*schema.VarMapType)(<nil>),
+									Struct: (*schema.VarStructType)(<nil>),
+									Enum: (*schema.VarEnumType)(<nil>),
+									Alias: (*schema.VarAliasType)(<nil>)
+								}),
+								Optional: (bool) false,
+								InputArg: (bool) false,
+								OutputArg: (bool) true,
+								TypeExtra: (schema.TypeExtra) {
+									Optional: (bool) false,
+									Value: (string) "",
+									Meta: ([]schema.TypeFieldMeta) <nil>
+								}
+							}),
+							(*schema.MethodArgument)({
+								Name: (string) (len=1) "n",
+								Type: (*schema.VarType)({
+									Expr: (string) (len=6) "bigint",
+									Type: (schema.CoreType) 15,
+									Comments: ([]string) <nil>,
+									List: (*schema.VarListType)(<nil>),
+									Map: (*schema.VarMapType)(<nil>),
+									Struct: (*schema.VarStructType)(<nil>),
+									Enum: (*schema.VarEnumType)(<nil>),
+									Alias: (*schema.VarAliasType)(<nil>)
+								}),
+								Optional: (bool) false,
+								InputArg: (bool) false,
+								OutputArg: (bool) true,
+								TypeExtra: (schema.TypeExtra) {
+									Optional: (bool) false,
+									Value: (string) "",
+									Meta: ([]schema.TypeFieldMeta) <nil>
+								}
+							})
+						},
+						Errors: ([]string) {
+						},
+						Service: (*schema.Service)(<already shown>)
+					}),
+					(*schema.Method)({
 						Name: (string) (len=9) "RpcMethod",
 						Annotations: (schema.Annotations) {
 						},
@@ -7252,7 +7362,7 @@
 			})
 		}
 	}),
-	SchemaHash: (string) (len=40) "16101a9c33ebe6c0b1b28294cea88e019eae90d0",
+	SchemaHash: (string) (len=40) "1f5233897b5fa391aff3a95b48a9000334bb9585",
 	WebrpcGenCommand: (string) (len=84) "webrpc-gen -schema=./schema/test.ridl -target=debug -out=./schema/test.debug.gen.txt",
 	WebrpcHeader: (string) "",
 	WebrpcTarget: (string) (len=5) "debug",

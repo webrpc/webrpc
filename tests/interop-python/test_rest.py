@@ -45,6 +45,9 @@ def run_client_suite(client):
     assert client.rpc_method(7).name == "carol"
     assert client.lookup_item(7).name == "carol"
     assert [item.name for item in client.find_items("carol")] == ["carol"]
+    max_u256 = 2**256 - 1
+    assert client.echo_big_int(max_u256, -42) == (max_u256, -42)
+    assert client.echo_big_int(-7, max_u256) == (-7, max_u256)
     assert client.upsert_item(api.Item(id=10, name="zoe")).name == "zoe"
     assert client.upsert_item(api.Item(id=10, name="zed")).name == "zed"
     assert client.delete_item(7) is None  # a bodyless 204
@@ -191,6 +194,24 @@ class GoServerParityTest(unittest.TestCase):
         status, _, body = self.call("GET", "/rpc/items/echo/params?str=&num=%2B7&flag=TRUE&fl=-0.25&ts=2026-09-03T14:30:15%2B02:00&status=NOT_AVAILABLE&tags=&opt=")
         self.assertEqual(status, 200, body)
         self.assertEqual(json.loads(body), {"echo": "str= num=7 flag=true fl=-0.25 ts=2026-09-03T12:30:15Z status=NOT_AVAILABLE tags=[] opt="})
+
+    def test_bigint_params(self):
+        # An optional "-" and decimal digits, past 64 bits too; int() alone would
+        # also take "+", "_", spaces and non-ASCII digits.
+        status, _, body = self.call("GET", f"/rpc/items/big/-{2**256 - 1}?n=007")
+        self.assertEqual((status, json.loads(body)), (200, {"id": f"-{2**256 - 1}", "n": "7"}))
+        for target, where, name, value in [
+            ("/rpc/items/big/0x1f?n=1", "path", "id", "0x1f"),
+            ("/rpc/items/big/%2B5?n=1", "path", "id", "+5"),
+            ("/rpc/items/big/1?n=1e3", "query", "n", "1e3"),
+            ("/rpc/items/big/1?n=1_000", "query", "n", "1_000"),
+            ("/rpc/items/big/1?n=%205", "query", "n", " 5"),
+            ("/rpc/items/big/1?n=", "query", "n", ""),
+            ("/rpc/items/big/1?n=%EF%BC%91", "query", "n", "１"),
+        ]:
+            status, _, body = self.call("GET", target)
+            want = f"invalid {where} param '{name}': {json.dumps(value, ensure_ascii=False)} is not a valid bigint"
+            self.assertEqual((status, cause(body)), (400, want), target)
 
     def test_query_parsed_as_go(self):
         # A pair with ";" or a malformed escape is dropped, as Go's URL.Query does.

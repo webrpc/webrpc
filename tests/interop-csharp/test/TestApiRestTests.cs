@@ -103,6 +103,18 @@ namespace Interop.Tests
                 Assert.Equal("carol", found[0].Name, "name");
             });
 
+            // GET /rpc/items/big/{id}?n=...: bigint params past 64 bits, and negative ones.
+            await check.Run("TestApiRest.EchoBigInt", async () =>
+            {
+                var maxU256 = System.Numerics.BigInteger.Pow(2, 256) - 1;
+                var echoed = await api.EchoBigIntAsync(maxU256, -42);
+                Assert.Equal(maxU256, echoed.Id, "id");
+                Assert.Equal(new System.Numerics.BigInteger(-42), echoed.N, "n");
+                echoed = await api.EchoBigIntAsync(-7, maxU256);
+                Assert.Equal(new System.Numerics.BigInteger(-7), echoed.Id, "id");
+                Assert.Equal(maxU256, echoed.N, "n");
+            });
+
             // PUT /rpc/items: declared `+ success 200|201`.
             await check.Run("TestApiRest.UpsertItem", async () =>
             {

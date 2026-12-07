@@ -135,7 +135,7 @@ func doHTTPRequest(ctx context.Context, client HTTPClient, url string, in, out i
 {{- if $opts.restRoutes }}
 {{- $rest := .Rest -}}
 {{- $kinds := $rest.ClientKinds -}}
-{{- $anyKind := or $kinds.text $kinds.custom $kinds.customString $kinds.string $kinds.bool $kinds.uint $kinds.int $kinds.float -}}
+{{- $anyKind := or $kinds.text $kinds.custom $kinds.customString $kinds.string $kinds.bool $kinds.uint $kinds.int $kinds.bigint $kinds.float -}}
 {{- $anyClientParams := or $rest.ClientPath $rest.ClientQuery}}
 
 // restURL collects one REST request's path and query params; build returns the first error.
@@ -284,6 +284,10 @@ func restFormatInt[T ~int | ~int8 | ~int16 | ~int32 | ~int64](v T) string {
 func restFormatUint[T ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr](v T) string {
 	return strconv.FormatUint(uint64(v), 10)
 }
+{{- end}}
+{{- if $kinds.bigint}}
+
+func restFormatBigInt(v BigInt) string { return v.String() }
 {{- end}}
 {{- if $kinds.float}}
 

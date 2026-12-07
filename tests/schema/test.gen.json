@@ -1079,6 +1079,41 @@
      ]
     },
     {
+     "name": "EchoBigInt",
+     "annotations": {},
+     "comments": [],
+     "routes": [
+      {
+       "verb": "GET",
+       "path": "/items/big/{id}"
+      }
+     ],
+     "inputs": [
+      {
+       "name": "id",
+       "type": "bigint",
+       "optional": false
+      },
+      {
+       "name": "n",
+       "type": "bigint",
+       "optional": false
+      }
+     ],
+     "outputs": [
+      {
+       "name": "id",
+       "type": "bigint",
+       "optional": false
+      },
+      {
+       "name": "n",
+       "type": "bigint",
+       "optional": false
+      }
+     ]
+    },
+    {
      "name": "RpcMethod",
      "annotations": {},
      "comments": [],

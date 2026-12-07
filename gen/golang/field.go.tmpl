@@ -39,6 +39,13 @@
     {{- end -}}
 {{- end }}
 
+{{- /* Imported models need the shared alias only for an unqualified BigInt in the Go output. */ -}}
+{{- if $typePrefix -}}
+    {{- $goType := or $customType (index $typeMap (toString $type)) "" -}}
+    {{- if regexMatch `(^|[^.\w])BigInt($|[^\w])` $goType -}}
+        {{- set $typeMap "usesBigInt" true -}}
+    {{- end -}}
+{{- end -}}
 {{- if $printName}}{{"\t"}}{{$fieldName}} {{end -}}
 {{- if (ne $customType "") -}}
     {{- $pointer = hasPrefix (trim $customType) "*" -}}
