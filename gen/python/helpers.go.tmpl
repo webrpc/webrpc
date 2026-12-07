@@ -107,7 +107,7 @@ def _float(value: Any, bits: int) -> float:
         result = float(value)
     except OverflowError:
         result = _math.inf
-    if not _math.isfinite(result) or (bits == 32 and abs(result) > _FLOAT32_LIMIT):
+    if not _math.isfinite(result) or (bits == 32 and abs(result) >= _FLOAT32_LIMIT):
         raise ValueError(f"{value!r} is out of range for float{bits}")
     if bits == 32:
         if abs(result) >= _FLOAT32_MAX:
@@ -167,9 +167,10 @@ def _bytes_json(value: bytes) -> str:
 
 def _enum[E: StrEnum](cls: type[E], value: Any) -> E:
     text = _str(value)
-    first = next(iter(cls), None)
-    if text == "" and first is not None:  # Go writes "" for an enum that was never set
-        return first
+    if text == "":  # Go writes "" for an enum that was never set
+        first = next(iter(cls), None)
+        if first is not None:
+            return first
     try:
         return cls(text)
     except ValueError:

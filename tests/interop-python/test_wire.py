@@ -252,7 +252,8 @@ def test_floats():
     float32_max = struct.unpack("<f", bytes.fromhex("ffff7f7f"))[0]
     for sign in (1, -1):
         assert api.Scalars.from_dict(_scalars(f32=sign * 3.4028235e38)).f32 == sign * float32_max
-        assert api.Scalars.from_dict(_scalars(f32=sign * (2.0**128 - 2.0**103))).f32 == sign * float32_max
+        # Exactly halfway to 2**128 rounds to even, which is infinity: Go refuses it.
+        assert _rejects(lambda: api.Scalars.from_dict(_scalars(f32=sign * (2.0**128 - 2.0**103))))
         assert _rejects(lambda: api.Scalars.from_dict(_scalars(f32=sign * 3.4028236e38)))
     assert api.Scalars.from_dict(_scalars(f32=1.1)).f32 == struct.unpack("<f", struct.pack("<f", 1.1))[0] != 1.1
     assert api.Scalars.from_dict(_scalars(f64=1.1)).f64 == 1.1
