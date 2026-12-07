@@ -406,9 +406,10 @@ async for event in client.watch("news"):  # raises on the first pull
 
 Keep-alives never surface as items. A stream ends with the error the server
 raised (its class, as for a unary call), `WebrpcBadResponse` for an item
-that doesn't decode, or `WebrpcStreamLost` when the connection drops or
-the body ends in the middle of an item. A body that ends after a whole item
-ends the iteration, where Go's reader returns `WebrpcStreamFinished`.
+that doesn't decode, or `WebrpcStreamLost` when a read fails, or the
+body ends in the middle of an item or before its `Content-Length`. A body
+that ends cleanly after a whole item ends the iteration, where Go's reader
+returns `WebrpcStreamFinished`.
 
 On the wire:
 
@@ -427,8 +428,14 @@ On the wire:
   thread.
 - When the client leaves, the server closes the iterator, so a generator's
   `finally` runs. Under `asgi_app` a pull still waiting is cancelled
-  first; under `wsgi_app` the iterator is closed once the WSGI server's
-  write fails, after the running pull.
+  first, and a sync method still running is left to return, then its
+  iterator closed; under `wsgi_app` the iterator is closed once the WSGI
+  server's write fails, after the running pull.
+- A `Content-Length` in `ctx.response_headers` is dropped from a stream's
+  response, which has none.
+- Under `asgi_app`, the call, the pulls and the close of an async iterator
+  run in one context, so the `ContextVar`s an async generator sets hold
+  from pull to pull and in its `finally`.
 
 A transport streams when `request.stream_response` is set: it returns at
 the headers, with an iterator of the body's chunks in `HTTPResponse.stream`

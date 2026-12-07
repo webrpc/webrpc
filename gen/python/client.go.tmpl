@@ -57,6 +57,9 @@ class _UrllibChunks:
     def __next__(self) -> bytes:
         chunk: bytes = self._response.read1(64 << 10)
         if not chunk:
+            # http.client's length: what a Content-Length still owes; None without one.
+            if getattr(self._response, "length", None):
+                raise WebrpcStreamLost("the connection closed before the end of the body")
             raise StopIteration
         return chunk
 
@@ -66,39 +69,42 @@ class _UrllibChunks:
 
 class _ThreadChunks:
     """A sync chunk iterator as an async one: each read, and the close, in a
-    worker thread. A close during a read waits for that read to end."""
+    worker thread. A close during a read waits for that read to end; a read
+    that starts after the close reads nothing."""
 
     def __init__(self, chunks: Iterator[bytes]) -> None:
         self._chunks = chunks
         self._lock = _threading.Lock()
         self._reading = False
-        self._close_after_read = False
+        self._closed = False
 
     def __aiter__(self) -> _ThreadChunks:
         return self
 
     async def __anext__(self) -> bytes:
-        with self._lock:
-            self._reading = True
         chunk = await _asyncio.to_thread(self._read)
         if chunk is None:
             raise StopAsyncIteration
         return chunk
 
     def _read(self) -> bytes | None:
+        with self._lock:
+            if self._closed:
+                return None
+            self._reading = True
         try:
             return next(self._chunks, None)
         finally:
             with self._lock:
                 self._reading = False
-                close = self._close_after_read
+                close = self._closed
             if close:
                 self._close()
 
     async def aclose(self) -> None:
         with self._lock:
+            self._closed = True
             if self._reading:  # a cancelled read still runs: it closes when it ends
-                self._close_after_read = True
                 return
         await _asyncio.to_thread(self._close)
 
