@@ -262,6 +262,54 @@ service Bad
 		assert.ErrorContains(t, err, "missing")
 	})
 
+	t.Run("cyclic alias in root schema with route fails without hanging", func(t *testing.T) {
+		_, err := parseString(`webrpc = v1
+name = root
+version = v1.0.0
+basepath = /v1
+
+type A: B
+type B: A
+
+service Bad
+  - Get(id: A)
+      + GET /items/{id}
+`)
+		assert.ErrorContains(t, err, "cyclic type alias")
+		assert.ErrorContains(t, err, "A -> B -> A")
+	})
+
+	t.Run("cyclic alias in selectively excluded import fails without hanging", func(t *testing.T) {
+		fsys := fstest.MapFS{
+			"root.ridl": {Data: []byte(`webrpc = v1
+name = root
+version = v1.0.0
+basepath = /v1
+pathcase = camelCase
+
+import ./defs.ridl
+  - Good
+`)},
+			"defs.ridl": {Data: []byte(`webrpc = v1
+name = defs
+version = v1.0.0
+
+type A: B
+type B: A
+
+service Good
+  - Ping()
+
+service Bad
+  - Get(id: A)
+      + GET /items/{id}
+`)},
+		}
+		_, err := NewParser(fsys, "/", "root.ridl").Parse()
+		assert.ErrorContains(t, err, "cyclic type alias")
+		assert.ErrorContains(t, err, "A -> B -> A")
+	})
+
 	t.Run("reused parser gives identical result on second Parse", func(t *testing.T) {
 		fsys := fstest.MapFS{
 			"root.ridl": {Data: []byte(`webrpc = v1

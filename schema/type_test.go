@@ -104,3 +104,28 @@ func TestServiceAndTypeNameInitialLetterJSON(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+func TestCyclicTypeAliasJSON(t *testing.T) {
+	input := `{
+		"webrpc": "v1",
+		"name": "test",
+		"version": "v1.0.0",
+		"basepath": "/v1",
+		"types": [
+			{"kind": "alias", "name": "A", "type": "B"},
+			{"kind": "alias", "name": "B", "type": "A"}
+		],
+		"services": [{
+			"name": "Bad",
+			"methods": [{
+				"name": "Get",
+				"inputs": [{"name": "id", "type": "A"}],
+				"outputs": [],
+				"routes": [{"verb": "GET", "path": "/items/{id}"}]
+			}]
+		}]
+	}`
+	_, err := ParseSchemaJSON([]byte(input))
+	assert.ErrorContains(t, err, "cyclic type alias")
+	assert.ErrorContains(t, err, "A -> B -> A")
+}

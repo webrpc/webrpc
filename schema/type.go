@@ -213,3 +213,27 @@ func (t *Type) RequiredFields() []*TypeField {
 func startsWithUpper(s string) bool {
 	return len(s) > 0 && s[0] >= 'A' && s[0] <= 'Z'
 }
+
+func (s *WebRPCSchema) validateAliasCycles() error {
+	for _, t := range s.Types {
+		if t.Kind != TypeKind_Alias {
+			continue
+		}
+		visited := map[*Type]bool{t: true}
+		chain := []string{t.Name}
+		cur := t.Type
+		for cur != nil && cur.Type == T_Alias {
+			if cur.Alias == nil || cur.Alias.Type == nil {
+				break
+			}
+			next := cur.Alias.Type
+			chain = append(chain, next.Name)
+			if visited[next] {
+				return fmt.Errorf("schema error: cyclic type alias: %s", strings.Join(chain, " -> "))
+			}
+			visited[next] = true
+			cur = next.Type
+		}
+	}
+	return nil
+}

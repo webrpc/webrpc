@@ -95,6 +95,10 @@ func (s *WebRPCSchema) ValidateImport() error {
 		}
 	}
 
+	if err := s.validateAliasCycles(); err != nil {
+		return err
+	}
+
 	for _, e := range s.Errors {
 		err := e.Parse(s)
 		if err != nil {

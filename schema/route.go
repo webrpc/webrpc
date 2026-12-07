@@ -107,10 +107,12 @@ var routeParamCoreTypes = []CoreType{
 // resolveRouteScalar resolves aliases and reports whether the type is a
 // scalar bindable to a path/query param.
 func resolveRouteScalar(vt *VarType) (*VarType, bool) {
+	visited := map[*Type]bool{}
 	for vt != nil && vt.Type == T_Alias {
-		if vt.Alias == nil || vt.Alias.Type == nil {
+		if vt.Alias == nil || vt.Alias.Type == nil || visited[vt.Alias.Type] {
 			return nil, false
 		}
+		visited[vt.Alias.Type] = true
 		vt = vt.Alias.Type.Type
 	}
 	if vt == nil {
