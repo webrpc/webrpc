@@ -8,4 +8,7 @@ service Greeter
   # Greet returns a greeting for name.
   - Greet(name: string) => (greeting: string)
 
+  # Count streams the numbers from 1 to n.
+  - Count(n: uint32) => stream (number: uint32)
+
 error 1000 EmptyName "name is empty" HTTP 400

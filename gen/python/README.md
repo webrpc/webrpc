@@ -248,8 +248,9 @@ A request is answered with:
 | the method raises any other exception | `500 WebrpcServerPanic`, without its text; it is logged with the module's `logging` logger |
 | the result doesn't encode | `500 WebrpcBadResponse`, logged |
 | success | `200` with the outputs, `{}` for none |
+| a stream method, past the checks above | `200` with the stream ([Streams](#streams)) |
 
-Every RPC response has `Content-Length`. A `HEAD` request is answered
+Every RPC response but a stream has `Content-Length`. A `HEAD` request is answered
 like a `GET` (so `405` on an RPC path), with the error body's
 `Content-Length` and no body. Headers have one value per name: set repeated
 response headers, such as two `Set-Cookie`, in middleware.
@@ -305,6 +306,8 @@ a framework that mounts WSGI apps.
 - The body is read by `Content-Length`, at most `max_body_size + 1` bytes.
   Without a valid `Content-Length` it is read only when the WSGI server sets
   `wsgi.input_terminated`, as `wsgi.input` may not end where the body does.
+- A stream is the app's iterable, one line per item; the WSGI server
+  closes it when the client leaves ([Streams](#streams)).
 
 ### ASGI
 
@@ -322,6 +325,8 @@ a framework that mounts WSGI apps.
 - A request that `preflight` refuses is answered without reading its body.
   The body is read up to `max_body_size + 1` bytes. On `http.disconnect`
   the app returns without answering.
+- A stream is sent one line per body frame. On `http.disconnect` the
+  method is cancelled and its iterator closed.
 - Scopes other than `http` raise `RuntimeError`, which ASGI servers read
   as "lifespan not supported".
 
@@ -342,6 +347,103 @@ of two ways, each in a tested example in
   the framework's request, inside its router, so its middleware, sessions
   and auth apply: Flask and Django, in the same files. The view passes the
   path encoded again, as frameworks decode it.
+
+## Streams
+
+A method with stream outputs (`=> stream (...)`) sends its results as they
+are made, on one response, compatible with the Go server and client in
+both directions. Stream inputs are not supported.
+
+```ridl
+service Feed
+  - Watch(topic: string) => stream (event: Event)
+```
+
+The service returns an iterator of the results: a generator for
+`<Service>`, an async generator for `Async<Service>`. Each `yield` is
+one item, a tuple when there are several outputs. Raising ends the stream
+with that error, as a unary method's raise would answer it:
+
+```python
+class MyFeed:
+    def watch(self, ctx: RequestContext, topic: str) -> Iterator[Event | None]:
+        for event in events(topic):
+            yield event
+        raise TopicClosed()  # optional: ends the stream with the error
+
+
+class MyAsyncFeed:
+    async def watch(self, ctx: RequestContext, topic: str) -> AsyncIterator[Event | None]:
+        async for event in subscribe(topic):
+            yield event
+```
+
+The client's method returns a reader: iterate it, and leave it with
+`with` (`async with`) or `break` to close the connection. The sync call
+sends the request and waits for the response headers, so a failure before
+the stream (a `4xx` or `5xx`, a refused connection) raises at the call:
+
+```python
+with client.watch("news") as events:  # StreamReader[Event | None]
+    for event in events:
+        if event is not None:  # a struct output is Event | None, as for a unary call
+            print(event.title)
+```
+
+The async reader sends its request on `async with` or on the first
+pull of `async for`, so a failure before the stream raises there:
+
+```python
+async with client.watch("news") as events:  # AsyncStreamReader[Event | None]; raises here
+    async for event in events:
+        ...
+
+async for event in client.watch("news"):  # raises on the first pull
+    ...
+```
+
+Keep-alives never surface as items. A stream ends with the error the server
+raised (its class, as for a unary call), `WebrpcBadResponse` for an item
+that doesn't decode, or `WebrpcStreamLost` when the connection drops or
+the body ends in the middle of an item. A body that ends after a whole item
+ends the iteration, where Go's reader returns `WebrpcStreamFinished`.
+
+On the wire:
+
+- The server answers `200` with `Content-Type: application/x-ndjson` and
+  an empty line, then calls the method; a failure before that (routing,
+  `on_request`, the arguments) is an ordinary error response.
+- Each result is one JSON line, `{}` for a method without outputs. The
+  next is pulled from the iterator only after the previous line is taken.
+- An error is the last line, `{"webrpcError": {...}}`, and goes through
+  `on_error`; an unexpected exception is a `WebrpcServerPanic`, as for
+  unary methods.
+- While a pull waits, an empty line goes every `stream_keep_alive`
+  seconds (`<Service>Server(..., stream_keep_alive=10.0)`, `None` for
+  none), so proxies keep the connection. The sync server pulls in a
+  worker thread per stream for it; with `None` it pulls in the request's
+  thread.
+- When the client leaves, the server closes the iterator, so a generator's
+  `finally` runs. Under `asgi_app` a pull still waiting is cancelled
+  first; under `wsgi_app` the iterator is closed once the WSGI server's
+  write fails, after the running pull.
+
+A transport streams when `request.stream_response` is set: it returns at
+the headers, with an iterator of the body's chunks in `HTTPResponse.stream`
+(an async iterator from an `AsyncTransport`) and `body` empty. The reader
+closes it with its `close()` or `aclose()`, which must release the
+connection. `UrllibTransport` and the transports of
+[transports.py](../../_examples/python-frameworks/transports.py) do. A
+transport that ignores the flag returns the whole body, which the reader
+then reads: a finite stream arrives at its end, an endless one never.
+Under the async client's default transport each read is a blocking urllib
+read in a worker thread: a cancelled reader closes the connection once the
+read returns, within one keep-alive.
+
+A framework view returns `response.stream` as its streaming response
+(Flask's `Response`, Django's `StreamingHttpResponse`), as in
+[the examples](../../_examples/python-frameworks); `wsgi_app` and
+`asgi_app` stream on their own.
 
 ## Names
 
@@ -380,8 +482,10 @@ server answers `400 WebrpcBadRequest` and the client raises
 
 ## Known gaps and limits
 
-- Streaming methods and the `file` core type are not supported: the
-  generator fails when the schema uses them.
+- Stream inputs and the `file` core type are not supported: the
+  generator fails when the schema uses them. So does a stream with a
+  succinct `any` or map output, or an output with the JSON key
+  `webrpcError`, which can't be told apart from a stream error.
 - Timestamps keep microsecond precision: the nanoseconds of a Go timestamp are
   truncated on decode.
 - An unbound `json = -` argument of an enum without a zero member is its
@@ -408,7 +512,11 @@ Python client also runs against the Go wire peer
 covers the decoding rules above, `test_core.py` the client and server
 behaviour, `test_rest.py` the REST routes (with the Rust interop's REST
 schemas), `test_async.py` the async client, `handle_async` and
-`asgi_app`, and `test.sh` runs them with ruff, mypy and pyright
+`asgi_app`, `test_stream.py` the output streams (wire bytes,
+keep-alives, closing, reader framing), and `test.sh` runs them with ruff, mypy and pyright
 (`requirements-dev.txt`) over the generated modules, typing fixtures and
 `_examples/python-basics`. The typing gate also checks that a service
-class mixing sync and async methods is rejected.
+class mixing sync and async methods is rejected. The streams of
+`tests/interop-rust/stream.ridl` run against its Go fixture both ways: the
+Python sync and async clients against the Go server, and the Go client
+against the Python WSGI and ASGI servers.

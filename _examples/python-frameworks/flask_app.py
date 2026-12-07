@@ -9,6 +9,7 @@ Run: flask --app flask_app run
 Call: GreeterClient("http://127.0.0.1:5000/api") or GreeterClient("http://127.0.0.1:5000")
 """
 
+from collections.abc import Iterator
 from dataclasses import replace
 from urllib.parse import quote
 
@@ -39,6 +40,10 @@ def webrpc(method: str) -> Response:
     response = server.preflight(head)
     if response is None:
         response = server.handle(replace(head, body=request.stream.read(server.max_body_size + 1)))
+    if isinstance(response.stream, Iterator):
+        # A stream method: Flask sends each line as it is made, and closes
+        # the stream when it ends or the client leaves.
+        return Response(response.stream, response.status, response.headers)
     return Response(response.body, response.status, response.headers)
 
 
