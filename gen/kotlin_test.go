@@ -76,3 +76,32 @@ func TestKotlinPropertyCollisions(t *testing.T) {
 		})
 	}
 }
+
+// A property is escaped when its generated name is a keyword, whatever the
+// schema spelling: CLASs is "class" in camel case.
+func TestKotlinKeywordProperties(t *testing.T) {
+	schema := "webrpc = v1\nname = test\nversion = v1.0.0\nbasepath = /rpc\n\n" +
+		"struct Item\n  - CLASs: string\n  - object: string\n  - Fun: string\n  - name: string\n\n" +
+		"service Items\n  - Get(CLASs: string) => (Val: string)\n"
+	fsys := fstest.MapFS{"schema.ridl": {Data: []byte(schema)}}
+	s, err := ridl.NewParser(fsys, "/", "schema.ridl").Parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Generate(s, "kotlin", &Config{TemplateOptions: map[string]any{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"@SerialName(\"CLASs\")\n    val `class`: String,",
+		"val `object`: String,",
+		"@SerialName(\"Fun\")\n    val `fun`: String,",
+		"val name: String,",
+		"@SerialName(\"CLASs\")\n            val `class`: String,",
+		"@SerialName(\"Val\")\n            val `val`: String,",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated Kotlin does not contain %q", want)
+		}
+	}
+}

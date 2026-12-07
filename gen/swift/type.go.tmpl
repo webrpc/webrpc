@@ -1,29 +1,38 @@
-{{- define "type" -}}
+{{- /* swiftType sets "v" in .Out to the Swift type of .Type. */ -}}
+{{- define "swiftType" -}}
 
 {{- $type := .Type -}}
 {{- $typeMap := .TypeMap -}}
+{{- $inner := dict -}}
 
 {{- if isMapType $type -}}
     {{- $keyType := mapKeyType $type -}}
-    {{- $valueType := mapValueType $type -}}
+    {{- template "swiftType" dict "Type" (mapValueType $type) "TypeMap" $typeMap "WebrpcTarget" .WebrpcTarget "Out" $inner -}}
     {{- if and (isCoreType $keyType) (eq (printf "%v" $keyType) "string") -}}
-        [String: {{template "type" dict "Type" $valueType "TypeMap" $typeMap}}]
+        {{- set .Out "v" (printf "[String: %s]" (get $inner "v")) -}}
     {{- else if isCoreType $keyType -}}
         {{- stderrPrintf "%s generator error: unsupported Swift map key type %v; only string and enum keys are supported\n" .WebrpcTarget $keyType -}}
         {{- exit 1 -}}
     {{- else -}}
-        WebRPCEnumMap<{{$keyType}}, {{template "type" dict "Type" $valueType "TypeMap" $typeMap}}>
+        {{- set .Out "v" (printf "WebRPCEnumMap<%v, %s>" $keyType (get $inner "v")) -}}
     {{- end -}}
 {{- else if isListType $type -}}
     {{- $elemType := listElemType $type -}}
     {{- if and (isCoreType $elemType) (eq (printf "%v" $elemType) "byte") -}}
-        Data
+        {{- set .Out "v" "Data" -}}
     {{- else -}}
-        [{{template "type" dict "Type" $elemType "TypeMap" $typeMap}}]
+        {{- template "swiftType" dict "Type" $elemType "TypeMap" $typeMap "WebrpcTarget" .WebrpcTarget "Out" $inner -}}
+        {{- set .Out "v" (printf "[%s]" (get $inner "v")) -}}
     {{- end -}}
 {{- else if isCoreType $type -}}
-    {{- get $typeMap $type -}}
+    {{- set .Out "v" (get $typeMap $type) -}}
 {{- else -}}
-    {{$type}}
+    {{- set .Out "v" (printf "%v" $type) -}}
 {{- end -}}
+{{- end -}}
+
+{{- define "type" -}}
+{{- $out := dict -}}
+{{- template "swiftType" dict "Type" .Type "TypeMap" .TypeMap "WebrpcTarget" .WebrpcTarget "Out" $out -}}
+{{- get $out "v" -}}
 {{- end -}}

@@ -32,10 +32,25 @@
 {{- set .Out "v" (camelCase $name) -}}
 {{- end -}}
 
+{{- /* swiftLowerCamel prints the Swift name of .Name, in backticks when it is a keyword. */ -}}
 {{- define "swiftLowerCamel" -}}
 {{- $out := dict -}}
 {{- template "swiftName" dict "Name" .Name "Out" $out -}}
-{{- get $out "v" -}}
+{{- $name := get $out "v" -}}
+{{- if in $name
+    "actor" "any" "as" "associatedtype" "async" "await" "borrowing" "break" "case" "catch" "class" "consuming"
+    "continue" "convenience" "default" "defer" "deinit" "didSet" "distributed" "do" "dynamic" "each" "else"
+    "enum" "extension" "fallthrough" "false" "fileprivate" "for" "func" "get" "guard" "if" "import" "in"
+    "infix" "init" "inout" "internal" "is" "isolated" "lazy" "left" "let" "mutating" "nil" "none"
+    "nonisolated" "open" "operator" "optional" "override" "package" "postfix" "precedencegroup" "prefix"
+    "private" "protocol" "public" "repeat" "required" "rethrows" "return" "right" "self" "set" "some"
+    "static" "struct" "subscript" "super" "switch" "throw" "throws" "true" "try" "typealias" "unowned"
+    "var" "weak" "where" "while" "willSet" "yield"
+ -}}
+    {{- printf "`%s`" $name -}}
+{{- else -}}
+    {{- $name -}}
+{{- end -}}
 {{- end -}}
 
 {{- /* swiftUnique fails when two schema names generate one Swift name. .Seen

@@ -38,9 +38,14 @@ func TestSwiftNameCollisions(t *testing.T) {
 			"the generated fallback and error Unknown both generate the Swift name unknown",
 		},
 		{
-			"methods",
+			"methods without arguments",
 			"service Items\n  - GetUSDTBalance()\n  - Get_USDT_Balance()\n",
-			"method Items.GetUSDTBalance and method Items.Get_USDT_Balance both generate the Swift name getUsdtBalance",
+			"methods Items.GetUSDTBalance and Items.Get_USDT_Balance both generate the Swift method getUsdtBalance()",
+		},
+		{
+			"methods with one request type",
+			"struct Req\n  - id: uint64\n\nstruct Resp\n  - id: uint64\n\nservice Items\n  - GetUSDTBalance(Req) => (Resp)\n  - Get_USDT_Balance(Req) => (Resp)\n",
+			"methods Items.GetUSDTBalance and Items.Get_USDT_Balance both generate the Swift method getUsdtBalance(_ request:Req)",
 		},
 		{
 			"arguments",
@@ -64,5 +69,69 @@ func TestSwiftNameCollisions(t *testing.T) {
 				t.Fatalf("expected diagnostic containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+// A name is escaped when its generated form is a keyword, whatever the schema
+// spelling: THROWs is "throws" in camel case.
+func TestSwiftKeywordNames(t *testing.T) {
+	schema := "webrpc = v1\nname = test\nversion = v1.0.0\nbasepath = /rpc\n\n" +
+		"enum Kind: uint32\n  - THROWs\n  - DEFAULT\n  - plain\n\n" +
+		"struct Item\n  - CLASs: string\n  - name: string\n\n" +
+		"error 1001 THROWs \"throws\" HTTP 400\n\n" +
+		"service Items\n  - THROWs(CLASs: string) => (In: string)\n  - Default()\n"
+	fsys := fstest.MapFS{"schema.ridl": {Data: []byte(schema)}}
+	s, err := ridl.NewParser(fsys, "/", "schema.ridl").Parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Generate(s, "swift", &Config{TemplateOptions: map[string]any{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		// Enum cases.
+		"    case `throws`\n    case `default`\n    case plain\n",
+		"        case .`throws`:\n            return \"THROWs\"",
+		"            self = .`default`",
+		// Properties and their coding keys.
+		"    public let `class`: String\n    public let name: String\n",
+		"        self.`class` = `class`",
+		"        case `class` = \"CLASs\"",
+		"            public let `in`: String",
+		// Error cases.
+		"    case `throws`\n    case unknown\n",
+		"        case .`throws`:\n            return 1001",
+		"            return .`throws`",
+		// Methods.
+		"    public func `throws`(",
+		"    public func `default`(",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated Swift does not contain %q", want)
+		}
+	}
+}
+
+// Two methods with one Swift name are overloads when their parameters differ.
+func TestSwiftMethodOverloads(t *testing.T) {
+	schema := "webrpc = v1\nname = test\nversion = v1.0.0\nbasepath = /rpc\n\n" +
+		"service Items\n  - GetHTTP(id: string)\n  - Get_Http(name: uint32)\n"
+	fsys := fstest.MapFS{"schema.ridl": {Data: []byte(schema)}}
+	s, err := ridl.NewParser(fsys, "/", "schema.ridl").Parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Generate(s, "swift", &Config{TemplateOptions: map[string]any{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"    public func getHttp(_ request:TestItemsAPI.GetHTTP.Request) async throws {",
+		"    public func getHttp(_ request:TestItemsAPI.Get_Http.Request) async throws {",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated Swift does not contain %q", want)
+		}
 	}
 }

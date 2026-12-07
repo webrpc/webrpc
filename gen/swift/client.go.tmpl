@@ -371,10 +371,19 @@
         self.transport = transport
         self.headers = headers
     }
-    {{- $funcs := dict }}
+    {{- /* Methods with one name are overloads when their parameters differ. */}}
+    {{- $signatures := dict }}
     {{- range $methodIndex, $method := $service.Methods}}
     {{- $methodAPIName := get $methodAPINames (printf "%d" $methodIndex) }}
-    {{- template "swiftUnique" dict "Name" $method.Name "Seen" $funcs "What" (printf "method %s.%s" $service.Name $method.Name) }}
+    {{- $name := dict }}
+    {{- template "swiftName" dict "Name" $method.Name "Out" $name }}
+    {{- $params := dict }}
+    {{- template "swiftParams" dict "Method" $method "ServiceAPIName" $serviceAPIName "MethodAPIName" $methodAPIName "TypeMap" $typeMap "Out" $params }}
+    {{- $signature := printf "%s(%s)" (get $name "v") (get $params "v") }}
+    {{- if exists $signatures $signature }}
+        {{- fail (printf "swift generator error: methods %s.%s and %s.%s both generate the Swift method %s" $service.Name (get $signatures $signature) $service.Name $method.Name $signature) }}
+    {{- end }}
+    {{- set $signatures $signature $method.Name }}
 
     {{$access}} func {{template "swiftLowerCamel" dict "Name" $method.Name}}({{template "methodInputs" dict "Method" $method "ServiceAPIName" $serviceAPIName "MethodAPIName" $methodAPIName "TypeMap" $typeMap}}) async throws{{if gt (len $method.Outputs) 0}} -> {{template "methodOutputs" dict "Method" $method "ServiceAPIName" $serviceAPIName "MethodAPIName" $methodAPIName "TypeMap" $typeMap}}{{end}} {
         let body = try {{$serviceAPIName}}.{{$methodAPIName}}.encodeRequest({{if gt (len $method.Inputs) 0}}request{{end}})
