@@ -71,6 +71,20 @@ jobs:
       - name: Test
         run: make -C tests/interop-python test
 
+  python-frameworks:
+    # The framework examples, with the frameworks installed for this job only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install the frameworks
+        run: pip install -r _examples/python-frameworks/requirements.txt
+      - name: Test
+        run: make -C _examples/python-frameworks test
+
   rust:
     strategy:
       matrix:
