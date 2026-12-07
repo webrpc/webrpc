@@ -12,7 +12,7 @@ which imports no framework; the frameworks are for this folder only
 | [fastapi_app.py](./fastapi_app.py) | `asgi_app` mounted at `/api` with `app.mount` |
 | [flask_app.py](./flask_app.py) | `wsgi_app` mounted at `/api` with `DispatcherMiddleware`, and a view at `/rpc/` calling `server.handle` |
 | [django_app.py](./django_app.py) | the same two for Django, in one file with its settings |
-| [transports.py](./transports.py) | `AsyncTransport`s over aiohttp and httpx |
+| [transports.py](./transports.py) | `Transport`s over httpx and requests, `AsyncTransport`s over httpx and aiohttp |
 | [test_frameworks.py](./test_frameworks.py) | each app over HTTP, called by the generated clients |
 
 ```sh

@@ -1,5 +1,5 @@
 """Smoke tests of the examples: each framework app served over HTTP, called by
-the generated clients, the async one with the aiohttp and httpx transports."""
+the generated clients, with the default transport and those of transports.py."""
 
 import json
 import threading
@@ -12,13 +12,14 @@ from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 import aiohttp
 import httpx
+import requests
 import uvicorn
 
 import django_app
 import fastapi_app
 import flask_app
 from example_gen import AsyncGreeterClient, EmptyName, GreeterClient, WebrpcBadRoute
-from transports import aiohttp_transport, httpx_transport
+from transports import aiohttp_transport, httpx_async_transport, httpx_transport, requests_transport
 
 
 class QuietHandler(WSGIRequestHandler):
@@ -73,6 +74,15 @@ class WSGITest(unittest.TestCase):
     def test_django(self) -> None:
         self.check(serve_wsgi(self, django_app.application))
 
+    def test_sync_transports(self) -> None:
+        base_url = serve_wsgi(self, flask_app.app)
+        with httpx.Client(timeout=10) as client, requests.Session() as session:
+            for transport in (httpx_transport(client), requests_transport(session)):
+                greeter = GreeterClient(base_url + "/api", transport)
+                self.assertEqual(greeter.greet("Ann"), "Hello, Ann!")
+                with self.assertRaises(EmptyName):
+                    greeter.greet("")
+
 
 class FastAPITest(unittest.IsolatedAsyncioTestCase):
     """FastAPI: asgi_app mounted at /api under uvicorn, called over aiohttp and httpx."""
@@ -91,7 +101,7 @@ class FastAPITest(unittest.IsolatedAsyncioTestCase):
 
     async def test_httpx(self) -> None:
         async with httpx.AsyncClient() as client:
-            await self.check(AsyncGreeterClient(self.base_url + "/api", httpx_transport(client)))
+            await self.check(AsyncGreeterClient(self.base_url + "/api", httpx_async_transport(client)))
 
     def test_own_routes(self) -> None:
         self.assertEqual(health(self.base_url), {"status": "ok"})

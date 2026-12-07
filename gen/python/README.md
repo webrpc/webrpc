@@ -104,42 +104,13 @@ To reuse connections, add retries or use a proxy, wrap the HTTP library you
 already use. A transport raises only when it has no response; it returns
 error statuses as responses.
 
-[httpx](https://www.python-httpx.org/), or its fork
-[httpx2](https://github.com/pydantic/httpx2) with `import httpx2 as httpx`:
+[transports.py](../../_examples/python-frameworks/transports.py) has tested
+transports over [httpx](https://www.python-httpx.org/) (or its fork
+[httpx2](https://github.com/pydantic/httpx2), with `import httpx2 as httpx`)
+and [requests](https://requests.readthedocs.io/), a few lines each:
 
 ```python
-import httpx
-
-from example_api import HTTPRequest, HTTPResponse, Transport
-
-
-def httpx_transport(client: httpx.Client) -> Transport:
-    def send(request: HTTPRequest) -> HTTPResponse:
-        response = client.request(request.method, request.url, headers=request.headers, content=request.body)
-        return HTTPResponse(response.status_code, dict(response.headers), response.content)
-
-    return send
-
-
 client = ExampleClient("https://api.example.com", httpx_transport(httpx.Client(timeout=10)))
-```
-
-[requests](https://requests.readthedocs.io/):
-
-```python
-import requests
-
-from example_api import HTTPRequest, HTTPResponse, Transport
-
-
-def requests_transport(session: requests.Session, timeout: float = 30.0) -> Transport:
-    def send(request: HTTPRequest) -> HTTPResponse:
-        response = session.request(request.method, request.url, headers=request.headers, data=request.body, timeout=timeout)
-        return HTTPResponse(response.status_code, dict(response.headers), response.content)
-
-    return send
-
-
 client = ExampleClient("https://api.example.com", requests_transport(requests.Session()))
 ```
 
@@ -166,7 +137,7 @@ The default runs `UrllibTransport()` in a worker thread
 (`asyncio.to_thread`), as the standard library has no async HTTP client.
 For many concurrent calls, wrap an async HTTP library:
 [transports.py](../../_examples/python-frameworks/transports.py) has
-transports over aiohttp and httpx:
+transports over aiohttp and httpx (`httpx_async_transport`):
 
 ```python
 async with aiohttp.ClientSession() as session:
