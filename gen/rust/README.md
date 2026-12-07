@@ -453,7 +453,7 @@ last argument, `<Service><Method>Writer`, and returns once it has sent
 everything. `send` borrows its arguments as client methods do:
 
 ```rust
-// sketch: from tests/interop-rust/stream.ridl; rust-basics has no streams.
+// sketch: from tests/schema/stream.ridl; rust-basics has no streams.
 // Utc::now() needs chrono's "clock" feature.
 async fn countdown(&self, _ctx: &RequestContext, from: u32, mut stream: StreamCountdownWriter) -> Result<(), WebrpcError> {
     for n in (1..=from).rev() {
@@ -489,7 +489,7 @@ On the client, a streaming method returns
 status or transport failure returns an error from the call itself:
 
 ```rust
-// sketch: from tests/interop-rust/stream.ridl.
+// sketch: from tests/schema/stream.ridl.
 let mut reader = client.countdown(3).await?;
 while let Some(item) = reader.next().await {
     let (n, at) = item?;
@@ -510,7 +510,7 @@ To test a streaming method, serve one in-memory request with
 `<Service>Server::handle` and read the lines of the response body:
 
 ```rust
-// sketch: for the Stream service of tests/interop-rust/stream.ridl.
+// sketch: for the Stream service of tests/schema/stream.ridl.
 use http_body_util::{BodyExt, Full};
 
 #[tokio::test]

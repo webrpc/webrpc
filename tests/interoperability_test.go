@@ -18,6 +18,7 @@ import (
 	"github.com/webrpc/webrpc/tests/pathcase"
 	pathcaserest "github.com/webrpc/webrpc/tests/pathcase/rest"
 	"github.com/webrpc/webrpc/tests/server"
+	"github.com/webrpc/webrpc/tests/stream"
 )
 
 func TestInteroperability(t *testing.T) {
@@ -41,6 +42,14 @@ func TestPathCaseInteroperability(t *testing.T) {
 	defer srv.Close()
 
 	err := pathcase.RunTests(context.Background(), srv.URL)
+	assert.NoError(t, err)
+}
+
+func TestStreamInteroperability(t *testing.T) {
+	srv := httptest.NewServer(stream.NewStreamServer(&stream.Impl{}))
+	defer srv.Close()
+
+	err := stream.RunTests(context.Background(), srv.URL)
 	assert.NoError(t, err)
 }
 

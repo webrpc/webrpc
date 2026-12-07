@@ -21,12 +21,11 @@ generate-wire: build
 	webrpc-gen -schema=./argmeta-rest.json -target=rust -client -server -reqwest=false -out=./src/argmeta_rest.gen.rs
 	webrpc-gen -schema=./wire.ridl -target=golang -pkg=main -server -client -out=./go/wire/wire.gen.go
 	webrpc-gen -schema=./argmeta.json -target=golang -pkg=argmeta -server -client -out=./go/wire/argmeta/argmeta.gen.go
-	webrpc-gen -schema=./stream.ridl -target=golang -pkg=main -server -client -out=./go/stream/stream.gen.go
 	webrpc-gen -schema=../schema/test.ridl -target=rust -client -server -out=./src/combined.gen.rs
 	webrpc-gen -schema=./files.ridl -target=rust -client -server -out=./src/files.gen.rs
 	webrpc-gen -schema=./files.ridl -target=golang -pkg=main -server -client -out=./go/files/files.gen.go
 	webrpc-gen -schema=./server-files.ridl -target=rust -client -server -out=./src/files_shapes.gen.rs
-	webrpc-gen -schema=./stream.ridl -target=rust -client -server -out=./src/stream.gen.rs
+	webrpc-gen -schema=../schema/stream.ridl -target=rust -client -server -out=./src/stream.gen.rs
 	webrpc-gen -schema=./dr2-file-shapes.json -target=rust -client -server -out=./src/dr2_file_shapes.gen.rs
 	webrpc-gen -schema=./dr2-stream-shapes.json -target=rust -client -server -out=./src/dr2_stream_shapes.gen.rs
 	webrpc-gen -schema=./enum-maps.ridl -target=rust -client -server -reqwest=false -out=./src/enum_maps.gen.rs
