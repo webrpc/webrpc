@@ -542,13 +542,20 @@ def test_results_that_do_not_encode_are_bad_responses():
         def anything(self):
             return self.value
 
-    deep = ()
-    for _ in range(100000):
-        deep = (deep,)  # a tuple goes to json.dumps as is, so only the encoder recurses
-    for method, value, error in (("Ratio", float("nan"), ValueError), ("Ratio", float("inf"), ValueError), ("Anything", deep, RecursionError)):
+    class TooDeep(dict):
+        # The encoder calls items() on a dict subclass: this raises what a too
+        # deeply nested value does, whatever the runtime's stack depth.
+        def items(self):
+            raise RecursionError("maximum recursion depth exceeded")
+
+    for method, value, error in (
+        ("Ratio", float("nan"), ValueError),
+        ("Ratio", float("inf"), ValueError),
+        ("Anything", {"nested": [TooDeep(a=1)]}, RecursionError),
+    ):
         with _logs() as records:
             status, out = _serve(Impl(value), method, b"{}")
-        assert status == "500 Internal Server Error", status
+        assert status == "500 Internal Server Error", (method, value, status)
         assert json.loads(out) == {"error": "WebrpcBadResponse", "code": -5, "msg": "bad response", "status": 500, "cause": "failed to marshal json response"}, out
         assert [r.exc_info[0] for r in records] == [error], records
 
@@ -562,16 +569,36 @@ def test_results_that_do_not_encode_are_bad_responses():
     assert sent == []
 
 
-def test_deeply_nested_json_is_a_bad_request_or_response():
-    deep = b"[" * 200000
-    status, out = _serve(None, "Import", deep)
-    assert (status, json.loads(out)["error"]) == ("400 Bad Request", "WebrpcBadRequest"), out
+@contextlib.contextmanager
+def _json_loads_raising(error):
+    """Makes the generated module's JSON decoder raise error."""
+
+    def loads(raw):
+        raise error
+
+    saved = api._json_loads
+    api._json_loads = loads
     try:
-        _client(lambda request: httpx.Response(200, content=deep)).ratio()
-    except api.WebrpcBadResponse:
-        pass
-    else:
-        raise AssertionError("expected WebrpcBadResponse")
+        yield
+    finally:
+        api._json_loads = saved
+
+
+def test_deeply_nested_json_is_a_bad_request_or_response():
+    # How deep the decoder gets before RecursionError depends on the runtime's
+    # stack, so the error is also raised directly: either way it is a 400 on
+    # the server and WebrpcBadResponse on the client, never a 500 or a crash.
+    deep = b"[" * 200000
+    for raising in (contextlib.nullcontext(), _json_loads_raising(RecursionError("maximum recursion depth exceeded"))):
+        with raising:
+            status, out = _serve(None, "Import", deep)
+            assert (status, json.loads(out)["error"]) == ("400 Bad Request", "WebrpcBadRequest"), out
+            try:
+                _client(lambda request: httpx.Response(200, content=deep)).ratio()
+            except api.WebrpcBadResponse:
+                pass
+            else:
+                raise AssertionError("expected WebrpcBadResponse")
 
 
 def test_unknown_path_is_checked_before_the_verb():
