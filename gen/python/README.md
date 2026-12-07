@@ -469,7 +469,8 @@ A framework view returns `response.stream` as its streaming response
 
 A method can take files and return one, compatible with the Go server and
 client in both directions. `file` and `[]file` are inputs, as arguments
-or as top-level fields of an input struct; one `file` is an output.
+or as top-level fields of an input struct; one `file` is an output. Files
+need webrpc-gen v0.58.0 or later; v0.57.0 rejects the `file` type.
 
 ```ridl
 service Docs
