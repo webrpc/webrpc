@@ -25,8 +25,8 @@ func NewRouter(tokenAuth *jwtauth.JWTAuth, state *State) http.Handler {
 
 	// 1. Parse and verify the Authorization: Bearer token, if present.
 	r.Use(jwtauth.Verifier(tokenAuth))
-	// 2. Map token claims to a Session (Public/User/Admin); reject bad/expired tokens with 401.
-	r.Use(SessionMiddleware)
+	// 2. Map token claims to a Session (Public/User/Admin); reject bad/expired/banned tokens.
+	r.Use(SessionMiddleware(state))
 	// 3. Enforce per-method ACL before the webrpc handler runs.
 	r.Use(ACLMiddleware)
 
@@ -35,13 +35,23 @@ func NewRouter(tokenAuth *jwtauth.JWTAuth, state *State) http.Handler {
 	return r
 }
 
+func loadJWTSecret(warn bool) string {
+	if s := os.Getenv("JWT_SECRET"); s != "" {
+		return s
+	}
+	if warn {
+		log.Println("WARNING: JWT_SECRET is not set; using built-in dev-only secret — do not use in production")
+	}
+	return devJWTSecret
+}
+
 func main() {
-	addr := flag.String("addr", ":4242", "HTTP listen address")
+	addr := flag.String("addr", "127.0.0.1:4242", "HTTP listen address")
 	mintRole := flag.String("token", "", "mint a dev JWT for the given role (user or admin) and exit")
 	mintUser := flag.String("user", "", "subject user ID when using -token (defaults to user-1 or admin-1)")
 	flag.Parse()
 
-	tokenAuth := jwtauth.New("HS256", []byte(devJWTSecret), nil)
+	tokenAuth := jwtauth.New("HS256", []byte(loadJWTSecret(*mintRole == "")), nil)
 
 	if *mintRole != "" {
 		userID := *mintUser

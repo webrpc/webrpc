@@ -34,6 +34,19 @@ func NewState() *State {
 	}
 }
 
+// LookupUser returns a copy of the user record, if it exists.
+func (st *State) LookupUser(userID string) (*proto.User, bool) {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+
+	u, ok := st.users[userID]
+	if !ok {
+		return nil, false
+	}
+	cp := *u
+	return &cp, true
+}
+
 type StoreRPC struct {
 	state *State
 }

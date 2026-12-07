@@ -75,7 +75,7 @@ func ACLMiddleware(next http.Handler) http.Handler {
 		s := SessionFromContext(r.Context())
 		if allowed&s.Type == 0 {
 			if s.Type == SessionPublic {
-				proto.RespondWithError(w, proto.ErrUnauthorized)
+				respondUnauthorized(w, proto.ErrUnauthorized)
 			} else {
 				proto.RespondWithError(w, proto.ErrPermissionDenied)
 			}
