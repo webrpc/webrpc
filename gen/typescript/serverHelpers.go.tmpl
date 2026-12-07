@@ -29,6 +29,15 @@ const validate{{ $type.Name }} = (value: any) => {
     return false
   }
   {{- range $_, $field := $type.Fields }}
+  {{- $isExportable := true -}}
+  {{- range $meta := $field.Meta -}}
+    {{- if exists $meta "json" -}}
+      {{- if eq (printf "%v" (get $meta "json")) "-" -}}
+        {{- $isExportable = false -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $isExportable }}
   {{- if $field.Optional }}
   if ("{{template "fieldName" dict "Field" $field }}" in value) {
     if (value["{{template "fieldName" dict "Field" $field }}"] == null) {
@@ -42,12 +51,17 @@ const validate{{ $type.Name }} = (value: any) => {
     return false
   }
   {{- end }}
+  {{- end }}
 {{- end }}
   return true
 }
-{{else}}
+{{else if and (isAliasType $type) (or (isStructType $type.Type) (isAliasType $type.Type))}}
 const validate{{ $type.Name }} = (value: any) => {
   return validateType(value, "{{template "jsType" dict "Type" $type.Type "TypeMap" $typeMap}}")
+}
+{{else}}
+const validate{{ $type.Name }} = (_value: any) => {
+  return true
 }
 {{end -}}
 {{end -}}

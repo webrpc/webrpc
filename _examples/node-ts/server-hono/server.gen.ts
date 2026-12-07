@@ -393,9 +393,6 @@ const validateUser = (value: any) => {
   if (!("meta" in value) || !validateType(value["meta"], "object")) {
     return false
   }
-  if (!("-" in value) || !validateType(value["-"], "number")) {
-    return false
-  }
   if (!("balance" in value) || !validateType(value["balance"], "bigint")) {
     return false
   }

@@ -8,6 +8,7 @@ import http from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { ValidateServer, serveValidateRpc } from './validate.gen'
+import { serveValidateAliasesRpc } from './validateAliases.gen'
 
 const service: ValidateServer<null> = {
   check: async () => ({ ok: true }),
@@ -106,6 +107,23 @@ const main = async () => {
   assert.equal((await post('WithMap', { meta: { a: 'b' } })).status, 200, 'valid required map arg')
   assert.equal((await post('WithMap', { meta: null })).status, 400, 'null required map arg')
   assert.equal((await post('WithMap', { meta: [] })).status, 400, 'array for required map arg')
+
+  // Non-struct aliases (bigint, null) keep the always-true validator.
+  const aliasPost = async (method: string, body: object): Promise<number> => {
+    const req = new Request(`http://localhost/rpc/ValidateAliases/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const res = await serveValidateAliasesRpc(
+      { withAmount: async () => ({ ok: true }), withNothing: async () => ({ ok: true }) },
+      null,
+      req,
+    )
+    return res!.status
+  }
+  assert.equal(await aliasPost('WithAmount', { amount: '42' }), 200, 'bigint alias accepts string')
+  assert.equal(await aliasPost('WithNothing', { nothing: null }), 200, 'null alias accepts null')
 
   // Go client -> TypeScript server RPC with optional args (nil and explicit null).
   const tsServer = http.createServer(async (req, res) => {

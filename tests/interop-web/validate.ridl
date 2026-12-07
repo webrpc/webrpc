@@ -24,6 +24,8 @@ enum Tier: string
 struct Item
   - id: uint64
   - note?: string
+  - secret: string
+    + json = -
 
 type ItemAlias: Item
 
