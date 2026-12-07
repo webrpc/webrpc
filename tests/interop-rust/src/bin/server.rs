@@ -417,6 +417,15 @@ impl TestApiRest for TestRestServer {
         Ok(self.query(&q))
     }
 
+    async fn echo_big_int(
+        &self,
+        _ctx: &RequestContext,
+        id: api::BigInt,
+        n: api::BigInt,
+    ) -> Result<(api::BigInt, api::BigInt), WebrpcError> {
+        Ok((id, n))
+    }
+
     async fn rpc_method(&self, _ctx: &RequestContext, id: u64) -> Result<Item, WebrpcError> {
         self.lookup(id)
     }

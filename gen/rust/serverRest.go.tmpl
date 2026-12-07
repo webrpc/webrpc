@@ -101,6 +101,8 @@ webrpc_rest_query_opt(&webrpc_query, {{template "rustStr" $name}}, {{template "r
 {{- define "serverRestParser" -}}
 {{- if eq .TypeName "timestamp" -}}
 webrpc_rest_time
+{{- else if eq .TypeName "bigint" -}}
+webrpc_rest_bigint
 {{- else if isEnumType .Scalar -}}
 webrpc_rest_text::<{{template "rustType" (dict "Type" .Scalar)}}>
 {{- else -}}
@@ -437,6 +439,17 @@ fn webrpc_rest_time(raw: &str) -> ::std::option::Option<::chrono::DateTime<::chr
     }
     let local = ::chrono::NaiveDateTime::new(date, ::chrono::NaiveTime::from_hms_nano_opt(hour, minute, second, nanos)?);
     ::std::option::Option::Some(local.checked_sub_signed(::chrono::TimeDelta::try_seconds(offset)?)?.and_utc())
+}
+{{- end}}
+{{- if exists .Uses "bigint"}}
+
+// A bigint param is an optional "-" and decimal digits; BigInt's FromStr
+// would also take a leading "+".
+fn webrpc_rest_bigint(raw: &str) -> ::std::option::Option<BigInt> {
+    if raw.starts_with('+') {
+        return ::std::option::Option::None;
+    }
+    raw.parse().ok()
 }
 {{- end}}
 

@@ -79,8 +79,9 @@ method takes a `CancellationToken`.
 | streaming, `=> stream (...)` | `IAsyncEnumerable<T> MethodAsync(args...)` |
 
 - **REST routes**: methods with `+ GET /path/{param}` routes call their
-  canonical (first) route. Path and query params are filled from the arguments,
-  and the other fields go in the JSON body for POST/PUT/PATCH/QUERY routes.
+  canonical (first) route. Path and query params are filled from the arguments
+  (a `bigint` in decimal), and the other fields go in the JSON body for
+  POST/PUT/PATCH/QUERY routes.
 - **Files**: upload methods send `multipart/form-data`, streaming each file's
   `Body`. A downloaded `WebrpcFile` streams the HTTP response, so dispose it.
 - **Streams**: the request is sent when the enumeration starts. Each message

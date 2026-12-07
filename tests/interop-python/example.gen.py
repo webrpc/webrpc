@@ -1061,6 +1061,10 @@ def _param_scalar(where: str, param: _Param, kind: str | type[StrEnum], text: st
             digits = text[1:] if text[:1] in ("+", "-") and _INT_RANGES[kind][0] < 0 else text
             if digits.isascii() and digits.isdecimal():
                 return _int(int(text), kind)
+        elif kind == "bigint":
+            digits = text[1:] if text[:1] == "-" else text
+            if digits.isascii() and digits.isdecimal():
+                return text
         elif kind in ("float32", "float64"):
             if text.isascii() and text == text.strip():
                 return _float(float(text), 32 if kind == "float32" else 64)

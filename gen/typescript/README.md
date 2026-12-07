@@ -154,6 +154,7 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - A missing required query param returns 400, e.g. `missing query param 'limit'`.
 - Integer params are range-checked per type. `int8` value `300` returns 400.
 - 64-bit integer params must be safe integers (`Number.isSafeInteger`). Larger values return 400.
+- `bigint` params are an optional `-` and decimal digits, of any size. `0x1f`, `1e3`, `+5`, `1_000` and whitespace return 400.
 - The JavaScript, Kotlin, Dart, Swift and OpenAPI targets exit with an error on routed methods.
 
 ## Streaming

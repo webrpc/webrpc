@@ -268,7 +268,9 @@ route.
   other arguments as the JSON body; a path param overwrites the body's value.
   A param that doesn't parse as its type, or a missing required query param,
   is `400 WebrpcBadRequest`, such as `invalid path param 'id': "abc" is
-  not a valid uint64`.
+  not a valid uint64`. A `bigint` param is an optional `-` and decimal
+  digits, up to Python's 4,300-digit limit (see [Known gaps and
+  limits](#known-gaps-and-limits)).
 - An argument with `json = -` is never in the JSON body, on RPC paths
   either: it travels only as a path or query param, as with Go. Unbound, the
   server passes its Go zero value: `""`, `0`, `[]`, `None` for a

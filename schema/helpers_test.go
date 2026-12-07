@@ -273,5 +273,39 @@ func TestSchemaBigIntFieldsByType(t *testing.T) {
 	}
 
 	require.Equal(t, expected, bigIntFields)
+}
 
+func TestSchemaBigIntFieldsByTypeJSONName(t *testing.T) {
+	input := `{
+		"webrpc": "v1",
+		"name": "test",
+		"version": "v1.0.0",
+		"types": [
+			{
+				"kind": "struct",
+				"name": "Inner",
+				"fields": [
+					{"name": "amount", "type": "bigint", "meta": [{"json": "amt"}]},
+					{"name": "points", "type": "[]bigint", "meta": [{"json": "pts"}]}
+				]
+			},
+			{
+				"kind": "struct",
+				"name": "Outer",
+				"fields": [
+					{"name": "inner", "type": "Inner", "meta": [{"json": "in"}]},
+					{"name": "list", "type": "[]Inner", "meta": [{"json": "items"}]}
+				]
+			}
+		]
+	}`
+
+	s, err := ParseSchemaJSON([]byte(input))
+	require.NoError(t, err)
+
+	expected := map[string][]any{
+		"Inner": {"amt", "pts[]"},
+		"Outer": {[2]string{"in", "Inner"}, [2]string{"items", "Inner[]"}},
+	}
+	require.Equal(t, expected, SchemaBigIntFieldsByType(s))
 }
