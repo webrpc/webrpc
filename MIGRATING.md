@@ -26,7 +26,7 @@ service Users
   - GetUser(GetUserRequest) => (GetUserResponse)
 ```
 
-`pathcase = camelCase` lowers the first ASCII letter of every service and method name in default RPC paths, so `Users.GetUser` and `Users.getUser` are both served at `/rpc/users/getUser`. For mixed paths that do not match `camelCase` (such as `/rpc/users/GetUser` or `/rpc/Admin/ping`), keep `literal`. Where every target you generate supports REST routes (Go, TypeScript, Rust, Python, and C# clients), add an explicit `+ POST` route at each old path instead. Stream and file methods cannot have routes: for those, or for other targets, rewrite the old URL to the new one on your server or proxy, or move clients to the new path. REST routes and generated names do not change. The values are `literal` (default), `camelCase` and `PascalCase`.
+`pathcase = camelCase` lowers the first ASCII letter of every service and method name in default RPC paths, so `Users.GetUser` and `Users.getUser` are both served at `/rpc/users/getUser`. For mixed paths that do not match `camelCase` (such as `/rpc/users/GetUser` or `/rpc/Admin/ping`), keep `literal`. Where every target you generate supports REST routes (Go, TypeScript, Rust, Python, and C# clients), add an explicit `+ POST` route at each old path instead. Write the route without the basepath, which is prepended: with `basepath = /rpc`, `+ POST /users/GetUser` serves `/rpc/users/GetUser`. Stream and file methods cannot have routes: for those, or for other targets, rewrite the old URL to the new one on your server or proxy, or move clients to the new path. REST routes and generated names do not change. The values are `literal` (default), `camelCase` and `PascalCase`.
 
 ### Python: the generated API is redesigned
 
@@ -50,6 +50,7 @@ Regenerate, then update your code:
 - Inline arguments and outputs with `json` metadata are sent under their `json` name, as the Go generator does. v0.56.0 sent their schema name. A `json = -` argument is never in the JSON body but is still sent as a path or query param when its route has one, and a `json = -` output is never sent. Struct fields and everything else keep their wire names.
 - `WebRPCError` is now `WebrpcError`. An error's first argument is its cause, as in `UserNotFound("no user 7")`, and its message is fixed.
 - Enums are `StrEnum`s.
+- `[]uint8` is `bytes`, sent as a base64 string, as Go sends it. v0.56.0 sent a list of integers. Old and new peers can't decode each other's `[]uint8` values, so upgrade both sides together.
 - A method with REST routes is served and called only on its routes. v0.56.0 ignored routes and used the default RPC path, `POST <basepath><Service>/<Method>`, for every method. So a v0.56.0 client gets a `404` from an upgraded server on a routed method, and an upgraded client fails against a v0.56.0 server. Upgrade clients and servers together, or keep old clients working with a route at the old RPC path, such as `+ POST /Items/GetItem` for `/rpc/Items/GetItem` with `basepath = /rpc`.
 
 See [gen/python/README.md](gen/python/README.md) for the full API.
