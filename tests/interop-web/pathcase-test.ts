@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import http from 'node:http'
+import { Readable } from 'node:stream'
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
+
+import { PathCase as TsPathCaseClient } from './pathcaseClient.gen'
+import { servePathCaseRpc, type PathCaseServer } from './pathcaseServer.gen'
+// @ts-expect-error generated JS client has no declaration file
+import { PathCase as JsPathCaseClient } from './pathcaseClient.gen.mjs'
+import { servePathCaseRestRpc, type PathCaseRestServer } from './pathcaseRestServer.gen'
+
+const GO_PATHCASE_PORT = 9996
+
+const pathCaseService: PathCaseServer<null> = {
+  getUser: async (_ctx, req) => ({ name: `user-${req.id}` }),
+  ping: async () => ({}),
+}
+
+const pathCaseRestService: PathCaseRestServer<null> = {
+  getUser: async (_ctx, req) => ({ name: `user-${req.id}` }),
+  ping: async () => ({}),
+  listUsers: async () => ({ names: ['alice', 'bob'] }),
+}
+
+const createHttpServer = (handler: (req: Request) => Promise<Response | null>) =>
+  http.createServer(async (nodeReq, nodeRes) => {
+    const url = `http://${nodeReq.headers.host ?? '127.0.0.1'}${nodeReq.url ?? '/'}`
+    const headers = new Headers()
+    for (const [key, value] of Object.entries(nodeReq.headers)) {
+      if (value !== undefined) {
+        if (Array.isArray(value)) {
+          for (const v of value) headers.append(key, v)
+        } else {
+          headers.set(key, value)
+        }
+      }
+    }
+    const method = nodeReq.method ?? 'GET'
+    const hasBody = method !== 'GET' && method !== 'HEAD'
+    const request = new Request(url, {
+      method,
+      headers,
+      body: hasBody ? (Readable.toWeb(nodeReq) as unknown as BodyInit) : undefined,
+      ...(hasBody ? { duplex: 'half' as const } : {}),
+    })
+    const response = (await handler(request)) ?? new Response('not found', { status: 404 })
+    const outHeaders: Record<string, string> = {}
+    response.headers.forEach((v, k) => {
+      outHeaders[k] = v
+    })
+    nodeRes.writeHead(response.status, outHeaders)
+    if (response.body) {
+      Readable.fromWeb(response.body as unknown as NodeReadableStream).pipe(nodeRes)
+    } else {
+      nodeRes.end()
+    }
+  })
+
+const waitForServer = async (url: string) => {
+  for (let i = 0; i < 100; i++) {
+    try {
+      await fetch(url, { method: 'POST' })
+      return
+    } catch {
+      await new Promise((r) => setTimeout(r, 50))
+    }
+  }
+  throw new Error(`server at ${url} did not start`)
+}
+
+const runWebrpcTest = async (args: string[]) => {
+  const child = spawn('webrpc-test', args, { stdio: 'inherit' })
+  const [code] = await once(child, 'exit')
+  if (code !== 0) {
+    throw new Error(`webrpc-test ${args.join(' ')} exited with ${code}`)
+  }
+}
+
+const withGoPathCaseServer = async (fn: (url: string) => Promise<void>) => {
+  const goServer: ChildProcess = spawn('webrpc-test', ['-server', '-pathcase', `-port=${GO_PATHCASE_PORT}`, '-timeout=10m'], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+  })
+  try {
+    const url = `http://127.0.0.1:${GO_PATHCASE_PORT}`
+    await waitForServer(url)
+    await fn(url)
+  } finally {
+    if (goServer.exitCode === null) {
+      goServer.kill('SIGKILL')
+      await once(goServer, 'exit')
+    }
+  }
+}
+
+const testMixedRestInProcess = async () => {
+  const jsonPost = (path: string, body: string) =>
+    new Request(`http://127.0.0.1${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    })
+
+  // Unrouted RPC method answers on camelCase path.
+  const ok = await servePathCaseRestRpc(pathCaseRestService, null, jsonPost('/v1/pathCaseRest/getUser', '{"id":7}'))
+  assert.ok(ok, 'expected camelCase RPC path to match')
+  assert.equal(ok.status, 200)
+  assert.deepEqual(await ok.json(), { name: 'user-7' })
+
+  // Literal default path does not match.
+  const lit = await servePathCaseRestRpc(pathCaseRestService, null, jsonPost('/v1/PathCaseRest/GetUser', '{"id":7}'))
+  assert.equal(lit, null)
+
+  // Routed method answers on GET /v1/Users as written.
+  const rest = await servePathCaseRestRpc(pathCaseRestService, null, new Request('http://127.0.0.1/v1/Users', { method: 'GET' }))
+  assert.ok(rest, 'expected GET /v1/Users to match')
+  assert.equal(rest.status, 200)
+  assert.deepEqual(await rest.json(), { names: ['alice', 'bob'] })
+
+  // Both spellings of the routed method's default path fail (404 or null).
+  const routedCamel = await servePathCaseRestRpc(pathCaseRestService, null, jsonPost('/v1/pathCaseRest/listUsers', '{}'))
+  assert.ok(routedCamel === null || routedCamel.status === 404)
+  const routedLiteral = await servePathCaseRestRpc(pathCaseRestService, null, jsonPost('/v1/PathCaseRest/ListUsers', '{}'))
+  assert.ok(routedLiteral === null || routedLiteral.status === 404)
+}
+
+const main = async () => {
+  console.log('==> TypeScript server (mixed REST + pathcase in-process)')
+  await testMixedRestInProcess()
+  console.log('    OK')
+
+  const tsServer = createHttpServer((req) => servePathCaseRpc(pathCaseService, null, req))
+  tsServer.listen(0, '127.0.0.1')
+  await once(tsServer, 'listening')
+  const tsAddr = tsServer.address() as import('node:net').AddressInfo
+
+  try {
+    await withGoPathCaseServer(async (goUrl) => {
+      console.log('==> TypeScript client -> Go server (pathcase)')
+      const tsClient = new TsPathCaseClient(goUrl, fetch)
+      assert.deepEqual(await tsClient.getUser({ id: 42 }), { name: 'user-42' })
+      await tsClient.ping()
+      console.log('    OK')
+
+      console.log('==> JavaScript client -> Go server (pathcase)')
+      const jsClient = new JsPathCaseClient(goUrl, fetch)
+      assert.deepEqual(await jsClient.getUser({ id: 42 }), { name: 'user-42' })
+      await jsClient.ping()
+      console.log('    OK')
+    })
+
+    console.log('==> Go client -> TypeScript server (pathcase)')
+    await runWebrpcTest(['-client', '-pathcase', `-url=http://127.0.0.1:${tsAddr.port}`])
+    console.log('    OK')
+  } finally {
+    tsServer.close()
+  }
+
+  console.log('All pathcase web interop tests passed.')
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

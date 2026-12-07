@@ -8,7 +8,7 @@ description: Build typed HTTP APIs with webrpc. Install webrpc-gen, write .ridl 
 webrpc generates typed servers and clients from one schema file. You write the API
 contract in RIDL (`.ridl`), `webrpc-gen` generates the code, and server and client
 speak plain JSON over HTTP. By default every method is `POST {basepath}{Service}/{Method}`
-with a JSON body. Add REST routes only when an API needs them.
+(or cased per the optional `pathcase` header) with a JSON body. Add REST routes only when an API needs them.
 
 If `webrpc-gen` is installed, `webrpc-gen -skill` prints this guide plus a reference
 generated from that binary: its version, CLI flags and each target's options. Prefer it
@@ -231,8 +231,10 @@ import "../shared/ids.ridl"   # named members only
 ```
 `basepath` is required when a schema defines services. Use `basepath = /v1` for new schemas, so
 methods are served under `/v1/`; `basepath = /rpc`, `/` or any other prefix also works if you
-don't want a version in the path. A schema has one basepath, declared in the root file; an
-imported file may omit it or repeat the same value.
+don't want a version in the path. Optional `pathcase = literal | camelCase | PascalCase`
+(default `literal`) sets the casing of the first ASCII letter of service and method names in
+default RPC paths (explicit REST routes are unaffected). A schema has one `basepath` and one
+`pathcase`, declared in the root file; an imported file may omit them or repeat the same value.
 
 Imports merge into one flat schema. An import with no referenced member can be
 intentional (pulls types into the generated package) — keep those in codegen roots only.
@@ -305,8 +307,8 @@ service Users
 ```
 - `+ VERB /path` goes under the method. Paths are absolute; the full route is `{basepath}{path}`.
 - A method can have several routes. The first is canonical: the generated client calls only it.
-- Any route replaces the default RPC path (`POST {basepath}{Service}/{Method}`).
-  List it as a route to keep it.
+- Any route replaces the default RPC path (`POST {basepath}{Service}/{Method}`, with `pathcase` applied).
+  List it as a route to keep it. Explicit routes are used as written and are unaffected by `pathcase`.
 - `{id}` binds to a required scalar request field. `GET`/`DELETE` send other fields as query
   params; `POST`/`PUT`/`PATCH`/`QUERY` send them in the JSON body.
 - An empty body is a zero-value request and needs no `Content-Type` — empty means zero

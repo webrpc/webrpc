@@ -140,7 +140,7 @@ service Users
       + GET /users/{id}
 ```
 
-The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route paths are absolute.
+The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route paths are absolute and are unaffected by `pathcase` (which applies only to default RPC paths and `<Service>PathPrefix`).
 
 - Declaring any route replaces the method's default RPC path. The old `/v1/Users/GetUser` path returns 404.
 - To keep the default RPC path, list it as a route: `+ POST /Users/GetUser`.

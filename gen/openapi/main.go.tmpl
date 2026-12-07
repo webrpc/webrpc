@@ -174,7 +174,7 @@ paths:
     {{- end -}}
   {{- end -}}
   {{- $deprecated := index $method.Annotations "deprecated" }}
-  {{$basepath}}{{$service.Name}}/{{$method.Name}}:
+  {{MethodRPCPath $method}}:
     post:
       operationId: {{$service.Name}}-{{$method.Name}}
       tags: ["{{$service.Name}}"]

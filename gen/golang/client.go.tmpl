@@ -16,7 +16,7 @@
 {{- $hasRPC := false -}}
 {{- range $_, $method := .Methods -}}{{- if not (MethodHasRoute $method) -}}{{- $hasRPC = true -}}{{- end -}}{{- end -}}
 {{- if $hasRPC -}}
-const {{.Name}}PathPrefix = "{{$basepath}}{{.Name}}/"
+const {{.Name}}PathPrefix = "{{$basepath}}{{ServiceRPCName .}}/"
 {{end}}{{end}}
 
 {{- range $_, $service := $services -}}
@@ -52,7 +52,7 @@ func New{{$ServiceNameClient}}(addr string, client HTTPClient) {{$ServiceNameCli
 	{{- if $serviceHasRPC }}
 	urls := [{{len $service.Methods}}]string{
 	{{- range $_, $method := $service.Methods}}
-		{{if MethodHasRoute $method}}""{{else}}prefix + "{{$method.Name}}"{{end}},
+		{{if MethodHasRoute $method}}""{{else}}prefix + "{{MethodRPCName $method}}"{{end}},
 	{{- end}}
 	}
 	{{- end }}

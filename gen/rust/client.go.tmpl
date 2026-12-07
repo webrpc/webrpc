@@ -183,7 +183,7 @@ impl<T: Transport> {{$service.Name}}Client<T> {
         Self { base_url: webrpc_base_url(base_url.into()), transport }
     }
 {{- range $_, $method := $service.Methods}}
-{{- $path := printf "%s%s/%s" $basepath $service.Name $method.Name}}
+{{- $path := MethodRPCPath $method}}
 {{- $isRoute := MethodHasRoute $method}}
 {{- $isUpload := MethodHasFileUpload $method}}
 {{- $isDownload := MethodHasFileDownload $method}}

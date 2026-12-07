@@ -38,7 +38,7 @@ class {{$service.Name}}Client:
             import httpx
 
             client = httpx.Client()
-        self._base = base_url.rstrip("/") + {{template "pyStr" (printf "%s%s/" $basepath $service.Name)}}
+        self._base = base_url.rstrip("/") + {{template "pyStr" (printf "%s%s/" $basepath (ServiceRPCName $service))}}
         self._client = client
 {{- range $_, $method := $service.Methods}}
 {{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
@@ -65,7 +65,7 @@ class {{$service.Name}}Client:
 {{- end}}{{end}}
 {{- end}}
         _resp = self._client.post(
-            self._base + {{template "pyStr" $method.Name}},
+            self._base + {{template "pyStr" (MethodRPCName $method)}},
             content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json"{{if $webrpcHeader}}, "Webrpc": WEBRPC_HEADER_VALUE{{end}}},
         )

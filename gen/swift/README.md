@@ -41,9 +41,9 @@ for modern Apple concurrency platforms such as iOS 15+ and macOS 12+.
 
 Low-level helpers remain visible:
 
-- `ServiceAPI.basePath`
-- `ServiceAPI.Method.path`
-- `ServiceAPI.Method.urlPath`
+- `ServiceAPI.basePath` (honors `pathcase`)
+- `ServiceAPI.Method.path` (honors `pathcase`)
+- `ServiceAPI.Method.urlPath` (honors `pathcase`)
 - `ServiceAPI.Method.encodeRequest(...)`
 - `ServiceAPI.Method.decodeResponse(...)`
 

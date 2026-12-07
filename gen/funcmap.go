@@ -152,6 +152,11 @@ func templateFuncMap(opts map[string]interface{}) map[string]interface{} {
 		"QuotedList":           schema.QuotedList,           // switch-based REST router
 		"RPCPathCondition":     schema.RPCPathCondition,     // switch-based REST router
 		"RestVarName":          schema.RestVarName,          // switch-based REST router
+
+		// Schema default RPC path casing helpers
+		"ServiceRPCName": schema.ServiceRPCName,
+		"MethodRPCName":  schema.MethodRPCName,
+		"MethodRPCPath":  schema.MethodRPCPath,
 	}
 
 	for k, v := range extra {

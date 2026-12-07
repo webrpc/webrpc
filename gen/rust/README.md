@@ -440,7 +440,8 @@ is `{}`.
 
 The client calls a method's first route: path params percent-encoded, the
 other fields as query params on GET and DELETE (repeated keys for lists) or
-as the JSON body. Any 2xx is success.
+as the JSON body. Any 2xx is success. Explicit routes are used as written
+and are unaffected by `pathcase` (which applies only to default RPC paths).
 
 ### Streaming
 

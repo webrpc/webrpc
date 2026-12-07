@@ -11,6 +11,7 @@ build:
 
 generate: build
 	webrpc-gen -schema=../schema/test.ridl -target=csharp -client -namespace=Interop.Test -out=./lib/stj/test.gen.cs
+	webrpc-gen -schema=../schema/pathcase.ridl -target=csharp -client -namespace=Interop.PathCase -out=./lib/stj/pathcase.gen.cs
 	webrpc-gen -schema=./csharp.ridl -target=csharp -client -namespace=Interop.CSharp -out=./lib/stj/csharp.gen.cs
 	# Newtonsoft.Json with internal visibility, as embedded in a Unity SDK. The
 	# CSharp schema covers every serializer-specific code path.

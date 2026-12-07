@@ -14,7 +14,7 @@
 export class {{$service.Name}} implements {{$service.Name}}Client {
   protected hostname: string
   protected fetch: Fetch
-  protected path = '{{$basepath}}{{$service.Name}}/'
+  protected path = '{{$basepath}}{{ServiceRPCName $service}}/'
 
   constructor(hostname: string, fetch: Fetch) {
     let hostnameEnd = hostname.length
@@ -69,7 +69,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       })
     }
 
-    const _fetch = () => this.fetch(this.url('{{.Name}}'),
+    const _fetch = () => this.fetch(this.url('{{MethodRPCName .}}'),
       {{if .Inputs | len }}createHttpRequest(JsonEncode(req), options.headers, abortSignal){{- else}}createHttpRequest('{}', options.headers, options.signal){{end }}
     ).then(async (res) => {
       await sseResponse(res, options, _fetch)
@@ -91,7 +91,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     appendFilePart{{if $part.Repeated}}s{{end}}(form, '{{$part.PartName}}', req.{{if and (ne $part.FieldName "") (not $method.Succinct)}}{{$part.ArgName}}?.{{end}}{{$part.PartName}})
     {{- end }}
     return this.fetch(
-      this.url('{{.Name}}'),
+      this.url('{{MethodRPCName .}}'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res)
@@ -105,7 +105,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     })
   {{- else if MethodHasFileDownload $method }}
     return this.fetch(
-      this.url('{{.Name}}'),
+      this.url('{{MethodRPCName .}}'),
       {{- if .Inputs | len }}
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       {{- else }}
@@ -121,7 +121,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- $route := MethodCanonicalRoute $method }}
       ...createHttpRestRequest(this.hostname, '{{$route.Verb}}', '{{RoutePath $route}}', {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if .Inputs | len}}req{{else}}{}{{end}}, headers, signal)).then((res) => {
       {{- else }}
-      this.url('{{.Name}}'),
+      this.url('{{MethodRPCName .}}'),
       {{- if .Inputs | len }}
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       {{- else }}

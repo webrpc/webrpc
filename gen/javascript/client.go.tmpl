@@ -11,7 +11,7 @@
 {{ range $services }}
 {{if $opts.exports}}export {{end}}class {{.Name}} {
   constructor(hostname, fetch) {
-    this.path = '{{$basepath}}{{.Name}}/'
+    this.path = '{{$basepath}}{{ServiceRPCName .}}/'
     this.hostname = hostname
     this.fetch = (input, init) => fetch(input, init)
   }
@@ -29,7 +29,7 @@
     appendFilePart{{if $part.Repeated}}s{{end}}(form, '{{$part.PartName}}', args.{{if and (ne $part.FieldName "") (not $succinct)}}{{$part.ArgName}}?.{{end}}{{$part.PartName}})
     {{- end}}
     return this.fetch(
-      this.url('{{.Name}}'),
+      this.url('{{MethodRPCName .}}'),
       createHTTPUploadRequest(form, headers)
     ).then((res) => {
       {{- if MethodHasFileDownload .}}
@@ -50,7 +50,7 @@
     })
     {{- else if MethodHasFileDownload .}}
     return this.fetch(
-      this.url('{{.Name}}'),
+      this.url('{{MethodRPCName .}}'),
       {{- if .Inputs | len}}
       createHTTPRequest(args, headers)
       {{- else}}
@@ -61,7 +61,7 @@
     })
     {{- else}}
     return this.fetch(
-      this.url('{{.Name}}'),
+      this.url('{{MethodRPCName .}}'),
       {{- if .Inputs | len}}
       createHTTPRequest(args, headers)
       {{- else}}

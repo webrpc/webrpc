@@ -11,9 +11,9 @@ namespace Interop.Tests
     {
         public static async Task<int> Main(string[] args)
         {
-            if (args.Length != 3)
+            if (args.Length != 4)
             {
-                Console.Error.WriteLine("usage: <TestApi URL> <TestApiRest URL> <CSharp URL>");
+                Console.Error.WriteLine("usage: <TestApi URL> <TestApiRest URL> <CSharp URL> <PathCase URL>");
                 return 2;
             }
 #if NEWTONSOFT
@@ -28,6 +28,7 @@ namespace Interop.Tests
 #if !NEWTONSOFT
             await TestApiTests.Run(check, http, args[0]);
             await TestApiRestTests.Run(check, http, args[1]);
+            await PathCaseTests.Run(check, http, args[3]);
 #endif
             await CSharpTests.Run(check, http, args[2]);
 

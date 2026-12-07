@@ -167,11 +167,22 @@ func (s *WebRPCSchema) validateRoutes() error {
 		}
 	}
 
+	var seenDefaults map[string]string
+	if s.PathCase != "" {
+		seenDefaults = map[string]string{}
+	}
+
 	for _, svc := range s.Services {
 		for _, m := range svc.Methods {
 			id := fmt.Sprintf("%s.%s", svc.Name, m.Name)
 			if len(m.Routes) == 0 {
-				defaultPath := JoinRoutePath(s.BasePath, svc.Name, m.Name)
+				defaultPath := JoinRoutePath(MethodRPCPath(m))
+				if seenDefaults != nil {
+					if prev, ok := seenDefaults[defaultPath]; ok {
+						return fmt.Errorf("schema error: methods '%s' and '%s' have the same RPC path '%s' under pathcase '%s'", prev, id, defaultPath, s.PathCase)
+					}
+					seenDefaults[defaultPath] = id
+				}
 				defaults = append(defaults, declaredRoute{id: id, service: svc.Name, path: defaultPath, segments: routePathSegments(defaultPath)})
 				continue
 			}

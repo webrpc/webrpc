@@ -202,6 +202,8 @@ will pass `{{.Opts.name}}`, `{{.Opts.description}}` and `{{.Opts.enableFeature}}
 |------------------------------------------------|--------------------------------|-----------------------------|
 | `{{.SchemaName}}`                              | schema name                    | `"example schema"`          |
 | `{{.SchemaVersion}}`                           | schema version                 | `"v0.0.1"`                  |
+| `{{.BasePath}}`                                | normalized basepath            | `"/v1/"`                    |
+| `{{.PathCase}}`                                | canonical pathcase (`""` for literal, `"camelCase"`, `"PascalCase"`). Do not build default RPC paths from `.BasePath`, `.Name` and method names directly; use `MethodRPCPath`, `ServiceRPCName` and `MethodRPCName` | `"camelCase"` |
 | `{{.SchemaHash}}`                              | `sha1` schema hash             | `"483889fb084764e3a256"`    |
 | `{{.WebrpcErrors}}`                            | [webrpc errors](./errors.go)   | array of built-in errors    |
 | `{{.WebrpcErrors[0].Code}}`                    | unique error code              | `-4` (0 or negative number) |
@@ -294,6 +296,9 @@ You have access to all template functions in [sprig v3](https://masterminds.gith
 | `mapKeyType .MapType`                          | Returns map's key type (ie. `T1` from `map<T1,T2>`) | v0.7.0 |
 | `mapValueType .MapType`                        | Returns map's value type (ie. `T2` from `map<T1,T2>`) | v0.7.0 |
 | `listElemType .ListType`                       | Returns list's element type (ie. `T` from `[]T`) | v0.7.0 |
+| `ServiceRPCName $service`                      | Service's path segment with `pathcase` applied | v0.57.0 |
+| `MethodRPCName $method`                        | Method's path segment with `pathcase` applied | v0.57.0 |
+| `MethodRPCPath $method`                        | Full default RPC path `{basepath}{ServiceRPCName}/{MethodRPCName}` | v0.57.0 |
 
 | Dictionary (`map[string]any`)                  | Description                    | webrpc-gen |
 |------------------------------------------------|-------------------------------------------------|-------------|

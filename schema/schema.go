@@ -20,6 +20,7 @@ type WebRPCSchema struct {
 	SchemaName    string `json:"name"`
 	SchemaVersion string `json:"version"`
 	BasePath      string `json:"basepath"`
+	PathCase      string `json:"pathcase,omitempty"`
 
 	Types    []*Type    `json:"types"`
 	Errors   []*Error   `json:"errors"`
@@ -66,6 +67,12 @@ func (s *WebRPCSchema) Validate() error {
 			s.BasePath += "/"
 		}
 	}
+
+	pathCase, err := normalizePathCase(s.PathCase)
+	if err != nil {
+		return err
+	}
+	s.PathCase = pathCase
 
 	for i := range s.Types {
 		err := s.Types[i].Parse(s)

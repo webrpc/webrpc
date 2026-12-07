@@ -78,7 +78,7 @@
             {{ template "filePart" dict "Part" $part "Method" $method "Ctx" $ctx }}
             {{- end }}
             {{- end }}
-            using (var __request = {{ $ctx.Ns }}.WebrpcHttp.NewRequest(global::System.Net.Http.HttpMethod.Post, _baseUrl + {{ template "str" (printf "%s%s/%s" $service.Schema.BasePath $service.Name $method.Name) }}, {{ if MethodHasFileUpload $method }}__content{{ else }}{{ $ctx.Ns }}.WebrpcHttp.JsonContent(__json){{ end }}))
+            using (var __request = {{ $ctx.Ns }}.WebrpcHttp.NewRequest(global::System.Net.Http.HttpMethod.Post, _baseUrl + {{ template "str" (MethodRPCPath $method) }}, {{ if MethodHasFileUpload $method }}__content{{ else }}{{ $ctx.Ns }}.WebrpcHttp.JsonContent(__json){{ end }}))
             {{- end }}
             {
             {{- /* Response. */ -}}

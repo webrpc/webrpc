@@ -2,6 +2,24 @@
 
 Breaking changes per release, newest first. Each entry starts with the error you see after regenerating with the new `webrpc-gen`, so you can search this page for it.
 
+## Unreleased
+
+### Schema: service names must start with an uppercase ASCII letter (`A–Z`)
+
+**Error**
+
+```
+schema error: service name must start with upper case: 'users'
+```
+
+**Why**
+
+Service names become type names in every target, and lowercase or `_`-prefixed names caused module-shadowing bugs.
+
+**How to migrate**
+
+Rename the service to PascalCase (e.g. `service Users`). To keep existing lowercase-first RPC URLs such as `/rpc/users/getUser`, add `pathcase = camelCase` to the schema header.
+
 ## v0.52.0
 
 ### Go server: `MethodNameCtxKey` and `ServiceNameCtxKey` removed
