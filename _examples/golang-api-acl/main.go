@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -13,11 +14,26 @@ import (
 
 const devJWTSecret = "dev-secret-change-me"
 
-func loadJWTSecret(warn bool) string {
+func isLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func loadJWTSecret(addr string, mintOnly bool) string {
 	if s := os.Getenv("JWT_SECRET"); s != "" {
 		return s
 	}
-	if warn {
+	if !mintOnly {
+		if !isLoopbackAddr(addr) {
+			log.Fatalf("JWT_SECRET must be set when binding to non-loopback address %q (built-in dev secret is restricted to loopback)", addr)
+		}
 		log.Println("WARNING: JWT_SECRET is not set; using built-in dev-only secret — do not use in production")
 	}
 	return devJWTSecret
@@ -29,7 +45,7 @@ func main() {
 	mintUser := flag.String("user", "", "subject user ID when using -token (defaults to user-1 or admin-1)")
 	flag.Parse()
 
-	secret := loadJWTSecret(*mintRole == "")
+	secret := loadJWTSecret(*addr, *mintRole != "")
 
 	if *mintRole != "" {
 		userID := *mintUser
@@ -48,7 +64,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "unsupported -token role %q (expected user or admin)\n", *mintRole)
 			os.Exit(1)
 		}
-		tok, err := rpc.MintToken(secret, userID, email, *mintRole, time.Hour)
+		tok, err := rpc.MintToken(secret, userID, email, time.Hour)
 		if err != nil {
 			log.Fatal(err)
 		}

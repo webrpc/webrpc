@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
@@ -183,28 +184,20 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 			}
 
 			sub, _ := claims["sub"].(string)
-			role, _ := claims["role"].(string)
 			if sub == "" {
 				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("missing subject claim"))
 				return
 			}
 
-			sessionType := SessionType_Public
-			switch role {
-			case "user":
-				sessionType = SessionType_User
-			case "admin":
-				sessionType = SessionType_Admin
-			default:
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown role %q", role))
-				return
-			}
-
-			// User store lookup: verify the account still exists and is not banned.
+			// The JWT identifies the subject; role and ban status come from UserStore
+			// so a forged or stale role claim cannot escalate privileges and bans take
+			// effect immediately.
+			var role string
 			if opts.UserStore != nil {
 				u, err := opts.UserStore.GetUser(ctx, sub)
 				if err != nil {
-					opts.OnError(r, w, err)
+					log.Printf("session user lookup failed for %q: %v", sub, err)
+					opts.OnError(r, w, proto.ErrWebrpcInternalError)
 					return
 				}
 				if u == nil {
@@ -215,7 +208,21 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 					opts.OnError(r, w, proto.ErrPermissionDenied.WithCausef("account %q is banned", sub))
 					return
 				}
+				role = u.Role
 				ctx = WithUser(ctx, u)
+			} else {
+				role, _ = claims["role"].(string)
+			}
+
+			var sessionType proto.SessionType
+			switch role {
+			case "user":
+				sessionType = SessionType_User
+			case "admin":
+				sessionType = SessionType_Admin
+			default:
+				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown role %q", role))
+				return
 			}
 
 			next.ServeHTTP(w, r.WithContext(WithSessionType(ctx, sessionType)))
@@ -256,14 +263,14 @@ func AccessControl(acl Config[ACL], opts AuthOptions) func(http.Handler) http.Ha
 	}
 }
 
-// MintToken signs an HS256 JWT with subject, email, role, and lifetime.
-func MintToken(jwtSecret, userID, email, role string, ttl time.Duration) (string, error) {
+// MintToken signs an HS256 JWT identifying the subject and lifetime.
+// Role and ban status are resolved from UserStore on each request.
+func MintToken(jwtSecret, userID, email string, ttl time.Duration) (string, error) {
 	tokenAuth := jwtauth.New("HS256", []byte(jwtSecret), nil)
 	now := time.Now().UTC()
 	claims := map[string]any{
 		"sub":   userID,
 		"email": email,
-		"role":  role,
 		"iat":   now.Unix(),
 		"exp":   now.Add(ttl).Unix(),
 	}

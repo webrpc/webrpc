@@ -34,6 +34,7 @@ make run
 In another terminal, mint dev JWTs with `-token` (uses `JWT_SECRET` if set):
 
 ```bash
+cd _examples/golang-api-acl
 USER_TOKEN=$(go run . -token=user)
 ADMIN_TOKEN=$(go run . -token=admin)
 ```

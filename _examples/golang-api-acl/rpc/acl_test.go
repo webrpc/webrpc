@@ -5,10 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/jwtauth/v5"
 
 	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
 )
@@ -22,19 +26,19 @@ func TestACLVerify(t *testing.T) {
 }
 
 func TestACLMatrix(t *testing.T) {
-	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", "user", time.Hour)
+	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", "admin", time.Hour)
+	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expiredToken, err := MintToken(testSecret, "user-1", "alice@example.com", "user", -time.Minute)
+	expiredToken, err := MintToken(testSecret, "user-1", "alice@example.com", -time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	badSigToken, err := MintToken("wrong-secret", "user-1", "alice@example.com", "user", time.Hour)
+	badSigToken, err := MintToken("wrong-secret", "user-1", "alice@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,11 +217,11 @@ func TestACLMatrix(t *testing.T) {
 }
 
 func TestFineGrainedListOrders(t *testing.T) {
-	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", "user", time.Hour)
+	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", "admin", time.Hour)
+	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,11 +274,11 @@ func TestFineGrainedListOrders(t *testing.T) {
 }
 
 func TestBannedUserTokenRejected(t *testing.T) {
-	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", "user", time.Hour)
+	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", "admin", time.Hour)
+	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,5 +324,95 @@ func TestBannedUserTokenRejected(t *testing.T) {
 	}
 	if err := storeClient.Ping(userCtx); !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("Ping after ban: got %v, want ErrPermissionDenied", err)
+	}
+}
+
+func TestForgedAdminClaimIgnored(t *testing.T) {
+	// Sign a token for regular user "user-1" that claims role="admin".
+	tokenAuth := jwtauth.New("HS256", []byte(testSecret), nil)
+	now := time.Now().UTC()
+	_, forgedToken, err := tokenAuth.Encode(map[string]any{
+		"sub":   "user-1",
+		"email": "alice@example.com",
+		"role":  "admin",
+		"iat":   now.Unix(),
+		"exp":   now.Add(time.Hour).Unix(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler, err := New(testSecret, NewState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	adminClient := proto.NewAdminClient(srv.URL, srv.Client())
+	ctx, err := proto.WithHTTPRequestHeaders(context.Background(), http.Header{
+		"Authorization": {"Bearer " + forgedToken},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Session must derive role from UserStore ("user"), not the JWT claim ("admin").
+	if _, err := adminClient.ListUsers(ctx); !errors.Is(err, proto.ErrPermissionDenied) {
+		t.Fatalf("Admin.ListUsers with forged admin claim: got %v, want ErrPermissionDenied", err)
+	}
+}
+
+type failingUserStore struct{ err error }
+
+func (f failingUserStore) GetUser(_ context.Context, _ string) (*proto.User, error) {
+	return nil, f.err
+}
+
+func TestUserStoreErrorDoesNotLeakCause(t *testing.T) {
+	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opts := AuthOptions{
+		JWTSecret: testSecret,
+		UserStore: failingUserStore{err: errors.New("db password=secret connection refused")},
+	}
+	h := VerifyToken(opts)(Session(opts)(AccessControl(rpcMethodACL, opts)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("handler should not be reached on UserStore error")
+	}))))
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/v1/Store/GetProfile", bytes.NewBufferString(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+userToken)
+
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500 (body: %s)", resp.StatusCode, body)
+	}
+	if strings.Contains(string(body), "secret") || strings.Contains(string(body), "connection refused") {
+		t.Fatalf("response body leaked internal store error: %s", body)
+	}
+	var rpcErr proto.WebRPCError
+	if err := json.Unmarshal(body, &rpcErr); err != nil {
+		t.Fatalf("decode error body: %v", err)
+	}
+	if rpcErr.Code != proto.ErrWebrpcInternalError.Code {
+		t.Fatalf("error code = %d (%s), want %d", rpcErr.Code, rpcErr.Name, proto.ErrWebrpcInternalError.Code)
 	}
 }
