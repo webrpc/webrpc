@@ -456,53 +456,78 @@ class _Server:
             items.close()
 
     async def _stream_body_async(self, ctx: RequestContext, route: _Route, args: tuple[Any, ...]) -> AsyncIterator[bytes]:
-        """_stream_body for handle_async. Keep-alives go out while the method
-        is called, as while it is pulled. An async iterator is pulled on the
-        event loop, a sync one in a thread of its own. The call, the pulls and
-        the close run in one context, as in one task, so the ContextVars an
-        async generator sets hold from pull to pull and in its finally."""
+        """_stream_body for handle_async: a LF at once, then the lines of
+        _stream_pump, a task of its own, each sent before the next is pulled,
+        and a LF each time the pump takes stream_keep_alive seconds. Leaving
+        the body cancels the pump, which cleans up."""
         yield b"\n"
-        method = getattr(self._service, route.method.name)
+        lines: _asyncio.Queue[bytes | None] = _asyncio.Queue()
         context = _contextvars.copy_context()
-        items: AsyncIterator[Any] | _StreamItems | None = None
-        pull: _asyncio.Future[Any] = _asyncio.create_task(_call_async(method, ctx, *args), context=context)
+        pump = _asyncio.create_task(self._stream_pump(ctx, route, args, lines, context), context=context)
+        pump.add_done_callback(lambda _: lines.put_nowait(None))
         try:
             while True:
-                while not (await _asyncio.wait((pull,), timeout=self.stream_keep_alive))[0]:
+                try:
+                    line = await _asyncio.wait_for(lines.get(), self.stream_keep_alive)
+                except TimeoutError:
                     yield b"\n"
-                if items is None:  # the call returned the iterator
-                    result = pull.result()
-                    if isinstance(result, AsyncIterator):
-                        items = cast(AsyncIterator[Any], result)
-                    else:  # a sync iterable, pulled in a thread: an iterator's __iter__ returns it
-                        items = _StreamItems(iter(cast(Iterable[Any], result)).__iter__, True)
-                else:
-                    item = pull.result()
-                    if item is _END:
-                        return
-                    yield self._stream_line(route, item)
-                if isinstance(items, AsyncIterator):
-                    pull = _asyncio.create_task(anext(items, _END), context=context)
-                else:
-                    pull = _asyncio.wrap_future(items.submit())
-        except Exception as err:
-            yield _stream_error(await self._report_async(ctx, err))
+                    continue
+                if line is None:
+                    pump.result()  # an error the pump could not send, as from on_error
+                    return
+                yield line
+                lines.task_done()
         finally:
-            if items is None:
-                # The client left during the call: a sync method runs on in its
-                # thread, so close the iterator it returns once it does.
-                if _inspect.iscoroutinefunction(method):
-                    pull.cancel()
-                pull.add_done_callback(_close_late)
-            elif isinstance(items, _StreamItems):
-                items.close()
+            pump.cancel()
+            await _asyncio.wait((pump,))
+
+    async def _stream_pump(self, ctx: RequestContext, route: _Route, args: tuple[Any, ...], lines: _asyncio.Queue[bytes | None], context: _contextvars.Context) -> None:
+        """The task of _stream_body_async: looks the method up, calls it and
+        pulls it, putting each line on lines once the one before is sent. Sync
+        work (the call, iter(), next(), close()) runs in one worker thread; an
+        awaitable is awaited here, so cancelling the task cancels it. At the
+        end, cancelled or not, what the method returned is closed, after any
+        sync work still running, so a late result too."""
+        loop = _asyncio.get_running_loop()
+        worker = _futures.ThreadPoolExecutor(1)
+        work = _contextvars.copy_context()
+        result: Any = None
+
+        def sync(function: Callable[..., Any], *a: Any) -> _asyncio.Future[Any]:
+            return _asyncio.wrap_future(worker.submit(work.run, function, *a))
+
+        def returned(function: Callable[..., Any], *a: Any) -> None:  # set in the worker, even once cancelled
+            nonlocal result
+            result = function(*a)
+
+        def close() -> None:  # in the worker; an async iterator's aclose() on the loop
+            if (aclose := getattr(result, "aclose", None)) is not None:
+                loop.call_soon_threadsafe(lambda: loop.create_task(_await(aclose()), context=context))
             else:
-                if not pull.done():
-                    pull.cancel()
-                    await _asyncio.wait((pull,))
-                aclose = getattr(items, "aclose", None)
-                if aclose is not None:
-                    await _asyncio.create_task(aclose(), context=context)
+                getattr(result, "close", lambda: None)()
+
+        try:
+            await sync(returned, getattr(self._service, route.method.name), ctx, *args)
+            while _inspect.isawaitable(result):
+                result = await result
+            if isinstance(result, AsyncIterator):
+                items = cast(AsyncIterator[Any], result)
+                while (item := await anext(items, _END)) is not _END:
+                    lines.put_nowait(self._stream_line(route, item))
+                    await lines.join()
+            else:
+                await sync(returned, iter, result)
+                while (item := await sync(next, result, _END)) is not _END:
+                    lines.put_nowait(self._stream_line(route, item))
+                    await lines.join()
+        except Exception as err:
+            lines.put_nowait(_stream_error(await self._report_async(ctx, err)))
+        finally:
+            if (aclose := getattr(cast(object, result), "aclose", None)) is not None:
+                await aclose()
+            else:
+                worker.submit(work.run, close)
+            worker.shutdown(wait=False)
 {{- end}}
 
     def _error(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
@@ -558,14 +583,9 @@ def _sync_items(result: Any, ctx: RequestContext) -> Iterator[Any]:
     return iter(cast(Iterable[Any], result))
 
 
-def _close_late(call: _asyncio.Future[Any]) -> None:
-    """Closes the sync iterator a stream method returned after its client left."""
-    if call.cancelled() or call.exception() is not None:
-        return
-    result = call.result()
-    close = getattr(result, "close", None)
-    if not isinstance(result, AsyncIterator) and close is not None:
-        close()
+async def _await(awaitable: Awaitable[Any]) -> Any:
+    """An awaitable as a coroutine, which a task can run."""
+    return await awaitable
 
 
 def _stream_error(err: WebrpcError) -> bytes:

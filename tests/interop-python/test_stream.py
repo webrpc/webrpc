@@ -501,7 +501,10 @@ class InProcessTest(unittest.TestCase):
                 raise StopIteration
 
             def close(self):
+                threads.append(threading.get_ident())
                 closed.set()
+
+        threads = []
 
         class Blocking:
             def countdown(self, ctx, from_):
@@ -517,6 +520,142 @@ class InProcessTest(unittest.TestCase):
             self.assertTrue(await asyncio.to_thread(closed.wait, 10))
 
         asyncio.run(main())
+        self.assertNotIn(threading.get_ident(), threads)  # the late close() runs off the event loop
+
+    def test_asgi_late_async_iterator_is_closed(self):
+        """A sync method that returns an async iterator after its client left: the iterator is closed."""
+        release, closed = threading.Event(), threading.Event()
+
+        class LateAsync:
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                raise StopAsyncIteration
+
+            async def aclose(self):
+                closed.set()
+
+        class Blocking:
+            def countdown(self, ctx, from_):
+                release.wait(10)
+                return LateAsync()
+
+        async def main():
+            server = api.StreamServer(Blocking(), stream_keep_alive=0.01)
+            response = await server.handle_async(request("Countdown", b'{"from":1}'))
+            self.assertEqual([b"\n", b"\n"], [await anext(response.stream) for _ in range(2)])
+            await response.stream.aclose()
+            release.set()
+            for _ in range(1000):
+                if closed.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            self.assertTrue(closed.is_set())
+
+        asyncio.run(main())
+
+    def test_asgi_sync_work_runs_off_the_loop(self):
+        """iter(), next() and close() of a sync method's result run in its worker, not on the event loop."""
+        threads, closed = [], threading.Event()
+
+        class Items:
+            def __iter__(self):
+                threads.append(threading.get_ident())
+                return self
+
+            def __next__(self):
+                threads.append(threading.get_ident())
+                raise StopIteration
+
+            def close(self):
+                threads.append(threading.get_ident())
+                closed.set()
+
+        class Service:
+            def countdown(self, ctx, from_):
+                return Items()
+
+        async def main():
+            server = api.StreamServer(Service(), stream_keep_alive=None)
+            return await chunks_async(await server.handle_async(request("Countdown", b'{"from":1}')))
+
+        self.assertEqual([b"\n"], asyncio.run(main()))
+        self.assertTrue(closed.wait(10))
+        self.assertEqual(3, len(threads))
+        self.assertNotIn(threading.get_ident(), threads)
+
+    def test_asgi_coroutine_of_a_sync_wrapper_is_cancelled(self):
+        """A sync method that returns a coroutine, as a sync decorator around an
+        async method does: the coroutine is cancelled when the client leaves."""
+        cancelled = []
+
+        class Service:
+            def countdown(self, ctx, from_):
+                return self._countdown()
+
+            async def _countdown(self):
+                try:
+                    await asyncio.sleep(10)
+                except asyncio.CancelledError:
+                    cancelled.append(True)
+                    raise
+
+        async def main():
+            server = api.StreamServer(Service(), stream_keep_alive=0.01)
+            response = await server.handle_async(request("Countdown", b'{"from":1}'))
+            self.assertEqual([b"\n", b"\n"], [await anext(response.stream) for _ in range(2)])
+            await response.stream.aclose()
+            await asyncio.sleep(0.05)
+            self.assertEqual([True], cancelled)  # before asyncio.run cancels what is left
+
+        asyncio.run(main())
+
+    def test_asgi_aclose_returning_a_future(self):
+        """An async iterator whose aclose() returns a Future, not a coroutine, ends the stream normally."""
+
+        class Items:
+            def __init__(self):
+                self.pulls, self.closed = 0, False
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                self.pulls += 1
+                if self.pulls > 1:
+                    raise StopAsyncIteration
+                return 1, BASE_TIME
+
+            def aclose(self):
+                self.closed = True
+                future = asyncio.get_running_loop().create_future()
+                future.set_result(None)
+                return future
+
+        items = Items()
+
+        class Service:
+            def countdown(self, ctx, from_):
+                return items
+
+        async def main():
+            server = api.StreamServer(Service(), stream_keep_alive=None)
+            return await chunks_async(await server.handle_async(request("Countdown", b'{"from":1}')))
+
+        self.assertEqual([b"\n", b'{"n":1,"at":"2026-01-01T00:00:00Z"}\n'], asyncio.run(main()))
+        self.assertTrue(items.closed)
+
+    def test_asgi_missing_method_is_a_panic_line(self):
+        """A service without the stream method: a WebrpcServerPanic line, not an exception."""
+
+        async def main():
+            server = api.StreamServer(object(), stream_keep_alive=None)
+            return await chunks_async(await server.handle_async(request("Countdown", b'{"from":1}')))
+
+        with self.assertLogs("stream_gen", "ERROR"):
+            lines = asyncio.run(main())
+        self.assertEqual([b"\n", error_line(api.WebrpcServerPanic())], lines)
 
     def test_async_generator_keeps_its_context(self):
         """The pulls and the close of an async generator run in one context: a
