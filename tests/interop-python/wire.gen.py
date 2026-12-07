@@ -1147,7 +1147,8 @@ def _client_base(base_url: str) -> str:
         raise ValueError(f"base_url must be an http or https URL with a host, got {base_url!r}")
     if parts.query or parts.fragment or base_url.endswith(("?", "#")):
         raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
-    return base_url.rstrip("/")
+    # Percent-encoded as UTF-8 like the method paths: a mount path may be "/café".
+    return parts._replace(path=_quote(parts.path, safe="/%")).geturl().rstrip("/")
 
 
 def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
@@ -1465,7 +1466,8 @@ class _Server:
                 ctx.response_headers["Allow"] = allow
                 rpc = any(route.rpc and route.path == segments for route in self._routes)
                 only = "only POST is allowed" if rpc else f"allowed: {allow}"
-                raise WebrpcBadMethod(f"unsupported HTTP method {request.method} ({only})")
+                # HEAD is answered as GET, with the same Content-Length.
+                raise WebrpcBadMethod(f"unsupported HTTP method {verb} ({only})")
         raise WebrpcBadRoute(f"no webrpc method defined for path {_request_path(request.url)}")
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
@@ -1872,7 +1874,9 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
             limit = server.max_body_size + 1
             body = b""
             if "content-length" in headers:
-                body = environ["wsgi.input"].read(min(int(headers["content-length"]), limit))
+                # preflight checked it: past its leading zeros, a few digits.
+                length = int(headers["content-length"].lstrip("0") or "0")
+                body = environ["wsgi.input"].read(min(length, limit))
             elif environ.get("wsgi.input_terminated"):
                 body = environ["wsgi.input"].read(limit)
             response = server.handle(HTTPRequest(method, url, headers, body))

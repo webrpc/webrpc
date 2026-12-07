@@ -155,7 +155,8 @@ class _Server:
                 ctx.response_headers["Allow"] = allow
                 rpc = any(route.rpc and route.path == segments for route in self._routes)
                 only = "only POST is allowed" if rpc else f"allowed: {allow}"
-                raise WebrpcBadMethod(f"unsupported HTTP method {request.method} ({only})")
+                # HEAD is answered as GET, with the same Content-Length.
+                raise WebrpcBadMethod(f"unsupported HTTP method {verb} ({only})")
         raise WebrpcBadRoute(f"no webrpc method defined for path {_request_path(request.url)}")
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:

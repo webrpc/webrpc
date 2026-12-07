@@ -42,7 +42,9 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
             limit = server.max_body_size + 1
             body = b""
             if "content-length" in headers:
-                body = environ["wsgi.input"].read(min(int(headers["content-length"]), limit))
+                # preflight checked it: past its leading zeros, a few digits.
+                length = int(headers["content-length"].lstrip("0") or "0")
+                body = environ["wsgi.input"].read(min(length, limit))
             elif environ.get("wsgi.input_terminated"):
                 body = environ["wsgi.input"].read(limit)
             response = server.handle(HTTPRequest(method, url, headers, body))

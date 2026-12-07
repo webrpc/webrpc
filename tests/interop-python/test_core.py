@@ -119,7 +119,10 @@ class ClientOverHandleTest(unittest.TestCase):
         client.put_one("x")
         # A given header replaces the default of any case.
         api.ExampleServiceClient("http://test", transport, headers={"accept": "text/plain", "WEBRPC": "x"}).put_one("x")
-        request, cased = sent
+        # The base URL's path is percent-encoded as UTF-8, like the method path.
+        api.ExampleServiceClient("http://test/café/", transport).put_one("x")
+        request, cased, mounted = sent
+        self.assertEqual(mounted.url, "http://test/caf%C3%A9/v1/ExampleService/PutOne")
         self.assertEqual(dict(cased.headers), {"Content-Type": "application/json", "accept": "text/plain", "WEBRPC": "x"})
         self.assertEqual((request.method, request.url), ("POST", "https://example.com/api/v1/ExampleService/PutOne"))
         self.assertEqual(json.loads(request.body), {"itemId": "x"})
@@ -305,8 +308,10 @@ class ContentLengthTest(unittest.TestCase):
         head = server.handle(api.HTTPRequest("HEAD", "/v1/Nope"))
         self.assertEqual((get.status, head.status, head.body), (404, 404, b""))
         self.assertEqual(head.headers["Content-Length"], str(len(get.body)))
+        get = server.handle(api.HTTPRequest("GET", "/v1/ExampleService/GetItems"))
         head = server.handle(api.HTTPRequest("HEAD", "/v1/ExampleService/GetItems"))
         self.assertEqual((head.status, head.body, head.headers["Allow"]), (405, b"", "POST"))
+        self.assertEqual(head.headers["Content-Length"], get.headers["Content-Length"])
 
 
 class TransportTest(unittest.TestCase):
@@ -344,6 +349,13 @@ class TransportTest(unittest.TestCase):
             client = api.ExampleServiceClient("http://127.0.0.1:%d" % sock.getsockname()[1], api.UrllibTransport(timeout=5))
             with self.assertRaises(api.WebrpcRequestFailed):
                 client.get_items()
+
+    def test_mount_path_outside_ascii_over_urllib(self):
+        # The server is not mounted at /café: it answers 404 to the encoded path.
+        with _serve(api.wsgi_app(api.ExampleServiceServer(Service()))) as url:
+            with self.assertRaises(api.WebrpcBadRoute) as caught:
+                api.ExampleServiceClient(url + "/café").get_items()
+        self.assertEqual(caught.exception.cause, "no webrpc method defined for path /caf%C3%A9/v1/ExampleService/GetItems")
 
     def test_redirect_is_not_followed(self):
         seen = []
@@ -468,6 +480,11 @@ class WsgiAppTest(unittest.TestCase):
         self.assertEqual(wsgi_input.asked, 17)
         self.assertEqual(headers["Content-Length"], str(len(body)))
 
+    def test_content_length_with_many_leading_zeros(self):
+        # Past the digit limit of int(), but a small length: read as such.
+        (status, _), body, _ = self.run_app(_environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="0" * 4301 + "2"))
+        self.assertEqual((status, json.loads(body)), ("200 OK", {"items": []}))
+
     def test_rejected_request_is_not_read(self):
         class Unread(io.BytesIO):
             def read(self, size=-1):
@@ -480,6 +497,7 @@ class WsgiAppTest(unittest.TestCase):
             (_environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="abc"), "400 Bad Request"),
             (_environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="9" * 4301), "400 Bad Request"),
             (_environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="17"), "400 Bad Request"),
+            (_environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="0" * 4301 + "17"), "400 Bad Request"),
         ]
         for environ, want in cases:
             environ["wsgi.input"] = Unread()

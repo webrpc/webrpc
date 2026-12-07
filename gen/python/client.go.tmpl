@@ -42,7 +42,8 @@ def _client_base(base_url: str) -> str:
         raise ValueError(f"base_url must be an http or https URL with a host, got {base_url!r}")
     if parts.query or parts.fragment or base_url.endswith(("?", "#")):
         raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
-    return base_url.rstrip("/")
+    # Percent-encoded as UTF-8 like the method paths: a mount path may be "/café".
+    return parts._replace(path=_quote(parts.path, safe="/%")).geturl().rstrip("/")
 
 
 def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
