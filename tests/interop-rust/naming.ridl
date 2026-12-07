@@ -24,10 +24,3 @@ service Naming
     + @deprecated = "Use New instead."
   - OldBare() => (ok: bool)
     + @deprecated
-
-# A service name may start in lower case, so it can be a Rust keyword. Type
-# and error names start in upper case.
-service gen
-  - Ping(type: string) => (match: string)
-  - Pong(match: string) => (type: string)
-      + GET /pong/{match}

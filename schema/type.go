@@ -3,7 +3,6 @@ package schema
 import (
 	"fmt"
 	"strings"
-	"unicode"
 )
 
 const (
@@ -212,11 +211,5 @@ func (t *Type) RequiredFields() []*TypeField {
 }
 
 func startsWithUpper(s string) bool {
-	if len(s) == 0 {
-		return false
-	}
-	if !unicode.IsUpper(rune(s[0])) {
-		return false
-	}
-	return true
+	return len(s) > 0 && s[0] >= 'A' && s[0] <= 'Z'
 }
