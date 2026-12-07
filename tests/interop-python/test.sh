@@ -85,8 +85,10 @@ cp ../../_examples/python-basics/*.py "$STATIC/"
 printf '{"extends": "%s/pyproject.toml"}\n' "$PWD" >"$STATIC/pyrightconfig.json"
 "$PYTHON" -m ruff check --quiet --config pyproject.toml ./*.gen.py "$STATIC"
 "$PYTHON" -m mypy --config-file pyproject.toml --no-error-summary "$STATIC"
-# --pythonpath: resolve installed packages (uvicorn) from the interpreter under test.
-"$PYTHON" -m pyright --pythonpath "$PYTHON" --project "$STATIC"
+# --pythonpath: resolve installed packages (uvicorn) from the interpreter under
+# test; it needs a path, and PYTHON may be a bare name such as python3.
+PYEXE=$("$PYTHON" -c "import sys; print(sys.executable)")
+"$PYTHON" -m pyright --pythonpath "$PYEXE" --project "$STATIC"
 
 echo "static checks: a service class mixing sync and async methods fits neither protocol"
 NEGATIVE="$TMP/negative"
@@ -108,7 +110,7 @@ expect_type_errors() {
     fi
 }
 expect_type_errors mypy "$PYTHON" -m mypy --config-file pyproject.toml --no-error-summary "$NEGATIVE/typing_mixed_service.py"
-expect_type_errors pyright "$PYTHON" -m pyright --pythonpath "$PYTHON" --project "$NEGATIVE" "$NEGATIVE/typing_mixed_service.py"
+expect_type_errors pyright "$PYTHON" -m pyright --pythonpath "$PYEXE" --project "$NEGATIVE" "$NEGATIVE/typing_mixed_service.py"
 
 echo "streaming and file schemas are rejected"
 for schema in streaming.ridl file.ridl file-field.ridl; do
