@@ -21,3 +21,7 @@ func (Impl) Scale(ctx context.Context, factor float32) (float32, error) {
 func (Impl) BigIntOverride(ctx context.Context, req BigIntOverrideRequest) (*BigIntOverrideResponse, error) {
 	return &BigIntOverrideResponse{Echo: fmt.Sprintf("id=%s n=%s", req.Id, req.N)}, nil
 }
+
+func (Impl) BigIntValue(ctx context.Context, req BigIntValueRequest) (*BigIntOverrideResponse, error) {
+	return &BigIntOverrideResponse{Echo: fmt.Sprintf("id=%s n=%v values=%v", req.Id, req.N, req.Values)}, nil
+}

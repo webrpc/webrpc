@@ -168,8 +168,7 @@ func New{{firstLetterToUpper $service.Name}}Server(svc {{$typePrefix}}{{.Name}}S
 				{{- end}}
 			{{- end}}
 			{{- $isPath := ne (replaceAll $routePath (printf "{%s}" $param.Name) "") $routePath}}
-			{{- $parser := "restText"}}
-			{{- if $matchCustom}}{{$parser = "restJSON"}}{{if eq $param.TypeExpr "string"}}{{$parser = "restJSONString"}}{{else if eq $param.TypeExpr "bigint"}}{{$parser = "restJSONBigInt"}}{{end}}{{else if eq $param.TypeExpr "string"}}{{$parser = "restString"}}{{else if eq $param.TypeExpr "bool"}}{{$parser = "restBool"}}{{else if eq $param.TypeExpr "bigint"}}{{$parser = "restBigInt"}}{{else if hasPrefix $param.TypeExpr "uint"}}{{$parser = "restUint"}}{{else if hasPrefix $param.TypeExpr "int"}}{{$parser = "restInt"}}{{else if hasPrefix $param.TypeExpr "float"}}{{$parser = "restFloat"}}{{end}}
+			{{- $parser := printf "rest%s" ($param.GoParser $matchCustom)}}
 			{{- if $isPath}}
 			if err := restPath(p, "{{$param.Name}}", "{{$param.TypeExpr}}", &req.{{$expr}}, {{$parser}}); err != nil {
 				return err
@@ -178,12 +177,12 @@ func New{{firstLetterToUpper $service.Name}}Server(svc {{$typePrefix}}{{.Name}}S
 			if err := restQueryList(p, "{{$param.Name}}", "{{$param.TypeExpr}}", &req.{{$expr}}, {{$parser}}, {{$param.Optional}}); err != nil {
 				return err
 			}
-			{{- else if and $param.Optional $matchCustom}}
-			if err := restQueryMaybe(p, "{{$param.Name}}", "{{$param.TypeExpr}}", &req.{{$expr}}, {{$parser}}); err != nil {
+			{{- else if $param.GoOptionalPointer $matchCustom}}
+			if err := restQueryOpt(p, "{{$param.Name}}", "{{$param.TypeExpr}}", &req.{{$expr}}, {{$parser}}); err != nil {
 				return err
 			}
 			{{- else if $param.Optional}}
-			if err := restQueryOpt(p, "{{$param.Name}}", "{{$param.TypeExpr}}", &req.{{$expr}}, {{$parser}}); err != nil {
+			if err := restQueryMaybe(p, "{{$param.Name}}", "{{$param.TypeExpr}}", &req.{{$expr}}, {{$parser}}); err != nil {
 				return err
 			}
 			{{- else}}

@@ -59,6 +59,18 @@ func TestRESTOverridesRoundTrip(t *testing.T) {
 	} else if want := "id=" + bigVal + " n=-42"; got.Echo != want {
 		t.Errorf("BigIntOverride: echo %q, want %q", got.Echo, want)
 	}
+	if got, err := api.BigIntOverride(ctx, client.BigIntOverrideRequest{Id: "42"}); err != nil {
+		t.Fatalf("BigIntOverride without N: %v", err)
+	} else if got.Echo != "id=42 n=" || rec.urls[len(rec.urls)-1] != "/big/42?" {
+		t.Errorf("BigIntOverride without N: echo %q, URL %q", got.Echo, rec.urls[len(rec.urls)-1])
+	}
+	zero := client.NewBigInt(0)
+	values := []client.BigInt{client.NewBigInt(-7), client.NewBigInt(42)}
+	if got, err := api.BigIntValue(ctx, client.BigIntValueRequest{Id: client.NewBigInt(42), N: &zero, Values: values}); err != nil {
+		t.Fatalf("BigIntValue: %v", err)
+	} else if got.Echo != "id=42 n=0 values=[-7 42]" || rec.urls[len(rec.urls)-1] != "/big-value/42?n=0&values=-7&values=42" {
+		t.Errorf("BigIntValue: echo %q, URL %q", got.Echo, rec.urls[len(rec.urls)-1])
+	}
 
 	// Alias route with a trailing literal after the param: dispatch and binding.
 	resp, err := http.Get(srv.URL + "/scale/2.5/half")

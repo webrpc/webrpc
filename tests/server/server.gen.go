@@ -2200,12 +2200,18 @@ func restUint[T ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](s string) (T, erro
 	return T(v), err
 }
 
-// restBigInt accepts only the form BigInt.String writes: an optional '-' and
-// decimal digits. big.Int's SetString alone would also take a leading '+'.
-func restBigInt(s string) (BigInt, error) {
+// restBigIntString checks the decimal wire form and preserves its spelling.
+func restBigIntString(s string) (string, error) {
 	digits := strings.TrimPrefix(s, "-")
 	if digits == "" || strings.Trim(digits, "0123456789") != "" {
-		return BigInt{}, errors.New("not a decimal integer")
+		return "", errors.New("not a decimal integer")
+	}
+	return s, nil
+}
+
+func restBigInt(s string) (BigInt, error) {
+	if _, err := restBigIntString(s); err != nil {
+		return BigInt{}, err
 	}
 	var v big.Int
 	v.SetString(s, 10)

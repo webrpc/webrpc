@@ -376,14 +376,11 @@ var ub restURL
 {{- end }}
 {{- end }}
 {{- end }}
-{{- $kind := "Text" }}
-{{- if $matchCustom }}{{ $kind = "Custom" }}{{ if or (eq $param.TypeExpr "string") (eq $param.TypeExpr "bigint") }}{{ $kind = "CustomString" }}{{ end }}
-{{- else if eq $param.TypeExpr "string" }}{{ $kind = "String" }}
-{{- else if eq $param.TypeExpr "bool" }}{{ $kind = "Bool" }}
-{{- else if eq $param.TypeExpr "bigint" }}{{ $kind = "BigInt" }}
-{{- else if hasPrefix $param.TypeExpr "uint" }}{{ $kind = "Uint" }}
-{{- else if hasPrefix $param.TypeExpr "int" }}{{ $kind = "Int" }}
-{{- else if hasPrefix $param.TypeExpr "float" }}{{ $kind = "Float" }}
+{{- $parser := $param.GoParser $matchCustom }}
+{{- $kind := $parser }}
+{{- if eq $parser "BigIntString" }}{{ $kind = "String" }}
+{{- else if eq $parser "JSON" }}{{ $kind = "Custom" }}
+{{- else if eq $parser "JSONString" }}{{ $kind = "CustomString" }}
 {{- end }}
 {{- $suffix := "" }}
 {{- if eq $kind "Text" }}{{ $suffix = "Text" }}{{ else if eq $kind "Custom" }}{{ $suffix = "Custom" }}{{ else if eq $kind "CustomString" }}{{ $suffix = "CustomString" }}{{ end }}
@@ -394,7 +391,15 @@ ub.setPath{{$suffix}}("{{$param.Name}}", {{if $suffix}}{{$expr}}{{else}}restForm
 for _, v := range {{$expr}} {
 	ub.addQuery{{$suffix}}("{{$param.Name}}", {{if $suffix}}v{{else}}restFormat{{$kind}}(v){{end}})
 }
-{{- else if and $param.Optional (not $matchCustom) }}
+{{- else if and $param.Optional (eq $parser "BigIntString") (eq $matchCustom "string") }}
+if {{$expr}} != "" {
+	ub.addQuery("{{$param.Name}}", {{$expr}})
+}
+{{- else if and $param.Optional (eq $matchCustom "BigInt") (eq $parser "BigInt") }}
+if {{$expr}}.AsInt().Sign() != 0 {
+	ub.addQuery("{{$param.Name}}", restFormatBigInt({{$expr}}))
+}
+{{- else if $param.GoOptionalPointer $matchCustom }}
 if {{$expr}} != nil {
 	ub.addQuery{{$suffix}}("{{$param.Name}}", {{if $suffix}}*{{$expr}}{{else}}restFormat{{$kind}}(*{{$expr}}){{end}})
 }
