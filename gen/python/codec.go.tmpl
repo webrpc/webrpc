@@ -5,6 +5,13 @@
 {{- $ctx := .Ctx -}}
 {{- $client := .Client -}}
 {{- $server := .Server -}}
+{{- if $client}}
+
+
+# The characters a URL path keeps as they are: the RFC 3986 pchar set and "/",
+# plus "%" for existing escapes. Others, such as non-ASCII, are percent-encoded.
+_PATH_SAFE = "/%:@!$&'()*+,;=~"
+{{- end}}
 {{- range $_, $service := .Services}}
 
 
@@ -30,7 +37,7 @@ class _{{$service.Name}}Codec:
             _body[{{template "pyStr" $in.Key}}] = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
 {{- end}}{{end}}
 {{- end}}
-        return HTTPRequest("POST", _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body))
 {{- if $m.Out}}
 
     @staticmethod

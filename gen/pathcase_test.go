@@ -149,8 +149,8 @@ func TestPathCaseAllTargets(t *testing.T) {
 			target: "python",
 			opts:   map[string]any{"client": ""},
 			contains: []string{
-				`_base + _quote("/v1/pathCase/getUser", safe="/%")`,
-				`_base + _quote("/v1/pathCase/ping", safe="/%")`,
+				`_base + _quote("/v1/pathCase/getUser", safe=_PATH_SAFE)`,
+				`_base + _quote("/v1/pathCase/ping", safe=_PATH_SAFE)`,
 			},
 			absent: []string{
 				`PathCase/GetUser"`,

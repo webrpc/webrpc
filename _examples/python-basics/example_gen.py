@@ -482,6 +482,11 @@ class RequestContext:
     """Headers to add to the response, success or error, unless the server sets that name."""
 
 
+# The characters a URL path keeps as they are: the RFC 3986 pchar set and "/",
+# plus "%" for existing escapes. Others, such as non-ASCII, are percent-encoded.
+_PATH_SAFE = "/%:@!$&'()*+,;=~"
+
+
 class _ExampleCodec:
     """Request and result codecs of the Example methods."""
 
@@ -489,7 +494,7 @@ class _ExampleCodec:
     def ping_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/v1/Example/Ping", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/Ping", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def ping_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -499,7 +504,7 @@ class _ExampleCodec:
     def status_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/v1/Example/Status", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/Status", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def status_result(_data: Any) -> bool:
@@ -518,7 +523,7 @@ class _ExampleCodec:
     def version_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/v1/Example/Version", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/Version", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def version_result(_data: Any) -> Version | None:
@@ -536,7 +541,7 @@ class _ExampleCodec:
     @staticmethod
     def get_user_request(_base: str, _headers: Mapping[str, str], get_user_request: GetUserRequest) -> HTTPRequest:
         _body: Any = get_user_request.to_dict()
-        return HTTPRequest("POST", _base + _quote("/v1/Example/GetUser", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/GetUser", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_user_result(_data: Any) -> GetUserResponse | None:
@@ -553,7 +558,7 @@ class _ExampleCodec:
     @staticmethod
     def get_user_v2_request(_base: str, _headers: Mapping[str, str], get_user_request: GetUserRequest) -> HTTPRequest:
         _body: Any = get_user_request.to_dict()
-        return HTTPRequest("POST", _base + _quote("/v1/Example/GetUserV2", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/GetUserV2", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_user_v2_result(_data: Any) -> GetUserResponse | None:
@@ -574,7 +579,7 @@ class _ExampleCodec:
         }
         if limit is not None:
             _body["limit"] = limit
-        return HTTPRequest("POST", _base + _quote("/v1/Example/FindUsers", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/FindUsers", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def find_users_result(_data: Any) -> list[User]:
@@ -596,7 +601,7 @@ class _ExampleCodec:
     def get_intents_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/v1/Example/GetIntents", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/GetIntents", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_intents_result(_data: Any) -> list[Intent]:
@@ -616,7 +621,7 @@ class _ExampleCodec:
         _body: dict[str, Any] = {
             "userId": user_id,
         }
-        return HTTPRequest("POST", _base + _quote("/v1/Example/CountIntents", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/CountIntents", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def count_intents_result(_data: Any) -> dict[Intent, int]:
@@ -641,7 +646,7 @@ class _AdminCodec:
     def auth_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/v1/Admin/Auth", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Admin/Auth", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def auth_result(_data: Any) -> tuple[str, str]:
@@ -667,7 +672,7 @@ class _AdminCodec:
     def status_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/v1/Admin/Status", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Admin/Status", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def status_result(_data: Any) -> bool:
@@ -722,7 +727,7 @@ def _client_base(base_url: str) -> str:
     if parts.query or parts.fragment or base_url.endswith(("?", "#")):
         raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
     # Percent-encoded as UTF-8 like the method paths: a mount path may be "/café".
-    return parts._replace(path=_quote(parts.path, safe="/%")).geturl().rstrip("/")
+    return parts._replace(path=_quote(parts.path, safe=_PATH_SAFE)).geturl().rstrip("/")
 
 
 def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:

@@ -702,13 +702,18 @@ class RequestContext:
     """Headers to add to the response, success or error, unless the server sets that name."""
 
 
+# The characters a URL path keeps as they are: the RFC 3986 pchar set and "/",
+# plus "%" for existing escapes. Others, such as non-ASCII, are percent-encoded.
+_PATH_SAFE = "/%:@!$&'()*+,;=~"
+
+
 class _WireCodec:
     """Request and result codecs of the Wire methods."""
 
     @staticmethod
     def flatten_request(_base: str, _headers: Mapping[str, str], flatten_request: FlattenRequest) -> HTTPRequest:
         _body: Any = flatten_request.to_dict()
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Flatten", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Flatten", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def flatten_result(_data: Any) -> FlattenResponse | None:
@@ -725,7 +730,7 @@ class _WireCodec:
     @staticmethod
     def go_request(_base: str, _headers: Mapping[str, str], import_: Import) -> HTTPRequest:
         _body: Any = import_.to_dict()
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Go", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Go", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def go_result(_data: Any) -> FlattenResponse | None:
@@ -744,7 +749,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "class": class_,
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/From", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/From", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def from__result(_data: Any) -> bool:
@@ -765,7 +770,7 @@ class _WireCodec:
     def import__request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Import", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Import", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def import__args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -776,7 +781,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "self": self_,
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Get", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Get", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_result(_data: Any) -> bool:
@@ -797,7 +802,7 @@ class _WireCodec:
     def respond_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Respond", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Respond", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def respond_result(_data: Any) -> str:
@@ -816,7 +821,7 @@ class _WireCodec:
     def error_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Error", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Error", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def error_result(_data: Any) -> str:
@@ -835,7 +840,7 @@ class _WireCodec:
     def headers_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Headers", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Headers", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def headers_result(_data: Any) -> str:
@@ -854,7 +859,7 @@ class _WireCodec:
     def get_kind_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/GetKind", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/GetKind", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_kind_result(_data: Any) -> Kind:
@@ -879,7 +884,7 @@ class _WireCodec:
             "ok": ok,
             "f": f,
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Check", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Check", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def check_result(_data: Any) -> bool:
@@ -908,7 +913,7 @@ class _WireCodec:
         }
         if x is not None:
             _body["x"] = x
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Maybe", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Maybe", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def maybe_result(_data: Any) -> tuple[str | None, str]:
@@ -939,7 +944,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "user": None if user is None else user.to_dict(),
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/AliasStruct", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/AliasStruct", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def alias_struct_result(_data: Any) -> UserAlias2 | None:
@@ -961,7 +966,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "text": text,
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/AliasText", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/AliasText", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def alias_text_result(_data: Any) -> TextAlias:
@@ -982,7 +987,7 @@ class _WireCodec:
     def things_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Things", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Things", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def things_result(_data: Any) -> tuple[Users, dict[str, User]]:
@@ -1008,7 +1013,7 @@ class _WireCodec:
     def ratio_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Ratio", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Ratio", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def ratio_result(_data: Any) -> float:
@@ -1027,7 +1032,7 @@ class _WireCodec:
     def anything_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Anything", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Anything", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def anything_result(_data: Any) -> Any:
@@ -1047,7 +1052,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "bytes": None if bytes_ is None else bytes_.to_dict(),
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/EchoBytes", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/EchoBytes", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def echo_bytes_result(_data: Any) -> Bytes | None:
@@ -1069,7 +1074,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "tree": None if tree is None else tree.to_dict(),
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/EchoTree", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/EchoTree", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def echo_tree_result(_data: Any) -> Tree | None:
@@ -1091,7 +1096,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "scalars": None if scalars is None else scalars.to_dict(),
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/Wire/EchoScalars", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/EchoScalars", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def echo_scalars_result(_data: Any) -> Scalars | None:
@@ -1148,7 +1153,7 @@ def _client_base(base_url: str) -> str:
     if parts.query or parts.fragment or base_url.endswith(("?", "#")):
         raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
     # Percent-encoded as UTF-8 like the method paths: a mount path may be "/café".
-    return parts._replace(path=_quote(parts.path, safe="/%")).geturl().rstrip("/")
+    return parts._replace(path=_quote(parts.path, safe=_PATH_SAFE)).geturl().rstrip("/")
 
 
 def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:

@@ -362,6 +362,11 @@ class RequestContext:
     """Headers to add to the response, success or error, unless the server sets that name."""
 
 
+# The characters a URL path keeps as they are: the RFC 3986 pchar set and "/",
+# plus "%" for existing escapes. Others, such as non-ASCII, are percent-encoded.
+_PATH_SAFE = "/%:@!$&'()*+,;=~"
+
+
 class _PathCaseCodec:
     """Request and result codecs of the PathCase methods."""
 
@@ -370,7 +375,7 @@ class _PathCaseCodec:
         _body: dict[str, Any] = {
             "id": id,
         }
-        return HTTPRequest("POST", _base + _quote("/v1/pathCase/getUser", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/pathCase/getUser", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_user_result(_data: Any) -> str:
@@ -391,7 +396,7 @@ class _PathCaseCodec:
     def ping_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/v1/pathCase/ping", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/pathCase/ping", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def ping_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -437,7 +442,7 @@ def _client_base(base_url: str) -> str:
     if parts.query or parts.fragment or base_url.endswith(("?", "#")):
         raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
     # Percent-encoded as UTF-8 like the method paths: a mount path may be "/café".
-    return parts._replace(path=_quote(parts.path, safe="/%")).geturl().rstrip("/")
+    return parts._replace(path=_quote(parts.path, safe=_PATH_SAFE)).geturl().rstrip("/")
 
 
 def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:

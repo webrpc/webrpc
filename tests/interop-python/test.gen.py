@@ -792,6 +792,11 @@ class RequestContext:
     """Headers to add to the response, success or error, unless the server sets that name."""
 
 
+# The characters a URL path keeps as they are: the RFC 3986 pchar set and "/",
+# plus "%" for existing escapes. Others, such as non-ASCII, are percent-encoded.
+_PATH_SAFE = "/%:@!$&'()*+,;=~"
+
+
 class _TestApiCodec:
     """Request and result codecs of the TestApi methods."""
 
@@ -799,7 +804,7 @@ class _TestApiCodec:
     def get_empty_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetEmpty", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetEmpty", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_empty_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -809,7 +814,7 @@ class _TestApiCodec:
     def get_error_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetError", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetError", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_error_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -819,7 +824,7 @@ class _TestApiCodec:
     def get_one_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetOne", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetOne", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_one_result(_data: Any) -> Simple | None:
@@ -839,7 +844,7 @@ class _TestApiCodec:
         _body: dict[str, Any] = {
             "one": None if one is None else one.to_dict(),
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/SendOne", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/SendOne", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def send_one_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -851,7 +856,7 @@ class _TestApiCodec:
     def get_multi_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetMulti", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetMulti", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_multi_result(_data: Any) -> tuple[Simple | None, Simple | None, Simple | None]:
@@ -882,7 +887,7 @@ class _TestApiCodec:
             "two": None if two is None else two.to_dict(),
             "three": None if three is None else three.to_dict(),
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/SendMulti", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/SendMulti", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def send_multi_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -896,7 +901,7 @@ class _TestApiCodec:
     def get_complex_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetComplex", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetComplex", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_complex_result(_data: Any) -> Complex | None:
@@ -916,7 +921,7 @@ class _TestApiCodec:
         _body: dict[str, Any] = {
             "complex": None if complex is None else complex.to_dict(),
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/SendComplex", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/SendComplex", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def send_complex_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -928,7 +933,7 @@ class _TestApiCodec:
     def get_enum_list_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetEnumList", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetEnumList", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_enum_list_result(_data: Any) -> list[Status]:
@@ -947,7 +952,7 @@ class _TestApiCodec:
     def get_enum_map_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetEnumMap", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetEnumMap", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_enum_map_result(_data: Any) -> dict[Access, int]:
@@ -967,7 +972,7 @@ class _TestApiCodec:
         _body: dict[str, Any] = {
             "code": code,
         }
-        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetSchemaError", safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetSchemaError", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_schema_error_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -1015,7 +1020,7 @@ def _client_base(base_url: str) -> str:
     if parts.query or parts.fragment or base_url.endswith(("?", "#")):
         raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
     # Percent-encoded as UTF-8 like the method paths: a mount path may be "/café".
-    return parts._replace(path=_quote(parts.path, safe="/%")).geturl().rstrip("/")
+    return parts._replace(path=_quote(parts.path, safe=_PATH_SAFE)).geturl().rstrip("/")
 
 
 def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:

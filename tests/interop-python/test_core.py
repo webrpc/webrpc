@@ -121,8 +121,11 @@ class ClientOverHandleTest(unittest.TestCase):
         api.ExampleServiceClient("http://test", transport, headers={"accept": "text/plain", "WEBRPC": "x"}).put_one("x")
         # The base URL's path is percent-encoded as UTF-8, like the method path.
         api.ExampleServiceClient("http://test/café/", transport).put_one("x")
-        request, cased, mounted = sent
+        # RFC 3986 delimiters and existing escapes stay as they are.
+        api.ExampleServiceClient("http://test/api;version=2/u@h:p/a%20b/", transport).put_one("x")
+        request, cased, mounted, delimited = sent
         self.assertEqual(mounted.url, "http://test/caf%C3%A9/v1/ExampleService/PutOne")
+        self.assertEqual(delimited.url, "http://test/api;version=2/u@h:p/a%20b/v1/ExampleService/PutOne")
         self.assertEqual(dict(cased.headers), {"Content-Type": "application/json", "accept": "text/plain", "WEBRPC": "x"})
         self.assertEqual((request.method, request.url), ("POST", "https://example.com/api/v1/ExampleService/PutOne"))
         self.assertEqual(json.loads(request.body), {"itemId": "x"})
