@@ -2,3 +2,4 @@
 mypy==2.4.1
 pyright==1.1.414
 ruff==0.17.4
+uvicorn==0.55.0

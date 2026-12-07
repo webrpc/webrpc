@@ -7,6 +7,7 @@
 # Requires Python 3.13+.
 from __future__ import annotations
 
+import asyncio as _asyncio
 import base64 as _base64
 import inspect as _inspect
 import json as _json
@@ -17,7 +18,7 @@ import ssl as _ssl
 import struct as _struct
 import urllib.error as _urllib_error
 import urllib.request as _urllib_request
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -692,6 +693,7 @@ class _Param:
 # Sends a request and returns the response, whatever its status. It raises
 # only when there is no usable response (connection refused, timeout, ...).
 type Transport = Callable[[HTTPRequest], HTTPResponse]
+type AsyncTransport = Callable[[HTTPRequest], Awaitable[HTTPResponse]]
 
 
 def _empty_request() -> HTTPRequest:
@@ -1194,6 +1196,25 @@ def _send(transport: Transport, request: HTTPRequest) -> HTTPResponse:
         raise WebrpcRequestFailed(str(err)) from err
 
 
+async def _send_async(transport: AsyncTransport, request: HTTPRequest) -> HTTPResponse:
+    """_send for an AsyncTransport. Cancellation propagates: it is no Exception."""
+    try:
+        return await transport(request)
+    except WebrpcError:
+        raise
+    except Exception as err:
+        raise WebrpcRequestFailed(str(err)) from err
+
+
+def _in_thread(transport: Transport) -> AsyncTransport:
+    """A sync transport run in a worker thread, as an AsyncTransport."""
+
+    async def send(request: HTTPRequest) -> HTTPResponse:
+        return await _asyncio.to_thread(transport, request)
+
+    return send
+
+
 _errors_by_code: dict[int, type[WebrpcError]] = {
     0: WebrpcEndpoint,
     -1: WebrpcRequestFailed,
@@ -1386,6 +1407,93 @@ class WireClient:
         return _result(_send(self._transport, _request), _WireCodec.echo_scalars_result)
 
 
+class AsyncWireClient:
+    def __init__(self, base_url: str, transport: AsyncTransport | None = None, *, headers: Mapping[str, str] | None = None) -> None:
+        """base_url is the server's address, such as "https://example.com" (or the
+        mount point of its app, "https://example.com/api"). transport sends the
+        requests: UrllibTransport() in a worker thread unless given; pass an
+        httpx or aiohttp one for many concurrent calls. headers go on every request."""
+        self._base = _client_base(base_url)
+        self._transport: AsyncTransport = transport if transport is not None else _in_thread(UrllibTransport())
+        self._headers = _client_headers(headers)
+
+    async def flatten(self, flatten_request: FlattenRequest) -> FlattenResponse | None:
+        _request = _WireCodec.flatten_request(self._base, self._headers, flatten_request)
+        return _result(await _send_async(self._transport, _request), _WireCodec.flatten_result)
+
+    async def go(self, import_: Import) -> FlattenResponse | None:
+        _request = _WireCodec.go_request(self._base, self._headers, import_)
+        return _result(await _send_async(self._transport, _request), _WireCodec.go_result)
+
+    async def from_(self, class_: str) -> bool:
+        _request = _WireCodec.from__request(self._base, self._headers, class_)
+        return _result(await _send_async(self._transport, _request), _WireCodec.from__result)
+
+    async def import_(self) -> None:
+        _request = _WireCodec.import__request(self._base, self._headers)
+        _check(await _send_async(self._transport, _request))
+
+    async def get(self, self_: str) -> bool:
+        _request = _WireCodec.get_request(self._base, self._headers, self_)
+        return _result(await _send_async(self._transport, _request), _WireCodec.get_result)
+
+    async def respond(self) -> str:
+        _request = _WireCodec.respond_request(self._base, self._headers)
+        return _result(await _send_async(self._transport, _request), _WireCodec.respond_result)
+
+    async def error(self) -> str:
+        _request = _WireCodec.error_request(self._base, self._headers)
+        return _result(await _send_async(self._transport, _request), _WireCodec.error_result)
+
+    async def headers(self) -> str:
+        _request = _WireCodec.headers_request(self._base, self._headers)
+        return _result(await _send_async(self._transport, _request), _WireCodec.headers_result)
+
+    async def get_kind(self) -> Kind:
+        _request = _WireCodec.get_kind_request(self._base, self._headers)
+        return _result(await _send_async(self._transport, _request), _WireCodec.get_kind_result)
+
+    async def check(self, kind: Kind, at: datetime, code: int, tags: list[str], ok: bool, f: float) -> bool:
+        _request = _WireCodec.check_request(self._base, self._headers, kind, at, code, tags, ok, f)
+        return _result(await _send_async(self._transport, _request), _WireCodec.check_result)
+
+    async def maybe(self, x: str | None, y: str) -> tuple[str | None, str]:
+        _request = _WireCodec.maybe_request(self._base, self._headers, x, y)
+        return _result(await _send_async(self._transport, _request), _WireCodec.maybe_result)
+
+    async def alias_struct(self, user: UserAlias2 | None) -> UserAlias2 | None:
+        _request = _WireCodec.alias_struct_request(self._base, self._headers, user)
+        return _result(await _send_async(self._transport, _request), _WireCodec.alias_struct_result)
+
+    async def alias_text(self, text: TextAlias) -> TextAlias:
+        _request = _WireCodec.alias_text_request(self._base, self._headers, text)
+        return _result(await _send_async(self._transport, _request), _WireCodec.alias_text_result)
+
+    async def things(self) -> tuple[Users, dict[str, User]]:
+        _request = _WireCodec.things_request(self._base, self._headers)
+        return _result(await _send_async(self._transport, _request), _WireCodec.things_result)
+
+    async def ratio(self) -> float:
+        _request = _WireCodec.ratio_request(self._base, self._headers)
+        return _result(await _send_async(self._transport, _request), _WireCodec.ratio_result)
+
+    async def anything(self) -> Any:
+        _request = _WireCodec.anything_request(self._base, self._headers)
+        return _result(await _send_async(self._transport, _request), _WireCodec.anything_result)
+
+    async def echo_bytes(self, bytes_: Bytes | None) -> Bytes | None:
+        _request = _WireCodec.echo_bytes_request(self._base, self._headers, bytes_)
+        return _result(await _send_async(self._transport, _request), _WireCodec.echo_bytes_result)
+
+    async def echo_tree(self, tree: Tree | None) -> Tree | None:
+        _request = _WireCodec.echo_tree_request(self._base, self._headers, tree)
+        return _result(await _send_async(self._transport, _request), _WireCodec.echo_tree_result)
+
+    async def echo_scalars(self, scalars: Scalars | None) -> Scalars | None:
+        _request = _WireCodec.echo_scalars_request(self._base, self._headers, scalars)
+        return _result(await _send_async(self._transport, _request), _WireCodec.echo_scalars_result)
+
+
 _logger = _logging.getLogger(__name__)
 
 
@@ -1505,7 +1613,20 @@ def _not_awaitable(value: object, what: str) -> None:
     if _inspect.isawaitable(value):
         if _inspect.iscoroutine(value):
             value.close()
-        raise TypeError(f"{what} is async: the server calls it synchronously")
+        raise TypeError(f"{what} is async: serve it with handle_async or asgi_app")
+
+
+async def _call_async(function: Callable[..., Any], *args: Any) -> Any:
+    """Calls a service method or hook from the event loop: an async function on
+    the loop, any other in a worker thread. An awaitable result is awaited too,
+    as from a sync decorator around an async method."""
+    if _inspect.iscoroutinefunction(function):
+        result = await function(*args)
+    else:
+        result = await _asyncio.to_thread(function, *args)
+    while _inspect.isawaitable(result):
+        result = await result
+    return result
 
 
 class _Server:
@@ -1546,13 +1667,21 @@ class _Server:
             return self._failure(ctx, err)
         return None
 
-    def handle(self, request: HTTPRequest) -> HTTPResponse:
-        """Serves one request. It never raises an Exception: a failure is an error response."""
+    async def preflight_async(self, request: HTTPRequest) -> HTTPResponse | None:
+        """preflight for an async adapter: on_error is called as under handle_async."""
         ctx = _context(request)
         try:
-            route = self._check_head(ctx, request.body)
-            if len(request.body) > self.max_body_size:
-                raise WebrpcBadRequest("request body too large")
+            self._check_head(ctx, None)
+        except Exception as err:
+            return await self._failure_async(ctx, err)
+        return None
+
+    def handle(self, request: HTTPRequest) -> HTTPResponse:
+        """Serves one request, calling the service and the hooks synchronously; an
+        async one is a 500. It never raises an Exception: a failure is an error response."""
+        ctx = _context(request)
+        try:
+            route = self._begin(ctx, request)
             if self._on_request is not None:
                 _not_awaitable(self._on_request(ctx), "on_request")
             args = self._arguments(route, request)
@@ -1561,6 +1690,26 @@ class _Server:
             return self._success(ctx, route, result)
         except Exception as err:
             return self._failure(ctx, err)
+
+    async def handle_async(self, request: HTTPRequest) -> HTTPResponse:
+        """handle for an event loop: async methods and hooks run on the loop,
+        sync ones in a worker thread. Cancellation propagates."""
+        ctx = _context(request)
+        try:
+            route = self._begin(ctx, request)
+            if self._on_request is not None:
+                await _call_async(self._on_request, ctx)
+            args = self._arguments(route, request)
+            result = await _call_async(getattr(self._service, route.method.name), ctx, *args)
+            return self._success(ctx, route, result)
+        except Exception as err:
+            return await self._failure_async(ctx, err)
+
+    def _begin(self, ctx: RequestContext, request: HTTPRequest) -> _Route:
+        route = self._check_head(ctx, request.body)
+        if len(request.body) > self.max_body_size:
+            raise WebrpcBadRequest("request body too large")
+        return route
 
     def _check_head(self, ctx: RequestContext, body: bytes | None) -> _Route:
         """The route of a request whose method, path and headers are valid. body
@@ -1640,20 +1789,39 @@ class _Server:
         return self._response(ctx, status, body)
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
-        if isinstance(raised, WebrpcError):
-            err = raised
-            if isinstance(raised, WebrpcBadResponse) and raised.__cause__ is not None:
-                _logger.error("webrpc: %s.%s: %s", ctx.service, ctx.method, raised.cause, exc_info=raised.__cause__)
-        else:
-            # A bug, not an error the method meant to send: log it, and keep its text off the wire.
-            err = WebrpcServerPanic()
-            err.__cause__ = raised
-            _logger.error("webrpc: %s %s raised an unexpected exception", ctx.request.method, ctx.request.url, exc_info=raised)
+        """The error response for an exception, after a sync on_error."""
+        err = self._error(ctx, raised)
         if self._on_error is not None:
             try:
                 _not_awaitable(self._on_error(ctx, err), "on_error")
             except Exception:
                 _logger.exception("webrpc: on_error raised an exception")
+        return self._error_response(ctx, err)
+
+    async def _failure_async(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
+        """_failure with on_error called as under handle_async."""
+        err = self._error(ctx, raised)
+        if self._on_error is not None:
+            try:
+                await _call_async(self._on_error, ctx, err)
+            except Exception:
+                _logger.exception("webrpc: on_error raised an exception")
+        return self._error_response(ctx, err)
+
+    def _error(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
+        """The error to send for an exception: a WebrpcError as it is, any other a
+        logged WebrpcServerPanic without its text."""
+        if isinstance(raised, WebrpcError):
+            if isinstance(raised, WebrpcBadResponse) and raised.__cause__ is not None:
+                _logger.error("webrpc: %s.%s: %s", ctx.service, ctx.method, raised.cause, exc_info=raised.__cause__)
+            return raised
+        # A bug, not an error the method meant to send: log it, and keep its text off the wire.
+        err = WebrpcServerPanic()
+        err.__cause__ = raised
+        _logger.error("webrpc: %s %s raised an unexpected exception", ctx.request.method, ctx.request.url, exc_info=raised)
+        return err
+
+    def _error_response(self, ctx: RequestContext, err: WebrpcError) -> HTTPResponse:
         return self._response(ctx, err.status, _json_dumps(err.to_dict()))
 
     def _response(self, ctx: RequestContext, status: int, body: bytes | None, *, json: bool = True) -> HTTPResponse:
@@ -1760,8 +1928,71 @@ class Wire(Protocol):
         ...
 
 
+class AsyncWire(Protocol):
+    """Wire with async methods, served by handle_async and asgi_app."""
+
+    async def flatten(self, ctx: RequestContext, flatten_request: FlattenRequest) -> FlattenResponse | None:
+        ...
+
+    async def go(self, ctx: RequestContext, import_: Import) -> FlattenResponse | None:
+        ...
+
+    async def from_(self, ctx: RequestContext, class_: str) -> bool:
+        ...
+
+    async def import_(self, ctx: RequestContext) -> None:
+        ...
+
+    async def get(self, ctx: RequestContext, self_: str) -> bool:
+        ...
+
+    async def respond(self, ctx: RequestContext) -> str:
+        ...
+
+    async def error(self, ctx: RequestContext) -> str:
+        ...
+
+    async def headers(self, ctx: RequestContext) -> str:
+        ...
+
+    async def get_kind(self, ctx: RequestContext) -> Kind:
+        ...
+
+    async def check(self, ctx: RequestContext, kind: Kind, at: datetime, code: int, tags: list[str], ok: bool, f: float) -> bool:
+        ...
+
+    async def maybe(self, ctx: RequestContext, x: str | None, y: str) -> tuple[str | None, str]:
+        ...
+
+    async def alias_struct(self, ctx: RequestContext, user: UserAlias2 | None) -> UserAlias2 | None:
+        ...
+
+    async def alias_text(self, ctx: RequestContext, text: TextAlias) -> TextAlias:
+        ...
+
+    async def things(self, ctx: RequestContext) -> tuple[Users, dict[str, User]]:
+        ...
+
+    async def ratio(self, ctx: RequestContext) -> float:
+        ...
+
+    async def anything(self, ctx: RequestContext) -> Any:
+        ...
+
+    async def echo_bytes(self, ctx: RequestContext, bytes_: Bytes | None) -> Bytes | None:
+        ...
+
+    async def echo_tree(self, ctx: RequestContext, tree: Tree | None) -> Tree | None:
+        ...
+
+    async def echo_scalars(self, ctx: RequestContext, scalars: Scalars | None) -> Scalars | None:
+        ...
+
+
 class WireServer(_Server):
-    """Serves an implementation of Wire: call handle(request), or serve wsgi_app(server)."""
+    """Serves an implementation of Wire (call handle(request), or
+    serve wsgi_app(server)) or of AsyncWire (call handle_async(request),
+    or serve asgi_app(server))."""
 
     _service_name = "Wire"
     _routes = (
@@ -2018,7 +2249,7 @@ class WireServer(_Server):
 
     def __init__(
         self,
-        service: Wire,
+        service: Wire | AsyncWire,
         *,
         on_request: Callable[[RequestContext], object] | None = None,
         on_error: Callable[[RequestContext, WebrpcError], object] | None = None,
@@ -2026,9 +2257,21 @@ class WireServer(_Server):
     ) -> None:
         """on_request runs before each method call, once the route is known: it
         can read and set ctx, and reject the request by raising a WebrpcError.
-        on_error sees every error response. A request body larger than
-        max_body_size bytes is refused."""
+        on_error sees every error response. Under handle_async either may be
+        async. A request body larger than max_body_size bytes is refused."""
         super().__init__(service, on_request=on_request, on_error=on_error, max_body_size=max_body_size)
+
+
+def _raw_below(prefix: bytes, path: bytes, raw: object) -> str | None:
+    """The raw (percent-encoded) request path below the mount point prefix, when
+    raw decodes to prefix + path; the prefix is matched by whole segments."""
+    if not isinstance(raw, str) or not raw.startswith("/"):
+        return None
+    segments = raw.split("?", 1)[0].split("/")
+    mount = prefix.count(b"/") + 1
+    if _unquote_to_bytes("/".join(segments[:mount])) == prefix and _unquote_to_bytes("/".join(segments)) == prefix + path:
+        return "/" + "/".join(segments[mount:]) if len(segments) > mount else ""
+    return None
 
 
 def _wsgi_path(environ: Mapping[str, Any]) -> str:
@@ -2037,13 +2280,25 @@ def _wsgi_path(environ: Mapping[str, Any]) -> str:
     PATH_INFO, else PATH_INFO encoded again (an encoded "/" is then a "/")."""
     prefix = str(environ.get("SCRIPT_NAME", "")).encode("latin-1")
     path = str(environ.get("PATH_INFO", "")).encode("latin-1")
-    raw = environ.get("RAW_URI") or environ.get("REQUEST_URI")
-    if isinstance(raw, str) and raw.startswith("/"):
-        segments = raw.split("?", 1)[0].split("/")
-        mount = prefix.count(b"/") + 1
-        if _unquote_to_bytes("/".join(segments[:mount])) == prefix and _unquote_to_bytes("/".join(segments)) == prefix + path:
-            return "/" + "/".join(segments[mount:]) if len(segments) > mount else ""
-    return _quote(path, safe="/")
+    raw = _raw_below(prefix, path, environ.get("RAW_URI") or environ.get("REQUEST_URI"))
+    return raw if raw is not None else _quote(path, safe="/")
+
+
+def _asgi_path(scope: Mapping[str, Any]) -> str:
+    """The percent-encoded path below the app's mount point (root_path), which
+    scope["path"] may or may not include: the raw_path when it agrees, else the
+    path encoded again (an encoded "/" is then a "/")."""
+    root = str(scope.get("root_path", ""))
+    path = str(scope.get("path", ""))
+    if root and (path == root or path.startswith(root + "/")):
+        path = path[len(root) :]
+    raw_path = scope.get("raw_path")
+    raw = raw_path.decode("latin-1") if isinstance(raw_path, bytes) else None
+    # A proxy that strips the mount point sends the raw path without it.
+    below = _raw_below(root.encode(), path.encode(), raw)
+    if below is None:
+        below = _raw_below(b"", path.encode(), raw)
+    return below if below is not None else _quote(path.encode(), safe="/")
 
 
 def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]], Iterable[bytes]]:
@@ -2084,5 +2339,59 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
             # doesn't add the Content-Length the core left out (wsgiref would).
             return iter((b"",))
         return [response.body]
+
+    return app
+
+
+async def _asgi_body(receive: Callable[..., Any], limit: int) -> bytes | None:
+    """The request body, at most limit bytes however large one http.request
+    frame is, or None on http.disconnect. The frames received are dropped on
+    return, so an oversized one is not kept while the request is served."""
+    chunks: list[bytes] = []
+    size = 0
+    while True:
+        message = await receive()
+        if message["type"] == "http.disconnect":
+            return None
+        if message["type"] == "http.request":
+            chunk = bytes(message.get("body", b""))[: limit - size]
+            chunks.append(chunk)
+            size += len(chunk)
+            if size >= limit or not message.get("more_body", False):
+                return b"".join(chunks)
+
+
+def asgi_app(*servers: _Server) -> Callable[[Mapping[str, Any], Callable[..., Any], Callable[..., Any]], Awaitable[None]]:
+    """An ASGI application serving servers with handle_async, under uvicorn,
+    hypercorn or a framework that mounts ASGI apps. A request goes to the first
+    server with a route for its path, else to the first server, which answers
+    404. Scopes other than http (lifespan, websocket) raise RuntimeError."""
+    if not servers:
+        raise ValueError("asgi_app needs at least one server")
+
+    async def app(scope: Mapping[str, Any], receive: Callable[..., Any], send: Callable[..., Any]) -> None:
+        if scope["type"] != "http":
+            raise RuntimeError(f"webrpc serves only http, not {scope['type']!r}")
+        query = bytes(scope.get("query_string", b"")).decode("latin-1")
+        url = _asgi_path(scope) + ("?" + query if query else "")
+        method = str(scope["method"])
+        # One value per name: repeated headers are joined, cookies with "; ".
+        headers: dict[str, str] = {}
+        for raw_name, raw_value in scope.get("headers", ()):
+            name, value = bytes(raw_name).decode("latin-1").lower(), bytes(raw_value).decode("latin-1")
+            headers[name] = f"{headers[name]}{'; ' if name == 'cookie' else ', '}{value}" if name in headers else value
+        head = HTTPRequest(method, url, headers)
+        server = next((s for s in servers if s.matches(head)), servers[0])
+        # A request that fails on its path or headers is answered unread. Else
+        # read the body, at most max_body_size + 1 bytes, which handle refuses.
+        response = await server.preflight_async(head)
+        if response is None:
+            body = await _asgi_body(receive, server.max_body_size + 1)
+            if body is None:
+                return
+            response = await server.handle_async(HTTPRequest(method, url, headers, body))
+        response_headers = [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in response.headers.items()]
+        await send({"type": "http.response.start", "status": response.status, "headers": response_headers})
+        await send({"type": "http.response.body", "body": response.body})
 
     return app

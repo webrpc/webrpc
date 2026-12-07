@@ -39,6 +39,7 @@ class _Param:
 # Sends a request and returns the response, whatever its status. It raises
 # only when there is no usable response (connection refused, timeout, ...).
 type Transport = Callable[[HTTPRequest], HTTPResponse]
+type AsyncTransport = Callable[[HTTPRequest], Awaitable[HTTPResponse]]
 {{- if .Server}}
 
 

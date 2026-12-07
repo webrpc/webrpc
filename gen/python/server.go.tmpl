@@ -122,7 +122,20 @@ def _not_awaitable(value: object, what: str) -> None:
     if _inspect.isawaitable(value):
         if _inspect.iscoroutine(value):
             value.close()
-        raise TypeError(f"{what} is async: the server calls it synchronously")
+        raise TypeError(f"{what} is async: serve it with handle_async or asgi_app")
+
+
+async def _call_async(function: Callable[..., Any], *args: Any) -> Any:
+    """Calls a service method or hook from the event loop: an async function on
+    the loop, any other in a worker thread. An awaitable result is awaited too,
+    as from a sync decorator around an async method."""
+    if _inspect.iscoroutinefunction(function):
+        result = await function(*args)
+    else:
+        result = await _asyncio.to_thread(function, *args)
+    while _inspect.isawaitable(result):
+        result = await result
+    return result
 
 
 class _Server:
@@ -163,13 +176,21 @@ class _Server:
             return self._failure(ctx, err)
         return None
 
-    def handle(self, request: HTTPRequest) -> HTTPResponse:
-        """Serves one request. It never raises an Exception: a failure is an error response."""
+    async def preflight_async(self, request: HTTPRequest) -> HTTPResponse | None:
+        """preflight for an async adapter: on_error is called as under handle_async."""
         ctx = _context(request)
         try:
-            route = self._check_head(ctx, request.body)
-            if len(request.body) > self.max_body_size:
-                raise WebrpcBadRequest("request body too large")
+            self._check_head(ctx, None)
+        except Exception as err:
+            return await self._failure_async(ctx, err)
+        return None
+
+    def handle(self, request: HTTPRequest) -> HTTPResponse:
+        """Serves one request, calling the service and the hooks synchronously; an
+        async one is a 500. It never raises an Exception: a failure is an error response."""
+        ctx = _context(request)
+        try:
+            route = self._begin(ctx, request)
             if self._on_request is not None:
                 _not_awaitable(self._on_request(ctx), "on_request")
             args = self._arguments(route, request)
@@ -178,6 +199,26 @@ class _Server:
             return self._success(ctx, route, result)
         except Exception as err:
             return self._failure(ctx, err)
+
+    async def handle_async(self, request: HTTPRequest) -> HTTPResponse:
+        """handle for an event loop: async methods and hooks run on the loop,
+        sync ones in a worker thread. Cancellation propagates."""
+        ctx = _context(request)
+        try:
+            route = self._begin(ctx, request)
+            if self._on_request is not None:
+                await _call_async(self._on_request, ctx)
+            args = self._arguments(route, request)
+            result = await _call_async(getattr(self._service, route.method.name), ctx, *args)
+            return self._success(ctx, route, result)
+        except Exception as err:
+            return await self._failure_async(ctx, err)
+
+    def _begin(self, ctx: RequestContext, request: HTTPRequest) -> _Route:
+        route = self._check_head(ctx, request.body)
+        if len(request.body) > self.max_body_size:
+            raise WebrpcBadRequest("request body too large")
+        return route
 
     def _check_head(self, ctx: RequestContext, body: bytes | None) -> _Route:
         """The route of a request whose method, path and headers are valid. body
@@ -257,20 +298,39 @@ class _Server:
         return self._response(ctx, status, body)
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
-        if isinstance(raised, WebrpcError):
-            err = raised
-            if isinstance(raised, WebrpcBadResponse) and raised.__cause__ is not None:
-                _logger.error("webrpc: %s.%s: %s", ctx.service, ctx.method, raised.cause, exc_info=raised.__cause__)
-        else:
-            # A bug, not an error the method meant to send: log it, and keep its text off the wire.
-            err = WebrpcServerPanic()
-            err.__cause__ = raised
-            _logger.error("webrpc: %s %s raised an unexpected exception", ctx.request.method, ctx.request.url, exc_info=raised)
+        """The error response for an exception, after a sync on_error."""
+        err = self._error(ctx, raised)
         if self._on_error is not None:
             try:
                 _not_awaitable(self._on_error(ctx, err), "on_error")
             except Exception:
                 _logger.exception("webrpc: on_error raised an exception")
+        return self._error_response(ctx, err)
+
+    async def _failure_async(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
+        """_failure with on_error called as under handle_async."""
+        err = self._error(ctx, raised)
+        if self._on_error is not None:
+            try:
+                await _call_async(self._on_error, ctx, err)
+            except Exception:
+                _logger.exception("webrpc: on_error raised an exception")
+        return self._error_response(ctx, err)
+
+    def _error(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
+        """The error to send for an exception: a WebrpcError as it is, any other a
+        logged WebrpcServerPanic without its text."""
+        if isinstance(raised, WebrpcError):
+            if isinstance(raised, WebrpcBadResponse) and raised.__cause__ is not None:
+                _logger.error("webrpc: %s.%s: %s", ctx.service, ctx.method, raised.cause, exc_info=raised.__cause__)
+            return raised
+        # A bug, not an error the method meant to send: log it, and keep its text off the wire.
+        err = WebrpcServerPanic()
+        err.__cause__ = raised
+        _logger.error("webrpc: %s %s raised an unexpected exception", ctx.request.method, ctx.request.url, exc_info=raised)
+        return err
+
+    def _error_response(self, ctx: RequestContext, err: WebrpcError) -> HTTPResponse:
         return self._response(ctx, err.status, _json_dumps(err.to_dict()))
 
     def _response(self, ctx: RequestContext, status: int, body: bytes | None, *, json: bool = True) -> HTTPResponse:
@@ -339,8 +399,26 @@ class {{$service.Name}}(Protocol):
 {{- end}}
 
 
+class Async{{$service.Name}}(Protocol):
+    """{{$service.Name}} with async methods, served by handle_async and asgi_app."""
+{{- range $_, $method := $service.Methods}}
+{{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
+{{- $deprecated := index $method.Annotations "deprecated"}}
+{{if $deprecated}}
+    @_warnings.deprecated({{template "pyStr" (or $deprecated.Value (printf "%s.%s is deprecated" $service.Name $method.Name))}})
+{{- end}}
+    async def {{$m.Py}}(self, ctx: RequestContext{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
+{{- if $method.Comments}}
+{{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
+{{- end}}
+        ...
+{{- end}}
+
+
 class {{$service.Name}}Server(_Server):
-    """Serves an implementation of {{$service.Name}}: call handle(request), or serve wsgi_app(server)."""
+    """Serves an implementation of {{$service.Name}} (call handle(request), or
+    serve wsgi_app(server)) or of Async{{$service.Name}} (call handle_async(request),
+    or serve asgi_app(server))."""
 
     _service_name = {{template "pyStr" $service.Name}}
 {{- $router := RestRouter $service}}
@@ -386,7 +464,7 @@ class {{$service.Name}}Server(_Server):
 
     def __init__(
         self,
-        service: {{$service.Name}},
+        service: {{$service.Name}} | Async{{$service.Name}},
         *,
         on_request: Callable[[RequestContext], object] | None = None,
         on_error: Callable[[RequestContext, WebrpcError], object] | None = None,
@@ -394,8 +472,8 @@ class {{$service.Name}}Server(_Server):
     ) -> None:
         """on_request runs before each method call, once the route is known: it
         can read and set ctx, and reject the request by raising a WebrpcError.
-        on_error sees every error response. A request body larger than
-        max_body_size bytes is refused."""
+        on_error sees every error response. Under handle_async either may be
+        async. A request body larger than max_body_size bytes is refused."""
         super().__init__(service, on_request=on_request, on_error=on_error, max_body_size=max_body_size)
 {{- end}}
 {{- end -}}

@@ -66,6 +66,25 @@ def _send(transport: Transport, request: HTTPRequest) -> HTTPResponse:
         raise WebrpcRequestFailed(str(err)) from err
 
 
+async def _send_async(transport: AsyncTransport, request: HTTPRequest) -> HTTPResponse:
+    """_send for an AsyncTransport. Cancellation propagates: it is no Exception."""
+    try:
+        return await transport(request)
+    except WebrpcError:
+        raise
+    except Exception as err:
+        raise WebrpcRequestFailed(str(err)) from err
+
+
+def _in_thread(transport: Transport) -> AsyncTransport:
+    """A sync transport run in a worker thread, as an AsyncTransport."""
+
+    async def send(request: HTTPRequest) -> HTTPResponse:
+        return await _asyncio.to_thread(transport, request)
+
+    return send
+
+
 _errors_by_code: dict[int, type[WebrpcError]] = {
 {{- range $_, $err := concat .WebrpcErrors .Errors}}
     {{$err.Code}}: {{$err.Name}},
@@ -163,12 +182,32 @@ def _result[T](response: HTTPResponse, decode: Callable[[Any], T], empty: Callab
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
         raise WebrpcBadResponse(f"failed to decode response: {err}") from err
 {{- range $_, $service := $services}}
+{{- template "clientClass" dict "Service" $service "Ctx" $ctx "Async" false}}
+{{- template "clientClass" dict "Service" $service "Ctx" $ctx "Async" true}}
+{{- end}}
+{{- end -}}
+
+{{- define "clientClass" -}}
+{{- /* The client of a service, sync or async (.Async): the same codec calls, so they never drift. */ -}}
+{{- $service := .Service -}}
+{{- $ctx := .Ctx -}}
+{{- $async := .Async}}
 
 
-class {{$service.Name}}Client:
+class {{if $async}}Async{{end}}{{$service.Name}}Client:
 {{- if $service.Comments}}
 {{template "doc" dict "Comments" $service.Comments "Indent" "    "}}
 {{end}}
+{{- if $async}}
+    def __init__(self, base_url: str, transport: AsyncTransport | None = None, *, headers: Mapping[str, str] | None = None) -> None:
+        """base_url is the server's address, such as "https://example.com" (or the
+        mount point of its app, "https://example.com/api"). transport sends the
+        requests: UrllibTransport() in a worker thread unless given; pass an
+        httpx or aiohttp one for many concurrent calls. headers go on every request."""
+        self._base = _client_base(base_url)
+        self._transport: AsyncTransport = transport if transport is not None else _in_thread(UrllibTransport())
+        self._headers = _client_headers(headers)
+{{- else}}
     def __init__(self, base_url: str, transport: Transport | None = None, *, headers: Mapping[str, str] | None = None) -> None:
         """base_url is the server's address, such as "https://example.com" (or the
         mount point of its app, "https://example.com/api"). transport sends the
@@ -176,25 +215,26 @@ class {{$service.Name}}Client:
         self._base = _client_base(base_url)
         self._transport: Transport = transport if transport is not None else UrllibTransport()
         self._headers = _client_headers(headers)
+{{- end}}
 {{- range $_, $method := $service.Methods}}
 {{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
 {{- $deprecated := index $method.Annotations "deprecated"}}
+{{- $send := ternary $async "await _send_async" "_send"}}
 {{if $deprecated}}
     @_warnings.deprecated({{template "pyStr" (or $deprecated.Value (printf "%s.%s is deprecated" $service.Name $method.Name))}})
 {{- end}}
-    def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{if $in.Default}} = None{{end}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
+    {{if $async}}async {{end}}def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{if $in.Default}} = None{{end}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
 {{- if $method.Comments}}
 {{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
 {{- end}}
         _request = _{{$service.Name}}Codec.{{$m.Py}}_request(self._base, self._headers{{range $_, $in := $m.In}}, {{$in.Py}}{{end}})
 {{- if $m.Out}}
-        return _result(_send(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result
+        return _result({{$send}}(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result
 {{- /* An empty body is the empty struct only where the route may answer without one. */}}
 {{- $route := MethodCanonicalRoute $method}}
 {{- if and $route (MethodHasEmptyResponse $method) (eq (len $method.Outputs) 1) (or (has 204 (RouteSuccessCodes $route)) (has 205 (RouteSuccessCodes $route)))}}, {{(index $method.Outputs 0).Type.Struct.Name}}{{end}})
 {{- else}}
-        _check(_send(self._transport, _request))
-{{- end}}
+        _check({{$send}}(self._transport, _request))
 {{- end}}
 {{- end}}
 {{- end -}}
