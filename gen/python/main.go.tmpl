@@ -68,90 +68,129 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* []byte is base64 on the wire and not decoded yet; fail loudly rather than emit a list of characters. */ -}}
+{{- /* Python keywords, and the generated names a schema identifier must not take. */ -}}
+{{- $kw := list "False" "None" "True" "and" "as" "assert" "async" "await" "break" "class" "continue" "def" "del" "elif" "else" "except" "finally" "for" "from" "global" "if" "import" "in" "is" "lambda" "nonlocal" "not" "or" "pass" "raise" "return" "try" "while" "with" "yield" -}}
+
+{{- /* Attributes, parameters and methods are snake_case. One that is a keyword,
+       a generated member or parameter, or a name the annotations use gets a "_"
+       suffix (template "pyIdent"). */ -}}
+{{- $suffixed := concat $kw (list "self" "cls" "ctx" "from_dict" "to_dict" "bool" "bytes" "datetime" "dict" "float" "int" "list" "str") -}}
+
+{{- /* Names the module imports or uses unqualified. A type, error or service
+       with one of these names would shadow it, so generation fails. Lower-case
+       names cannot collide: schema type, error and service names start upper case. */ -}}
+{{- $reserved := list "Any" "Callable" "Mapping" "Protocol" "Self" "StrEnum" "TYPE_CHECKING" "UTC" "AttributeError" "Exception" "KeyError" "OverflowError" "RecursionError" "TypeError" "ValueError" "WebrpcError" "WEBRPC_HEADER" "WEBRPC_HEADER_VALUE" "WEBRPC_VERSION" "WEBRPC_SCHEMA_VERSION" "WEBRPC_SCHEMA_HASH" -}}
+
+{{- /* Every module-level name the schema declares, to catch two declarations
+       of one name (a struct and an error, a service and its client, ...). */ -}}
+{{- $declared := dict -}}
+{{- range $_, $err := .WebrpcErrors -}}
+  {{- set $declared $err.Name (printf "the webrpc error %s" $err.Name) -}}
+{{- end -}}
+{{- $decls := list -}}
 {{- range $_, $type := .Types -}}
-  {{- if isStructType $type -}}
-    {{- range $_, $field := $type.Fields -}}
-      {{- if contains "[]byte" (printf "%v" $field.Type) -}}
-        {{- stderrPrintf "%s generator error: the []byte type is not supported (%s.%s)\n" $.WebrpcTarget $type.Name $field.Name -}}
-        {{- exit 1 -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-  {{- if and (isAliasType $type) (contains "[]byte" (printf "%v" $type.Type)) -}}
-    {{- stderrPrintf "%s generator error: the []byte type is not supported (%s)\n" $.WebrpcTarget $type.Name -}}
-    {{- exit 1 -}}
-  {{- end -}}
+  {{- $decls = append $decls (list $type.Name (printf "the %s %s" $type.Kind $type.Name)) -}}
+{{- end -}}
+{{- range $_, $err := .Errors -}}
+  {{- $decls = append $decls (list $err.Name (printf "the error %s" $err.Name)) -}}
 {{- end -}}
 {{- range $_, $service := .Services -}}
-  {{- range $_, $method := $service.Methods -}}
-    {{- range $_, $arg := concat $method.Inputs $method.Outputs -}}
-      {{- if contains "[]byte" (printf "%v" $arg.Type) -}}
-        {{- stderrPrintf "%s generator error: the []byte type is not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
-        {{- exit 1 -}}
-      {{- end -}}
-    {{- end -}}
+  {{- $decls = append $decls (list $service.Name (printf "the service %s" $service.Name)) -}}
+  {{- if $opts.client -}}{{- $decls = append $decls (list (printf "%sClient" $service.Name) (printf "the client of the service %s" $service.Name)) -}}{{- end -}}
+  {{- if $opts.server -}}{{- $decls = append $decls (list (printf "%sServer" $service.Name) (printf "the server of the service %s" $service.Name)) -}}{{- end -}}
+{{- end -}}
+{{- range $_, $decl := $decls -}}
+  {{- $name := index $decl 0 -}}
+  {{- if has $name $kw -}}
+    {{- stderrPrintf "%s generator error: %s: %q is a Python keyword\n" $.WebrpcTarget (index $decl 1) $name -}}
+    {{- exit 1 -}}
   {{- end -}}
+  {{- if has $name $reserved -}}
+    {{- stderrPrintf "%s generator error: %s: the generated module uses the name %q\n" $.WebrpcTarget (index $decl 1) $name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- if hasKey $declared $name -}}
+    {{- stderrPrintf "%s generator error: %s and %s both define the Python name %q\n" $.WebrpcTarget (get $declared $name) (index $decl 1) $name -}}
+    {{- exit 1 -}}
+  {{- end -}}
+  {{- set $declared $name (index $decl 1) -}}
 {{- end -}}
 
-{{- /* Schema names become Python declarations, and several generated members
-       are derived from them. Reject names that would not import or that would
-       silently overwrite generated code, instead of emitting broken Python. */ -}}
-{{- $pyKeywords := list "False" "None" "True" "and" "as" "assert" "async" "await" "break" "class" "continue" "def" "del" "elif" "else" "except" "finally" "for" "from" "global" "if" "import" "in" "is" "lambda" "nonlocal" "not" "or" "pass" "raise" "return" "try" "while" "with" "yield" -}}
+{{- /* Python names of fields, methods and arguments: snake_case of the schema
+       name, with a "_" suffix when it is in $suffixed. Wire names are the json
+       meta, or the schema name. A field with json = - is not generated.
+       $fields: struct name => list of (F, Key, Py). $methods: "Service.Method"
+       => (Py, In, Out), In and Out lists of (A, Key, Py). Names within a struct,
+       a service and a method must stay distinct. */ -}}
+{{- $fields := dict -}}
 {{- range $_, $type := .Types -}}
-  {{- if has $type.Name $pyKeywords -}}
-    {{- stderrPrintf "%s generator error: the type name %q is a Python keyword\n" $.WebrpcTarget $type.Name -}}
-    {{- exit 1 -}}
+  {{- if isStructType $type -}}
+    {{- $list := list -}}
+    {{- $seen := dict -}}
+    {{- range $_, $field := $type.Fields -}}
+      {{- $key := $field.Name -}}
+      {{- range $meta := $field.Meta -}}{{- if exists $meta "json" -}}{{- $key = get $meta "json" | split "," | first -}}{{- end -}}{{- end -}}
+      {{- $py := snakeCase $field.Name -}}
+      {{- if has $py $suffixed -}}{{- $py = printf "%s_" $py -}}{{- end -}}
+      {{- if ne $key "-" -}}
+        {{- if hasKey $seen $py -}}
+          {{- stderrPrintf "%s generator error: the fields %s.%s and %s.%s both generate the Python attribute %q\n" $.WebrpcTarget $type.Name (get $seen $py) $type.Name $field.Name $py -}}
+          {{- exit 1 -}}
+        {{- end -}}
+        {{- set $seen $py $field.Name -}}
+        {{- $list = append $list (dict "F" $field "Key" $key "Py" $py) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- set $fields $type.Name $list -}}
+  {{- end -}}
+  {{- if isEnumType $type -}}
+    {{- $seen := dict -}}
+    {{- range $_, $field := $type.Fields -}}
+      {{- $m := $field.Name -}}
+      {{- if has $m $suffixed -}}{{- $m = printf "%s_" $m -}}{{- end -}}
+      {{- if in $m "name" "value" -}}
+        {{- stderrPrintf "%s generator error: the enum member %s.%s generates the reserved Python member %q\n" $.WebrpcTarget $type.Name $field.Name $m -}}
+        {{- exit 1 -}}
+      {{- end -}}
+      {{- if hasKey $seen $m -}}
+        {{- stderrPrintf "%s generator error: the enum members %s.%s and %s.%s both generate the Python member %q\n" $.WebrpcTarget $type.Name (get $seen $m) $type.Name $field.Name $m -}}
+        {{- exit 1 -}}
+      {{- end -}}
+      {{- set $seen $m $field.Name -}}
+    {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- range $_, $err := concat .WebrpcErrors .Errors -}}
-  {{- if has $err.Name $pyKeywords -}}
-    {{- stderrPrintf "%s generator error: the error name %q is a Python keyword\n" $.WebrpcTarget $err.Name -}}
-    {{- exit 1 -}}
-  {{- end -}}
-{{- end -}}
+{{- $methods := dict -}}
 {{- range $_, $service := .Services -}}
-  {{- if has $service.Name $pyKeywords -}}
-    {{- stderrPrintf "%s generator error: the service name %q is a Python keyword\n" $.WebrpcTarget $service.Name -}}
-    {{- exit 1 -}}
-  {{- end -}}
   {{- $methodNames := dict -}}
   {{- range $_, $method := $service.Methods -}}
     {{- $snake := snakeCase $method.Name -}}
-    {{- if has $snake $pyKeywords -}}{{- $snake = printf "%s_" $snake -}}{{- end -}}
-    {{- if exists $methodNames $snake -}}
+    {{- if has $snake $suffixed -}}{{- $snake = printf "%s_" $snake -}}{{- end -}}
+    {{- if hasKey $methodNames $snake -}}
       {{- stderrPrintf "%s generator error: methods %s.%s and %s.%s both generate the Python method %q\n" $.WebrpcTarget $service.Name (get $methodNames $snake) $service.Name $method.Name $snake -}}
       {{- exit 1 -}}
     {{- end -}}
     {{- set $methodNames $snake $method.Name -}}
-  {{- end -}}
-{{- end -}}
-{{- range $_, $type := .Types -}}
-  {{- if isStructType $type -}}
-    {{- range $_, $field := $type.Fields -}}
-      {{- $name := $field.Name -}}
-      {{- range $_, $meta := $field.Meta -}}{{- if exists $meta "json" -}}{{- $name = get $meta "json" | split "," | first -}}{{- end -}}{{- end -}}
-      {{- if ne $name "-" -}}
-        {{- $py := $name -}}
-        {{- if has $py $pyKeywords -}}{{- $py = printf "%s_" $py -}}{{- end -}}
-        {{- if in $py "from_dict" "to_dict" -}}
-          {{- stderrPrintf "%s generator error: the field %s.%s generates the Python attribute %q, which shadows a generated method\n" $.WebrpcTarget $type.Name $field.Name $py -}}
+    {{- $in := list -}}
+    {{- $out := list -}}
+    {{- $seen := dict -}}
+    {{- range $_, $arg := concat $method.Inputs $method.Outputs -}}
+      {{- $key := $arg.Name -}}
+      {{- range $meta := $arg.Meta -}}{{- if exists $meta "json" -}}{{- $key = get $meta "json" | split "," | first -}}{{- end -}}{{- end -}}
+      {{- $py := snakeCase $arg.Name -}}
+      {{- if has $py $suffixed -}}{{- $py = printf "%s_" $py -}}{{- end -}}
+      {{- if $arg.InputArg -}}
+        {{- if hasKey $seen $py -}}
+          {{- stderrPrintf "%s generator error: the arguments %s and %s of %s.%s both generate the Python parameter %q\n" $.WebrpcTarget (get $seen $py) $arg.Name $service.Name $method.Name $py -}}
           {{- exit 1 -}}
         {{- end -}}
+        {{- set $seen $py $arg.Name -}}
+        {{- $in = append $in (dict "A" $arg "Key" $key "Py" $py) -}}
+      {{- else -}}
+        {{- $out = append $out (dict "A" $arg "Key" $key "Py" $py) -}}
       {{- end -}}
     {{- end -}}
-  {{- end -}}
-{{- end -}}
-{{- range $_, $type := .Types -}}
-  {{- if isEnumType $type -}}
-    {{- range $_, $field := $type.Fields -}}
-      {{- $m := $field.Name -}}
-      {{- if has $m $pyKeywords -}}{{- $m = printf "%s_" $m -}}{{- end -}}
-      {{- if in $m "from_dict" "name" "value" -}}
-          {{- stderrPrintf "%s generator error: the enum member %s.%s generates the reserved Python member %q\n" $.WebrpcTarget $type.Name $field.Name $m -}}
-        {{- exit 1 -}}
-      {{- end -}}
-    {{- end -}}
+    {{- set $methods (printf "%s.%s" $service.Name $method.Name) (dict "Py" $snake "In" $in "Out" $out) -}}
   {{- end -}}
 {{- end -}}
 
@@ -176,29 +215,40 @@
 {{- set $typeMap "bigint" "int" -}}
 {{- set $typeMap "string" "str" -}}
 {{- set $typeMap "timestamp" "datetime" -}}
-{{- set $typeMap "map" "dict" -}}
-{{- set $typeMap "[]" "list" -}}
 
-{{- /* Resolve schema type aliases to their underlying type for serde. */ -}}
-{{- $aliasMap := dict -}}
+{{- /* Kinds of the schema's names, for the codecs: structs, enums, and each alias
+       resolved to the type it finally names. */ -}}
+{{- $structs := dict -}}
+{{- $enums := dict -}}
+{{- $resolved := dict -}}
 {{- range $_, $t := .Types -}}
-  {{- if isAliasType $t -}}
-    {{- set $aliasMap $t.Name $t.Type -}}
+  {{- if isStructType $t -}}{{- set $structs $t.Name true -}}{{- end -}}
+  {{- if isEnumType $t -}}{{- set $enums $t.Name true -}}{{- end -}}
+  {{- if isAliasType $t -}}{{- set $resolved $t.Name (printf "%v" $t.Type) -}}{{- end -}}
+{{- end -}}
+{{- range $_, $i := until (len .Types) -}}
+  {{- range $name, $target := $resolved -}}
+    {{- if hasKey $resolved $target -}}{{- set $resolved $name (get $resolved $target) -}}{{- end -}}
   {{- end -}}
 {{- end -}}
 
-{{- /* Values that decode a missing or null required value without _required:
-       structs decode it as None, lists and maps as empty (Go sends null for a nil
-       slice or map). Lists and maps are matched by type; this dict holds the
-       struct names and the aliases of all three. */ -}}
-{{- $nullable := dict -}}
-{{- range $_, $t := .Types -}}
-  {{- if isStructType $t -}}{{- set $nullable $t.Name true -}}{{- end -}}
-  {{- if and (isAliasType $t) (or (isListType $t.Type) (isMapType $t.Type)) -}}{{- set $nullable $t.Name true -}}{{- end -}}
+{{- /* A list of byte, uint8 or an alias of either is bytes (base64 on the wire). */ -}}
+{{- $byteNames := dict "byte" true "uint8" true -}}
+{{- range $name, $target := $resolved -}}
+  {{- if in $target "byte" "uint8" -}}{{- set $byteNames $name true -}}{{- end -}}
 {{- end -}}
-{{- range $_, $i := until (len .Types) -}}
-  {{- range $_, $t := $.Types -}}
-    {{- if and (isAliasType $t) (hasKey $nullable (printf "%v" $t.Type)) -}}{{- set $nullable $t.Name true -}}{{- end -}}
+
+{{- $client := and $opts.client (gt (len .Services) 0) -}}
+{{- $server := and $opts.server (gt (len .Services) 0) -}}
+
+{{- $ctx := dict "TypeMap" $typeMap "Structs" $structs "Enums" $enums "Resolved" $resolved "ByteNames" $byteNames "Suffixed" $suffixed "Fields" $fields "Methods" $methods -}}
+
+{{- $deprecated := false -}}
+{{- if or $opts.client $opts.server -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if index $method.Annotations "deprecated" -}}{{- $deprecated = true -}}{{- end -}}
+    {{- end -}}
   {{- end -}}
 {{- end -}}
 
@@ -207,35 +257,53 @@
 # Code generated by webrpc-gen@{{.WebrpcGenVersion}} with {{.WebrpcTarget}} generator. DO NOT EDIT.
 #
 # {{.WebrpcGenCommand}}
+#
+# Requires Python 3.13+.
 from __future__ import annotations
 
+import base64 as _base64
 import json as _json
-{{- if $opts.server}}
+{{- if $server}}
 import logging as _logging
 {{- end}}
 import math as _math
+import re as _re
+import struct as _struct
+{{- if $deprecated}}
+import warnings as _warnings
+{{- end}}
+from collections.abc import Callable, Mapping
+{{- if $structs}}
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from enum import Enum
-{{- if $opts.server}}
+{{- end}}
+from datetime import UTC, datetime
+from enum import StrEnum
+{{- if $server}}
 from http import HTTPStatus as _HTTPStatus
 {{- end}}
-from typing import Any, Callable, Optional, Protocol
+from typing import {{if $client}}TYPE_CHECKING, {{end}}Any, {{if $server}}Protocol, {{end}}{{if $structs}}Self, {{end}}cast
+{{- if $client}}
+
+if TYPE_CHECKING:
+    import httpx
+{{- end}}
 
 WEBRPC_HEADER = "Webrpc"
 WEBRPC_HEADER_VALUE = {{template "pyStr" .WebrpcHeader}}
-{{if $opts.schemaHash}}
+{{- if $opts.schemaHash}}
+
 WEBRPC_VERSION = {{template "pyStr" .WebrpcVersion}}
 WEBRPC_SCHEMA_VERSION = {{template "pyStr" .SchemaVersion}}
 WEBRPC_SCHEMA_HASH = {{template "pyStr" .SchemaHash}}
-{{end}}
-{{template "types" dict "Types" .Types "TypeMap" $typeMap "AliasMap" $aliasMap "Nullable" $nullable}}
-{{template "errors" dict "WebrpcErrors" .WebrpcErrors "Errors" .Errors}}
-{{template "helpers" dict}}
+{{- end}}
+{{- template "types" dict "Types" .Types "Ctx" $ctx}}
+{{- template "errors" dict "WebrpcErrors" .WebrpcErrors "Errors" .Errors}}
+{{- template "helpers" dict}}
 {{- if $opts.client}}
-{{template "client" dict "BasePath" .BasePath "Services" .Services "TypeMap" $typeMap "AliasMap" $aliasMap "Nullable" $nullable "WebrpcHeader" $opts.webrpcHeader}}
+{{- template "client" dict "BasePath" .BasePath "Services" .Services "WebrpcErrors" .WebrpcErrors "Errors" .Errors "Ctx" $ctx "WebrpcHeader" $opts.webrpcHeader}}
 {{- end}}
 {{- if $opts.server}}
-{{template "server" dict "BasePath" .BasePath "Services" .Services "TypeMap" $typeMap "AliasMap" $aliasMap "Nullable" $nullable}}
+{{- template "server" dict "BasePath" .BasePath "Services" .Services "Ctx" $ctx}}
 {{- end}}
+{{- printf "\n"}}
 {{- end -}}

@@ -1,66 +1,39 @@
 {{- define "errors" -}}
 {{- $rpcErrors := .WebrpcErrors -}}
-{{- $schemaErrors := .Errors -}}
+{{- $schemaErrors := .Errors}}
 
-class WebRPCError(Exception):
-    name: str = "WebRPCError"
+
+class WebrpcError(Exception):
+    """A webrpc error. A service method raises a subclass, such as
+    UserNotFound("no user 7"); the client raises the subclass the server sent.
+    The message is fixed per class; only the cause is free text."""
+
+    name: str = "WebrpcError"
     code: int = 0
     message: str = "webrpc error"
     status: int = 400
+    cause: str | None
 
-    def __init__(self, message: Optional[str] = None, cause: Optional[str] = None):
-        self.message = message if message is not None else type(self).message
+    def __init__(self, cause: str | None = None) -> None:
+        super().__init__(cause)
         self.cause = cause
-        super().__init__(self.message)
+
+    def __str__(self) -> str:
+        text = f"{self.name} {self.code}: {self.message}"
+        return f"{text}: {self.cause}" if self.cause else text
 
     def to_dict(self) -> dict[str, Any]:
-        out: dict[str, Any] = {
-            "error": self.name,
-            "code": self.code,
-            "msg": self.message,
-            "status": self.status,
-        }
+        out: dict[str, Any] = {"error": self.name, "code": self.code, "msg": self.message, "status": self.status}
         if self.cause:
             out["cause"] = self.cause
         return out
+{{- range $_, $err := concat $rpcErrors $schemaErrors}}
 
-{{range $_, $err := $rpcErrors}}
-class {{$err.Name}}(WebRPCError):
+
+class {{$err.Name}}(WebrpcError):
     name = {{template "pyStr" $err.Name}}
     code = {{$err.Code}}
     message = {{template "pyStr" $err.Message}}
     status = {{$err.HTTPStatus}}
-
-{{end -}}
-{{- range $_, $err := $schemaErrors}}
-class {{$err.Name}}(WebRPCError):
-    name = {{template "pyStr" $err.Name}}
-    code = {{$err.Code}}
-    message = {{template "pyStr" $err.Message}}
-    status = {{$err.HTTPStatus}}
-
-{{end -}}
-
-_errors_by_code: dict[int, type[WebRPCError]] = {
-{{- range $_, $err := $rpcErrors}}
-    {{$err.Code}}: {{$err.Name}},
 {{- end}}
-{{- range $_, $err := $schemaErrors}}
-    {{$err.Code}}: {{$err.Name}},
-{{- end}}
-}
-
-
-def _error_from_code(code: Any, message: Optional[str] = None, cause: Optional[str] = None, name: Optional[str] = None, status: Optional[int] = None) -> WebRPCError:
-    cls = _errors_by_code.get(code)
-    if cls is not None:
-        return cls(message=message, cause=cause)
-    err = WebRPCError(message=message, cause=cause)
-    if isinstance(code, int):
-        err.code = code
-    if isinstance(name, str):
-        err.name = name
-    if isinstance(status, int):
-        err.status = status
-    return err
 {{- end -}}

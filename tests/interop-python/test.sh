@@ -3,7 +3,7 @@
 # checks of the generator's input validation, and the interoperability tests
 # against the Go reference implementation (webrpc-test): the generated client
 # against the Go server, and the Go client against the generated WSGI server.
-# Requires go and Python 3.11+ with httpx (see `make venv`), or set $PYTHON.
+# Requires go and Python 3.13+ with requirements-dev.txt (see `make venv`), or set $PYTHON.
 set -eu
 
 cd "$(dirname "$0")"
@@ -42,6 +42,21 @@ expect_rejected() {
 echo "wire format"
 "$PYTHON" test_wire.py
 
+# Requires the pinned tools of requirements-dev.txt (see `make venv`).
+echo "static checks: ruff over the generated modules, mypy and pyright (strict) over types-only modules and the typing fixture"
+STATIC="$TMP/static"
+mkdir -p "$STATIC"
+gen -schema=example.ridl -out="$STATIC/example_types.py" >/dev/null
+gen -schema=test.ridl -out="$STATIC/test_types.py" >/dev/null
+gen -schema=wire.ridl -out="$STATIC/wire_types.py" >/dev/null
+gen -schema=../interop-rust/wire.ridl -out="$STATIC/go_wire_types.py" >/dev/null
+cp typing_fixture.py "$STATIC/"
+# pyright resolves the fixture's imports from its project root: make that $STATIC.
+printf '{"extends": "%s/pyproject.toml"}\n' "$PWD" >"$STATIC/pyrightconfig.json"
+"$PYTHON" -m ruff check --quiet --config pyproject.toml ./*.gen.py "$STATIC"
+"$PYTHON" -m mypy --config-file pyproject.toml --no-error-summary "$STATIC"
+"$PYTHON" -m pyright --project "$STATIC"
+
 echo "streaming and file schemas are rejected"
 for schema in streaming.ridl file.ridl file-field.ridl; do
     expect_rejected $schema
@@ -60,12 +75,15 @@ sys.modules[spec.name] = module
 spec.loader.exec_module(module)
 
 assert module.Escaped.message == "a\nb\tc", repr(module.Escaped.message)
+assert module.Kind.class_.value == "class"
+assert module.Thing(class_="c", from_="f", kind=module.Kind.normal).to_dict() == {"class": "c", "from": "f", "kind": "normal"}
 assert module.Label.Escaped.value == "a\nb\tc", repr(module.Label.Escaped.value)
 assert module._status_line(200) == "200 OK"
 PY
 
 GO_SERVER_PORT=9994
 PY_SERVER_PORT=9995
+GO_WIRE_PORT=9996
 
 wait_for_port() {
     tries=0
@@ -86,6 +104,15 @@ echo "Python client -> Go server"
 PIDS="$PIDS $!"
 wait_for_port $GO_SERVER_PORT
 "$PYTHON" test_interop.py "http://127.0.0.1:$GO_SERVER_PORT"
+
+echo "Python client -> Go wire server (every type both ways, json metas)"
+go build -o "$TMP/wire-go" ../interop-rust/go/wire
+gen -schema=../interop-rust/wire.ridl -client -out="$TMP/go_wire.py" >/dev/null
+gen -schema=../interop-rust/argmeta.json -client -out="$TMP/go_argmeta.py" >/dev/null
+"$TMP/wire-go" -port=$GO_WIRE_PORT 2>/dev/null &
+PIDS="$PIDS $!"
+wait_for_port $GO_WIRE_PORT
+"$PYTHON" test_go_wire.py "$TMP/go_wire.py" "$TMP/go_argmeta.py" "http://127.0.0.1:$GO_WIRE_PORT"
 
 echo "Go client -> Python server"
 "$PYTHON" serve.py $PY_SERVER_PORT &

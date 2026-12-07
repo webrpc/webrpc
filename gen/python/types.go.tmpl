@@ -1,71 +1,60 @@
 {{- define "types" -}}
-{{- $typeMap := .TypeMap -}}
-{{- $aliasMap := .AliasMap -}}
-{{- $nullable := .Nullable -}}
+{{- $ctx := .Ctx -}}
 {{- $types := .Types -}}
-{{- $kw := list "False" "None" "True" "and" "as" "assert" "async" "await" "break" "class" "continue" "def" "del" "elif" "else" "except" "finally" "for" "from" "global" "if" "import" "in" "is" "lambda" "nonlocal" "not" "or" "pass" "raise" "return" "try" "while" "with" "yield" "self" -}}
 {{- range $_, $type := $types}}
 {{- if isEnumType $type}}
 
-class {{$type.Name}}(Enum):
-{{- range $_, $field := $type.Fields}}
-{{- $m := $field.Name -}}{{- if has $field.Name $kw -}}{{- $m = printf "%s_" $field.Name -}}{{- end}}
-    {{$m}} = {{if eq $type.Type.Expr "string"}}{{template "pyStr" $field.Value}}{{else}}{{template "pyStr" (enumWireValue $field)}}{{end}}
-{{- end}}
 
-    @classmethod
-    def from_dict(cls, v: Any) -> "{{$type.Name}}":
-        return cls(v)
+class {{$type.Name}}(StrEnum):
+{{- if $type.Comments}}
+{{template "doc" dict "Comments" $type.Comments "Indent" "    "}}
+{{- end}}
+{{- if not $type.Fields}}
+    pass
+{{- end}}
+{{- range $_, $field := $type.Fields}}
+{{- $m := $field.Name -}}{{- if has $field.Name $ctx.Suffixed -}}{{- $m = printf "%s_" $field.Name -}}{{- end}}
+    {{$m}} = {{if eq $type.Type.Expr "string"}}{{template "pyStr" $field.Value}}{{else}}{{template "pyStr" (enumWireValue $field)}}{{end}}
+{{- if $field.Comments}}
+{{template "doc" dict "Comments" $field.Comments "Indent" "    "}}
+{{- end}}
+{{- end}}
 {{- end}}
 {{- if isStructType $type}}
-{{- $fields := list -}}
-{{- range $_, $field := $type.Fields -}}
-  {{- $isExportable := true -}}
-  {{- range $meta := $field.Meta -}}
-    {{- if exists $meta "json" -}}
-      {{- if eq (printf "%v" (get $meta "json")) "-" -}}
-        {{- $isExportable = false -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-  {{- if $isExportable -}}
-    {{- $fields = append $fields $field -}}
-  {{- end -}}
+{{- $fields := get $ctx.Fields $type.Name}}
+
+
+@dataclass(kw_only=True)
+class {{$type.Name}}:
+{{- if $type.Comments}}
+{{template "doc" dict "Comments" $type.Comments "Indent" "    "}}
+{{- if $fields}}
+{{end}}
+{{- end}}
+{{- range $_, $f := $fields}}
+    {{$f.Py}}: {{template "argType" dict "Type" $f.F.Type "Optional" $f.F.Optional "Ctx" $ctx}}{{if $f.F.Optional}} = None{{end}}
+{{- if $f.F.Comments}}
+{{template "doc" dict "Comments" $f.F.Comments "Indent" "    "}}
+{{- end}}
 {{- end}}
 
-@dataclass
-class {{$type.Name}}:
-{{- range $_, $field := $fields}}{{if not $field.Optional}}
-    {{template "pyName" dict "Field" $field}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}
-{{- end}}{{end}}
-{{- range $_, $field := $fields}}{{if $field.Optional}}
-    {{template "pyName" dict "Field" $field}}: Optional[{{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}] = None
-{{- end}}{{end}}
-
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "{{$type.Name}}":
-        if data is None:
-            return None
+    def from_dict(cls, data: Mapping[str, Any]) -> Self:
         return cls(
-{{- range $_, $field := $fields}}
-{{- $key := $field.Name -}}{{- range $meta := $field.Meta}}{{- if exists $meta "json"}}{{- $key = get $meta "json" | split "," | first}}{{- end}}{{- end}}
-            {{template "pyName" dict "Field" $field}}={{if $field.Optional}}None if data.get({{template "pyStr" $key}}) is None else {{end}}{{template "fromValue" dict "Type" $field.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or $field.Optional (hasKey $nullable (printf "%v" $field.Type)) (isListType $field.Type) (isMapType $field.Type)) (printf "data.get(%q)" $key) (printf "_required(data, %q)" $key))}},
+{{- range $_, $f := $fields}}
+            {{$f.Py}}={{template "decodeArg" dict "Type" $f.F.Type "Optional" $f.F.Optional "Key" $f.Key "Data" "data" "Ctx" $ctx}},
 {{- end}}
         )
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
-{{- range $_, $field := $fields}}{{if not $field.Optional}}
-{{- $key := $field.Name -}}{{- range $meta := $field.Meta}}{{- if exists $meta "json"}}{{- $key = get $meta "json" | split "," | first}}{{- end}}{{- end}}
-{{- $py := $key -}}{{- if has $key $kw -}}{{- $py = printf "%s_" $key -}}{{- end}}
-            {{template "pyStr" $key}}: {{template "toValue" dict "Type" $field.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (printf "self.%s" $py)}},
+{{- range $_, $f := $fields}}{{if not $f.F.Optional}}
+            {{template "pyStr" $f.Key}}: {{template "encodeArg" dict "Type" $f.F.Type "Var" (printf "self.%s" $f.Py) "Ctx" $ctx}},
 {{- end}}{{end}}
         }
-{{- range $_, $field := $fields}}{{if $field.Optional}}
-{{- $key := $field.Name -}}{{- range $meta := $field.Meta}}{{- if exists $meta "json"}}{{- $key = get $meta "json" | split "," | first}}{{- end}}{{- end}}
-{{- $py := $key -}}{{- if has $key $kw -}}{{- $py = printf "%s_" $key -}}{{- end}}
-        if self.{{$py}} is not None:
-            out[{{template "pyStr" $key}}] = {{template "toValue" dict "Type" $field.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (printf "self.%s" $py)}}
+{{- range $_, $f := $fields}}{{if $f.F.Optional}}
+        if self.{{$f.Py}} is not None:
+            out[{{template "pyStr" $f.Key}}] = {{template "toValue" dict "Type" $f.F.Type "Var" (printf "self.%s" $f.Py) "Ctx" $ctx}}
 {{- end}}{{end}}
         return out
 {{- end}}
@@ -73,7 +62,10 @@ class {{$type.Name}}:
 {{- range $_, $type := $types}}
 {{- if isAliasType $type}}
 
-{{$type.Name}} = {{template "type" dict "Type" $type.Type "TypeMap" $typeMap "AliasMap" $aliasMap}}
+{{range $type.Comments}}
+# {{.}}
+{{- end}}
+type {{$type.Name}} = {{template "type" dict "Type" $type.Type "Ctx" $ctx}}
 {{- end}}
 {{- end}}
 {{- end -}}

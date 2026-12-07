@@ -48,6 +48,21 @@ func TestPythonWebrpcHeader(t *testing.T) {
 	}
 }
 
+// Names that Python reserves or that the generated code uses get a "_"
+// suffix: they never shadow a builtin or a generated method.
+func TestPythonSuffixedNames(t *testing.T) {
+	schema := pythonTestSchema + "\nstruct Clash\n  - to_dict: string\n  - self: string\n  - int: int\n  - class: string\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"    to_dict_: str\n", "    self_: str\n", "    int_: int\n", "    class_: str\n", `"to_dict": self.to_dict_,`, `"class": self.class_,`} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated code to contain %q", want)
+		}
+	}
+}
+
 // pythonRoutedSchema is pythonTestSchema with a REST route on GetItem.
 var pythonRoutedSchema = strings.Replace(pythonTestSchema, "  - GetItem(id: uint64) => (item: Item)\n", "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}\n", 1)
 
@@ -99,31 +114,6 @@ func TestPythonErrors(t *testing.T) {
 			err:    "python generator error: the file type is not supported (Blob.data)",
 		},
 		{
-			name:   "byte field",
-			schema: pythonTestSchema + "\nstruct Blob\n  - data: []byte\n",
-			err:    "python generator error: the []byte type is not supported (Blob.data)",
-		},
-		{
-			name:   "nested byte field",
-			schema: pythonTestSchema + "\nstruct Blob\n  - data: map<string,[]byte>\n",
-			err:    "python generator error: the []byte type is not supported (Blob.data)",
-		},
-		{
-			name:   "byte alias",
-			schema: pythonTestSchema + "\ntype Blob: []byte\n",
-			err:    "python generator error: the []byte type is not supported (Blob)",
-		},
-		{
-			name:   "byte method argument",
-			schema: pythonTestSchema + "  - Put(data: []byte)\n",
-			err:    "python generator error: the []byte type is not supported (Items.Put)",
-		},
-		{
-			name:   "byte method result",
-			schema: pythonTestSchema + "  - Fetch() => (data: []byte)\n",
-			err:    "python generator error: the []byte type is not supported (Items.Fetch)",
-		},
-		{
 			name:   "routed method with -client",
 			schema: pythonRoutedSchema,
 			opts:   map[string]interface{}{"client": ""},
@@ -143,17 +133,17 @@ func TestPythonErrors(t *testing.T) {
 		{
 			name:   "keyword type name",
 			schema: strings.ReplaceAll(pythonTestSchema, "Item", "None"),
-			err:    `python generator error: the type name "None" is a Python keyword`,
+			err:    `python generator error: the struct None: "None" is a Python keyword`,
 		},
 		{
 			name:   "keyword service name",
 			schema: strings.Replace(pythonTestSchema, "service Items", "service None", 1),
-			err:    `python generator error: the service name "None" is a Python keyword`,
+			err:    `python generator error: the service None: "None" is a Python keyword`,
 		},
 		{
 			name:   "keyword error name",
 			schema: pythonTestSchema + `error 1 None "x"` + "\n",
-			err:    `python generator error: the error name "None" is a Python keyword`,
+			err:    `python generator error: the error None: "None" is a Python keyword`,
 		},
 		{
 			name: "method snake case collision",
@@ -166,14 +156,81 @@ func TestPythonErrors(t *testing.T) {
 			err: `python generator error: methods Items.GetItem and Items.get_item both generate the Python method "get_item"`,
 		},
 		{
-			name:   "struct field shadows generated method",
-			schema: pythonTestSchema + "\nstruct Clash\n  - to_dict: string\n",
-			err:    `python generator error: the field Clash.to_dict generates the Python attribute "to_dict", which shadows a generated method`,
+			name:   "enum member uses reserved name",
+			schema: pythonTestSchema + "\nenum Bad: string\n  - name = \"x\"\n",
+			err:    `python generator error: the enum member Bad.name generates the reserved Python member "name"`,
 		},
 		{
-			name:   "enum member uses reserved name",
-			schema: pythonTestSchema + "\nenum Bad: string\n  - from_dict = \"x\"\n",
-			err:    `python generator error: the enum member Bad.from_dict generates the reserved Python member "from_dict"`,
+			name:   "enum member collision",
+			schema: pythonTestSchema + "\nenum Bad: string\n  - int = \"a\"\n  - int_ = \"b\"\n",
+			err:    `python generator error: the enum members Bad.int and Bad.int_ both generate the Python member "int_"`,
+		},
+		{
+			name:   "field snake case collision",
+			schema: pythonTestSchema + "\nstruct Clash\n  - userId: string\n  - user_id: string\n",
+			err:    `python generator error: the fields Clash.userId and Clash.user_id both generate the Python attribute "user_id"`,
+		},
+		{
+			name:   "argument snake case collision",
+			schema: pythonTestSchema + "  - Put(userId: string, user_id: string)\n",
+			err:    `python generator error: the arguments userId and user_id of Items.Put both generate the Python parameter "user_id"`,
+		},
+		{
+			name:   "struct and error with one name",
+			schema: pythonTestSchema + `error 1 Item "x"` + "\n",
+			err:    `python generator error: the struct Item and the error Item both define the Python name "Item"`,
+		},
+		{
+			name:   "struct and service with one name",
+			schema: pythonTestSchema + "\nstruct Items\n  - id: uint64\n",
+			err:    `python generator error: the struct Items and the service Items both define the Python name "Items"`,
+		},
+		{
+			name:   "struct named like the client",
+			schema: pythonTestSchema + "\nstruct ItemsClient\n  - id: uint64\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    `python generator error: the struct ItemsClient and the client of the service Items both define the Python name "ItemsClient"`,
+		},
+		{
+			name:   "struct named like the server",
+			schema: pythonTestSchema + "\nstruct ItemsServer\n  - id: uint64\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    `python generator error: the struct ItemsServer and the server of the service Items both define the Python name "ItemsServer"`,
+		},
+		{
+			name:   "struct named like a webrpc error",
+			schema: pythonTestSchema + "\nstruct WebrpcBadRequest\n  - id: uint64\n",
+			err:    `python generator error: the webrpc error WebrpcBadRequest and the struct WebrpcBadRequest both define the Python name "WebrpcBadRequest"`,
+		},
+		{
+			name:   "struct named like an import",
+			schema: pythonTestSchema + "\nstruct Any\n  - id: uint64\n",
+			err:    `python generator error: the struct Any: the generated module uses the name "Any"`,
+		},
+		{
+			name:   "enum named like an import",
+			schema: pythonTestSchema + "\nenum Protocol: string\n  - A\n",
+			err:    `python generator error: the enum Protocol: the generated module uses the name "Protocol"`,
+		},
+		{
+			name:   "alias named like an import",
+			schema: pythonTestSchema + "\ntype UTC: string\n",
+			err:    `python generator error: the alias UTC: the generated module uses the name "UTC"`,
+		},
+		{
+			name:   "struct named like the error base class",
+			schema: pythonTestSchema + "\nstruct WebrpcError\n  - id: uint64\n",
+			err:    `python generator error: the struct WebrpcError: the generated module uses the name "WebrpcError"`,
+		},
+		{
+			name:   "error named like a builtin",
+			schema: pythonTestSchema + `error 1 ValueError "x"` + "\n",
+			err:    `python generator error: the error ValueError: the generated module uses the name "ValueError"`,
+		},
+		{
+			name:   "service named like an import",
+			schema: strings.Replace(pythonTestSchema, "service Items", "service Callable", 1),
+			err:    `python generator error: the service Callable: the generated module uses the name "Callable"`,
 		},
 	}
 

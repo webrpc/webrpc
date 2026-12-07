@@ -23,11 +23,11 @@ generate: build
 	webrpc-gen -schema=./test.ridl -target=python -client -server -out=./test.gen.py
 	webrpc-gen -schema=./wire.ridl -target=python -client -server -out=./wire.gen.py
 
-# Create ./.venv with the generated client's dependency.
+# Create ./.venv with the test dependencies (requirements-dev.txt).
 venv:
 	python3 -m venv .venv
-	.venv/bin/pip install --quiet httpx
+	.venv/bin/pip install --quiet -r requirements-dev.txt
 
-# End-to-end tests of the Python generator (requires Python 3.11+ and httpx).
+# End-to-end tests of the Python generator (requires Python 3.13+ and requirements-dev.txt).
 test: build
 	PYTHON=$(PYTHON) ./test.sh

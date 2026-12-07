@@ -1,35 +1,53 @@
 {{- define "fromValue" -}}
-{{- /* Emits a Python expression that converts .Var (already JSON-decoded) into .Type. */ -}}
-{{- $type := .Type -}}
-{{- $typeMap := .TypeMap -}}
-{{- $aliasMap := .AliasMap -}}
+{{- /* A Python expression that decodes .Var, a JSON value, as .Type. */ -}}
+{{- $ctx := .Ctx -}}
 {{- $var := .Var -}}
 {{- $depth := (or .Depth 0) -}}
-{{- $tn := printf "%v" $type -}}
-{{- if isMapType $type -}}
-{{- $kt := mapKeyType $type -}}
-{ {{if not (isCoreType $kt)}}{{$kt}}.from_dict(_k{{$depth}}){{else if eq (get $typeMap $kt) "int"}}int(_k{{$depth}}){{else}}_k{{$depth}}{{end}}:{{template "fromValue" dict "Type" (mapValueType $type) "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (printf "_v%d" $depth) "Depth" (add $depth 1)}} for _k{{$depth}}, _v{{$depth}} in _as_dict({{$var}}).items() }
-{{- else if isListType $type -}}
-[{{template "fromValue" dict "Type" (listElemType $type) "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (printf "_e%d" $depth) "Depth" (add $depth 1)}} for _e{{$depth}} in _as_list({{$var}})]
-{{- else if isCoreType $type -}}
-{{- if eq $tn "timestamp" -}}
-_parse_datetime({{$var}})
-{{- else if eq $tn "bigint" -}}
-_parse_bigint({{$var}})
-{{- else if has $tn (list "uint" "uint8" "uint16" "uint32" "uint64" "int" "int8" "int16" "int32" "int64" "byte") -}}
-_check_int({{$var}})
-{{- else if has $tn (list "float32" "float64") -}}
-_check_float({{$var}})
-{{- else if eq $tn "bool" -}}
-_check_bool({{$var}})
-{{- else if eq $tn "string" -}}
-_check_str({{$var}})
+{{- $tn := printf "%v" .Type -}}
+{{- if hasKey $ctx.Resolved $tn -}}{{- $tn = get $ctx.Resolved $tn -}}{{- end -}}
+{{- if isMapType $tn -}}
+{{- $kt := mapKeyType $tn -}}
+_decode_map({{$var}}, {{if hasKey $ctx.Enums $kt}}lambda _k{{$depth}}: _enum({{$kt}}, _k{{$depth}}){{else if eq $kt "string"}}_str{{else}}lambda _k{{$depth}}: _int_key(_k{{$depth}}, "{{$kt}}"){{end}}, lambda _v{{$depth}}: {{template "fromValue" dict "Type" (mapValueType $tn) "Ctx" $ctx "Var" (printf "_v%d" $depth) "Depth" (add $depth 1)}})
+{{- else if isListType $tn -}}
+{{- if hasKey $ctx.ByteNames (printf "%v" (listElemType $tn)) -}}
+_bytes({{$var}})
 {{- else -}}
-{{$var}}
+[{{template "fromValue" dict "Type" (listElemType $tn) "Ctx" $ctx "Var" (printf "_e%d" $depth) "Depth" (add $depth 1)}} for _e{{$depth}} in _list({{$var}})]
 {{- end -}}
-{{- else if hasKey $aliasMap $tn -}}
-{{template "fromValue" dict "Type" (get $aliasMap $tn) "TypeMap" $typeMap "AliasMap" $aliasMap "Var" $var "Depth" $depth}}
+{{- else if eq $tn "timestamp" -}}
+_time({{$var}})
+{{- else if eq $tn "bigint" -}}
+_bigint({{$var}})
+{{- else if in $tn "uint" "uint8" "uint16" "uint32" "uint64" "int" "int8" "int16" "int32" "int64" "byte" -}}
+_int({{$var}}, "{{$tn}}")
+{{- else if in $tn "float32" "float64" -}}
+_float({{$var}}, {{trimPrefix $tn "float"}})
+{{- else if eq $tn "bool" -}}
+_bool({{$var}})
+{{- else if eq $tn "string" -}}
+_str({{$var}})
+{{- else if eq $tn "null" -}}
+None
+{{- else if eq $tn "any" -}}
+{{$var}}
+{{- else if hasKey $ctx.Enums $tn -}}
+_enum({{$tn}}, {{$var}})
 {{- else -}}
-{{$type}}.from_dict({{$var}})
+{{$tn}}.from_dict(_object({{$var}}))
+{{- end -}}
+{{- end -}}
+
+{{- define "decodeArg" -}}
+{{- /* Decodes the field or argument .Key of the JSON object .Data. A missing or
+       null value is None when optional, a struct, any or null, empty for a
+       list, map or bytes, and an error otherwise. */ -}}
+{{- $tn := printf "%v" .Type -}}
+{{- if hasKey .Ctx.Resolved $tn -}}{{- $tn = get .Ctx.Resolved $tn -}}{{- end -}}
+{{- if or .Optional (hasKey .Ctx.Structs $tn) -}}
+None if {{.Data}}.get({{template "pyStr" .Key}}) is None else {{template "fromValue" dict "Type" .Type "Ctx" .Ctx "Var" (printf "%s[%q]" .Data .Key)}}
+{{- else if or (isListType $tn) (isMapType $tn) (eq $tn "any") (eq $tn "null") -}}
+{{template "fromValue" dict "Type" .Type "Ctx" .Ctx "Var" (printf "%s.get(%q)" .Data .Key)}}
+{{- else -}}
+{{template "fromValue" dict "Type" .Type "Ctx" .Ctx "Var" (printf "_get(%s, %q)" .Data .Key)}}
 {{- end -}}
 {{- end -}}

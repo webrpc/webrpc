@@ -1,87 +1,115 @@
 {{- define "client" -}}
-{{- $typeMap := .TypeMap -}}
-{{- $aliasMap := .AliasMap -}}
-{{- $nullable := .Nullable -}}
+{{- $ctx := .Ctx -}}
 {{- $basepath := .BasePath -}}
 {{- $services := .Services -}}
 {{- $webrpcHeader := .WebrpcHeader -}}
-{{- $kw := list "False" "None" "True" "and" "as" "assert" "async" "await" "break" "class" "continue" "def" "del" "elif" "else" "except" "finally" "for" "from" "global" "if" "import" "in" "is" "lambda" "nonlocal" "not" "or" "pass" "raise" "return" "try" "while" "with" "yield" "self" -}}
+{{- if $services}}
+
+
+_errors_by_code: dict[int, type[WebrpcError]] = {
+{{- range $_, $err := concat .WebrpcErrors .Errors}}
+    {{$err.Code}}: {{$err.Name}},
+{{- end}}
+}
+
+
+def _error_from_json(body: Mapping[str, Any]) -> WebrpcError:
+    """The error of a webrpc error body: its class by code, or a plain WebrpcError with what the server sent."""
+    code = body.get("code")
+    cause = body.get("cause")
+    cls = _errors_by_code.get(code) if isinstance(code, int) else None
+    err = (cls or WebrpcError)(cause if isinstance(cause, str) else None)
+    if cls is None:
+        for attr, key, kind in (("name", "error", str), ("code", "code", int), ("message", "msg", str), ("status", "status", int)):
+            value = body.get(key)
+            if isinstance(value, kind) and not isinstance(value, bool):
+                setattr(err, attr, value)
+    return err
+{{- end}}
 {{- range $_, $service := $services}}
 
+
 class {{$service.Name}}Client:
-    def __init__(self, base_url: str, client: Optional["httpx.Client"] = None):
+{{- if $service.Comments}}
+{{template "doc" dict "Comments" $service.Comments "Indent" "    "}}
+{{end}}
+    def __init__(self, base_url: str, client: httpx.Client | None = None) -> None:
         if client is None:
             import httpx
+
             client = httpx.Client()
         self._base = base_url.rstrip("/") + {{template "pyStr" (printf "%s%s/" $basepath $service.Name)}}
         self._client = client
 {{- range $_, $method := $service.Methods}}
-
-    def {{template "pyMethod" $method}}(self{{range $_, $in := $method.Inputs}}{{$ik := $in.Name}}{{$ip := $ik}}{{if has $ik $kw}}{{$ip = printf "%s_" $ik}}{{end}}, {{$ip}}: {{if $in.Optional}}Optional[{{end}}{{template "type" dict "Type" $in.Type "TypeMap" $typeMap}}{{if $in.Optional}}]{{end}}{{end}}) -> {{template "methodReturn" dict "Method" $method "TypeMap" $typeMap}}:
-{{- if not $method.Succinct}}
+{{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
+{{- $deprecated := index $method.Annotations "deprecated"}}
+{{if $deprecated}}
+    @_warnings.deprecated({{template "pyStr" (or $deprecated.Value (printf "%s.%s is deprecated" $service.Name $method.Name))}})
+{{- end}}
+    def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{if $method.Succinct}}{{template "type" dict "Type" $in.A.Type "Ctx" $ctx}}{{else}}{{template "argType" dict "Type" $in.A.Type "Optional" $in.A.Optional "Ctx" $ctx}}{{end}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
+{{- if $method.Comments}}
+{{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
+{{- end}}
+{{- if $method.Succinct}}
+{{- $in := index $m.In 0}}
+        _body: Any = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
+{{- else}}
         _body: dict[str, Any] = {
-{{- range $_, $in := $method.Inputs}}{{if not $in.Optional}}
-{{- $ik := $in.Name -}}{{- $ip := $ik -}}{{- if has $ik $kw -}}{{- $ip = printf "%s_" $ik -}}{{- end}}
-            {{template "pyStr" $ik}}: {{template "toValue" dict "Type" $in.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" $ip}},
+{{- range $_, $in := $m.In}}{{if not $in.A.Optional}}
+            {{template "pyStr" $in.Key}}: {{template "encodeArg" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}},
 {{- end}}{{end}}
         }
-{{- range $_, $in := $method.Inputs}}{{if $in.Optional}}
-{{- $ik := $in.Name -}}{{- $ip := $ik -}}{{- if has $ik $kw -}}{{- $ip = printf "%s_" $ik -}}{{- end}}
-        if {{$ip}} is not None:
-            _body[{{template "pyStr" $ik}}] = {{template "toValue" dict "Type" $in.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" $ip}}
+{{- range $_, $in := $m.In}}{{if $in.A.Optional}}
+        if {{$in.Py}} is not None:
+            _body[{{template "pyStr" $in.Key}}] = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
 {{- end}}{{end}}
 {{- end}}
         _resp = self._client.post(
             self._base + {{template "pyStr" $method.Name}},
-{{- if $method.Succinct}}
-{{- $in := index $method.Inputs 0}}{{$ik := $in.Name}}{{$ip := $ik}}{{if has $ik $kw}}{{$ip = printf "%s_" $ik}}{{end}}
-            content=_json_dumps({{template "toValue" dict "Type" $in.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" $ip}}),
-{{- else}}
             content=_json_dumps(_body),
-{{- end}}
             headers={"Content-Type": "application/json", "Accept": "application/json"{{if $webrpcHeader}}, "Webrpc": WEBRPC_HEADER_VALUE{{end}}},
         )
-{{- if eq (len $method.Outputs) 0}}
+{{- if eq (len $m.Out) 0}}
         self._handle_response(_resp)
 {{- else if $method.Succinct}}
-{{- $out := index $method.Outputs 0}}
-        return self._handle_response(_resp, lambda _data: {{template "fromValue" dict "Type" $out.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" "_data"}})
-{{- else if eq (len $method.Outputs) 1}}
-{{- range $_, $out := $method.Outputs}}
-        return self._handle_response(_resp, lambda _data: {{if .Optional}}None if _data.get({{template "pyStr" $out.Name}}) is None else {{end}}{{template "fromValue" dict "Type" .Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or .Optional (hasKey $nullable (printf "%v" .Type)) (isListType .Type) (isMapType .Type)) (printf "_data.get(%q)" $out.Name) (printf "_required(_data, %q)" $out.Name))}})
-{{- end}}
+        return self._handle_response(_resp, lambda _data: {{template "fromValue" dict "Type" (index $m.Out 0).A.Type "Ctx" $ctx "Var" "_data"}}, nullable=True)
+{{- else if eq (len $m.Out) 1}}
+{{- $out := index $m.Out 0}}
+        return self._handle_response(_resp, lambda _data: {{template "decodeArg" dict "Type" $out.A.Type "Optional" $out.A.Optional "Key" $out.Key "Data" "_data" "Ctx" $ctx}})
 {{- else}}
         return self._handle_response(_resp, lambda _data: (
-{{- range $_, $out := $method.Outputs}}
-            {{if .Optional}}None if _data.get({{template "pyStr" $out.Name}}) is None else {{end}}{{template "fromValue" dict "Type" .Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or .Optional (hasKey $nullable (printf "%v" .Type)) (isListType .Type) (isMapType .Type)) (printf "_data.get(%q)" $out.Name) (printf "_required(_data, %q)" $out.Name))}},
+{{- range $_, $out := $m.Out}}
+            {{template "decodeArg" dict "Type" $out.A.Type "Optional" $out.A.Optional "Key" $out.Key "Data" "_data" "Ctx" $ctx}},
 {{- end}}
         ))
 {{- end}}
 {{- end}}
 
-    def _handle_response(self, resp: "httpx.Response", decode: Optional[Callable[[dict[str, Any]], Any]] = None) -> Any:
+    def _handle_response(self, resp: httpx.Response, decode: Callable[[Mapping[str, Any]], Any] | None = None, nullable: bool = False) -> Any:
         try:
             body = _json_loads(resp.content) if resp.content else None
         except (ValueError, RecursionError) as err:
-            raise WebrpcBadResponse(cause=f"failed to decode response body (status {resp.status_code}): {err}") from err
+            raise WebrpcBadResponse(f"failed to decode response body (status {resp.status_code}): {err}") from err
         if not 200 <= resp.status_code < 300:
             if not isinstance(body, dict):
-                raise WebrpcBadResponse(cause=f"unexpected response (status {resp.status_code})")
-            code = body.get("code")
-            if "code" in body and (not isinstance(code, int) or isinstance(code, bool)):
-                raise WebrpcBadResponse(cause=f"unexpected response (status {resp.status_code})")
-            raise _error_from_code(code, body.get("msg"), body.get("cause"), body.get("error"), body.get("status"))
+                raise WebrpcBadResponse(f"unexpected response (status {resp.status_code})")
+            body = cast(dict[str, Any], body)
+            if "code" in body and (not isinstance(body["code"], int) or isinstance(body["code"], bool)):
+                raise WebrpcBadResponse(f"unexpected response (status {resp.status_code})")
+            raise _error_from_json(body)
         if body is None:
+            if nullable and resp.content:
+                return None  # a null struct, as from a succinct Go method
             if decode is not None:
-                raise WebrpcBadResponse(cause=f"empty response body (status {resp.status_code})")
+                raise WebrpcBadResponse(f"empty response body (status {resp.status_code})")
             body = {}
         if not isinstance(body, dict):
-            raise WebrpcBadResponse(cause="response body must be a JSON object")
+            raise WebrpcBadResponse("response body must be a JSON object")
         if decode is None:
             return None
         try:
-            return decode(body)
+            return decode(cast(dict[str, Any], body))
         except (ValueError, TypeError, KeyError, AttributeError) as err:
-            raise WebrpcBadResponse(cause=f"failed to decode response: {err}") from err
+            raise WebrpcBadResponse(f"failed to decode response: {err}") from err
 {{- end}}
 {{- end -}}

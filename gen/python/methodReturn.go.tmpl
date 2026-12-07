@@ -1,13 +1,13 @@
 {{- define "methodReturn" -}}
-{{- /* Python return annotation for a method: None, the single output type, or a tuple. */ -}}
+{{- /* Python return annotation of a method: None, the single output, or a tuple. */ -}}
 {{- $m := .Method -}}
-{{- $tm := .TypeMap -}}
+{{- $ctx := .Ctx -}}
 {{- $n := len $m.Outputs -}}
 {{- if eq $n 0 -}}
 None
 {{- else if eq $n 1 -}}
-{{- range $m.Outputs}}{{if .Optional}}Optional[{{end}}{{template "type" dict "Type" .Type "TypeMap" $tm}}{{if .Optional}}]{{end}}{{end}}
+{{template "argType" dict "Type" (index $m.Outputs 0).Type "Optional" (index $m.Outputs 0).Optional "Ctx" $ctx}}
 {{- else -}}
-tuple[{{range $i, $out := $m.Outputs}}{{if $i}}, {{end}}{{if .Optional}}Optional[{{end}}{{template "type" dict "Type" .Type "TypeMap" $tm}}{{if .Optional}}]{{end}}{{end}}]
+tuple[{{range $i, $out := $m.Outputs}}{{if $i}}, {{end}}{{template "argType" dict "Type" $out.Type "Optional" $out.Optional "Ctx" $ctx}}{{end}}]
 {{- end -}}
 {{- end -}}

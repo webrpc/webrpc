@@ -1,17 +1,26 @@
 {{- define "type" -}}
-{{- /* Renders a webrpc type as a Python type annotation. */ -}}
-{{- $type := .Type -}}
-{{- $typeMap := .TypeMap -}}
-{{- $aliasMap := .AliasMap -}}
-{{- if isMapType $type -}}
-dict[{{template "type" dict "Type" (mapKeyType $type) "TypeMap" $typeMap "AliasMap" $aliasMap}}, {{template "type" dict "Type" (mapValueType $type) "TypeMap" $typeMap "AliasMap" $aliasMap}}]
-{{- else if isListType $type -}}
-list[{{template "type" dict "Type" (listElemType $type) "TypeMap" $typeMap "AliasMap" $aliasMap}}]
-{{- else if isCoreType $type -}}
-{{get $typeMap $type}}
-{{- else if and $aliasMap (hasKey $aliasMap (printf "%v" $type)) -}}
-{{template "type" dict "Type" (get $aliasMap (printf "%v" $type)) "TypeMap" $typeMap "AliasMap" $aliasMap}}
+{{- /* Python annotation of a webrpc type. Aliases keep their name. */ -}}
+{{- $tn := printf "%v" .Type -}}
+{{- if isMapType $tn -}}
+dict[{{template "type" dict "Type" (mapKeyType $tn) "Ctx" .Ctx}}, {{template "type" dict "Type" (mapValueType $tn) "Ctx" .Ctx}}]
+{{- else if isListType $tn -}}
+{{- if hasKey .Ctx.ByteNames (printf "%v" (listElemType $tn)) -}}
+bytes
 {{- else -}}
-{{$type}}
+list[{{template "type" dict "Type" (listElemType $tn) "Ctx" .Ctx}}]
 {{- end -}}
+{{- else if isCoreType $tn -}}
+{{get .Ctx.TypeMap $tn}}
+{{- else -}}
+{{$tn}}
+{{- end -}}
+{{- end -}}
+
+{{- define "argType" -}}
+{{- /* Annotation of a field, argument or output: "| None" when it is optional,
+       or a struct (Go sends null for a nil struct pointer). */ -}}
+{{- $tn := printf "%v" .Type -}}
+{{- if hasKey .Ctx.Resolved $tn -}}{{- $tn = get .Ctx.Resolved $tn -}}{{- end -}}
+{{- template "type" dict "Type" .Type "Ctx" .Ctx -}}
+{{- if or .Optional (hasKey .Ctx.Structs $tn) }} | None{{end -}}
 {{- end -}}
