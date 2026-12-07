@@ -129,6 +129,7 @@ object {{$serviceApiName}} {
 
         @Serializable
 {{ if get $requestHasExportableFields "value" }}        data class Request(
+            {{- $properties := dict }}
             {{- range $_, $field := $method.Inputs}}
                 {{- $isExportable := true -}}
                 {{- range $meta := $field.Meta -}}
@@ -139,6 +140,7 @@ object {{$serviceApiName}} {
                     {{- end -}}
                 {{- end }}
                 {{- if $isExportable }}
+                {{- template "checkProperty" dict "Field" $field "Seen" $properties "What" (printf "argument %s of %s.%s" $field.Name $service.Name $method.Name) }}
             @SerialName("{{template "codingKey" dict "Field" $field}}")
             val {{template "fieldName" dict "Field" $field}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if $field.Optional}}? = null{{end}},
                 {{- end -}}
@@ -165,6 +167,7 @@ object {{$serviceApiName}} {
 
         @Serializable
 {{ if get $responseHasExportableFields "value" }}        data class Response(
+            {{- $properties := dict }}
             {{- range $_, $field := $method.Outputs}}
                 {{- $isExportable := true -}}
                 {{- range $meta := $field.Meta -}}
@@ -175,6 +178,7 @@ object {{$serviceApiName}} {
                     {{- end -}}
                 {{- end }}
                 {{- if $isExportable }}
+                {{- template "checkProperty" dict "Field" $field "Seen" $properties "What" (printf "output %s of %s.%s" $field.Name $service.Name $method.Name) }}
             @SerialName("{{template "codingKey" dict "Field" $field}}")
             val {{template "fieldName" dict "Field" $field}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if $field.Optional}}? = null{{end}},
                 {{- end -}}

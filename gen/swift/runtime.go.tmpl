@@ -492,6 +492,10 @@ private {{$static}}func escapeWebRPCMultipartParam(_ value: String) -> String {
 }
 
 {{$access}} enum WebRPCErrorKind: Sendable {
+    {{- $kinds := dict "unknown" "the generated fallback" }}
+    {{- range $_, $error := concat $webrpcErrors $schemaErrors }}
+        {{- template "swiftUnique" dict "Name" $error.Name "Seen" $kinds "What" (printf "error %s" $error.Name) }}
+    {{- end }}
     {{- range $_, $error := $webrpcErrors}}
     case {{template "swiftLowerCamel" dict "Name" $error.Name}}
     {{- end}}

@@ -27,7 +27,7 @@ async watch(ctx, req, stream) { await stream.write({ key: req.key, seq: 1 }) }
 
 In addition, a schema with a stream output (or a succinct stream output struct field) whose wire name is `webrpcError` no longer generates for TypeScript: `webrpcError` is reserved for stream error frames, and the client previously read every message carrying it as an error. Rename the output or its `+ json` meta.
 
-### Python, Rust and Kotlin: acronyms in snake_case names
+### Python, Rust, Kotlin, Swift and C#: acronyms in generated names
 
 **Error**
 
@@ -39,15 +39,28 @@ AttributeError: 'ExampleClient' object has no attribute 'get_https_tatus_v2'
 error[E0407]: method `get_https_tatus_v2` is not a member of trait `Example`
 ```
 
+```
+e: Unresolved reference: httpsTatus
+```
+
 `Example` stands for your service. Other errors are possible, depending on which names your code uses.
 
 **Why**
 
-The `snakeCase` template function split a run of capitals after its last letter, so `HTTPStatusV2` became `https_tatus_v2`. A run of capitals is now one word, except its last letter when a lowercase letter follows, so `HTTPStatusV2` becomes `http_status_v2`. Only names with an acronym before a lowercase letter change. `userID` and `V2` don't.
+The `snakeCase`, `camelCase`, `pascalCase` and `kebabCase` template functions split a run of capitals after its last letter. A run of capitals is now one word, except its last letter when a lowercase letter follows. A lone `s` that ends the word after a run of capitals is a plural and stays with the run.
+
+| Schema name | Before | Now |
+| --- | --- | --- |
+| `HTTPStatusV2` | `https_tatus_v2`, `httpsTatusV2`, `HttpsTatusV2` | `http_status_v2`, `httpStatusV2`, `HttpStatusV2` |
+| `APIKey` | `apik_ey`, `apikEy`, `ApikEy` | `api_key`, `apiKey`, `ApiKey` |
+| `URLs` | `url_s`, `urlS`, `UrlS` | `urls`, `urls`, `Urls` |
+| `userIDs` | `user_id_s`, `userIdS`, `UserIdS` | `user_ids`, `userIds`, `UserIds` |
+
+Only names with a run of capitals before a lowercase letter change. `userID`, `ID` and `V2` don't.
 
 **Fix**
 
-If generation reports a collision, first rename one of the schema declarations. For example, Python and Rust now generate `http_status` for both `HTTPStatus` and `http_status`. To keep the existing JSON wire key when renaming a field, set its `json` metadata:
+If generation reports a collision, first rename one of the schema declarations. For example, Python and Rust now generate `http_status` for both `HTTPStatus` and `http_status`, and Kotlin generates the property `httpStatus` for both. To keep the existing JSON wire key when renaming a field, set its `json` metadata:
 
 ```ridl
 struct Result
@@ -59,9 +72,11 @@ struct Result
 Regenerate, then rename what your code uses:
 
 - Python: field attributes, method names and argument names, such as `get_https_tatus_v2(httpc_ode=...)` to `get_http_status_v2(http_code=...)`.
-- Rust: struct fields, service trait and client method names, argument names, and `WebrpcError` constants, such as `INVALID_HTTPR_EQUEST` to `INVALID_HTTP_REQUEST`.
-- Kotlin: error enum constants, such as `INVALID_HTTPR_EQUEST` to `INVALID_HTTP_REQUEST`.
-- External generators that use `snakeCase` change the same way.
+- Rust: struct fields, service trait and client method names, argument names, and `WebrpcError` constants, such as `INVALID_HTTPR_EQUEST` to `INVALID_HTTP_REQUEST`. Enum variants, such as `Kind::HttpsTatus` to `Kind::HttpStatus`.
+- Kotlin: properties of data classes and of method `Request` and `Response` classes, such as `httpsTatus` to `httpStatus`. Error enum constants, such as `INVALID_HTTPR_EQUEST` to `INVALID_HTTP_REQUEST`. The API and client class prefix that comes from the schema name, such as `HttpgAtewayExampleClient` to `HttpGatewayExampleClient`.
+- Swift: properties, enum cases, `WebRPCErrorKind` cases and client method names, such as `usdtbAlance` to `usdtBalance`, and the API and client type prefix that comes from the schema name. The Swift target already handled common initialisms such as `HTTP`, `URL`, `API` and `ID`, so only names with other acronyms change.
+- C#: the default namespace, which comes from the schema name, such as `HttpgAteway` to `HttpGateway`. Nothing changes if you pass `-namespace`. Pass `-namespace=HttpgAteway` to keep the old one.
+- External generators that use these four functions change the same way.
 
 For an unchanged schema, JSON keys, RPC paths, REST routes, and error names and codes stay the same.
 

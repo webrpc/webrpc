@@ -1,4 +1,5 @@
-{{- define "swiftLowerCamel" -}}
+{{- /* swiftName sets "v" in .Out to the lower camel case Swift name of .Name. */ -}}
+{{- define "swiftName" -}}
 {{- $name := .Name -}}
 
 {{- /* Normalize common initialisms before camel-casing. */ -}}
@@ -28,5 +29,24 @@
     {{- $name = replace (get $replacement "from") (get $replacement "to") $name -}}
 {{- end -}}
 
-{{- camelCase $name -}}
+{{- set .Out "v" (camelCase $name) -}}
+{{- end -}}
+
+{{- define "swiftLowerCamel" -}}
+{{- $out := dict -}}
+{{- template "swiftName" dict "Name" .Name "Out" $out -}}
+{{- get $out "v" -}}
+{{- end -}}
+
+{{- /* swiftUnique fails when two schema names generate one Swift name. .Seen
+       maps the Swift names seen so far to the schema names behind them, and
+       .What names this one in the error. */ -}}
+{{- define "swiftUnique" -}}
+{{- $out := dict -}}
+{{- template "swiftName" dict "Name" .Name "Out" $out -}}
+{{- $name := get $out "v" -}}
+{{- if exists .Seen $name -}}
+    {{- fail (printf "swift generator error: %s and %s both generate the Swift name %s" (get .Seen $name) .What $name) -}}
+{{- end -}}
+{{- set .Seen $name .What -}}
 {{- end -}}

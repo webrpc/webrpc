@@ -11,33 +11,7 @@
 {{end}}{{if isEnumType $type}}
 {{- $enumCaseNames := dict -}}
 {{- range $_, $field := $type.Fields -}}
-    {{- $candidate := $field.Name -}}
-    {{- $replacements := list
-        (dict "from" "HTTPS" "to" "Https")
-        (dict "from" "HTTP" "to" "Http")
-        (dict "from" "OAuth" "to" "Oauth")
-        (dict "from" "OIDC" "to" "Oidc")
-        (dict "from" "PKCE" "to" "Pkce")
-        (dict "from" "UUID" "to" "Uuid")
-        (dict "from" "JSON" "to" "Json")
-        (dict "from" "HTML" "to" "Html")
-        (dict "from" "XML" "to" "Xml")
-        (dict "from" "JWT" "to" "Jwt")
-        (dict "from" "URL" "to" "Url")
-        (dict "from" "URI" "to" "Uri")
-        (dict "from" "RPC" "to" "Rpc")
-        (dict "from" "API" "to" "Api")
-        (dict "from" "OTP" "to" "Otp")
-        (dict "from" "EOA" "to" "Eoa")
-        (dict "from" "ABI" "to" "Abi")
-        (dict "from" "SQL" "to" "Sql")
-        (dict "from" "ID" "to" "Id")
-    -}}
-    {{- range $replacement := $replacements -}}
-        {{- $candidate = replace (get $replacement "from") (get $replacement "to") $candidate -}}
-    {{- end -}}
-    {{- $candidate = camelCase $candidate -}}
-    {{- set $enumCaseNames $candidate true -}}
+    {{- template "swiftUnique" dict "Name" $field.Name "Seen" $enumCaseNames "What" (printf "enum member %s.%s" $type.Name $field.Name) -}}
 {{- end -}}
 {{- $unknownCaseState := dict "name" "" "selected" false -}}
 {{- range $_, $candidate := (list "unknown" "unknownValue" "unrecognized" "unrecognizedValue" "unknownWireValue" "unrecognizedWireValue") -}}
@@ -112,6 +86,7 @@
 {{$access}} typealias {{$type.Name}} = {{template "type" dict "Type" $type.Type "TypeMap" $typeMap "WebrpcTarget" $.WebrpcTarget}}
 {{else if isStructType $type}}
 {{$access}} struct {{$type.Name}}: Codable, Sendable {
+    {{- $properties := dict }}
     {{- range $_, $field := $type.Fields}}
     {{- $isExportable := true -}}
     {{- range $meta := $field.Meta -}}
@@ -122,6 +97,7 @@
         {{- end -}}
     {{- end -}}
     {{- if $isExportable }}
+    {{- template "swiftUnique" dict "Name" $field.Name "Seen" $properties "What" (printf "field %s.%s" $type.Name $field.Name) }}
     {{$access}} let {{template "fieldName" dict "Field" $field}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap "WebrpcTarget" $.WebrpcTarget}}{{if $field.Optional}}?{{end}}
     {{- end -}}
     {{- end}}

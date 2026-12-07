@@ -10,3 +10,14 @@
 {{- end -}}
 
 {{- end -}}
+
+{{- /* checkProperty fails when two fields generate one Kotlin property.
+       .Seen maps the properties seen so far to the fields behind them, and
+       .What names this field in the error. */ -}}
+{{- define "checkProperty" -}}
+{{- $property := camelCase .Field.Name -}}
+{{- if exists .Seen $property -}}
+    {{- fail (printf "kotlin generator error: %s and %s both generate the property %s" (get .Seen $property) .What $property) -}}
+{{- end -}}
+{{- set .Seen $property .What -}}
+{{- end -}}

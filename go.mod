@@ -6,7 +6,6 @@ go 1.26.0
 require (
 	github.com/Masterminds/sprig/v3 v3.3.0
 	github.com/davecgh/go-spew v1.1.1
-	github.com/golang-cz/textcase v1.2.1
 	github.com/google/go-cmp v0.7.0
 	github.com/posener/gitfs v1.2.2
 	github.com/shurcooL/httpfs v0.0.0-20230704072500-f1e31cf0ba5c
