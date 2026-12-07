@@ -25,8 +25,10 @@ from http import HTTPStatus as _HTTPStatus
 from typing import Any, Protocol, Self, cast
 from types import MappingProxyType as _MappingProxyType
 from urllib.parse import quote as _quote
+from urllib.parse import parse_qs as _parse_qs
 from urllib.parse import unquote as _unquote
 from urllib.parse import unquote_to_bytes as _unquote_to_bytes
+from urllib.parse import urlencode as _urlencode
 from urllib.parse import urlsplit as _urlsplit
 
 WEBRPC_HEADER = "Webrpc"
@@ -306,7 +308,8 @@ def _json_loads(raw: bytes | str) -> Any:
 
 
 def _json_dumps(value: Any) -> bytes:
-    return _json.dumps(value, allow_nan=False).encode("utf-8")
+    """Compact JSON, as Go and the other webrpc targets write it."""
+    return _json.dumps(value, allow_nan=False, separators=(",", ":")).encode("utf-8")
 
 
 def _get(data: Mapping[str, Any], key: str) -> Any:
@@ -480,6 +483,21 @@ class HTTPResponse:
     body: bytes = b""
 
 
+@dataclass(frozen=True, slots=True)
+class _Param:
+    """A method argument bound to a REST path param, or to a query param on GET and DELETE."""
+
+    name: str
+    """The name in the path template and the query."""
+    kind: str | type[StrEnum]
+    """The scalar type of its values, an enum class, or "bytes" for a []uint8."""
+    key: str = ""
+    """The key in the request JSON object, when it is not the name."""
+    in_path: bool = False
+    repeated: bool = False
+    optional: bool = False
+
+
 # Sends a request and returns the response, whatever its status. It raises
 # only when there is no usable response (connection refused, timeout, ...).
 type Transport = Callable[[HTTPRequest], HTTPResponse]
@@ -531,7 +549,7 @@ class _ExampleServiceCodec:
         return [ItemSummary.from_dict(_object(_e0)) for _e0 in _list(_out.get("items"))]
 
     @staticmethod
-    def get_items_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+    def get_items_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
         return ()
 
     @staticmethod
@@ -551,7 +569,7 @@ class _ExampleServiceCodec:
         return None if _out.get("item") is None else Item.from_dict(_object(_out["item"]))
 
     @staticmethod
-    def get_item_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+    def get_item_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
         return (
             _str(_get(_data, "itemId")),
         )
@@ -568,7 +586,7 @@ class _ExampleServiceCodec:
         return HTTPRequest("POST", _base + _quote("/v1/ExampleService/CreateItem", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
-    def create_item_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+    def create_item_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
         return (
             None if _data.get("item") is None else CreateItemRequest.from_dict(_object(_data["item"])),
         )
@@ -581,7 +599,7 @@ class _ExampleServiceCodec:
         return HTTPRequest("POST", _base + _quote("/v1/ExampleService/PutOne", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
-    def put_one_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+    def put_one_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
         return (
             _str(_get(_data, "itemId")),
         )
@@ -594,7 +612,7 @@ class _ExampleServiceCodec:
         return HTTPRequest("POST", _base + _quote("/v1/ExampleService/TakeOne", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
-    def take_one_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+    def take_one_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
         return (
             _str(_get(_data, "itemId")),
         )
@@ -607,7 +625,7 @@ class _ExampleServiceCodec:
         return HTTPRequest("POST", _base + _quote("/v1/ExampleService/DeleteItem", safe=_PATH_SAFE), _headers, _json_dumps(_body))
 
     @staticmethod
-    def delete_item_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+    def delete_item_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
         return (
             _str(_get(_data, "itemId")),
         )
@@ -624,7 +642,7 @@ class _ExampleServiceCodec:
         return _decode_map(_out.get("counts"), lambda _k0: _enum(ItemTier, _k0), lambda _v0: _int(_v0, "uint32"))
 
     @staticmethod
-    def count_by_tier_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+    def count_by_tier_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
         return ()
 
     @staticmethod
@@ -647,7 +665,7 @@ class _ExampleAdminCodec:
         return _bool(_get(_out, "ok"))
 
     @staticmethod
-    def ping_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+    def ping_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
         return ()
 
     @staticmethod
@@ -749,6 +767,52 @@ def _error_from_json(body: Mapping[str, Any]) -> WebrpcError:
     return err
 
 
+def _param_text(param: _Param, value: Any) -> list[str]:
+    """The texts of a param's wire JSON value: none for None, one per list item,
+    one integer per byte of a []uint8."""
+    if value is None:
+        return []
+    if param.kind == "bytes":
+        return [str(byte) for byte in _bytes(value)]
+    items: list[Any] = value if param.repeated else [value]
+    return [("true" if item else "false") if isinstance(item, bool) else item if isinstance(item, str) else repr(item) for item in items]
+
+
+def _rest_request(
+    base: str,
+    headers: Mapping[str, str],
+    verb: str,
+    path: tuple[str, ...],
+    params: tuple[_Param, ...],
+    body: Mapping[str, Any],
+    hidden: Mapping[str, Any] | None = None,
+) -> HTTPRequest:
+    """The request of a REST route: the path params from the request object, then
+    on GET and DELETE the other params as the query, else the object as JSON.
+    hidden holds the arguments with json = -, which go only in the path or query."""
+    texts = {
+        param.name: _param_text(param, (hidden or {}).get(param.name) if param.key == "-" else body.get(param.key or param.name)) for param in params
+    }
+    segments: list[str] = []
+    for segment in path:
+        if not segment.startswith("{"):
+            segments.append(_quote(segment, safe=_PATH_SAFE))
+            continue
+        name = segment[1:-1]
+        text = (texts.get(name) or [""])[0]
+        if text in ("", ".", ".."):
+            raise WebrpcBadRequest(f"invalid path param '{name}': {_json.dumps(text, ensure_ascii=False)}")
+        segments.append(_quote(text, safe=""))
+    url = base + "/" + "/".join(segments)
+    if verb not in ("GET", "DELETE"):
+        return HTTPRequest(verb, url, headers, _json_dumps(body))
+    pairs = [(param.name, text) for param in params if not param.in_path for text in texts[param.name]]
+    if pairs:
+        url += "?" + _urlencode(pairs)
+    # No body: no Content-Type.
+    return HTTPRequest(verb, url, {name: value for name, value in headers.items() if name.lower() != "content-type"})
+
+
 def _check(response: HTTPResponse) -> None:
     """Raises the error of a response that is not a 2xx."""
     if 200 <= response.status <= 299:
@@ -766,10 +830,13 @@ def _check(response: HTTPResponse) -> None:
     raise _error_from_json(error)
 
 
-def _result[T](response: HTTPResponse, decode: Callable[[Any], T]) -> T:
-    """The decoded result of a response, or the error it carries."""
+def _result[T](response: HTTPResponse, decode: Callable[[Any], T], empty: Callable[[], T] | None = None) -> T:
+    """The decoded result of a response, or the error it carries. A response
+    without a body is empty() for a method whose one output is an empty struct."""
     _check(response)
     if not response.body:
+        if empty is not None:
+            return empty()
         raise WebrpcBadResponse(f"empty response body (status {response.status})")
     try:
         return decode(_json_loads(response.body))
@@ -839,8 +906,9 @@ class _Method:
     name: str
     """The service attribute to call."""
     schema_name: str
-    args: Callable[[Mapping[str, Any]], tuple[Any, ...]]
-    """Request JSON object to the arguments after ctx."""
+    args: Callable[[Mapping[str, Any], Mapping[str, Any]], tuple[Any, ...]]
+    """Request JSON object, and the REST params of the arguments with json = -
+    (not in the object), to the arguments after ctx."""
     output: Callable[[Any], Any] | None
     """Return value to response JSON; None for a method without outputs."""
     annotations: Mapping[str, str]
@@ -851,9 +919,17 @@ class _Method:
 class _Route:
     verb: str
     path: tuple[str, ...]
-    """The decoded path segments."""
+    """The path segments: decoded literals, and "{name}" for a path param."""
     method: _Method
     rpc: bool = False
+    """A method's default webrpc path, not a REST route."""
+    params: tuple[_Param, ...] = ()
+    """The arguments bound to path params, and to query params on GET and DELETE."""
+    success: tuple[int, ...] = (200,)
+    body_fields: bool = False
+    """Arguments travel in the JSON body: a non-empty body must be JSON."""
+    bodyless: bool = False
+    """An empty response on a route that declares 204 or 205: never a body."""
 
 
 def _request_path(url: str) -> str:
@@ -871,6 +947,66 @@ def _path_segments(url: str) -> tuple[str, ...] | None:
         return tuple(_unquote(segment, errors="strict") for segment in _request_path(url).split("/")[1:])
     except UnicodeDecodeError:
         return None
+
+
+def _match(pattern: tuple[str, ...], segments: tuple[str, ...] | None) -> bool:
+    """Whether path segments match a route path: a literal equal, a "{name}" not empty."""
+    return (
+        segments is not None
+        and len(pattern) == len(segments)
+        and all(got != "" if want.startswith("{") else got == want for want, got in zip(pattern, segments, strict=True))
+    )
+
+
+_BAD_ESCAPE = _re.compile(r"%(?![0-9A-Fa-f]{2})")
+
+
+def _parse_query(url: str) -> dict[str, list[str]]:
+    """A URL's query as Go's URL.Query reads it: a pair with ";" or a malformed escape is dropped."""
+    query = url.partition("?")[2]
+    pairs = [pair for pair in query.split("&") if ";" not in pair and not _BAD_ESCAPE.search(pair)]
+    return _parse_qs("&".join(pairs), keep_blank_values=True)
+
+
+_TRUE = ("1", "t", "T", "TRUE", "true", "True")
+_FALSE = ("0", "f", "F", "FALSE", "false", "False")
+
+
+def _param_scalar(where: str, param: _Param, kind: str | type[StrEnum], text: str) -> Any:
+    """One path or query value as the JSON value of its type, checked as Go's strconv does."""
+    try:
+        if kind == "string":
+            return text
+        if kind == "bool":
+            if text in _TRUE or text in _FALSE:
+                return text in _TRUE
+        elif isinstance(kind, str) and kind in _INT_RANGES:
+            digits = text[1:] if text[:1] in ("+", "-") and _INT_RANGES[kind][0] < 0 else text
+            if digits.isascii() and digits.isdecimal():
+                return _int(int(text), kind)
+        elif kind in ("float32", "float64"):
+            if text.isascii() and text == text.strip():
+                return _float(float(text), 32 if kind == "float32" else 64)
+        elif kind == "timestamp":
+            _time(text)
+            return text
+        elif not isinstance(kind, str):
+            _enum(kind, text)
+            return text
+    except (ValueError, TypeError):
+        pass
+    name = kind if isinstance(kind, str) else kind.__name__
+    raise WebrpcBadRequest(f"invalid {where} param '{param.name}': {_json.dumps(text, ensure_ascii=False)} is not a valid {name}")
+
+
+def _param_value(where: str, param: _Param, texts: list[str]) -> Any:
+    """The JSON value, in the form the argument codec reads, of a param's texts:
+    the first for a scalar, all for a list. A []uint8 is the base64 of its bytes."""
+    if param.kind == "bytes":
+        return _bytes_json(bytes(_param_scalar(where, param, "uint8", text) for text in texts))
+    if param.repeated:
+        return [_param_scalar(where, param, param.kind, text) for text in texts]
+    return _param_scalar(where, param, param.kind, texts[0])
 
 
 def _context(request: HTTPRequest) -> RequestContext:
@@ -909,7 +1045,7 @@ class _Server:
     def matches(self, request: HTTPRequest) -> bool:
         """Whether a route of this service owns the request's path, whatever the verb."""
         segments = _path_segments(request.url)
-        return any(path == segments for path, _ in self._allow)
+        return any(_match(path, segments) for path, _ in self._allow)
 
     def preflight(self, request: HTTPRequest) -> HTTPResponse | None:
         """The error response for a request that fails before its body is read
@@ -917,7 +1053,7 @@ class _Server:
         None. An adapter calls it before reading the body; handle checks again."""
         ctx = _context(request)
         try:
-            self._check_head(ctx)
+            self._check_head(ctx, None)
         except Exception as err:
             return self._failure(ctx, err)
         return None
@@ -926,35 +1062,21 @@ class _Server:
         """Serves one request. It never raises an Exception: a failure is an error response."""
         ctx = _context(request)
         try:
-            route = self._check_head(ctx)
+            route = self._check_head(ctx, request.body)
             if len(request.body) > self.max_body_size:
                 raise WebrpcBadRequest("request body too large")
             if self._on_request is not None:
                 _not_awaitable(self._on_request(ctx), "on_request")
-            try:
-                data = _json_loads(request.body) if request.body else None
-            except (ValueError, RecursionError) as err:
-                raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
-            if data is None:
-                data = {}
-            if not isinstance(data, dict):
-                raise WebrpcBadRequest("failed to unmarshal request data: expected a JSON object")
-            try:
-                args = route.method.args(cast(dict[str, Any], data))
-            except (ValueError, TypeError, KeyError, AttributeError) as err:
-                raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+            args = self._arguments(route, request)
             result = getattr(self._service, route.method.name)(ctx, *args)
             _not_awaitable(result, f"{ctx.service}.{ctx.method}")
-            try:
-                body = _json_dumps({} if route.method.output is None else route.method.output(result))
-            except Exception as err:
-                raise WebrpcBadResponse("failed to marshal json response") from err
-            return self._response(ctx, 200, body)
+            return self._success(ctx, route, result)
         except Exception as err:
             return self._failure(ctx, err)
 
-    def _check_head(self, ctx: RequestContext) -> _Route:
-        """The route of a request whose method, path and headers are valid."""
+    def _check_head(self, ctx: RequestContext, body: bytes | None) -> _Route:
+        """The route of a request whose method, path and headers are valid. body
+        is None before it is read: Content-Length then tells whether there is one."""
         route = self._route(ctx)
         length = ctx.headers.get("content-length")
         if length is not None:
@@ -963,9 +1085,12 @@ class _Server:
             digits = length.lstrip("0")
             if len(digits) > len(str(self.max_body_size)) or int(digits or "0") > self.max_body_size:
                 raise WebrpcBadRequest("request body too large")
-        content_type = ctx.headers.get("content-type", "")
-        if content_type.split(";")[0].strip().lower() != "application/json":
-            raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
+        payload = bool(body) if body is not None else length is None or length.strip("0") != ""
+        # An RPC path always needs JSON; a REST route only for a body of its body fields.
+        if route.rpc or (route.body_fields and payload):
+            content_type = ctx.headers.get("content-type", "")
+            if content_type.split(";")[0].strip().lower() != "application/json":
+                raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
         return route
 
     def _route(self, ctx: RequestContext) -> _Route:
@@ -973,19 +1098,57 @@ class _Server:
         segments = _path_segments(request.url)
         verb = "GET" if request.method == "HEAD" else request.method
         for route in self._routes:
-            if route.verb == verb and route.path == segments:
+            if route.verb == verb and _match(route.path, segments):
                 ctx.service = self._service_name
                 ctx.method = route.method.schema_name
                 ctx.annotations = route.method.annotations
                 return route
         for path, allow in self._allow:
-            if path == segments:
+            if _match(path, segments):
                 ctx.response_headers["Allow"] = allow
                 rpc = any(route.rpc and route.path == segments for route in self._routes)
                 only = "only POST is allowed" if rpc else f"allowed: {allow}"
                 # HEAD is answered as GET, with the same Content-Length.
                 raise WebrpcBadMethod(f"unsupported HTTP method {verb} ({only})")
         raise WebrpcBadRoute(f"no webrpc method defined for path {_request_path(request.url)}")
+
+    def _arguments(self, route: _Route, request: HTTPRequest) -> tuple[Any, ...]:
+        """The method's arguments: the JSON body, with the path and query params over it."""
+        data: Any = None
+        if route.rpc or route.verb not in ("GET", "DELETE"):  # GET and DELETE ignore the body
+            body = request.body if route.rpc else request.body.strip()
+            try:
+                data = _json_loads(body) if body else None
+            except (ValueError, RecursionError) as err:
+                raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+        if data is None:
+            data = {}
+        if not isinstance(data, dict):
+            raise WebrpcBadRequest("failed to unmarshal request data: expected a JSON object")
+        fields = cast(dict[str, Any], data)
+        hidden: dict[str, Any] = {}
+        if route.params:
+            _bind_params(route, request.url, fields, hidden)
+        try:
+            return route.method.args(fields, hidden)
+        except (ValueError, TypeError, KeyError, AttributeError) as err:
+            raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+
+    def _success(self, ctx: RequestContext, route: _Route, result: Any) -> HTTPResponse:
+        if route.rpc:
+            status = 200
+        elif len(route.success) == 1:
+            status = route.success[0]
+        else:  # the method picks one of the declared codes with ctx.status
+            status = ctx.status if ctx.status in route.success else 200
+        if route.bodyless or ctx.request.method == "HEAD":
+            # HEAD runs the method but does not encode its result.
+            return self._response(ctx, status, None, json=not route.bodyless)
+        try:
+            body = _json_dumps({} if route.method.output is None else route.method.output(result))
+        except Exception as err:
+            raise WebrpcBadResponse("failed to marshal json response") from err
+        return self._response(ctx, status, body)
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
         if isinstance(raised, WebrpcError):
@@ -1004,13 +1167,42 @@ class _Server:
                 _logger.exception("webrpc: on_error raised an exception")
         return self._response(ctx, err.status, _json_dumps(err.to_dict()))
 
-    def _response(self, ctx: RequestContext, status: int, body: bytes) -> HTTPResponse:
-        headers = {WEBRPC_HEADER: WEBRPC_HEADER_VALUE, "Content-Type": "application/json", "Content-Length": str(len(body))}
+    def _response(self, ctx: RequestContext, status: int, body: bytes | None, *, json: bool = True) -> HTTPResponse:
+        """A response with the core's headers, then ctx.response_headers. As Go's
+        net/http: Content-Length is absent on HEAD without a body and on 204,
+        and 0 on any other response without a body. HEAD never has a body."""
+        head = ctx.request.method == "HEAD"
+        headers = {WEBRPC_HEADER: WEBRPC_HEADER_VALUE}
+        if json:
+            headers["Content-Type"] = "application/json"
+        if body is not None:
+            headers["Content-Length"] = str(len(body))
+        elif status != 204 and not head:
+            headers["Content-Length"] = "0"
         names = {name.lower() for name in headers}
         for name, value in ctx.response_headers.items():
             if name.lower() not in names:
                 headers[name] = value
-        return HTTPResponse(status, headers, b"" if ctx.request.method == "HEAD" else body)
+        return HTTPResponse(status, headers, b"" if body is None or head else body)
+
+
+def _bind_params(route: _Route, url: str, data: dict[str, Any], hidden: dict[str, Any]) -> None:
+    """Writes a REST route's path and query params into the request object,
+    under each argument's JSON key, or into hidden by name for an argument
+    with json = -. A path param overwrites the body's value."""
+    segments = _path_segments(url) or ()
+    captures = {want[1:-1]: got for want, got in zip(route.path, segments, strict=False) if want.startswith("{")}
+    query = _parse_query(url) if route.verb in ("GET", "DELETE") else {}
+    for param in route.params:
+        target, key = (hidden, param.name) if param.key == "-" else (data, param.key or param.name)
+        if param.in_path:
+            target[key] = _param_value("path", param, [captures[param.name]])
+        elif values := query.get(param.name):
+            target[key] = _param_value("query", param, values)
+        elif param.repeated and not param.optional:
+            target[key] = _param_value("query", param, [])
+        elif not param.optional:
+            raise WebrpcBadRequest(f"missing query param '{param.name}'")
 
 
 def _status_line(status: int) -> str:

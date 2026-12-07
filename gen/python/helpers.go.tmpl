@@ -23,7 +23,8 @@ def _json_loads(raw: bytes | str) -> Any:
 
 
 def _json_dumps(value: Any) -> bytes:
-    return _json.dumps(value, allow_nan=False).encode("utf-8")
+    """Compact JSON, as Go and the other webrpc targets write it."""
+    return _json.dumps(value, allow_nan=False, separators=(",", ":")).encode("utf-8")
 
 
 def _get(data: Mapping[str, Any], key: str) -> Any:

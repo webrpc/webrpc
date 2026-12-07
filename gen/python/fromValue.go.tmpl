@@ -51,3 +51,43 @@ None if {{.Data}}.get({{template "pyStr" .Key}}) is None else {{template "fromVa
 {{template "fromValue" dict "Type" .Type "Ctx" .Ctx "Var" (printf "_get(%s, %q)" .Data .Key)}}
 {{- end -}}
 {{- end -}}
+
+{{- define "zeroValue" -}}
+{{- /* Go's zero value of .Type, for an argument with json = -, which is on the
+       wire nowhere: None for a struct (a nil pointer in Go), any or null; the
+       member with the value 0 of an enum, else its first. */ -}}
+{{- $ctx := .Ctx -}}
+{{- $tn := printf "%v" .Type -}}
+{{- if hasKey $ctx.Resolved $tn -}}{{- $tn = get $ctx.Resolved $tn -}}{{- end -}}
+{{- if isMapType $tn -}}
+{}
+{{- else if isListType $tn -}}
+{{- if hasKey $ctx.ByteNames (printf "%v" (listElemType $tn)) -}}b""{{- else -}}[]{{- end -}}
+{{- else if eq $tn "timestamp" -}}
+datetime(1, 1, 1, tzinfo=UTC)
+{{- else if in $tn "uint" "uint8" "uint16" "uint32" "uint64" "int" "int8" "int16" "int32" "int64" "byte" "bigint" -}}
+0
+{{- else if in $tn "float32" "float64" -}}
+0.0
+{{- else if eq $tn "bool" -}}
+False
+{{- else if eq $tn "string" -}}
+""
+{{- else if hasKey $ctx.Enums $tn -}}
+{{- $index := 0 -}}
+{{- range $i, $f := (get $ctx.Enums $tn).Fields}}{{if eq $f.Value "0"}}{{$index = $i}}{{end}}{{end -}}
+list({{$tn}})[{{$index}}]
+{{- else -}}
+None
+{{- end -}}
+{{- end -}}
+
+{{- define "hiddenArg" -}}
+{{- /* A server argument with json = -: the value of its REST param in .Data, if
+       the route bound one, else its zero value. */ -}}
+{{- if .Optional -}}
+None if {{.Data}}.get({{template "pyStr" .Name}}) is None else {{template "fromValue" dict "Type" .Type "Ctx" .Ctx "Var" (printf "%s[%q]" .Data .Name)}}
+{{- else -}}
+{{template "fromValue" dict "Type" .Type "Ctx" .Ctx "Var" (printf "%s[%q]" .Data .Name)}} if {{template "pyStr" .Name}} in {{.Data}} else {{template "zeroValue" dict "Type" .Type "Ctx" .Ctx}}
+{{- end -}}
+{{- end -}}

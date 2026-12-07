@@ -204,10 +204,43 @@ A request is answered with:
 | the result doesn't encode | `500 WebrpcBadResponse`, logged |
 | success | `200` with the outputs, `{}` for none |
 
-Every response has `Content-Length`. A `HEAD` request is answered like a
-`GET` (so `405` on an RPC path), with the error body's `Content-Length`
-and no body. Headers have one value per name: set repeated
+Every RPC response has `Content-Length`. A `HEAD` request is answered
+like a `GET` (so `405` on an RPC path), with the error body's
+`Content-Length` and no body. Headers have one value per name: set repeated
 response headers, such as two `Set-Cookie`, in middleware.
+
+### REST routes
+
+A method with routes (`+ GET /items/{id}`) is served on them, as the Go
+server does, and no longer on its RPC path; a method without routes keeps
+`POST <basepath><Service>/<Method>`. The client calls a method's first
+route.
+
+- Arguments: a `{name}` path param binds the argument (or field of a
+  succinct request) of that name; on `GET` and `DELETE` the other
+  arguments are query params (`?tags=a&tags=b` for a list, one integer per
+  byte for a `[]byte`), and the request has no body. Other verbs send the
+  other arguments as the JSON body; a path param overwrites the body's value.
+  A param that doesn't parse as its type, or a missing required query param,
+  is `400 WebrpcBadRequest`, such as `invalid path param 'id': "abc" is
+  not a valid uint64`.
+- An argument with `json = -` is never in the JSON body, on RPC paths
+  either: it travels only as a path or query param, as with Go. Unbound, the
+  server passes its Go zero value (`""`, `0`, `[]`, `None` for a
+  struct, the member with the value `0` of an enum, else its first). An
+  output with `json = -` is never sent, and the client returns its zero
+  value.
+- `Content-Type: application/json` is required only for a non-empty body on
+  a route with body fields. An empty or `null` body is `{}`.
+- A path with routes for other verbs answers `405` with their `Allow`
+  (`HEAD` with `GET`); an unknown path `404`.
+- Success is the route's code (`+ success 201`). With several codes, the
+  method sets one of them on `ctx.status`; unset or undeclared is `200`.
+  A method with no outputs, or one empty struct, on a route that declares
+  `204` or `205` never has a body or `Content-Type`, whatever the code.
+  Its client returns `None` or the empty struct.
+- `HEAD` runs the `GET` method and answers its status and `Content-Type`
+  with no body and no `Content-Length`.
 
 ### WSGI
 
@@ -266,10 +299,6 @@ server answers `400 WebrpcBadRequest` and the client raises
 
 - Streaming methods and the `file` core type are not supported: the
   generator fails when the schema uses them.
-- REST routes (`+ GET /path`) are not supported yet. With `-client` or
-  `-server` the generator fails on a routed method, since the generated code
-  would only call and serve `POST <basepath><Service>/<Method>`, which a
-  routed method doesn't answer on. Generating the types only still works.
 - No async client or service, and no ASGI app yet.
 - Timestamps keep microsecond precision: the nanoseconds of a Go timestamp are
   truncated on decode.
@@ -287,10 +316,12 @@ server answers `400 WebrpcBadRequest` and the client raises
 `tests/interop-python` runs the generated code against the Go reference
 implementation (`webrpc-test`): a generated Python client against the Go
 server, and the Go client against a generated Python server under
-`wsgiref`. The interop schema is `tests/schema/test.ridl` without its
-`file` methods and REST service. A Python client also runs against the Go
-wire peer (`tests/interop-rust/go/wire`), which echoes every type.
-`test_wire.py` covers the decoding rules above, `test_core.py` the client
-and server behaviour, and `test.sh` runs them with ruff, mypy and pyright
+`wsgiref`, for the RPC and the REST suites (`webrpc-test -rest`). The
+interop schema is `tests/schema/test.ridl` without its `file` methods. A
+Python client also runs against the Go wire peer
+(`tests/interop-rust/go/wire`), which echoes every type. `test_wire.py`
+covers the decoding rules above, `test_core.py` the client and server
+behaviour, `test_rest.py` the REST routes (with the Rust interop's REST
+schemas), and `test.sh` runs them with ruff, mypy and pyright
 (`requirements-dev.txt`) over the generated modules, typing fixtures and
 `_examples/python-basics`.

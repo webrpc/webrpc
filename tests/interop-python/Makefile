@@ -12,10 +12,10 @@ all:
 build:
 	make -C ../../ build
 
-# test.ridl is the TestApi schema without the file methods and the REST
-# service, which the Python generator doesn't support.
+# test.ridl is the TestApi schema without the file methods, which the Python
+# generator doesn't support.
 TEST_SCHEMA = ../schema/test.ridl
-FILTER_TEST_SCHEMA = awk 'BEGIN { print "\# Code generated from $(TEST_SCHEMA) without its file methods and REST service. DO NOT EDIT.\n" } /^service TestApiRest/ {skip = 1; next} skip && /^[a-z]/ {skip = 0} !skip && !/^  - (UploadFile|UploadFiles|DownloadFile|EchoFile)\(/'
+FILTER_TEST_SCHEMA = awk 'BEGIN { print "\# Code generated from $(TEST_SCHEMA) without its file methods. DO NOT EDIT.\n" } !/^  - (UploadFile|UploadFiles|DownloadFile|EchoFile)\(/'
 
 generate: build
 	webrpc-gen -schema=./example.ridl -target=python -client -server -out=./example.gen.py
@@ -23,6 +23,7 @@ generate: build
 	webrpc-gen -schema=./test.ridl -target=python -client -server -out=./test.gen.py
 	webrpc-gen -schema=./wire.ridl -target=python -client -server -out=./wire.gen.py
 	webrpc-gen -schema=../schema/pathcase.ridl -target=python -client -server -out=./pathcase.gen.py
+	webrpc-gen -schema=./hidden.json -target=golang -pkg=main -server -client -out=./go/hidden/hidden.gen.go
 
 # Create ./.venv with the test dependencies (requirements-dev.txt).
 venv:

@@ -87,6 +87,52 @@ def _error_from_json(body: Mapping[str, Any]) -> WebrpcError:
     return err
 
 
+def _param_text(param: _Param, value: Any) -> list[str]:
+    """The texts of a param's wire JSON value: none for None, one per list item,
+    one integer per byte of a []uint8."""
+    if value is None:
+        return []
+    if param.kind == "bytes":
+        return [str(byte) for byte in _bytes(value)]
+    items: list[Any] = value if param.repeated else [value]
+    return [("true" if item else "false") if isinstance(item, bool) else item if isinstance(item, str) else repr(item) for item in items]
+
+
+def _rest_request(
+    base: str,
+    headers: Mapping[str, str],
+    verb: str,
+    path: tuple[str, ...],
+    params: tuple[_Param, ...],
+    body: Mapping[str, Any],
+    hidden: Mapping[str, Any] | None = None,
+) -> HTTPRequest:
+    """The request of a REST route: the path params from the request object, then
+    on GET and DELETE the other params as the query, else the object as JSON.
+    hidden holds the arguments with json = -, which go only in the path or query."""
+    texts = {
+        param.name: _param_text(param, (hidden or {}).get(param.name) if param.key == "-" else body.get(param.key or param.name)) for param in params
+    }
+    segments: list[str] = []
+    for segment in path:
+        if not segment.startswith("{"):
+            segments.append(_quote(segment, safe=_PATH_SAFE))
+            continue
+        name = segment[1:-1]
+        text = (texts.get(name) or [""])[0]
+        if text in ("", ".", ".."):
+            raise WebrpcBadRequest(f"invalid path param '{name}': {_json.dumps(text, ensure_ascii=False)}")
+        segments.append(_quote(text, safe=""))
+    url = base + "/" + "/".join(segments)
+    if verb not in ("GET", "DELETE"):
+        return HTTPRequest(verb, url, headers, _json_dumps(body))
+    pairs = [(param.name, text) for param in params if not param.in_path for text in texts[param.name]]
+    if pairs:
+        url += "?" + _urlencode(pairs)
+    # No body: no Content-Type.
+    return HTTPRequest(verb, url, {name: value for name, value in headers.items() if name.lower() != "content-type"})
+
+
 def _check(response: HTTPResponse) -> None:
     """Raises the error of a response that is not a 2xx."""
     if 200 <= response.status <= 299:
@@ -104,10 +150,13 @@ def _check(response: HTTPResponse) -> None:
     raise _error_from_json(error)
 
 
-def _result[T](response: HTTPResponse, decode: Callable[[Any], T]) -> T:
-    """The decoded result of a response, or the error it carries."""
+def _result[T](response: HTTPResponse, decode: Callable[[Any], T], empty: Callable[[], T] | None = None) -> T:
+    """The decoded result of a response, or the error it carries. A response
+    without a body is empty() for a method whose one output is an empty struct."""
     _check(response)
     if not response.body:
+        if empty is not None:
+            return empty()
         raise WebrpcBadResponse(f"empty response body (status {response.status})")
     try:
         return decode(_json_loads(response.body))
@@ -139,7 +188,8 @@ class {{$service.Name}}Client:
 {{- end}}
         _request = _{{$service.Name}}Codec.{{$m.Py}}_request(self._base, self._headers{{range $_, $in := $m.In}}, {{$in.Py}}{{end}})
 {{- if $m.Out}}
-        return _result(_send(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result)
+        return _result(_send(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result
+{{- if and (MethodHasEmptyResponse $method) (eq (len $method.Outputs) 1)}}, {{(index $method.Outputs 0).Type.Struct.Name}}{{end}})
 {{- else}}
         _check(_send(self._transport, _request))
 {{- end}}

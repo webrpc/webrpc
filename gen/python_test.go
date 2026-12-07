@@ -104,15 +104,60 @@ func TestPythonReservedByMode(t *testing.T) {
 // pythonRoutedSchema is pythonTestSchema with a REST route on GetItem.
 var pythonRoutedSchema = strings.Replace(pythonTestSchema, "  - GetItem(id: uint64) => (item: Item)\n", "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}\n", 1)
 
-// Until the client and server support REST routes, only they refuse a routed
-// method: the types of the same schema still generate.
-func TestPythonRoutedSchemaTypesOnly(t *testing.T) {
-	out, err := Generate(parseCSharpTestSchema(t, pythonRoutedSchema), "python", &Config{TemplateOptions: map[string]interface{}{}})
+// A routed method is called and served on its REST route, not its RPC path,
+// which the server no longer answers; the unrouted methods keep theirs.
+func TestPythonRoutedSchema(t *testing.T) {
+	out, err := Generate(parseCSharpTestSchema(t, pythonRoutedSchema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.Code, "class Item:") || strings.Contains(out.Code, "ItemsClient") || strings.Contains(out.Code, "ItemsServer") {
-		t.Errorf("expected the types only, got:\n%s", out.Code)
+	for _, want := range []string{
+		`return _rest_request(_base, _headers, "GET", ("rpc", "items", "{id}"), (_Param("id", "uint64", in_path=True),), _body)`,
+		"_Route(\n            \"GET\",\n            (\"rpc\", \"items\", \"{id}\"),",
+		"params=(_Param(\"id\", \"uint64\", in_path=True),),",
+		`(("rpc", "items", "{id}"), "GET, HEAD"),`,
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected %q in:\n%s", want, out.Code)
+		}
+	}
+	if strings.Contains(out.Code, `"/rpc/Items/GetItem"`) || strings.Contains(out.Code, `("rpc", "Items", "GetItem")`) {
+		t.Errorf("a routed method has no RPC path:\n%s", out.Code)
+	}
+}
+
+// An argument or output with json = - is on the wire only as a REST param:
+// the client leaves it out of the body, and the server passes the bound param
+// or Go's zero value, never a "-" key of the body.
+func TestPythonHiddenArgs(t *testing.T) {
+	schema := strings.Replace(pythonTestSchema, "  - GetItem(id: uint64) => (item: Item)\n",
+		"  - GetItem(id: uint64) => (item: Item)\n  - Hide(name: string, secret: string, at: timestamp) => (out: string)\n", 1)
+	s := parseCSharpTestSchema(t, schema)
+	for _, svc := range s.Services {
+		for _, m := range svc.Methods {
+			if m.Name == "Hide" {
+				m.Inputs[1].Meta = append(m.Inputs[1].Meta, map[string]interface{}{"json": "-"})
+				m.Inputs[2].Meta = append(m.Inputs[2].Meta, map[string]interface{}{"json": "-"})
+			}
+		}
+	}
+	out, err := Generate(s, "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"_body: dict[str, Any] = {\n            \"name\": name,\n        }\n",
+		`_str(_params["secret"]) if "secret" in _params else "",`,
+		`_time(_params["at"]) if "at" in _params else datetime(1, 1, 1, tzinfo=UTC),`,
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected %q in:\n%s", want, out.Code)
+		}
+	}
+	for _, unwanted := range []string{`"-": `, `_get(_data, "-")`, `_data.get("-")`} {
+		if strings.Contains(out.Code, unwanted) {
+			t.Errorf("unexpected %q in:\n%s", unwanted, out.Code)
+		}
 	}
 }
 
@@ -150,18 +195,6 @@ func TestPythonErrors(t *testing.T) {
 			name:   "file field",
 			schema: pythonTestSchema + "\nstruct Blob\n  - data: file\n",
 			err:    "python generator error: the file type is not supported (Blob.data)",
-		},
-		{
-			name:   "routed method with -client",
-			schema: pythonRoutedSchema,
-			opts:   map[string]interface{}{"client": ""},
-			err:    "python generator error: REST routes are not supported by -client yet (Items.GetItem); generate without -client and -server for the types only",
-		},
-		{
-			name:   "routed method with -server",
-			schema: pythonRoutedSchema,
-			opts:   map[string]interface{}{"server": ""},
-			err:    "python generator error: REST routes are not supported by -server yet (Items.GetItem); generate without -client and -server for the types only",
 		},
 		{
 			name: "unknown option",

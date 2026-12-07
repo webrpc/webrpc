@@ -27,17 +27,26 @@ class _{{$service.Name}}Codec:
 {{- $in := index $m.In 0}}
         _body: Any = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
 {{- else}}
+{{- /* An argument with json = - is not in the body (Go sends it only as a REST param). */}}
         _body: dict[str, Any] = {
-{{- range $_, $in := $m.In}}{{if not $in.A.Optional}}
+{{- range $_, $in := $m.In}}{{if and (not $in.A.Optional) (ne $in.Key "-")}}
             {{template "pyStr" $in.Key}}: {{template "encodeArg" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}},
 {{- end}}{{end}}
         }
-{{- range $_, $in := $m.In}}{{if $in.A.Optional}}
+{{- range $_, $in := $m.In}}{{if and $in.A.Optional (ne $in.Key "-")}}
         if {{$in.Py}} is not None:
             _body[{{template "pyStr" $in.Key}}] = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
 {{- end}}{{end}}
 {{- end}}
+{{- $route := MethodCanonicalRoute $method}}
+{{- if $route}}
+{{- $hidden := list}}
+{{- if not $method.Succinct}}{{range $_, $p := RouteParams $route}}{{range $_, $in := $m.In}}{{if and (eq $in.Key "-") (eq $in.A.Name $p.Name)}}{{$hidden = append $hidden $in}}{{end}}{{end}}{{end}}{{end}}
+        return _rest_request(_base, _headers, {{template "pyStr" $route.Verb}}, {{template "pyPath" (RoutePath $route)}}, {{template "pyParams" dict "Route" $route "Method" $method "M" $m}}, _body
+{{- if $hidden}}, { {{- range $i, $in := $hidden}}{{if $i}}, {{end}}{{template "pyStr" $in.A.Name}}: {{if $in.A.Optional}}None if {{$in.Py}} is None else {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}{{else}}{{template "encodeArg" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}{{end}}{{end}}}{{end}})
+{{- else}}
         return HTTPRequest("POST", _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body))
+{{- end}}
 {{- if $m.Out}}
 
     @staticmethod
@@ -48,11 +57,11 @@ class _{{$service.Name}}Codec:
         _out = _object(_data)
 {{- if eq (len $m.Out) 1}}
 {{- $out := index $m.Out 0}}
-        return {{template "decodeArg" dict "Type" $out.A.Type "Optional" $out.A.Optional "Key" $out.Key "Data" "_out" "Ctx" $ctx}}
+        return {{template "decodeOut" dict "Out" $out "Ctx" $ctx}}
 {{- else}}
         return (
 {{- range $_, $out := $m.Out}}
-            {{template "decodeArg" dict "Type" $out.A.Type "Optional" $out.A.Optional "Key" $out.Key "Data" "_out" "Ctx" $ctx}},
+            {{template "decodeOut" dict "Out" $out "Ctx" $ctx}},
 {{- end}}
         )
 {{- end}}
@@ -62,7 +71,7 @@ class _{{$service.Name}}Codec:
 {{- if $server}}
 
     @staticmethod
-    def {{$m.Py}}_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+    def {{$m.Py}}_args(_data: Mapping[str, Any], _params: Mapping[str, Any]) -> tuple[Any, ...]:
 {{- if not $m.In}}
         return ()
 {{- else if $method.Succinct}}
@@ -71,7 +80,11 @@ class _{{$service.Name}}Codec:
 {{- else}}
         return (
 {{- range $_, $in := $m.In}}
+{{- if eq $in.Key "-"}}
+            {{template "hiddenArg" dict "Type" $in.A.Type "Optional" $in.A.Optional "Name" $in.A.Name "Data" "_params" "Ctx" $ctx}},
+{{- else}}
             {{template "decodeArg" dict "Type" $in.A.Type "Optional" $in.A.Optional "Key" $in.Key "Data" "_data" "Ctx" $ctx}},
+{{- end}}
 {{- end}}
         )
 {{- end}}
@@ -83,7 +96,9 @@ class _{{$service.Name}}Codec:
         return {{template "encodeArg" dict "Type" (index $m.Out 0).A.Type "Ctx" $ctx "Var" "_result"}}
 {{- else if eq (len $m.Out) 1}}
 {{- $out := index $m.Out 0}}
-{{- if $out.A.Optional}}
+{{- if eq $out.Key "-"}}
+        return {}
+{{- else if $out.A.Optional}}
         if _result is None:
             return {}
         return { {{- template "pyStr" $out.Key}}: {{template "toValue" dict "Type" $out.A.Type "Ctx" $ctx "Var" "_result"}}}
@@ -92,11 +107,11 @@ class _{{$service.Name}}Codec:
 {{- end}}
 {{- else}}
         _out: dict[str, Any] = {
-{{- range $i, $out := $m.Out}}{{if not $out.A.Optional}}
+{{- range $i, $out := $m.Out}}{{if and (not $out.A.Optional) (ne $out.Key "-")}}
             {{template "pyStr" $out.Key}}: {{template "encodeArg" dict "Type" $out.A.Type "Ctx" $ctx "Var" (printf "_result[%d]" $i)}},
 {{- end}}{{end}}
         }
-{{- range $i, $out := $m.Out}}{{if $out.A.Optional}}
+{{- range $i, $out := $m.Out}}{{if and $out.A.Optional (ne $out.Key "-")}}
         if _result[{{$i}}] is not None:
             _out[{{template "pyStr" $out.Key}}] = {{template "toValue" dict "Type" $out.A.Type "Ctx" $ctx "Var" (printf "_result[%d]" $i)}}
 {{- end}}{{end}}
@@ -114,5 +129,14 @@ class _{{$service.Name}}Codec:
 {{template "type" dict "Type" .Arg.A.Type "Ctx" .Ctx}}
 {{- else -}}
 {{template "argType" dict "Type" .Arg.A.Type "Optional" .Arg.A.Optional "Ctx" .Ctx}}
+{{- end -}}
+{{- end -}}
+
+{{- define "decodeOut" -}}
+{{- /* A method output of a result object; one with json = - is its zero value. */ -}}
+{{- if eq .Out.Key "-" -}}
+{{if .Out.A.Optional}}None{{else}}{{template "zeroValue" dict "Type" .Out.A.Type "Ctx" .Ctx}}{{end}}
+{{- else -}}
+{{template "decodeArg" dict "Type" .Out.A.Type "Optional" .Out.A.Optional "Key" .Out.Key "Data" "_out" "Ctx" .Ctx}}
 {{- end -}}
 {{- end -}}

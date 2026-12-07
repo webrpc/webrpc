@@ -1,0 +1,221 @@
+{
+  "webrpc": "v1",
+  "name": "hidden",
+  "version": "v0.1.0",
+  "basepath": "/rpc/",
+  "types": [
+    {
+      "kind": "enum",
+      "name": "Mode",
+      "type": "uint32",
+      "fields": [
+        {
+          "name": "ON",
+          "value": "0"
+        },
+        {
+          "name": "OFF",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "Box",
+      "fields": [
+        {
+          "name": "id",
+          "type": "uint64"
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "services": [
+    {
+      "name": "Hidden",
+      "comments": [],
+      "methods": [
+        {
+          "name": "Echo",
+          "annotations": {},
+          "comments": [],
+          "inputs": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false
+            },
+            {
+              "name": "secret",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            },
+            {
+              "name": "token",
+              "type": "string",
+              "optional": true,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            },
+            {
+              "name": "count",
+              "type": "uint32",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            },
+            {
+              "name": "at",
+              "type": "timestamp",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            },
+            {
+              "name": "box",
+              "type": "Box",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            },
+            {
+              "name": "tags",
+              "type": "[]string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            },
+            {
+              "name": "mode",
+              "type": "Mode",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "name": "echo",
+              "type": "string",
+              "optional": false
+            },
+            {
+              "name": "hidden",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Update",
+          "annotations": {},
+          "comments": [],
+          "routes": [
+            {
+              "verb": "POST",
+              "path": "/hidden/{id}"
+            }
+          ],
+          "inputs": [
+            {
+              "name": "id",
+              "type": "uint64",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "item_id"
+                }
+              ]
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false
+            },
+            {
+              "name": "secret",
+              "type": "string",
+              "optional": false,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "name": "echo",
+              "type": "string",
+              "optional": false
+            }
+          ]
+        },
+        {
+          "name": "Find",
+          "annotations": {},
+          "comments": [],
+          "routes": [
+            {
+              "verb": "GET",
+              "path": "/hidden"
+            }
+          ],
+          "inputs": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false
+            },
+            {
+              "name": "secret",
+              "type": "string",
+              "optional": true,
+              "meta": [
+                {
+                  "json": "-"
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "name": "echo",
+              "type": "string",
+              "optional": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
