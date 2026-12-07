@@ -273,4 +273,33 @@ func TestPathCaseCollisionsAndRoutes(t *testing.T) {
 		assert.Equal(t, litFields, camFields)
 		assert.Equal(t, []string{"restFind", "restFindGet", "restFindPost"}, camFields)
 	})
+
+	// A routed method has no default RPC path, so RestRouter must not group an
+	// explicit route that matches its transformed RPC path with unrouted RPC
+	// methods in the Allow table.
+	t.Run("Allow stays per concrete path when route matches routed method RPC path", func(t *testing.T) {
+		input := `{
+			"webrpc": "v1",
+			"name": "test",
+			"version": "v1.0.0",
+			"basepath": "/v1",
+			"pathcase": "camelCase",
+			"services": [{"name": "Users", "methods": [
+				{"name": "GetUser", "inputs": [], "outputs": [], "routes": [{"verb": "GET", "path": "/users/getUser"}]},
+				{"name": "Ping", "inputs": [], "outputs": []}
+			]}]
+		}`
+		s, err := ParseSchemaJSON([]byte(input))
+		require.NoError(t, err)
+
+		router := RestRouter(s.Services[0])
+		allowByPath := map[string]string{}
+		for _, ac := range router.Allow {
+			for _, p := range ac.Paths {
+				allowByPath[p] = ac.Allow
+			}
+		}
+		assert.Equal(t, "GET, HEAD", allowByPath["/v1/users/getUser"])
+		assert.Equal(t, "POST", allowByPath["/v1/users/ping"])
+	})
 }

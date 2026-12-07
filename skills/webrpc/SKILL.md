@@ -239,7 +239,7 @@ default RPC paths: `literal` (default, names as written), `camelCase` or `Pascal
 `pathcase = camelCase`, `Users.GetUser` is served at `/v1/users/getUser`. The value ignores case.
 Only the first letter changes (`GetURL` becomes `getURL`), and REST routes and generated names
 stay as written. Like basepath, it is declared in the root file; an imported file may omit it or
-repeat the same value. Service names must start with an uppercase letter, so use
+repeat the same value. Service names must start with an ASCII A-Z letter, so use
 `pathcase = camelCase` when the URLs must be lowercase.
 
 Imports merge into one flat schema. An import with no referenced member can be
@@ -313,9 +313,11 @@ service Users
 ```
 - `+ VERB /path` goes under the method. Paths are absolute; the full route is `{basepath}{path}`.
 - A method can have several routes. The first is canonical: the generated client calls only it.
-- Any route replaces the default RPC path (`POST {basepath}{Service}/{Method}`).
-  List it as a route to keep it.
-- `pathcase` changes default RPC paths only. Routes are served as written.
+- Any route replaces the default RPC path (`POST {basepath}{Service}/{Method}` under `literal`,
+  or `POST /v1/users/getUser` under `pathcase = camelCase`). List the old path as a route to keep it.
+- `pathcase` changes default RPC paths only. Routes are served exactly as written, so an alias route
+  must spell the old path verbatim (e.g. `+ POST /Users/GetUser` for `literal`, or `+ POST /users/getUser`
+  for `camelCase`).
 - `{id}` binds to a required scalar request field. `GET`/`DELETE` send other fields as query
   params; `POST`/`PUT`/`PATCH`/`QUERY` send them in the JSON body.
 - An empty body is a zero-value request and needs no `Content-Type` — empty means zero

@@ -3,9 +3,11 @@ use std::time::Duration;
 
 use http_body_util::{BodyExt, Full};
 
+#[rustfmt::skip]
 #[path = "../src/pathcase.gen.rs"]
 mod pathcase;
 
+#[rustfmt::skip]
 #[path = "../src/pathcase_rest.gen.rs"]
 mod pathcase_rest;
 
@@ -130,18 +132,32 @@ async fn pathcase_interop_with_go() {
     let go_port = probe.local_addr().unwrap().port();
     drop(probe);
 
-    let mut child = Command::new(&webrpc_test)
-        .args([
-            "-server",
-            "-pathcase",
-            &format!("-port={go_port}"),
-            "-timeout=2m",
-        ])
-        .spawn()
-        .unwrap();
+    struct ChildGuard(std::process::Child);
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let mut child = ChildGuard(
+        Command::new(&webrpc_test)
+            .args([
+                "-server",
+                "-pathcase",
+                &format!("-port={go_port}"),
+                "-timeout=2m",
+            ])
+            .spawn()
+            .unwrap(),
+    );
 
     let go_url = format!("http://127.0.0.1:{go_port}");
     for _ in 0..100 {
+        assert!(
+            child.0.try_wait().unwrap().is_none(),
+            "Go pathcase server exited before accepting connections"
+        );
         if std::net::TcpStream::connect(("127.0.0.1", go_port)).is_ok() {
             break;
         }
@@ -152,7 +168,4 @@ async fn pathcase_interop_with_go() {
     let name = client.get_user(42).await.unwrap();
     assert_eq!(name, "user-42");
     client.ping().await.unwrap();
-
-    let _ = child.kill();
-    let _ = child.wait();
 }

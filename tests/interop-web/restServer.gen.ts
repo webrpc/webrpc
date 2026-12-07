@@ -268,7 +268,7 @@ export const serveTestApiRestRpc = async <Context>(service: TestApiRestServer<Co
       }
     }
   }
-  if (!rpcPath) return null
+  if (!rpcPath || !testApiRestUnroutedMethods.has(method)) return null
 
   if (request.method !== 'POST') {
     return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })

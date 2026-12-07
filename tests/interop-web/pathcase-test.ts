@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import http from 'node:http'
+import net from 'node:net'
 import { Readable } from 'node:stream'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 
@@ -11,7 +12,15 @@ import { servePathCaseRpc, type PathCaseServer } from './pathcaseServer.gen'
 import { PathCase as JsPathCaseClient } from './pathcaseClient.gen.mjs'
 import { servePathCaseRestRpc, type PathCaseRestServer } from './pathcaseRestServer.gen'
 
-const GO_PATHCASE_PORT = 9996
+const freePort = async (): Promise<number> => {
+  const srv = net.createServer()
+  srv.listen(0, '127.0.0.1')
+  await once(srv, 'listening')
+  const { port } = srv.address() as net.AddressInfo
+  srv.close()
+  await once(srv, 'close')
+  return port
+}
 
 const pathCaseService: PathCaseServer<null> = {
   getUser: async (_ctx, req) => ({ name: `user-${req.id}` }),
@@ -58,12 +67,19 @@ const createHttpServer = (handler: (req: Request) => Promise<Response | null>) =
     }
   })
 
-const waitForServer = async (url: string) => {
+const waitForServer = async (url: string, child: ChildProcess) => {
   for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null) {
+      throw new Error(`webrpc-test server exited early with code ${child.exitCode}`)
+    }
     try {
       await fetch(url, { method: 'POST' })
+      if (child.exitCode !== null) {
+        throw new Error(`webrpc-test server exited with code ${child.exitCode}`)
+      }
       return
-    } catch {
+    } catch (err) {
+      if (child.exitCode !== null) throw err
       await new Promise((r) => setTimeout(r, 50))
     }
   }
@@ -79,12 +95,13 @@ const runWebrpcTest = async (args: string[]) => {
 }
 
 const withGoPathCaseServer = async (fn: (url: string) => Promise<void>) => {
-  const goServer: ChildProcess = spawn('webrpc-test', ['-server', '-pathcase', `-port=${GO_PATHCASE_PORT}`, '-timeout=10m'], {
+  const port = await freePort()
+  const goServer: ChildProcess = spawn('webrpc-test', ['-server', '-pathcase', `-port=${port}`, '-timeout=10m'], {
     stdio: ['ignore', 'inherit', 'inherit'],
   })
   try {
-    const url = `http://127.0.0.1:${GO_PATHCASE_PORT}`
-    await waitForServer(url)
+    const url = `http://127.0.0.1:${port}`
+    await waitForServer(url, goServer)
     await fn(url)
   } finally {
     if (goServer.exitCode === null) {
@@ -123,6 +140,15 @@ const testMixedRestInProcess = async () => {
   assert.ok(routedCamel === null || routedCamel.status === 404)
   const routedLiteral = await servePathCaseRestRpc(pathCaseRestService, null, jsonPost('/v1/PathCaseRest/ListUsers', '{}'))
   assert.ok(routedLiteral === null || routedLiteral.status === 404)
+
+  // Unknown method under the transformed prefix returns null (not 405), so a
+  // later handler can serve it; a known unrouted RPC method still gets 405.
+  const unknownGet = await servePathCaseRestRpc(pathCaseRestService, null, new Request('http://127.0.0.1/v1/pathCaseRest/list', { method: 'GET' }))
+  assert.equal(unknownGet, null)
+  const knownGet = await servePathCaseRestRpc(pathCaseRestService, null, new Request('http://127.0.0.1/v1/pathCaseRest/getUser', { method: 'GET' }))
+  assert.ok(knownGet, 'expected 405 for GET on known unrouted RPC method')
+  assert.equal(knownGet.status, 405)
+  assert.equal(knownGet.headers.get('Allow'), 'POST')
 }
 
 const main = async () => {

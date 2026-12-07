@@ -373,7 +373,9 @@ func RestRouter(svc *Service) *RestRouterPlan {
 	allowVerbsByPath := map[string]map[string]bool{}
 	rpcPathSet := map[string]bool{}
 	for _, m := range svc.Methods {
-		rpcPathSet[MethodRPCPath(m)] = true
+		if len(m.Routes) == 0 {
+			rpcPathSet[MethodRPCPath(m)] = true
+		}
 	}
 
 	addRoute := func(r *RestRoute, shape *RouteShape) {
@@ -510,12 +512,6 @@ func RestRouter(svc *Service) *RestRouterPlan {
 		if len(m.Routes) == 0 {
 			if !slices.Contains(rpcPaths, MethodRPCPath(m)) {
 				rpcPaths = append(rpcPaths, MethodRPCPath(m))
-			}
-			continue
-		}
-		for _, route := range m.Routes {
-			if p := RoutePath(route); rpcPathSet[p] && !slices.Contains(rpcPaths, p) {
-				rpcPaths = append(rpcPaths, p)
 			}
 		}
 	}

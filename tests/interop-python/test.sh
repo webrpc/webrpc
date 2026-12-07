@@ -122,8 +122,8 @@ wait_for_port $PY_SERVER_PORT
 "$TMP/webrpc-test" -client -url="http://127.0.0.1:$PY_SERVER_PORT" -skip=files
 echo "GO CLIENT OK"
 
-GO_PATHCASE_PORT=9996
-PY_PATHCASE_PORT=9997
+GO_PATHCASE_PORT=9997
+PY_PATHCASE_PORT=9998
 
 echo "Python client -> Go server (pathcase)"
 "$TMP/webrpc-test" -server -pathcase -port=$GO_PATHCASE_PORT -timeout=10m &

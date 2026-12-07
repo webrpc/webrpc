@@ -48,7 +48,7 @@ export const serve{{$service.Name}}Rpc = async <Context>(service: {{$service.Nam
       }
     }
   }
-  if (!rpcPath) return null
+  if (!rpcPath || !{{firstLetterToLower $service.Name}}UnroutedMethods.has(method)) return null
   {{- else }}
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('{{$basepath}}{{ServiceRPCName $service}}/')) return null
