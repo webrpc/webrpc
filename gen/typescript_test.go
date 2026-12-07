@@ -170,4 +170,25 @@ service Events
 		assert.Contains(t, out.Code, "const webrpcSuccessResponse")
 		assert.Contains(t, out.Code, "const webrpcTaggedStatus")
 	})
+
+	t.Run("zero-output stream uses generated response type and does not shadow Record", func(t *testing.T) {
+		s := parseTypeScriptTestSchema(t, `
+webrpc = v1
+name = record-shadow
+version = v1.0.0
+basepath = /rpc
+
+struct Record
+  - id: string
+
+service Events
+  - Pulse() => stream ()
+`)
+		out, err := Generate(s, "typescript", &Config{
+			TemplateOptions: map[string]interface{}{"server": ""},
+		})
+		require.NoError(t, err)
+		assert.Contains(t, out.Code, "pulse(ctx: Context, req: PulseRequest, stream: WebrpcStreamWriter<PulseResponse>): Promise<void>")
+		assert.NotContains(t, out.Code, "Record<string, never>")
+	})
 }
