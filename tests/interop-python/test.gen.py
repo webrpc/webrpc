@@ -5,9 +5,9 @@
 # webrpc-gen -schema=./test.ridl -target=python -client -server -out=./test.gen.py
 from __future__ import annotations
 
-import json
-import logging
-import math
+import json as _json
+import logging as _logging
+import math as _math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -636,18 +636,18 @@ def _reject_constant(name: str) -> Any:
 
 def _parse_float(text: str) -> float:
     value = float(text)
-    if math.isinf(value):
+    if _math.isinf(value):
         raise ValueError(f"{text} is out of range for a JSON number")
     return value
 
 
 def _json_loads(raw: Any) -> Any:
     # JSON has no NaN or Infinity: refuse the tokens and literals that overflow to inf.
-    return json.loads(raw, parse_constant=_reject_constant, parse_float=_parse_float)
+    return _json.loads(raw, parse_constant=_reject_constant, parse_float=_parse_float)
 
 
 def _json_dumps(value: Any) -> bytes:
-    return json.dumps(value, allow_nan=False).encode("utf-8")
+    return _json.dumps(value, allow_nan=False).encode("utf-8")
 
 
 def _as_list(v: Any) -> list:
@@ -880,7 +880,7 @@ class TestApiClient:
             raise WebrpcBadResponse(cause=f"failed to decode response: {err}") from err
 
 
-_logger = logging.getLogger(__name__)
+_logger = _logging.getLogger(__name__)
 
 
 def _status_line(status: int) -> str:
@@ -986,7 +986,7 @@ class TestApiServer:
     def _respond(self, start_response, status: int, payload: dict[str, Any]):
         try:
             body = _json_dumps(payload)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             _logger.error("webrpc: failed to marshal json response", exc_info=True)
             return self._error(start_response, WebrpcBadResponse(cause="failed to marshal json response"))
         start_response(_status_line(status), self._headers(body))

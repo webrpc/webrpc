@@ -7,7 +7,7 @@
 {{- $kw := list "False" "None" "True" "and" "as" "assert" "async" "await" "break" "class" "continue" "def" "del" "elif" "else" "except" "finally" "for" "from" "global" "if" "import" "in" "is" "lambda" "nonlocal" "not" "or" "pass" "raise" "return" "try" "while" "with" "yield" "self" -}}
 {{- if $services}}
 
-_logger = logging.getLogger(__name__)
+_logger = _logging.getLogger(__name__)
 
 
 def _status_line(status: int) -> str:
@@ -89,7 +89,7 @@ class {{$service.Name}}Server:
     def _respond(self, start_response, status: int, payload: dict[str, Any]):
         try:
             body = _json_dumps(payload)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             _logger.error("webrpc: failed to marshal json response", exc_info=True)
             return self._error(start_response, WebrpcBadResponse(cause="failed to marshal json response"))
         start_response(_status_line(status), self._headers(body))

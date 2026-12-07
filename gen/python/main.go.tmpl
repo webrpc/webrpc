@@ -209,11 +209,11 @@
 # {{.WebrpcGenCommand}}
 from __future__ import annotations
 
-import json
+import json as _json
 {{- if $opts.server}}
-import logging
+import logging as _logging
 {{- end}}
-import math
+import math as _math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum

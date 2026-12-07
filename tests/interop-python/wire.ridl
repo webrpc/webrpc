@@ -56,6 +56,7 @@ service Wire
   - AliasText(text: TextAlias) => (text: TextAlias)
   - Things() => (things: Users, byId: map<string,User>)
   - Ratio() => (f: float64)
+  - Anything() => (v: any)
 
 struct User
   - id: uint64

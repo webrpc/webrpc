@@ -1,0 +1,17 @@
+webrpc = v1
+
+name = shadow
+version = v1.0.0
+basepath = /rpc
+
+# Service names that match the stdlib modules the generated code uses: the
+# generated classes must not shadow the modules the helpers call.
+service math
+  - Ratio(f: float64) => (f: float64)
+  - Fail()
+
+service json
+  - Ping()
+
+service logging
+  - Ping()

@@ -466,6 +466,22 @@ def test_json_numbers_are_finite():
     assert sent == []
 
 
+def test_result_too_deep_to_encode_is_a_bad_response():
+    class Impl:
+        def anything(self):
+            # A tuple is passed to json.dumps as is, so only the encoder recurses.
+            value = ()
+            for _ in range(100000):
+                value = (value,)
+            return value
+
+    with _logs() as records:
+        status, body = _call(Impl(), "Anything", {})
+    assert status == "500 Internal Server Error", status
+    assert (body["error"], body["cause"]) == ("WebrpcBadResponse", "failed to marshal json response"), body
+    assert [r.exc_info[0] for r in records] == [RecursionError], records
+
+
 def test_deeply_nested_json_is_a_bad_request_or_response():
     deep = b"[" * 200000
     status, out = _serve(None, "Import", deep)
