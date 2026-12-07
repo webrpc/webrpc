@@ -18,6 +18,8 @@ generate: build
 	webrpc-gen -schema=$(RIDL) -target=typescript -server -service=Example -out=./server.gen.ts
 	webrpc-gen -schema=$(RIDL) -target=javascript -client -service=Example -out=./client.gen.mjs
 	webrpc-gen -schema=./validate.ridl -target=typescript -server -out=./validate.gen.ts
+	webrpc-gen -schema=./validate.ridl -target=javascript -server -out=./validate.gen.mjs
+	webrpc-gen -schema=./validate.ridl -target=golang -client -pkg=main -out=./validateclient/client.gen.go
 	webrpc-gen -schema=$(REST_RIDL) -target=typescript -client -service=TestApiRest -out=./restClient.gen.ts
 	webrpc-gen -schema=$(REST_RIDL) -target=typescript -server -service=TestApiRest -out=./restServer.gen.ts
 	webrpc-gen -schema=./rest-params.ridl -target=typescript -client -service=ParamRest -out=./paramRestClient.gen.ts

@@ -50,11 +50,19 @@ import express from 'express'
                                     if (!("{{ $input.Name }}" in req.body)) {
                                         throw new WebRPCError("Missing Argument `{{ $input.Name }}`")
                                     }
-                                {{end -}}
 
-                                if (typeof req.body["{{$input.Name}}"] !== "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}") {
-                                    throw new WebRPCError("Invalid arg: {{ $input.Name }}, got type " + typeof req.body["{{ $input.Name }}"] + " expected " + "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}", 400);
-                                }
+                                    if (typeof req.body["{{$input.Name}}"] !== "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}") {
+                                        throw new WebRPCError("Invalid arg: {{ $input.Name }}, got type " + typeof req.body["{{ $input.Name }}"] + " expected " + "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}", 400);
+                                    }
+                                {{- else }}
+                                    if ("{{ $input.Name }}" in req.body) {
+                                        if (req.body["{{$input.Name}}"] == null) {
+                                            delete req.body["{{$input.Name}}"]
+                                        } else if (typeof req.body["{{$input.Name}}"] !== "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}") {
+                                            throw new WebRPCError("Invalid arg: {{ $input.Name }}, got type " + typeof req.body["{{ $input.Name }}"] + " expected " + "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}", 400);
+                                        }
+                                    }
+                                {{- end }}
                             {{end}}
 
                             const response = await serviceImplementation["{{$method.Name}}"](req.body);

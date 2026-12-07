@@ -103,7 +103,7 @@ const dispatchPathCaseRestRequest = async <Context>(service: PathCaseRestServer<
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "number")) {
+      if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
       const result = await service.getUser(ctx, payload || {})

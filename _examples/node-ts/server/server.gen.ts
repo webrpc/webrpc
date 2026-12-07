@@ -130,8 +130,12 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
   switch (method) {
     case 'Ping': {
       const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'PingRequest')
-      if ("counter" in payload && !validateType(payload["counter"], "bigint")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: counter" })
+      if ("counter" in payload) {
+        if (payload["counter"] == null) {
+          delete payload["counter"]
+        } else if (!validateType(payload["counter"], "bigint")) {
+          throw new WebrpcBadRequestError({ cause: "invalid argument: counter" })
+        }
       }
       const result = await service.ping(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
@@ -143,7 +147,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
       }
-      if ("userId" in payload && !validateType(payload["userId"], "number")) {
+      if (!validateType(payload["userId"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: userId" })
       }
       const result = await service.getUser(ctx, payload || {})
@@ -168,13 +172,13 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
       }
-      if ("userId" in payload && !validateType(payload["userId"], "number")) {
+      if (!validateType(payload["userId"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: userId" })
       }
       if (!("avatar" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `avatar`" })
       }
-      if ("avatar" in payload && !validateType(payload["avatar"], "file")) {
+      if (!validateType(payload["avatar"], "file")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: avatar" })
       }
       const result = await service.uploadAvatar(ctx, payload || {})
@@ -187,7 +191,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
       }
-      if ("userId" in payload && !validateType(payload["userId"], "number")) {
+      if (!validateType(payload["userId"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: userId" })
       }
       const result = await service.downloadAvatar(ctx, payload || {})
@@ -374,6 +378,9 @@ const validateKind = (value: any): boolean => {
 }
 
 const validateUser = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("id" in value) || !validateType(value["id"], "number")) {
     return false
   }
@@ -392,8 +399,12 @@ const validateUser = (value: any) => {
   if (!("balance" in value) || !validateType(value["balance"], "bigint")) {
     return false
   }
-  if ("createdAt" in value && !validateType(value["createdAt"], "string")) {
-    return false
+  if ("createdAt" in value) {
+    if (value["createdAt"] == null) {
+      delete value["createdAt"]
+    } else if (!validateType(value["createdAt"], "string")) {
+      return false
+    }
   }
   if (!("extra" in value) || !validateType(value["extra"], "Extra")) {
     return false
@@ -402,6 +413,9 @@ const validateUser = (value: any) => {
 }
 
 const validateExtra = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("info" in value) || !validateType(value["info"], "string")) {
     return false
   }
@@ -415,6 +429,9 @@ const validateExtra = (value: any) => {
 }
 
 const validatePage = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("num" in value) || !validateType(value["num"], "number")) {
     return false
   }
@@ -422,6 +439,9 @@ const validatePage = (value: any) => {
 }
 
 const validateGetArticleRequest = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("articleId" in value) || !validateType(value["articleId"], "number")) {
     return false
   }
@@ -432,11 +452,18 @@ const validateGetArticleRequest = (value: any) => {
 }
 
 const validateGetArticleResponse = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("title" in value) || !validateType(value["title"], "string")) {
     return false
   }
-  if ("content" in value && !validateType(value["content"], "string")) {
-    return false
+  if ("content" in value) {
+    if (value["content"] == null) {
+      delete value["content"]
+    } else if (!validateType(value["content"], "string")) {
+      return false
+    }
   }
   if (!("largeNum" in value) || !validateType(value["largeNum"], "bigint")) {
     return false

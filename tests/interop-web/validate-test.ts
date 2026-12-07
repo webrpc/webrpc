@@ -1,17 +1,42 @@
-// Request validation of the generated TypeScript server (validate.ridl):
-// valid requests reach the service, invalid ones are rejected with HTTP 400.
+// Request validation of the generated TypeScript and JavaScript servers (validate.ridl):
+// valid requests reach the service, invalid ones are rejected with HTTP 400,
+// and explicit null for optional arguments or optional struct fields is treated as absent.
 import assert from 'node:assert/strict'
-import { serveValidateRpc } from './validate.gen'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import http from 'node:http'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { ValidateServer, serveValidateRpc } from './validate.gen'
 
-const check = async (body: object): Promise<number> => {
-  const request = new Request('http://localhost/rpc/Validate/Check', {
+const service: ValidateServer<null> = {
+  check: async () => ({ ok: true }),
+  optional: async (_ctx, { opt, item }) => {
+    assert.notEqual(opt, null, 'optional arg null must be normalized to undefined')
+    assert.notEqual(item, null, 'optional struct arg null must be normalized to undefined')
+    if (item !== undefined) {
+      assert.notEqual(item.note, null, 'optional struct field null must be normalized to undefined')
+    }
+    return {
+      hasOpt: opt !== undefined,
+      hasItem: item !== undefined,
+      hasNote: item?.note !== undefined,
+    }
+  },
+}
+
+const post = async (method: string, body: object): Promise<Response> => {
+  const request = new Request(`http://localhost/rpc/Validate/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  const response = await serveValidateRpc({ check: async () => ({ ok: true }) }, null, request)
-  return response!.status
+  const response = await serveValidateRpc(service, null, request)
+  assert.ok(response, `expected response for ${method}`)
+  return response
 }
+
+const check = async (body: object): Promise<number> => (await post('Check', body)).status
 
 const valid = {
   kinds: ['USER', 'ADMIN'],
@@ -24,6 +49,7 @@ const valid = {
 
 const main = async () => {
   assert.equal(await check(valid), 200, 'valid request')
+  assert.equal(await check({ ...valid, items: [{ id: 1, note: null }] }), 200, 'null optional struct field')
 
   const invalid: { [name: string]: object } = {
     'int enum by field name, not its + json wire value': { ...valid, kinds: ['Admin'] },
@@ -31,9 +57,108 @@ const main = async () => {
     'number in a nested string array': { ...valid, matrix: [['a', 1]] },
     'string in an array of maps': { ...valid, maps: ['a'] },
     'invalid struct in an array': { ...valid, items: [{ id: 'one' }] },
+    'null required struct field': { ...valid, items: [{ id: null }] },
+    'null struct element in required array': { ...valid, items: [null] },
+    'wrong type for optional struct field': { ...valid, items: [{ id: 1, note: 123 }] },
   }
   for (const [name, body] of Object.entries(invalid)) {
     assert.equal(await check(body), 400, name)
+  }
+
+  // Optional args: absent, null, and populated.
+  const optAbsent = await post('Optional', { req: 'hi' })
+  assert.equal(optAbsent.status, 200, 'absent optional args')
+  assert.deepEqual(await optAbsent.json(), { hasOpt: false, hasItem: false, hasNote: false })
+
+  const optNull = await post('Optional', { req: 'hi', opt: null, item: null })
+  assert.equal(optNull.status, 200, 'explicit null optional args')
+  assert.deepEqual(await optNull.json(), { hasOpt: false, hasItem: false, hasNote: false })
+
+  const optFieldNull = await post('Optional', { req: 'hi', opt: null, item: { id: 7, note: null } })
+  assert.equal(optFieldNull.status, 200, 'explicit null optional struct field')
+  assert.deepEqual(await optFieldNull.json(), { hasOpt: false, hasItem: true, hasNote: false })
+
+  const optPopulated = await post('Optional', { req: 'hi', opt: 'v', item: { id: 7, note: 'n' } })
+  assert.equal(optPopulated.status, 200, 'populated optional args')
+  assert.deepEqual(await optPopulated.json(), { hasOpt: true, hasItem: true, hasNote: true })
+
+  // Required args and wrong types on optional args still fail with 400.
+  assert.equal((await post('Optional', {})).status, 400, 'missing required arg')
+  assert.equal((await post('Optional', { req: null })).status, 400, 'null required arg')
+  assert.equal((await post('Optional', { req: 'hi', opt: 123 })).status, 400, 'wrong type optional arg')
+  assert.equal((await post('Optional', { req: 'hi', item: 'bad' })).status, 400, 'wrong type optional struct arg')
+  assert.equal((await post('Optional', { req: 'hi', item: { id: 7, note: 123 } })).status, 400, 'wrong type optional struct field')
+
+  // Go client -> TypeScript server RPC with optional args set to nil.
+  const tsServer = http.createServer(async (req, res) => {
+    const headers = new Headers()
+    for (const [k, v] of Object.entries(req.headers)) {
+      if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(', ') : v)
+    }
+    const webReq = new Request(`http://${req.headers.host || 'localhost'}${req.url || '/'}`, {
+      method: req.method,
+      headers,
+      body: Readable.toWeb(req) as unknown as BodyInit,
+      duplex: 'half',
+    } as RequestInit)
+    const response = await serveValidateRpc(service, null, webReq)
+    if (!response) {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    const outHeaders: Record<string, string> = {}
+    response.headers.forEach((v, k) => { outHeaders[k] = v })
+    res.writeHead(response.status, outHeaders)
+    if (response.body) {
+      await pipeline(Readable.fromWeb(response.body as unknown as import('node:stream/web').ReadableStream), res)
+    } else {
+      res.end()
+    }
+  })
+  tsServer.listen(0, '127.0.0.1')
+  await once(tsServer, 'listening')
+  const addr = tsServer.address() as import('node:net').AddressInfo
+  try {
+    const child = spawn('go', ['run', './validateclient', `-url=http://127.0.0.1:${addr.port}`], { stdio: 'inherit' })
+    const [code] = await once(child, 'exit')
+    assert.equal(code, 0, 'Go client -> TypeScript server RPC optional nil test failed')
+  } finally {
+    tsServer.close()
+  }
+
+  // JavaScript server: optional args absent or null are accepted and normalized.
+  // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+  // @ts-ignore generated JS module has no .d.ts
+  const { createValidateApp } = await import('./validate.gen.mjs')
+  const jsApp = createValidateApp({
+    Optional: async ({ opt, item }: { req: string; opt?: string; item?: { id: number; note?: string } }) => {
+      assert.notEqual(opt, null, 'JS server optional arg null must be normalized to undefined')
+      assert.notEqual(item, null, 'JS server optional struct arg null must be normalized to undefined')
+      return { hasOpt: opt !== undefined, hasItem: item !== undefined, hasNote: item?.note !== undefined }
+    },
+  })
+  const jsServer = jsApp.listen(0, '127.0.0.1')
+  await once(jsServer, 'listening')
+  const jsAddr = jsServer.address() as import('node:net').AddressInfo
+  try {
+    const jsUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/Optional`
+    const json = { 'Content-Type': 'application/json' }
+    const jsNull = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: 'hi', opt: null, item: null }) })
+    assert.equal(jsNull.status, 200, 'JS server accepts null optional args')
+    assert.deepEqual(await jsNull.json(), { hasOpt: false, hasItem: false, hasNote: false })
+
+    const jsAbsent = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: 'hi' }) })
+    assert.equal(jsAbsent.status, 200, 'JS server accepts absent optional args')
+    assert.deepEqual(await jsAbsent.json(), { hasOpt: false, hasItem: false, hasNote: false })
+
+    const jsBad = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: 'hi', opt: 123 }) })
+    assert.equal(jsBad.status, 400, 'JS server rejects wrong type on optional arg')
+
+    const jsReqNull = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: null }) })
+    assert.equal(jsReqNull.status, 400, 'JS server rejects null on required arg')
+  } finally {
+    jsServer.close()
   }
 
   console.log('All request validation tests passed.')

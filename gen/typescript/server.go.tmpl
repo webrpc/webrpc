@@ -126,10 +126,18 @@ const dispatch{{$service.Name}}Request = async <Context>(service: {{$service.Nam
       if (!{{if $serviceHasRoutes}}Object.hasOwn(payload, "{{ $input.Name }}"){{else}}("{{ $input.Name }}" in payload){{end}}) {
         throw new WebrpcBadRequestError({ cause: "missing argument `{{ $input.Name }}`" })
       }
-      {{- end }}
-      if ({{if $serviceHasRoutes}}Object.hasOwn(payload, "{{ $input.Name }}"){{else}}"{{ $input.Name }}" in payload{{end}} && !validateType(payload["{{ $input.Name }}"], "{{template "jsType" dict "Type" $input.Type "TypeMap" $typeMap}}")) {
+      if (!validateType(payload["{{ $input.Name }}"], "{{template "jsType" dict "Type" $input.Type "TypeMap" $typeMap}}")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: {{ $input.Name }}" })
       }
+      {{- else }}
+      if ({{if $serviceHasRoutes}}Object.hasOwn(payload, "{{ $input.Name }}"){{else}}"{{ $input.Name }}" in payload{{end}}) {
+        if (payload["{{ $input.Name }}"] == null) {
+          delete payload["{{ $input.Name }}"]
+        } else if (!validateType(payload["{{ $input.Name }}"], "{{template "jsType" dict "Type" $input.Type "TypeMap" $typeMap}}")) {
+          throw new WebrpcBadRequestError({ cause: "invalid argument: {{ $input.Name }}" })
+        }
+      }
+      {{- end }}
       {{- end}}
       {{- end}}
       {{- if $method.StreamOutput }}

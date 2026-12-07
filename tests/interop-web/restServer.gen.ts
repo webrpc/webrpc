@@ -352,13 +352,13 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "number")) {
+      if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
       if (!Object.hasOwn(payload, "name")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `name`" })
       }
-      if (Object.hasOwn(payload, "name") && !validateType(payload["name"], "string")) {
+      if (!validateType(payload["name"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: name" })
       }
       const result = await service.updateItem(ctx, payload || {})
@@ -371,11 +371,15 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "number")) {
+      if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
-      if (Object.hasOwn(payload, "name") && !validateType(payload["name"], "string")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: name" })
+      if (Object.hasOwn(payload, "name")) {
+        if (payload["name"] == null) {
+          delete payload["name"]
+        } else if (!validateType(payload["name"], "string")) {
+          throw new WebrpcBadRequestError({ cause: "invalid argument: name" })
+        }
       }
       const result = await service.patchItem(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
@@ -387,7 +391,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "item")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `item`" })
       }
-      if (Object.hasOwn(payload, "item") && !validateType(payload["item"], "Item")) {
+      if (!validateType(payload["item"], "Item")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: item" })
       }
       const result = await service.upsertItem(ctx, payload || {})
@@ -400,7 +404,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "number")) {
+      if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
       const result = await service.deleteItem(ctx, payload || {})
@@ -420,7 +424,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "q")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `q`" })
       }
-      if (Object.hasOwn(payload, "q") && !validateType(payload["q"], "string")) {
+      if (!validateType(payload["q"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: q" })
       }
       const result = await service.queryItems(ctx, payload || {})
@@ -433,47 +437,51 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "str")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `str`" })
       }
-      if (Object.hasOwn(payload, "str") && !validateType(payload["str"], "string")) {
+      if (!validateType(payload["str"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: str" })
       }
       if (!Object.hasOwn(payload, "num")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `num`" })
       }
-      if (Object.hasOwn(payload, "num") && !validateType(payload["num"], "number")) {
+      if (!validateType(payload["num"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: num" })
       }
       if (!Object.hasOwn(payload, "flag")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `flag`" })
       }
-      if (Object.hasOwn(payload, "flag") && !validateType(payload["flag"], "boolean")) {
+      if (!validateType(payload["flag"], "boolean")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: flag" })
       }
       if (!Object.hasOwn(payload, "fl")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `fl`" })
       }
-      if (Object.hasOwn(payload, "fl") && !validateType(payload["fl"], "number")) {
+      if (!validateType(payload["fl"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: fl" })
       }
       if (!Object.hasOwn(payload, "ts")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `ts`" })
       }
-      if (Object.hasOwn(payload, "ts") && !validateType(payload["ts"], "string")) {
+      if (!validateType(payload["ts"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: ts" })
       }
       if (!Object.hasOwn(payload, "status")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `status`" })
       }
-      if (Object.hasOwn(payload, "status") && !validateType(payload["status"], "Status")) {
+      if (!validateType(payload["status"], "Status")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: status" })
       }
       if (!Object.hasOwn(payload, "tags")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `tags`" })
       }
-      if (Object.hasOwn(payload, "tags") && !validateType(payload["tags"], "string[]")) {
+      if (!validateType(payload["tags"], "string[]")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: tags" })
       }
-      if (Object.hasOwn(payload, "opt") && !validateType(payload["opt"], "string")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: opt" })
+      if (Object.hasOwn(payload, "opt")) {
+        if (payload["opt"] == null) {
+          delete payload["opt"]
+        } else if (!validateType(payload["opt"], "string")) {
+          throw new WebrpcBadRequestError({ cause: "invalid argument: opt" })
+        }
       }
       const result = await service.echoParams(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
@@ -485,13 +493,13 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "number")) {
+      if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
       if (!Object.hasOwn(payload, "childId")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `childId`" })
       }
-      if (Object.hasOwn(payload, "childId") && !validateType(payload["childId"], "number")) {
+      if (!validateType(payload["childId"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: childId" })
       }
       const result = await service.getChild(ctx, payload || {})
@@ -504,7 +512,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "number")) {
+      if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
       const result = await service.getItemStatus(ctx, payload || {})
@@ -524,7 +532,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "number")) {
+      if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
       const result = await service.lookupItem(ctx, payload || {})
@@ -537,7 +545,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "q")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `q`" })
       }
-      if (Object.hasOwn(payload, "q") && !validateType(payload["q"], "string")) {
+      if (!validateType(payload["q"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: q" })
       }
       const result = await service.findItems(ctx, payload || {})
@@ -550,13 +558,13 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "bigint")) {
+      if (!validateType(payload["id"], "bigint")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
       if (!Object.hasOwn(payload, "n")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `n`" })
       }
-      if (Object.hasOwn(payload, "n") && !validateType(payload["n"], "bigint")) {
+      if (!validateType(payload["n"], "bigint")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: n" })
       }
       const result = await service.echoBigInt(ctx, payload || {})
@@ -569,7 +577,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "number")) {
+      if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
       const result = await service.rpcMethod(ctx, payload || {})
@@ -854,6 +862,9 @@ const validateAccess = (value: any): boolean => {
 }
 
 const validateItem = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("id" in value) || !validateType(value["id"], "number")) {
     return false
   }
@@ -864,16 +875,26 @@ const validateItem = (value: any) => {
 }
 
 const validateGetItemRequest = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("id" in value) || !validateType(value["id"], "number")) {
     return false
   }
-  if ("details" in value && !validateType(value["details"], "boolean")) {
-    return false
+  if ("details" in value) {
+    if (value["details"] == null) {
+      delete value["details"]
+    } else if (!validateType(value["details"], "boolean")) {
+      return false
+    }
   }
   return true
 }
 
 const validateGetItemResponse = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("item" in value) || !validateType(value["item"], "Item")) {
     return false
   }
@@ -881,8 +902,15 @@ const validateGetItemResponse = (value: any) => {
 }
 
 const validateListItemsRequest = (value: any) => {
-  if ("q" in value && !validateType(value["q"], "string")) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false
+  }
+  if ("q" in value) {
+    if (value["q"] == null) {
+      delete value["q"]
+    } else if (!validateType(value["q"], "string")) {
+      return false
+    }
   }
   if (!("tags" in value) || !validateType(value["tags"], "string[]")) {
     return false
@@ -894,6 +922,9 @@ const validateListItemsRequest = (value: any) => {
 }
 
 const validateListItemsResponse = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("items" in value) || !validateType(value["items"], "Item[]")) {
     return false
   }
@@ -901,6 +932,9 @@ const validateListItemsResponse = (value: any) => {
 }
 
 const validateOptFields = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("reqBool" in value) || !validateType(value["reqBool"], "boolean")) {
     return false
   }
@@ -916,25 +950,48 @@ const validateOptFields = (value: any) => {
   if (!("reqMap" in value) || !validateType(value["reqMap"], "object")) {
     return false
   }
-  if ("optBool" in value && !validateType(value["optBool"], "boolean")) {
-    return false
+  if ("optBool" in value) {
+    if (value["optBool"] == null) {
+      delete value["optBool"]
+    } else if (!validateType(value["optBool"], "boolean")) {
+      return false
+    }
   }
-  if ("optInt" in value && !validateType(value["optInt"], "number")) {
-    return false
+  if ("optInt" in value) {
+    if (value["optInt"] == null) {
+      delete value["optInt"]
+    } else if (!validateType(value["optInt"], "number")) {
+      return false
+    }
   }
-  if ("optString" in value && !validateType(value["optString"], "string")) {
-    return false
+  if ("optString" in value) {
+    if (value["optString"] == null) {
+      delete value["optString"]
+    } else if (!validateType(value["optString"], "string")) {
+      return false
+    }
   }
-  if ("optList" in value && !validateType(value["optList"], "string[]")) {
-    return false
+  if ("optList" in value) {
+    if (value["optList"] == null) {
+      delete value["optList"]
+    } else if (!validateType(value["optList"], "string[]")) {
+      return false
+    }
   }
-  if ("optMap" in value && !validateType(value["optMap"], "object")) {
-    return false
+  if ("optMap" in value) {
+    if (value["optMap"] == null) {
+      delete value["optMap"]
+    } else if (!validateType(value["optMap"], "object")) {
+      return false
+    }
   }
   return true
 }
 
 const validateCreateItemRequest = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("item" in value) || !validateType(value["item"], "Item")) {
     return false
   }
@@ -942,6 +999,9 @@ const validateCreateItemRequest = (value: any) => {
 }
 
 const validateCreateItemResponse = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("item" in value) || !validateType(value["item"], "Item")) {
     return false
   }
@@ -949,6 +1009,9 @@ const validateCreateItemResponse = (value: any) => {
 }
 
 const validateSimple = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("id" in value) || !validateType(value["id"], "number")) {
     return false
   }
@@ -959,6 +1022,9 @@ const validateSimple = (value: any) => {
 }
 
 const validateUser = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("id" in value) || !validateType(value["id"], "number")) {
     return false
   }
@@ -972,6 +1038,9 @@ const validateUser = (value: any) => {
 }
 
 const validateComplex = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("meta" in value) || !validateType(value["meta"], "object")) {
     return false
   }
@@ -1006,6 +1075,9 @@ const validateComplex = (value: any) => {
 }
 
 const validateEnumData = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("dict" in value) || !validateType(value["dict"], "object")) {
     return false
   }
