@@ -34,14 +34,12 @@ const shape = (i: number): StreamShapesResponse =>
         optData: b64([0x42]),
         node: { id: i + 1, parent: { id: 100 } as any, next: { id: 101 } as any },
         optNode: { id: 200 } as any,
-        tags: ['t1', 't2'],
         note: 'present',
       }
     : {
         kind: StreamKind.Error,
         data: '',
         node: { id: i + 1 } as any,
-        tags: [],
       }
 
 const baseService: StreamServer<null> = {
@@ -78,7 +76,7 @@ const baseService: StreamServer<null> = {
   },
   async streamShapesSuccinct(_ctx, req, stream) {
     for (let i = 0; i < req.count; i++) {
-      await stream.write(shape(i))
+      await stream.write({ ...shape(i), tags: i % 2 === 0 ? ['t1', 't2'] : [] })
     }
   },
 }

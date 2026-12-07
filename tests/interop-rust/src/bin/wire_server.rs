@@ -114,9 +114,9 @@ impl wire::Wire for WireService {
     async fn echo_succinct(
         &self,
         _ctx: &wire::RequestContext,
-        req: wire::EchoRequest,
-    ) -> Result<wire::EchoResponse, wire::WebrpcError> {
-        Ok(wire::EchoResponse { wire: req.wire })
+        req: wire::EchoInput,
+    ) -> Result<wire::EchoOutput, wire::WebrpcError> {
+        Ok(wire::EchoOutput { wire: req.wire })
     }
 
     async fn fail(&self, _ctx: &wire::RequestContext, code: i64) -> Result<(), wire::WebrpcError> {
@@ -203,7 +203,7 @@ async fn run_client(url: &str) -> Result<(), String> {
 
     // EchoSuccinct with populated payload.
     let succinct = client
-        .echo_succinct(&wire::EchoRequest {
+        .echo_succinct(&wire::EchoInput {
             wire: populated.clone(),
         })
         .await
@@ -213,13 +213,13 @@ async fn run_client(url: &str) -> Result<(), String> {
     }
 
     // EchoSuccinct when Go returns a nil response (JSON null) -> default.
-    let mut nil_req = wire::EchoRequest::default();
+    let mut nil_req = wire::EchoInput::default();
     nil_req.wire.s = "nil".into();
     let nil_resp = client
         .echo_succinct(&nil_req)
         .await
         .map_err(|e| format!("EchoSuccinct(nil) failed: {e}"))?;
-    if nil_resp != wire::EchoResponse::default() {
+    if nil_resp != wire::EchoOutput::default() {
         return Err(format!("EchoSuccinct(nil) mismatch: {nil_resp:?}"));
     }
 

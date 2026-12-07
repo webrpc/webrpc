@@ -4,12 +4,14 @@
 {{- $types := .Types -}}
 {{- $services := .Services -}}
 {{- $opts := .Opts -}}
+{{- $schemaTypes := dict -}}
 
 //
 // Schema types
 //
 {{if $types -}}
 {{range $_i, $type := $types -}}
+{{- set $schemaTypes $type.Name $type.Kind -}}
 
 {{if isEnumType $type }}
 {{- if eq $opts.enumStyle "union"}}
@@ -66,14 +68,22 @@ export interface {{$type.Name}} {
 {{- range $_, $service := $services}}
 {{range $_, $method := $service.Methods}}
 {{- if eq $method.Succinct false -}}
-export interface {{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}} {
+{{- $request := printf "%s%s" $method.Name (ternary $opts.compat "Args" "Request") -}}
+{{- if exists $schemaTypes $request -}}
+  {{- fail (printf "typescript generator error: the generated request interface for %s.%s collides with schema %s %s" $service.Name $method.Name (get $schemaTypes $request) $request) -}}
+{{- end -}}
+export interface {{$request}} {
 {{- range $_, $input := $method.Inputs}}
   {{$input.Name}}{{if $input.Optional}}?{{end}}: {{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}
 {{- end}}
 }
 {{- if not (MethodHasFileDownload $method)}}
+{{- $response := printf "%s%s" $method.Name (ternary $opts.compat "Return" "Response") -}}
+{{- if exists $schemaTypes $response -}}
+  {{- fail (printf "typescript generator error: the generated response interface for %s.%s collides with schema %s %s" $service.Name $method.Name (get $schemaTypes $response) $response) -}}
+{{- end}}
 
-export interface {{$method.Name}}{{if $opts.compat}}Return{{else}}Response{{end}} {
+export interface {{$response}} {
 {{- range $_, $output := $method.Outputs}}
   {{$output.Name}}{{if $output.Optional}}?{{end}}: {{template "type" dict "Type" $output.Type "TypeMap" $typeMap}}
 {{- end}}

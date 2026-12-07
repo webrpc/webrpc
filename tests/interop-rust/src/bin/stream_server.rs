@@ -12,9 +12,9 @@ use std::time::Duration;
 use api::{
     Base64Bytes, KeepAlive, RequestContext, ServerOptions, Stream, StreamCountdownFailWriter,
     StreamCountdownWriter, StreamFailImmediatelyWriter, StreamKind, StreamNode,
-    StreamNullListWriter, StreamPulseWriter, StreamServer, StreamShapesRequest,
-    StreamShapesResponse, StreamState, StreamStreamShapesSuccinctWriter, StreamStreamShapesWriter,
-    StreamWatchWriter, WatchRequest, WatchResponse, WebrpcError,
+    StreamNullListWriter, StreamPulseWriter, StreamServer, StreamShapeItem, StreamShapeQuery,
+    StreamState, StreamStreamShapesSuccinctWriter, StreamStreamShapesWriter, StreamWatchWriter,
+    WatchRequest, WatchResponse, WebrpcError,
 };
 use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use hyper_util::rt::TokioIo;
@@ -33,9 +33,9 @@ fn node(id: u32) -> StreamNode {
 }
 
 /// The item i of StreamShapes and StreamShapesSuccinct, as go/stream expects.
-fn shape_item(i: u32) -> StreamShapesResponse {
+fn shape_item(i: u32) -> StreamShapeItem {
     if i.is_multiple_of(2) {
-        StreamShapesResponse {
+        StreamShapeItem {
             kind: StreamKind::Warn,
             state: Some(StreamState::Open),
             data: Base64Bytes(vec![0x00, 0x01, 0xfe, 0xff]),
@@ -50,7 +50,7 @@ fn shape_item(i: u32) -> StreamShapesResponse {
             note: Some("present".into()),
         }
     } else {
-        StreamShapesResponse {
+        StreamShapeItem {
             kind: StreamKind::Error,
             state: None,
             data: Base64Bytes(vec![]),
@@ -161,7 +161,7 @@ impl Stream for StreamService {
     async fn stream_shapes_succinct(
         &self,
         _ctx: &RequestContext,
-        req: StreamShapesRequest,
+        req: StreamShapeQuery,
         mut stream: StreamStreamShapesSuccinctWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..req.count {

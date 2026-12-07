@@ -40,11 +40,11 @@ func (s *wireServerImpl) Echo(ctx context.Context, wire *WireTypes) (*WireTypes,
 	return wire, nil
 }
 
-func (s *wireServerImpl) EchoSuccinct(ctx context.Context, req EchoRequest) (*EchoResponse, error) {
+func (s *wireServerImpl) EchoSuccinct(ctx context.Context, req EchoInput) (*EchoOutput, error) {
 	if req.Wire != nil && req.Wire.S == "nil" {
 		return nil, nil
 	}
-	return &EchoResponse{Wire: req.Wire}, nil
+	return &EchoOutput{Wire: req.Wire}, nil
 }
 
 func (s *wireServerImpl) Fail(ctx context.Context, code int64) error {
@@ -206,7 +206,7 @@ func runClient(url string) error {
 	}
 
 	// EchoSuccinct
-	sResp, err := client.EchoSuccinct(ctx, EchoRequest{Wire: want})
+	sResp, err := client.EchoSuccinct(ctx, EchoInput{Wire: want})
 	if err != nil {
 		return fmt.Errorf("EchoSuccinct: %w", err)
 	}

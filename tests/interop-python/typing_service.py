@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import assert_type
 
 from example_full import (
-    CreateItemRequest,
+    NewItem,
     ExampleService,
     ExampleServiceClient,
     ExampleServiceServer,
@@ -45,7 +45,7 @@ class Service:
             created_at=datetime(2020, 1, 1, tzinfo=UTC),
         )
 
-    def create_item(self, ctx: RequestContext, item: CreateItemRequest | None) -> None:
+    def create_item(self, ctx: RequestContext, item: NewItem | None) -> None:
         ctx.state["created"] = item
 
     def put_one(self, ctx: RequestContext, item_id: str) -> None:
@@ -86,6 +86,6 @@ def call() -> None:
     client = ExampleServiceClient("http://test", transport, headers={"Authorization": "Bearer x"})
     assert_type(client.get_items(), list[ItemSummary])
     assert_type(client.get_item("1"), Item | None)
-    assert_type(client.create_item(CreateItemRequest(name="n", tier=ItemTier.REGULAR)), None)
+    assert_type(client.create_item(NewItem(name="n", tier=ItemTier.REGULAR)), None)
     assert_type(client.count_by_tier(), dict[ItemTier, int])
     ExampleServiceClient("https://example.com/api", UrllibTransport(timeout=5.0))

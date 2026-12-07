@@ -47,7 +47,7 @@ class Impl:
         return _make_item()
 
     def create_item(self, ctx, item):
-        assert isinstance(item, api.CreateItemRequest)
+        assert isinstance(item, api.NewItem)
         return None
 
     def put_one(self, ctx, item_id):
@@ -109,7 +109,7 @@ def test_client_server_roundtrip():
     assert item.class_ == "reserved-name"
 
     assert client.get_items()[0].id == "1"
-    assert client.create_item(api.CreateItemRequest(name="x", tier=api.ItemTier.REGULAR)) is None
+    assert client.create_item(api.NewItem(name="x", tier=api.ItemTier.REGULAR)) is None
 
     counts = client.count_by_tier()
     assert counts[api.ItemTier.PREMIUM] == 2 and counts[api.ItemTier.REGULAR] == 1

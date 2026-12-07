@@ -95,10 +95,10 @@ struct WireTypes
   - node: Node
   - mutual: MutualA
 
-struct EchoRequest
+struct EchoInput
   - wire: WireTypes
 
-struct EchoResponse
+struct EchoOutput
   - wire: WireTypes
 
 error 1000 WireNotFound "wire item not found" HTTP 404
@@ -106,6 +106,6 @@ error 1000 WireNotFound "wire item not found" HTTP 404
 service Wire
   - GetZero() => (wire: WireTypes)
   - Echo(wire: WireTypes) => (wire: WireTypes)
-  - EchoSuccinct(EchoRequest) => (EchoResponse)
+  - EchoSuccinct(EchoInput) => (EchoOutput)
   - Fail(code: int64)
   - New(t: T, node: Node) => (t: T, node: Node)

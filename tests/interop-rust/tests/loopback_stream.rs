@@ -20,8 +20,8 @@ mod dr2;
 use api::{
     Base64Bytes, KeepAlive, RequestContext, ServerOptions, Stream, StreamClient,
     StreamCountdownFailWriter, StreamCountdownWriter, StreamFailImmediatelyWriter, StreamKind,
-    StreamNode, StreamNullListWriter, StreamPulseWriter, StreamServer, StreamShapesRequest,
-    StreamShapesResponse, StreamState, StreamStreamShapesSuccinctWriter, StreamStreamShapesWriter,
+    StreamNode, StreamNullListWriter, StreamPulseWriter, StreamServer, StreamShapeItem,
+    StreamShapeQuery, StreamState, StreamStreamShapesSuccinctWriter, StreamStreamShapesWriter,
     StreamWatchWriter, WatchRequest, WatchResponse, WebrpcError,
 };
 
@@ -37,9 +37,9 @@ fn node(id: u32) -> StreamNode {
     }
 }
 
-fn shape_item(i: u32) -> StreamShapesResponse {
+fn shape_item(i: u32) -> StreamShapeItem {
     if i.is_multiple_of(2) {
-        StreamShapesResponse {
+        StreamShapeItem {
             kind: StreamKind::Warn,
             state: Some(StreamState::Open),
             data: Base64Bytes(vec![0x00, 0x01, 0xfe, 0xff]),
@@ -54,7 +54,7 @@ fn shape_item(i: u32) -> StreamShapesResponse {
             note: Some("present".into()),
         }
     } else {
-        StreamShapesResponse {
+        StreamShapeItem {
             kind: StreamKind::Error,
             state: None,
             data: Base64Bytes(vec![]),
@@ -196,7 +196,7 @@ impl Stream for StreamService {
     async fn stream_shapes_succinct(
         &self,
         _ctx: &RequestContext,
-        req: StreamShapesRequest,
+        req: StreamShapeQuery,
         mut stream: StreamStreamShapesSuccinctWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..req.count {
@@ -328,7 +328,7 @@ async fn every_method<T: api::Transport>(client: &StreamClient<T>) {
 
     // StreamShapesSuccinct: the whole struct comes back as sent.
     let mut stream = client
-        .stream_shapes_succinct(&StreamShapesRequest { count: 2 })
+        .stream_shapes_succinct(&StreamShapeQuery { count: 2 })
         .await
         .unwrap();
     for i in 0..2 {

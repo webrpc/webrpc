@@ -394,7 +394,7 @@ fn enums_read_the_empty_string_as_their_first_member() {
         (&back["kind"], &back["country"], &back["level"]),
         (&json!("ADMIN"), &json!("Canada"), &json!("Low"))
     );
-    let req: wire::EchoRequest = serde_json::from_value(json!({ "wire": json })).unwrap();
+    let req: wire::EchoInput = serde_json::from_value(json!({ "wire": json })).unwrap();
     assert_eq!(req.wire.country, wire::Country::Ca);
 
     // Only the empty string: other unknown strings, and other JSON types,
