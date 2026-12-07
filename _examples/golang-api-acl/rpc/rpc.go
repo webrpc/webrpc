@@ -19,6 +19,9 @@ type RPC struct {
 }
 
 func New(jwtSecret string, state *State) (*RPC, error) {
+	if state == nil {
+		return nil, errors.New("rpc: state is required")
+	}
 	if err := rpcMethodACL.Verify(proto.WebRPCServices); err != nil {
 		return nil, err
 	}

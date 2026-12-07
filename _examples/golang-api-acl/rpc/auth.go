@@ -161,12 +161,15 @@ func VerifyToken(opts AuthOptions) func(http.Handler) http.Handler {
 	}
 }
 
-// Session resolves the verified JWT claims into a SessionType (Public, User,
-// or Admin) and stores it on the request context.
+// Session resolves the verified JWT subject via UserStore into a SessionType
+// (Public, User, or Admin) and stores it on the request context.
 //
-// When UserStore is configured, it performs a user-store lookup so deleted or
-// banned accounts are rejected immediately instead of waiting for JWT expiry.
+// UserStore is required (Session panics if nil): the JWT only identifies the
+// subject, while role and ban status always come from the store.
 func Session(opts AuthOptions) func(http.Handler) http.Handler {
+	if opts.UserStore == nil {
+		panic("rpc.Session: UserStore is required")
+	}
 	opts.applyDefaults()
 
 	return func(next http.Handler) http.Handler {
@@ -189,39 +192,33 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 				return
 			}
 
-			// The JWT identifies the subject; role and ban status come from UserStore
-			// so a forged or stale role claim cannot escalate privileges and bans take
-			// effect immediately.
-			var role string
-			if opts.UserStore != nil {
-				u, err := opts.UserStore.GetUser(ctx, sub)
-				if err != nil {
-					log.Printf("session user lookup failed for %q: %v", sub, err)
-					opts.OnError(r, w, proto.ErrWebrpcInternalError)
-					return
-				}
-				if u == nil {
-					opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown account %q", sub))
-					return
-				}
-				if u.Banned {
-					opts.OnError(r, w, proto.ErrPermissionDenied.WithCausef("account %q is banned", sub))
-					return
-				}
-				role = u.Role
-				ctx = WithUser(ctx, u)
-			} else {
-				role, _ = claims["role"].(string)
+			// The JWT identifies the subject; role and ban status always come from
+			// UserStore so a forged or stale claim cannot escalate privileges and
+			// bans take effect immediately.
+			u, err := opts.UserStore.GetUser(ctx, sub)
+			if err != nil {
+				log.Printf("session user lookup failed for %q: %v", sub, err)
+				opts.OnError(r, w, proto.ErrWebrpcInternalError)
+				return
 			}
+			if u == nil {
+				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown account %q", sub))
+				return
+			}
+			if u.Banned {
+				opts.OnError(r, w, proto.ErrPermissionDenied.WithCausef("account %q is banned", sub))
+				return
+			}
+			ctx = WithUser(ctx, u)
 
 			var sessionType proto.SessionType
-			switch role {
+			switch u.Role {
 			case "user":
 				sessionType = SessionType_User
 			case "admin":
 				sessionType = SessionType_Admin
 			default:
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown role %q", role))
+				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown role %q", u.Role))
 				return
 			}
 

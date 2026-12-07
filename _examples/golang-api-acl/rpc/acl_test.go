@@ -416,3 +416,12 @@ func TestUserStoreErrorDoesNotLeakCause(t *testing.T) {
 		t.Fatalf("error code = %d (%s), want %d", rpcErr.Code, rpcErr.Name, proto.ErrWebrpcInternalError.Code)
 	}
 }
+
+func TestSessionRequiresUserStore(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected Session with nil UserStore to panic")
+		}
+	}()
+	Session(AuthOptions{JWTSecret: testSecret})
+}
