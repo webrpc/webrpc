@@ -139,7 +139,7 @@ func ParseVarTypeExpr(schema *WebRPCSchema, expr string, vt *VarType) error {
 			}
 		} else {
 			t := schema.GetTypeByName(key)
-			if t == nil || t.Kind != TypeKind_Enum {
+			if !isEnumMapKeyType(schema, t) {
 				return fmt.Errorf("schema error: invalid map key '%s' for '%s': map key must be a string, integer, or enum", key, expr)
 			}
 			vt.Map = &VarMapType{
@@ -269,6 +269,32 @@ var VarKeyCoreTypes = []CoreType{
 
 var VarIntegerCoreTypes = []CoreType{
 	T_Uint, T_Uint8, T_Uint16, T_Uint32, T_Uint64, T_Int, T_Int8, T_Int16, T_Int32, T_Int64,
+}
+
+func isEnumMapKeyType(schema *WebRPCSchema, t *Type) bool {
+	visited := map[*Type]bool{}
+	for t != nil {
+		if t.Kind == TypeKind_Enum {
+			return true
+		}
+		if t.Kind != TypeKind_Alias || t.Type == nil || visited[t] {
+			return false
+		}
+		visited[t] = true
+		if t.Type.Type == T_Enum {
+			return true
+		}
+		if t.Type.Type == T_Alias && t.Type.Alias != nil {
+			t = t.Type.Alias.Type
+			continue
+		}
+		if t.Type.Type == T_Unknown && t.Type.Expr != "" {
+			t = schema.GetTypeByName(t.Type.Expr)
+			continue
+		}
+		return false
+	}
+	return false
 }
 
 func isValidVarKeyType(s string) bool {

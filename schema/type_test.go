@@ -146,7 +146,7 @@ func TestMapKeyValidationJSON(t *testing.T) {
 		assert.ErrorContains(t, err, "map key must be")
 	})
 
-	t.Run("alias as map key", func(t *testing.T) {
+	t.Run("alias of enum as map key", func(t *testing.T) {
 		input := `{
 			"webrpc": "v1",
 			"name": "test",
@@ -155,6 +155,21 @@ func TestMapKeyValidationJSON(t *testing.T) {
 				{"kind": "enum", "name": "Kind", "type": "string", "fields": [{"name": "A", "value": "a"}]},
 				{"kind": "alias", "name": "KindAlias", "type": "Kind"},
 				{"kind": "struct", "name": "Holder", "fields": [{"name": "items", "type": "map<KindAlias,string>"}]}
+			]
+		}`
+		_, err := ParseSchemaJSON([]byte(input))
+		require.NoError(t, err)
+	})
+
+	t.Run("alias of struct as map key", func(t *testing.T) {
+		input := `{
+			"webrpc": "v1",
+			"name": "test",
+			"version": "v1.0.0",
+			"types": [
+				{"kind": "struct", "name": "Key", "fields": [{"name": "id", "type": "string"}]},
+				{"kind": "alias", "name": "KeyAlias", "type": "Key"},
+				{"kind": "struct", "name": "Holder", "fields": [{"name": "items", "type": "map<KeyAlias,string>"}]}
 			]
 		}`
 		_, err := ParseSchemaJSON([]byte(input))

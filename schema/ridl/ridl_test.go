@@ -1518,7 +1518,7 @@ func TestMapKeyValidation(t *testing.T) {
 		assert.ErrorContains(t, err, "map key must be")
 	})
 
-	t.Run("alias as map key", func(t *testing.T) {
+	t.Run("alias of enum as map key", func(t *testing.T) {
 		input := `
 			webrpc = v1
 			name = test
@@ -1531,6 +1531,24 @@ func TestMapKeyValidation(t *testing.T) {
 
 			struct Holder
 				- items: map<KindAlias, string>
+		`
+		_, err := parseString(input)
+		require.NoError(t, err)
+	})
+
+	t.Run("alias of struct as map key", func(t *testing.T) {
+		input := `
+			webrpc = v1
+			name = test
+			version = v1.0.0
+
+			struct Key
+				- id: string
+
+			type KeyAlias: Key
+
+			struct Holder
+				- items: map<KeyAlias, string>
 		`
 		_, err := parseString(input)
 		require.Error(t, err)
