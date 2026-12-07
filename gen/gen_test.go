@@ -121,6 +121,15 @@ service Items
 	require.NoError(t, err)
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example\n\ngo 1.26\n"), 0644))
+	generate := func(s *schema.WebRPCSchema, opts map[string]any) {
+		t.Helper()
+		out, err := Generate(s, "golang", &Config{TemplateOptions: opts, Format: true})
+		require.NoError(t, err)
+		require.NoError(t, out.FormatErr)
+		pkgDir := filepath.Join(dir, opts["pkg"].(string))
+		require.NoError(t, os.Mkdir(pkgDir, 0755))
+		require.NoError(t, os.WriteFile(filepath.Join(pkgDir, "api.gen.go"), []byte(out.Code), 0644))
+	}
 	for _, opts := range []map[string]any{
 		// A shared server package supplies the service interface as well as its types.
 		{"pkg": "types", "server": ""},
@@ -129,13 +138,26 @@ service Items
 		{"pkg": "model"},
 		{"pkg": "client", "client": "", "importTypesFrom": "example/model"},
 	} {
-		out, err := Generate(s, "golang", &Config{TemplateOptions: opts, Format: true})
-		require.NoError(t, err)
-		require.NoError(t, out.FormatErr)
-		pkgDir := filepath.Join(dir, opts["pkg"].(string))
-		require.NoError(t, os.Mkdir(pkgDir, 0755))
-		require.NoError(t, os.WriteFile(filepath.Join(pkgDir, "api.gen.go"), []byte(out.Code), 0644))
+		generate(s, opts)
 	}
+
+	// An existing string-backed model has no BigInt type or constructor.
+	const overrides = `webrpc = v1
+version = v1.0.0
+basepath = /rpc
+struct Lookup
+  - id: bigint
+    + go.field.type = string
+service Items
+  - Get(Lookup) => (Lookup)
+    + GET /items/{id}
+`
+	s, err = ridl.NewParser(fstest.MapFS{"schema.ridl": {Data: []byte(overrides)}}, "/", "schema.ridl").Parse()
+	require.NoError(t, err)
+	modelDir := filepath.Join(dir, "stringmodel")
+	require.NoError(t, os.Mkdir(modelDir, 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(modelDir, "types.go"), []byte("package stringmodel\ntype Lookup struct { Id string }\n"), 0644))
+	generate(s, map[string]any{"pkg": "stringclient", "client": "", "importTypesFrom": "example/stringmodel"})
 	cmd := exec.Command("go", "build", "./...")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off")

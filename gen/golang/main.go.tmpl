@@ -272,15 +272,16 @@ func WebRPCSchemaHash() string {
 {{ template "helpers" dict "Opts" $opts "Json" $json "Services" .Services "Rest" $restFeatures }}
 {{ end -}}
 
-{{- if and $usesBigInts (or $opts.client $opts.server (and $opts.types (eq $typePrefix "")))}}
-{{- if $typePrefix}}
+{{- /* A REST helper can use BigInt for a field of an imported struct even
+       when none of the method signatures names BigInt. */ -}}
+{{- $routeUsesBigInt := or (and $opts.client $restFeatures.ClientKinds.bigint) (and $opts.server $restFeatures.Parsers.bigint) -}}
+{{- if and $typePrefix (or $typeMap.usesBigInt $routeUsesBigInt)}}
 // BigInt is the bigint type from the shared schema package.
 type BigInt = {{$typePrefix}}BigInt
 
 func NewBigInt(v int64) BigInt { return {{$typePrefix}}NewBigInt(v) }
-{{- else}}
+{{- else if and (not $typePrefix) $usesBigInts (or $opts.client $opts.server $opts.types)}}
 {{ template "bigintHelpers" dict "Schema" .WebRPCSchema "Services" .Services "Opts" $opts }}
-{{ end -}}
 {{ end -}}
 
 {{- if or $opts.client $opts.server }}
