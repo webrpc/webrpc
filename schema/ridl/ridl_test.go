@@ -1499,3 +1499,57 @@ func TestRIDLServiceAndTypeNameInitialLetter(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+func TestMapKeyValidation(t *testing.T) {
+	t.Run("struct as map key", func(t *testing.T) {
+		input := `
+			webrpc = v1
+			name = test
+			version = v1.0.0
+
+			struct Key
+				- id: string
+
+			struct Holder
+				- items: map<Key, string>
+		`
+		_, err := parseString(input)
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "map key must be")
+	})
+
+	t.Run("alias as map key", func(t *testing.T) {
+		input := `
+			webrpc = v1
+			name = test
+			version = v1.0.0
+
+			enum Kind: string
+				- A
+
+			type KindAlias: Kind
+
+			struct Holder
+				- items: map<KindAlias, string>
+		`
+		_, err := parseString(input)
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "map key must be")
+	})
+
+	t.Run("enum as map key", func(t *testing.T) {
+		input := `
+			webrpc = v1
+			name = test
+			version = v1.0.0
+
+			enum Kind: string
+				- A
+
+			struct Holder
+				- items: map<Kind, string>
+		`
+		_, err := parseString(input)
+		require.NoError(t, err)
+	})
+}

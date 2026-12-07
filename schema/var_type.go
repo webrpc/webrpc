@@ -130,7 +130,7 @@ func ParseVarTypeExpr(schema *WebRPCSchema, expr string, vt *VarType) error {
 
 		if keyType, ok := CoreTypeFromString[key]; ok {
 			if !isValidVarKeyType(key) {
-				return fmt.Errorf("schema error: invalid map key '%s' for '%s'", key, expr)
+				return fmt.Errorf("schema error: invalid map key '%s' for '%s': map key must be a string, integer, or enum", key, expr)
 			}
 			// create sub-type object for map
 			vt.Map = &VarMapType{
@@ -139,14 +139,13 @@ func ParseVarTypeExpr(schema *WebRPCSchema, expr string, vt *VarType) error {
 			}
 		} else {
 			t := schema.GetTypeByName(key)
-			if t == nil || t.Kind != "enum" && t.Type.Type != T_Enum {
-				return fmt.Errorf("schema error: invalid map key '%s' for '%s'", key, expr)
+			if t == nil || t.Kind != TypeKind_Enum {
+				return fmt.Errorf("schema error: invalid map key '%s' for '%s': map key must be a string, integer, or enum", key, expr)
 			}
 			vt.Map = &VarMapType{
 				Key:   &VarType{Expr: key, Type: T_Enum, Enum: &VarEnumType{Name: key, Type: t}},
 				Value: &VarType{},
 			}
-			vt.Map.Key.Expr = key
 		}
 
 		// shift expr and keep parsing

@@ -129,3 +129,64 @@ func TestCyclicTypeAliasJSON(t *testing.T) {
 	assert.ErrorContains(t, err, "cyclic type alias")
 	assert.ErrorContains(t, err, "A -> B -> A")
 }
+
+func TestMapKeyValidationJSON(t *testing.T) {
+	t.Run("struct as map key", func(t *testing.T) {
+		input := `{
+			"webrpc": "v1",
+			"name": "test",
+			"version": "v1.0.0",
+			"types": [
+				{"kind": "struct", "name": "Key", "fields": [{"name": "id", "type": "string"}]},
+				{"kind": "struct", "name": "Holder", "fields": [{"name": "items", "type": "map<Key,string>"}]}
+			]
+		}`
+		_, err := ParseSchemaJSON([]byte(input))
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "map key must be")
+	})
+
+	t.Run("alias as map key", func(t *testing.T) {
+		input := `{
+			"webrpc": "v1",
+			"name": "test",
+			"version": "v1.0.0",
+			"types": [
+				{"kind": "enum", "name": "Kind", "type": "string", "fields": [{"name": "A", "value": "a"}]},
+				{"kind": "alias", "name": "KindAlias", "type": "Kind"},
+				{"kind": "struct", "name": "Holder", "fields": [{"name": "items", "type": "map<KindAlias,string>"}]}
+			]
+		}`
+		_, err := ParseSchemaJSON([]byte(input))
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "map key must be")
+	})
+
+	t.Run("invalid core type as map key", func(t *testing.T) {
+		input := `{
+			"webrpc": "v1",
+			"name": "test",
+			"version": "v1.0.0",
+			"types": [
+				{"kind": "struct", "name": "Holder", "fields": [{"name": "items", "type": "map<bool,string>"}]}
+			]
+		}`
+		_, err := ParseSchemaJSON([]byte(input))
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "map key must be")
+	})
+
+	t.Run("enum as map key", func(t *testing.T) {
+		input := `{
+			"webrpc": "v1",
+			"name": "test",
+			"version": "v1.0.0",
+			"types": [
+				{"kind": "enum", "name": "Kind", "type": "string", "fields": [{"name": "A", "value": "a"}]},
+				{"kind": "struct", "name": "Holder", "fields": [{"name": "items", "type": "map<Kind,string>"}]}
+			]
+		}`
+		_, err := ParseSchemaJSON([]byte(input))
+		require.NoError(t, err)
+	})
+}

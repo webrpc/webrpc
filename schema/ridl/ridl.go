@@ -337,7 +337,7 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		var aliasType schema.VarType
 		err := schema.ParseVarTypeExpr(s, line.TypeName().String(), &aliasType)
 		if err != nil {
-			return nil, fmt.Errorf("type alias %q: unknown type: %v", name, line.TypeName())
+			return nil, fmt.Errorf("type alias %q: %w", name, err)
 		}
 		aliasDef.Type = &aliasType
 
@@ -361,7 +361,7 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		var enumType schema.VarType
 		err := schema.ParseVarTypeExpr(s, line.TypeName().String(), &enumType)
 		if err != nil {
-			return nil, fmt.Errorf("enum %q: unknown type: %v", name, line.TypeName())
+			return nil, fmt.Errorf("enum %q: %w", name, err)
 		}
 		enumDef.Type = &enumType
 
@@ -429,7 +429,7 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 			var varType schema.VarType
 			err := schema.ParseVarTypeExpr(s, fieldType, &varType)
 			if err != nil {
-				return nil, fmt.Errorf("struct %q: unknown type of field %q: %v", name, fieldName, fieldType)
+				return nil, fmt.Errorf("struct %q: field %q: %w", name, fieldName, err)
 			}
 
 			field := &schema.TypeField{
