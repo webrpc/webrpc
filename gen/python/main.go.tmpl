@@ -32,6 +32,22 @@
   {{- end -}}
 {{- end -}}
 
+{{- /* REST routes are not supported by the client and server yet: they would
+       call and serve the RPC path, which a routed method doesn't answer on. Fail
+       rather than emit code that can't interoperate. Types only still work. */ -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- if MethodHasRoute $method -}}
+      {{- range $_, $dir := list "client" "server" -}}
+        {{- if get $opts $dir -}}
+          {{- stderrPrintf "%s generator error: REST routes are not supported by -%s yet (%s.%s); generate without -client and -server for the types only\n" $.WebrpcTarget $dir $service.Name $method.Name -}}
+          {{- exit 1 -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- /* The file core type is not supported; fail loudly rather than emit broken code. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
@@ -171,14 +187,18 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* Struct values decode null as None, including aliases of structs. */ -}}
-{{- $nullableStructs := dict -}}
+{{- /* Values that decode a missing or null required value without _required:
+       structs decode it as None, lists and maps as empty (Go sends null for a nil
+       slice or map). Lists and maps are matched by type; this dict holds the
+       struct names and the aliases of all three. */ -}}
+{{- $nullable := dict -}}
 {{- range $_, $t := .Types -}}
-  {{- if isStructType $t -}}{{- set $nullableStructs $t.Name true -}}{{- end -}}
+  {{- if isStructType $t -}}{{- set $nullable $t.Name true -}}{{- end -}}
+  {{- if and (isAliasType $t) (or (isListType $t.Type) (isMapType $t.Type)) -}}{{- set $nullable $t.Name true -}}{{- end -}}
 {{- end -}}
 {{- range $_, $i := until (len .Types) -}}
   {{- range $_, $t := $.Types -}}
-    {{- if and (isAliasType $t) (hasKey $nullableStructs (printf "%v" $t.Type)) -}}{{- set $nullableStructs $t.Name true -}}{{- end -}}
+    {{- if and (isAliasType $t) (hasKey $nullable (printf "%v" $t.Type)) -}}{{- set $nullable $t.Name true -}}{{- end -}}
   {{- end -}}
 {{- end -}}
 
@@ -190,6 +210,10 @@
 from __future__ import annotations
 
 import json
+{{- if $opts.server}}
+import logging
+{{- end}}
+import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -205,13 +229,13 @@ WEBRPC_VERSION = {{template "pyStr" .WebrpcVersion}}
 WEBRPC_SCHEMA_VERSION = {{template "pyStr" .SchemaVersion}}
 WEBRPC_SCHEMA_HASH = {{template "pyStr" .SchemaHash}}
 {{end}}
-{{template "types" dict "Types" .Types "TypeMap" $typeMap "AliasMap" $aliasMap "NullableStructs" $nullableStructs}}
+{{template "types" dict "Types" .Types "TypeMap" $typeMap "AliasMap" $aliasMap "Nullable" $nullable}}
 {{template "errors" dict "WebrpcErrors" .WebrpcErrors "Errors" .Errors}}
 {{template "helpers" dict}}
 {{- if $opts.client}}
-{{template "client" dict "BasePath" .BasePath "Services" .Services "TypeMap" $typeMap "AliasMap" $aliasMap "NullableStructs" $nullableStructs "WebrpcHeader" $opts.webrpcHeader}}
+{{template "client" dict "BasePath" .BasePath "Services" .Services "TypeMap" $typeMap "AliasMap" $aliasMap "Nullable" $nullable "WebrpcHeader" $opts.webrpcHeader}}
 {{- end}}
 {{- if $opts.server}}
-{{template "server" dict "BasePath" .BasePath "Services" .Services "TypeMap" $typeMap "AliasMap" $aliasMap "NullableStructs" $nullableStructs}}
+{{template "server" dict "BasePath" .BasePath "Services" .Services "TypeMap" $typeMap "AliasMap" $aliasMap "Nullable" $nullable}}
 {{- end}}
 {{- end -}}

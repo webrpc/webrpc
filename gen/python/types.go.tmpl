@@ -1,7 +1,7 @@
 {{- define "types" -}}
 {{- $typeMap := .TypeMap -}}
 {{- $aliasMap := .AliasMap -}}
-{{- $nullableStructs := .NullableStructs -}}
+{{- $nullable := .Nullable -}}
 {{- $types := .Types -}}
 {{- $kw := list "False" "None" "True" "and" "as" "assert" "async" "await" "break" "class" "continue" "def" "del" "elif" "else" "except" "finally" "for" "from" "global" "if" "import" "in" "is" "lambda" "nonlocal" "not" "or" "pass" "raise" "return" "try" "while" "with" "yield" "self" -}}
 {{- range $_, $type := $types}}
@@ -49,7 +49,7 @@ class {{$type.Name}}:
         return cls(
 {{- range $_, $field := $fields}}
 {{- $key := $field.Name -}}{{- range $meta := $field.Meta}}{{- if exists $meta "json"}}{{- $key = get $meta "json" | split "," | first}}{{- end}}{{- end}}
-            {{template "pyName" dict "Field" $field}}={{if $field.Optional}}None if data.get({{template "pyStr" $key}}) is None else {{end}}{{template "fromValue" dict "Type" $field.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or $field.Optional (hasKey $nullableStructs (printf "%v" $field.Type))) (printf "data.get(%q)" $key) (printf "_required(data, %q)" $key))}},
+            {{template "pyName" dict "Field" $field}}={{if $field.Optional}}None if data.get({{template "pyStr" $key}}) is None else {{end}}{{template "fromValue" dict "Type" $field.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or $field.Optional (hasKey $nullable (printf "%v" $field.Type)) (isListType $field.Type) (isMapType $field.Type)) (printf "data.get(%q)" $key) (printf "_required(data, %q)" $key))}},
 {{- end}}
         )
 
