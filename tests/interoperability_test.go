@@ -55,6 +55,14 @@ func TestStreamInteroperability(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+// An empty 2xx response, as a proxy may give, must not count as a ready server.
+func TestStreamWaitRejectsEmptyResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+
+	require.Error(t, stream.Wait(srv.URL, 300*time.Millisecond))
+}
+
 func TestPathCaseRestInteroperability(t *testing.T) {
 	srv := httptest.NewServer(pathcaserest.NewPathCaseRestServer(&pathcaserest.Impl{}))
 	defer srv.Close()
