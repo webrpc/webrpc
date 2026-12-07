@@ -1,0 +1,8 @@
+# These install scripts are only fallbacks: each package's prebuilt binary
+# comes from its optional platform dependency. pnpm 11+ fails the install on
+# unreviewed build scripts (ERR_PNPM_IGNORED_BUILDS).
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': false
+  lmdb: false
+  msgpackr-extract: false
