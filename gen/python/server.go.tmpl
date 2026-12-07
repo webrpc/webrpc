@@ -221,7 +221,7 @@ class {{$service.Name}}Server(_Server):
 {{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
         _Route(
             "POST",
-            {{template "pyPath" $m.Path}},
+            {{template "pyPath" (MethodRPCPath $method)}},
             _Method(
                 {{template "pyStr" $m.Py}},
                 {{template "pyStr" $method.Name}},
@@ -235,8 +235,7 @@ class {{$service.Name}}Server(_Server):
     )
     _allow = (
 {{- range $_, $method := $service.Methods}}
-{{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
-        ({{template "pyPath" $m.Path}}, "POST"),
+        ({{template "pyPath" (MethodRPCPath $method)}}, "POST"),
 {{- end}}
     )
 

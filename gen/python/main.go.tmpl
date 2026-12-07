@@ -125,10 +125,9 @@
        name, with a "_" suffix when it is in $suffixed. Wire names are the json
        meta, or the schema name. A field with json = - is not generated.
        $fields: struct name => list of (F, Key, Py). $methods: "Service.Method"
-       => (Py, In, Out, Path), In and Out lists of (A, Key, Py), each input
-       with Default when it and every input after it are optional; Path is the
-       method's RPC path. Names within a struct, a service and a method must
-       stay distinct. */ -}}
+       => (Py, In, Out), In and Out lists of (A, Key, Py), each input with
+       Default when it and every input after it are optional. Names within a
+       struct, a service and a method must stay distinct. */ -}}
 {{- $fields := dict -}}
 {{- range $_, $type := .Types -}}
   {{- if isStructType $type -}}
@@ -200,8 +199,7 @@
         {{- $out = append $out (dict "A" $arg "Key" $key "Py" $py) -}}
       {{- end -}}
     {{- end -}}
-    {{- $path := printf "%s%s/%s" $.BasePath $service.Name $method.Name -}}
-    {{- set $methods (printf "%s.%s" $service.Name $method.Name) (dict "Py" $snake "In" $in "Out" $out "Path" $path) -}}
+    {{- set $methods (printf "%s.%s" $service.Name $method.Name) (dict "Py" $snake "In" $in "Out" $out) -}}
   {{- end -}}
 {{- end -}}
 

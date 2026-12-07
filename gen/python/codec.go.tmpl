@@ -30,7 +30,7 @@ class _{{$service.Name}}Codec:
             _body[{{template "pyStr" $in.Key}}] = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
 {{- end}}{{end}}
 {{- end}}
-        return HTTPRequest("POST", _base + _quote({{template "pyStr" $m.Path}}, safe="/%"), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe="/%"), _headers, _json_dumps(_body))
 {{- if $m.Out}}
 
     @staticmethod

@@ -149,14 +149,12 @@ func TestPathCaseAllTargets(t *testing.T) {
 			target: "python",
 			opts:   map[string]any{"client": ""},
 			contains: []string{
-				`"/v1/pathCase/"`,
-				`self._base + "getUser"`,
-				`self._base + "ping"`,
+				`_base + _quote("/v1/pathCase/getUser", safe="/%")`,
+				`_base + _quote("/v1/pathCase/ping", safe="/%")`,
 			},
 			absent: []string{
-				`"/v1/PathCase/"`,
-				`self._base + "GetUser"`,
-				`self._base + "Ping"`,
+				`PathCase/GetUser"`,
+				`PathCase/Ping"`,
 			},
 		},
 		{
@@ -164,12 +162,12 @@ func TestPathCaseAllTargets(t *testing.T) {
 			target: "python",
 			opts:   map[string]any{"server": ""},
 			contains: []string{
-				`"/v1/pathCase/getUser":`,
-				`"/v1/pathCase/ping":`,
+				`("v1", "pathCase", "getUser")`,
+				`("v1", "pathCase", "ping")`,
 			},
 			absent: []string{
-				`"/v1/PathCase/GetUser"`,
-				`"/v1/PathCase/Ping"`,
+				`"PathCase", "GetUser"`,
+				`"PathCase", "Ping"`,
 			},
 		},
 		{

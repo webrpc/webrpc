@@ -175,14 +175,14 @@ spec.loader.exec_module(mod)
 
 
 class Impl:
-    def get_user(self, id: int) -> str:
+    def get_user(self, ctx: mod.RequestContext, id: int) -> str:
         return f"user-{id}"
 
-    def ping(self) -> None:
+    def ping(self, ctx: mod.RequestContext) -> None:
         return None
 
 
-make_server("127.0.0.1", int(sys.argv[1]), mod.PathCaseServer(Impl())).serve_forever()
+make_server("127.0.0.1", int(sys.argv[1]), mod.wsgi_app(mod.PathCaseServer(Impl()))).serve_forever()
 PY
 PIDS="$PIDS $!"
 wait_for_port $PY_PATHCASE_PORT

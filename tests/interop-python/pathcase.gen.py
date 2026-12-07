@@ -8,19 +8,26 @@
 from __future__ import annotations
 
 import base64 as _base64
+import inspect as _inspect
 import json as _json
 import logging as _logging
 import math as _math
 import re as _re
+import ssl as _ssl
 import struct as _struct
-from collections.abc import Callable, Mapping
+import urllib.error as _urllib_error
+import urllib.request as _urllib_request
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus as _HTTPStatus
-from typing import TYPE_CHECKING, Any, Protocol, cast
-
-if TYPE_CHECKING:
-    import httpx
+from typing import Any, Protocol, cast
+from types import MappingProxyType as _MappingProxyType
+from urllib.parse import quote as _quote
+from urllib.parse import unquote as _unquote
+from urllib.parse import unquote_to_bytes as _unquote_to_bytes
+from urllib.parse import urlsplit as _urlsplit
 
 WEBRPC_HEADER = "Webrpc"
 WEBRPC_HEADER_VALUE = "webrpc;python;pathcase@v0.1.0"
@@ -304,6 +311,154 @@ def _enum[E: StrEnum](cls: type[E], value: Any) -> E:
         raise ValueError(f"unknown {cls.__name__} value {text!r}") from None
 
 
+@dataclass(frozen=True, slots=True)
+class HTTPRequest:
+    """One HTTP request. url is percent-encoded: the absolute URL on the client,
+    the path and query on the server ("/rpc/Example/GetUser?x=1")."""
+
+    method: str
+    url: str
+    headers: Mapping[str, str] = field(default_factory=dict[str, str])
+    body: bytes = b""
+
+
+@dataclass(frozen=True, slots=True)
+class HTTPResponse:
+    """One HTTP response, whatever its status."""
+
+    status: int
+    headers: Mapping[str, str] = field(default_factory=dict[str, str])
+    body: bytes = b""
+
+
+# Sends a request and returns the response, whatever its status. It raises
+# only when there is no usable response (connection refused, timeout, ...).
+type Transport = Callable[[HTTPRequest], HTTPResponse]
+
+
+def _empty_request() -> HTTPRequest:
+    return HTTPRequest("GET", "/")
+
+
+@dataclass(slots=True)
+class RequestContext:
+    """What a service method and the hooks know about the request, and what they
+    may set on the response. RequestContext() is the context of an empty GET /,
+    for calling a method in a test without a server."""
+
+    request: HTTPRequest = field(default_factory=_empty_request)
+    headers: Mapping[str, str] = field(default_factory=dict[str, str])
+    """The request headers, with lower-case names."""
+    service: str = ""
+    """The schema names of the service and the method, set once the route is known."""
+    method: str = ""
+    annotations: Mapping[str, str] = field(default_factory=dict[str, str])
+    """The method's annotations: "+ @auth = admin" in the schema is {"auth": "admin"}."""
+    state: dict[str, Any] = field(default_factory=dict[str, Any])
+    """Free for the hooks and the methods, to hand values to each other."""
+    status: int | None = None
+    """The success status of a REST route with several codes (ignored on RPC paths)."""
+    response_headers: dict[str, str] = field(default_factory=dict[str, str])
+    """Headers to add to the response, success or error, unless the server sets that name."""
+
+
+class _PathCaseCodec:
+    """Request and result codecs of the PathCase methods."""
+
+    @staticmethod
+    def get_user_request(_base: str, _headers: Mapping[str, str], id: int) -> HTTPRequest:
+        _body: dict[str, Any] = {
+            "id": id,
+        }
+        return HTTPRequest("POST", _base + _quote("/v1/pathCase/getUser", safe="/%"), _headers, _json_dumps(_body))
+
+    @staticmethod
+    def get_user_result(_data: Any) -> str:
+        _out = _object(_data)
+        return _str(_get(_out, "name"))
+
+    @staticmethod
+    def get_user_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+        return (
+            _int(_get(_data, "id"), "uint64"),
+        )
+
+    @staticmethod
+    def get_user_output(_result: str) -> Any:
+        return {"name": _result}
+
+    @staticmethod
+    def ping_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
+        _body: dict[str, Any] = {
+        }
+        return HTTPRequest("POST", _base + _quote("/v1/pathCase/ping", safe="/%"), _headers, _json_dumps(_body))
+
+    @staticmethod
+    def ping_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+        return ()
+
+
+class _NoRedirect(_urllib_request.HTTPRedirectHandler):
+    """Answers a redirect as a response: following it would send the request,
+    and its credentials, to another URL."""
+
+    def redirect_request(self, req: Any, fp: Any, code: Any, msg: Any, headers: Any, newurl: Any) -> None:
+        return None
+
+
+class UrllibTransport:
+    """The default transport: urllib.request from the standard library, one
+    connection per call. It does not follow redirects: a 3xx is the response.
+    Pass another Transport to a client to reuse connections or add retries."""
+
+    def __init__(self, timeout: float | None = 30.0, context: _ssl.SSLContext | None = None) -> None:
+        self.timeout = timeout
+        self._opener = _urllib_request.build_opener(_NoRedirect(), _urllib_request.HTTPSHandler(context=context))
+
+    def __call__(self, request: HTTPRequest) -> HTTPResponse:
+        req = _urllib_request.Request(request.url, data=request.body or None, headers=dict(request.headers), method=request.method)
+        response: Any
+        try:
+            response = self._opener.open(req, timeout=self.timeout)
+        except _urllib_error.HTTPError as err:  # an error status is a response, not a failure
+            response = err
+        with response:
+            try:
+                body: bytes = response.read()
+            except Exception as err:
+                raise WebrpcBadResponse(f"failed to read response body: {err}") from err
+            return HTTPResponse(response.status, dict(response.headers.items()), body)
+
+
+def _client_base(base_url: str) -> str:
+    parts = _urlsplit(base_url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError(f"base_url must be an http or https URL with a host, got {base_url!r}")
+    if parts.query or parts.fragment or base_url.endswith(("?", "#")):
+        raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
+    return base_url.rstrip("/")
+
+
+def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
+    out = {"Accept": "application/json", "Content-Type": "application/json", WEBRPC_HEADER: WEBRPC_HEADER_VALUE}
+    if headers:
+        # Header names are case-insensitive: a given header replaces a default of any case.
+        given = {name.lower() for name in headers}
+        out = {name: value for name, value in out.items() if name.lower() not in given}
+        out.update(headers)
+    return out
+
+
+def _send(transport: Transport, request: HTTPRequest) -> HTTPResponse:
+    """Sends request. A transport failure, with no response, is WebrpcRequestFailed."""
+    try:
+        return transport(request)
+    except WebrpcError:
+        raise
+    except Exception as err:
+        raise WebrpcRequestFailed(str(err)) from err
+
+
 _errors_by_code: dict[int, type[WebrpcError]] = {
     0: WebrpcEndpoint,
     -1: WebrpcRequestFailed,
@@ -333,65 +488,231 @@ def _error_from_json(body: Mapping[str, Any]) -> WebrpcError:
     return err
 
 
-class PathCaseClient:
-    def __init__(self, base_url: str, client: httpx.Client | None = None) -> None:
-        if client is None:
-            import httpx
+def _check(response: HTTPResponse) -> None:
+    """Raises the error of a response that is not a 2xx."""
+    if 200 <= response.status <= 299:
+        return
+    try:
+        body = _json_loads(response.body) if response.body else None
+    except (ValueError, RecursionError):
+        body = None
+    if not isinstance(body, dict):
+        raise WebrpcBadResponse(f"unexpected response (status {response.status})")
+    error = cast(dict[str, Any], body)
+    code = error.get("code", 0)
+    if not isinstance(code, int) or isinstance(code, bool):
+        raise WebrpcBadResponse(f"unexpected response (status {response.status})")
+    raise _error_from_json(error)
 
-            client = httpx.Client()
-        self._base = base_url.rstrip("/") + "/v1/pathCase/"
-        self._client = client
+
+def _result[T](response: HTTPResponse, decode: Callable[[Any], T]) -> T:
+    """The decoded result of a response, or the error it carries."""
+    _check(response)
+    if not response.body:
+        raise WebrpcBadResponse(f"empty response body (status {response.status})")
+    try:
+        return decode(_json_loads(response.body))
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
+        raise WebrpcBadResponse(f"failed to decode response: {err}") from err
+
+
+class PathCaseClient:
+    def __init__(self, base_url: str, transport: Transport | None = None, *, headers: Mapping[str, str] | None = None) -> None:
+        """base_url is the server's address, such as "https://example.com" (or the
+        mount point of its app, "https://example.com/api"). transport sends the
+        requests: UrllibTransport() unless given. headers go on every request."""
+        self._base = _client_base(base_url)
+        self._transport: Transport = transport if transport is not None else UrllibTransport()
+        self._headers = _client_headers(headers)
 
     def get_user(self, id: int) -> str:
-        _body: dict[str, Any] = {
-            "id": id,
-        }
-        _resp = self._client.post(
-            self._base + "getUser",
-            content=_json_dumps(_body),
-            headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
-        )
-        return self._handle_response(_resp, lambda _data: _str(_get(_data, "name")))
+        _request = _PathCaseCodec.get_user_request(self._base, self._headers, id)
+        return _result(_send(self._transport, _request), _PathCaseCodec.get_user_result)
 
     def ping(self) -> None:
-        _body: dict[str, Any] = {
-        }
-        _resp = self._client.post(
-            self._base + "ping",
-            content=_json_dumps(_body),
-            headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
-        )
-        self._handle_response(_resp)
-
-    def _handle_response(self, resp: httpx.Response, decode: Callable[[Mapping[str, Any]], Any] | None = None, nullable: bool = False) -> Any:
-        try:
-            body = _json_loads(resp.content) if resp.content else None
-        except (ValueError, RecursionError) as err:
-            raise WebrpcBadResponse(f"failed to decode response body (status {resp.status_code}): {err}") from err
-        if not 200 <= resp.status_code < 300:
-            if not isinstance(body, dict):
-                raise WebrpcBadResponse(f"unexpected response (status {resp.status_code})")
-            body = cast(dict[str, Any], body)
-            if "code" in body and (not isinstance(body["code"], int) or isinstance(body["code"], bool)):
-                raise WebrpcBadResponse(f"unexpected response (status {resp.status_code})")
-            raise _error_from_json(body)
-        if body is None:
-            if nullable and resp.content:
-                return None  # a null struct, as from a succinct Go method
-            if decode is not None:
-                raise WebrpcBadResponse(f"empty response body (status {resp.status_code})")
-            body = {}
-        if not isinstance(body, dict):
-            raise WebrpcBadResponse("response body must be a JSON object")
-        if decode is None:
-            return None
-        try:
-            return decode(cast(dict[str, Any], body))
-        except (ValueError, TypeError, KeyError, AttributeError) as err:
-            raise WebrpcBadResponse(f"failed to decode response: {err}") from err
+        _request = _PathCaseCodec.ping_request(self._base, self._headers)
+        _check(_send(self._transport, _request))
 
 
 _logger = _logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class _Method:
+    name: str
+    """The service attribute to call."""
+    schema_name: str
+    args: Callable[[Mapping[str, Any]], tuple[Any, ...]]
+    """Request JSON object to the arguments after ctx."""
+    output: Callable[[Any], Any] | None
+    """Return value to response JSON; None for a method without outputs."""
+    annotations: Mapping[str, str]
+    """Read-only: the requests share it."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Route:
+    verb: str
+    path: tuple[str, ...]
+    """The decoded path segments."""
+    method: _Method
+    rpc: bool = False
+
+
+def _request_path(url: str) -> str:
+    """The path of a request URL: a server's path and query, where "//x" is a
+    path, or the absolute URL a client gives its transport."""
+    if not url.startswith("/"):
+        url = _urlsplit(url).path
+    return url.partition("?")[0]
+
+
+def _path_segments(url: str) -> tuple[str, ...] | None:
+    """The decoded segments of a request URL's path, None when one is not UTF-8.
+    Each segment is decoded once, and the path is not cleaned."""
+    try:
+        return tuple(_unquote(segment, errors="strict") for segment in _request_path(url).split("/")[1:])
+    except UnicodeDecodeError:
+        return None
+
+
+def _context(request: HTTPRequest) -> RequestContext:
+    return RequestContext(request=request, headers={name.lower(): value for name, value in request.headers.items()})
+
+
+def _not_awaitable(value: object, what: str) -> None:
+    if _inspect.isawaitable(value):
+        if _inspect.iscoroutine(value):
+            value.close()
+        raise TypeError(f"{what} is async: the server calls it synchronously")
+
+
+class _Server:
+    """The core shared by the generated servers: routes, decodes, calls and
+    encodes one request. It does no I/O; wsgi_app adapts it to WSGI."""
+
+    _service_name = ""
+    _routes: tuple[_Route, ...] = ()
+    _allow: tuple[tuple[tuple[str, ...], str], ...] = ()
+    """Each path the service serves and its Allow header."""
+
+    def __init__(
+        self,
+        service: Any,
+        *,
+        on_request: Callable[[RequestContext], object] | None = None,
+        on_error: Callable[[RequestContext, WebrpcError], object] | None = None,
+        max_body_size: int = 32 << 20,
+    ) -> None:
+        self._service = service
+        self._on_request = on_request
+        self._on_error = on_error
+        self.max_body_size = max_body_size
+
+    def matches(self, request: HTTPRequest) -> bool:
+        """Whether a route of this service owns the request's path, whatever the verb."""
+        segments = _path_segments(request.url)
+        return any(path == segments for path, _ in self._allow)
+
+    def preflight(self, request: HTTPRequest) -> HTTPResponse | None:
+        """The error response for a request that fails before its body is read
+        (unknown path, wrong method, bad Content-Length or Content-Type), else
+        None. An adapter calls it before reading the body; handle checks again."""
+        ctx = _context(request)
+        try:
+            self._check_head(ctx)
+        except Exception as err:
+            return self._failure(ctx, err)
+        return None
+
+    def handle(self, request: HTTPRequest) -> HTTPResponse:
+        """Serves one request. It never raises an Exception: a failure is an error response."""
+        ctx = _context(request)
+        try:
+            route = self._check_head(ctx)
+            if len(request.body) > self.max_body_size:
+                raise WebrpcBadRequest("request body too large")
+            if self._on_request is not None:
+                _not_awaitable(self._on_request(ctx), "on_request")
+            try:
+                data = _json_loads(request.body) if request.body else None
+            except (ValueError, RecursionError) as err:
+                raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+            if data is None:
+                data = {}
+            if not isinstance(data, dict):
+                raise WebrpcBadRequest("failed to unmarshal request data: expected a JSON object")
+            try:
+                args = route.method.args(cast(dict[str, Any], data))
+            except (ValueError, TypeError, KeyError, AttributeError) as err:
+                raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+            result = getattr(self._service, route.method.name)(ctx, *args)
+            _not_awaitable(result, f"{ctx.service}.{ctx.method}")
+            try:
+                body = _json_dumps({} if route.method.output is None else route.method.output(result))
+            except Exception as err:
+                raise WebrpcBadResponse("failed to marshal json response") from err
+            return self._response(ctx, 200, body)
+        except Exception as err:
+            return self._failure(ctx, err)
+
+    def _check_head(self, ctx: RequestContext) -> _Route:
+        """The route of a request whose method, path and headers are valid."""
+        route = self._route(ctx)
+        length = ctx.headers.get("content-length")
+        if length is not None:
+            if not (length.isascii() and length.isdecimal()):
+                raise WebrpcBadRequest("invalid Content-Length")
+            digits = length.lstrip("0")
+            if len(digits) > len(str(self.max_body_size)) or int(digits or "0") > self.max_body_size:
+                raise WebrpcBadRequest("request body too large")
+        content_type = ctx.headers.get("content-type", "")
+        if content_type.split(";")[0].strip().lower() != "application/json":
+            raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
+        return route
+
+    def _route(self, ctx: RequestContext) -> _Route:
+        request = ctx.request
+        segments = _path_segments(request.url)
+        verb = "GET" if request.method == "HEAD" else request.method
+        for route in self._routes:
+            if route.verb == verb and route.path == segments:
+                ctx.service = self._service_name
+                ctx.method = route.method.schema_name
+                ctx.annotations = route.method.annotations
+                return route
+        for path, allow in self._allow:
+            if path == segments:
+                ctx.response_headers["Allow"] = allow
+                rpc = any(route.rpc and route.path == segments for route in self._routes)
+                only = "only POST is allowed" if rpc else f"allowed: {allow}"
+                raise WebrpcBadMethod(f"unsupported HTTP method {request.method} ({only})")
+        raise WebrpcBadRoute(f"no webrpc method defined for path {_request_path(request.url)}")
+
+    def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
+        if isinstance(raised, WebrpcError):
+            err = raised
+            if isinstance(raised, WebrpcBadResponse) and raised.__cause__ is not None:
+                _logger.error("webrpc: %s.%s: %s", ctx.service, ctx.method, raised.cause, exc_info=raised.__cause__)
+        else:
+            # A bug, not an error the method meant to send: log it, and keep its text off the wire.
+            err = WebrpcServerPanic()
+            err.__cause__ = raised
+            _logger.error("webrpc: %s %s raised an unexpected exception", ctx.request.method, ctx.request.url, exc_info=raised)
+        if self._on_error is not None:
+            try:
+                _not_awaitable(self._on_error(ctx, err), "on_error")
+            except Exception:
+                _logger.exception("webrpc: on_error raised an exception")
+        return self._response(ctx, err.status, _json_dumps(err.to_dict()))
+
+    def _response(self, ctx: RequestContext, status: int, body: bytes) -> HTTPResponse:
+        headers = {WEBRPC_HEADER: WEBRPC_HEADER_VALUE, "Content-Type": "application/json", "Content-Length": str(len(body))}
+        names = {name.lower() for name in headers}
+        for name, value in ctx.response_headers.items():
+            if name.lower() not in names:
+                headers[name] = value
+        return HTTPResponse(status, headers, b"" if ctx.request.method == "HEAD" else body)
 
 
 def _status_line(status: int) -> str:
@@ -402,99 +723,109 @@ def _status_line(status: int) -> str:
 
 
 class PathCase(Protocol):
-    def get_user(self, id: int) -> str:
+    def get_user(self, ctx: RequestContext, id: int) -> str:
         ...
 
-    def ping(self) -> None:
+    def ping(self, ctx: RequestContext) -> None:
         ...
 
 
-class PathCaseServer:
-    """Framework-agnostic WSGI application that serves a PathCase implementation."""
+class PathCaseServer(_Server):
+    """Serves an implementation of PathCase: call handle(request), or serve wsgi_app(server)."""
 
-    def __init__(self, service: PathCase) -> None:
-        self._service = service
-        self._routes = {
-            "/v1/pathCase/getUser": self._rpc_get_user,
-            "/v1/pathCase/ping": self._rpc_ping,
-        }
+    _service_name = "PathCase"
+    _routes = (
+        _Route(
+            "POST",
+            ("v1", "pathCase", "getUser"),
+            _Method(
+                "get_user",
+                "GetUser",
+                _PathCaseCodec.get_user_args,
+                _PathCaseCodec.get_user_output,
+                _MappingProxyType({}),
+            ),
+            rpc=True,
+        ),
+        _Route(
+            "POST",
+            ("v1", "pathCase", "ping"),
+            _Method(
+                "ping",
+                "Ping",
+                _PathCaseCodec.ping_args,
+                None,
+                _MappingProxyType({}),
+            ),
+            rpc=True,
+        ),
+    )
+    _allow = (
+        (("v1", "pathCase", "getUser"), "POST"),
+        (("v1", "pathCase", "ping"), "POST"),
+    )
 
-    def __call__(self, environ, start_response):
-        handler = self._routes.get(environ.get("PATH_INFO", ""))
-        if handler is None:
-            return self._error(start_response, WebrpcBadRoute())
-        if environ.get("REQUEST_METHOD") != "POST":
-            return self._error(start_response, WebrpcBadMethod(), [("Allow", "POST")])
-        content_type = environ.get("CONTENT_TYPE", "").split(";")[0].strip().lower()
-        if content_type != "application/json":
-            return self._error(start_response, WebrpcBadRequest("Content-Type must be application/json"))
-        # wsgi.input may not end at the body, so read only Content-Length bytes,
-        # or to the end when the server says the input is terminated (PEP 3333).
-        length = environ.get("CONTENT_LENGTH")
-        if length:
-            try:
-                length = int(length)
-            except (TypeError, ValueError):
-                length = -1
-            if length < 0:
-                return self._error(start_response, WebrpcBadRequest("invalid Content-Length"))
-            raw = environ["wsgi.input"].read(length)
-        elif environ.get("wsgi.input_terminated"):
-            raw = environ["wsgi.input"].read()
-        else:
-            raw = b""
-        try:
-            data = _json_loads(raw) if raw else {}
-        except (ValueError, RecursionError):
-            return self._error(start_response, WebrpcBadRequest("invalid JSON body"))
-        if data is None:
-            data = {}
-        if not isinstance(data, dict):
-            return self._error(start_response, WebrpcBadRequest("request body must be a JSON object"))
-        try:
-            payload = handler(data)
-        except WebrpcError as err:
-            return self._error(start_response, err)
-        except Exception:
-            # A bug, not an error the method meant to send: log it, and keep its text off the wire.
-            _logger.error("webrpc: %s raised an unexpected exception", environ.get("PATH_INFO"), exc_info=True)
-            return self._error(start_response, WebrpcServerPanic())
-        return self._respond(start_response, 200, payload)
+    def __init__(
+        self,
+        service: PathCase,
+        *,
+        on_request: Callable[[RequestContext], object] | None = None,
+        on_error: Callable[[RequestContext, WebrpcError], object] | None = None,
+        max_body_size: int = 32 << 20,
+    ) -> None:
+        """on_request runs before each method call, once the route is known: it
+        can read and set ctx, and reject the request by raising a WebrpcError.
+        on_error sees every error response. A request body larger than
+        max_body_size bytes is refused."""
+        super().__init__(service, on_request=on_request, on_error=on_error, max_body_size=max_body_size)
 
-    def _headers(self, body: bytes) -> list[tuple[str, str]]:
-        return [
-            ("Content-Type", "application/json"),
-            ("Content-Length", str(len(body))),
-            ("Webrpc", WEBRPC_HEADER_VALUE),
-        ]
 
-    def _respond(self, start_response, status: int, payload: Any):
-        try:
-            body = _json_dumps(payload)
-        except (TypeError, ValueError, RecursionError):
-            _logger.error("webrpc: failed to marshal json response", exc_info=True)
-            return self._error(start_response, WebrpcBadResponse("failed to marshal json response"))
-        start_response(_status_line(status), self._headers(body))
-        return [body]
+def _wsgi_path(environ: Mapping[str, Any]) -> str:
+    """The percent-encoded path below the app's mount point (SCRIPT_NAME): the
+    raw request path when the server gives one that agrees with SCRIPT_NAME and
+    PATH_INFO, else PATH_INFO encoded again (an encoded "/" is then a "/")."""
+    prefix = str(environ.get("SCRIPT_NAME", "")).encode("latin-1")
+    path = str(environ.get("PATH_INFO", "")).encode("latin-1")
+    raw = environ.get("RAW_URI") or environ.get("REQUEST_URI")
+    if isinstance(raw, str) and raw.startswith("/"):
+        segments = raw.split("?", 1)[0].split("/")
+        mount = prefix.count(b"/") + 1
+        if _unquote_to_bytes("/".join(segments[:mount])) == prefix and _unquote_to_bytes("/".join(segments)) == prefix + path:
+            return "/" + "/".join(segments[mount:]) if len(segments) > mount else ""
+    return _quote(path, safe="/")
 
-    def _error(self, start_response, err: WebrpcError, extra_headers: list[tuple[str, str]] | None = None):
-        body = _json_dumps(err.to_dict())
-        headers = self._headers(body)
-        if extra_headers:
-            headers.extend(extra_headers)
-        start_response(_status_line(err.status), headers)
-        return [body]
 
-    def _rpc_get_user(self, data: Mapping[str, Any]) -> Any:
-        try:
-            args = {
-                "id": _int(_get(data, "id"), "uint64"),
-            }
-        except (ValueError, TypeError, KeyError, AttributeError) as err:
-            raise WebrpcBadRequest(f"invalid request: {err}") from err
-        result = self._service.get_user(**args)
-        return {"name": result}
+def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]], Iterable[bytes]]:
+    """A WSGI application serving servers. A request goes to the first server
+    with a route for its path, else to the first server, which answers 404, so
+    several services of one schema can share an app."""
+    if not servers:
+        raise ValueError("wsgi_app needs at least one server")
 
-    def _rpc_ping(self, data: Mapping[str, Any]) -> Any:
-        self._service.ping()
-        return {}
+    def app(environ: dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
+        query = environ.get("QUERY_STRING", "")
+        url = _wsgi_path(environ) + ("?" + query if query else "")
+        method = environ.get("REQUEST_METHOD", "GET")
+        headers = {key[5:].replace("_", "-").lower(): value for key, value in environ.items() if key.startswith("HTTP_")}
+        for key in ("CONTENT_TYPE", "CONTENT_LENGTH"):
+            if environ.get(key):
+                headers[key.replace("_", "-").lower()] = environ[key]
+        head = HTTPRequest(method, url, headers)
+        server = next((s for s in servers if s.matches(head)), servers[0])
+        # A request that fails on its path or headers is answered unread. Else
+        # read Content-Length bytes, which preflight checked, as wsgi.input may
+        # not end where the body does (PEP 3333); without it, read to the end
+        # only when the server says the input is terminated.
+        response = server.preflight(head)
+        if response is None:
+            limit = server.max_body_size + 1
+            body = b""
+            if "content-length" in headers:
+                body = environ["wsgi.input"].read(min(int(headers["content-length"]), limit))
+            elif environ.get("wsgi.input_terminated"):
+                body = environ["wsgi.input"].read(limit)
+            response = server.handle(HTTPRequest(method, url, headers, body))
+        start_response(_status_line(response.status), list(response.headers.items()))
+        return [response.body]
+
+    return app
