@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,6 +50,7 @@ func TestStreamInteroperability(t *testing.T) {
 	srv := httptest.NewServer(stream.NewStreamServer(&stream.Impl{}))
 	defer srv.Close()
 
+	require.NoError(t, stream.Wait(srv.URL, 5*time.Second))
 	err := stream.RunTests(context.Background(), srv.URL)
 	assert.NoError(t, err)
 }

@@ -138,6 +138,31 @@ func (s *Impl) StreamShapesSuccinct(ctx context.Context, req StreamShapesRequest
 	return nil
 }
 
+// Wait polls a Stream server until Countdown(0) opens and drains cleanly.
+func Wait(serverURL string, timeout time.Duration) error {
+	c := NewStreamClient(serverURL, &http.Client{})
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	for {
+		s, err := c.Countdown(ctx, 0)
+		if err == nil {
+			_, _, err = s.Read()
+			if errors.Is(err, ErrWebrpcStreamFinished) {
+				return nil
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("wait: test server (%v) still not ready after %v", serverURL, timeout)
+
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 // RunTests calls a Stream server and checks every streaming method.
 func RunTests(ctx context.Context, url string) error {
 	client := NewStreamClient(url, &http.Client{Timeout: 10 * time.Second})

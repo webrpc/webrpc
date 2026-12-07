@@ -47,6 +47,7 @@ var (
 	waitFlags       = flag.NewFlagSet("webrpc-test -waitForServer", flag.ExitOnError)
 	waitUrlFlag     = waitFlags.String("url", "http://localhost:9988", "run client against given server URL")
 	waitTimeoutFlag = waitFlags.Duration("timeout", time.Minute, "exit after given timeout")
+	waitStreamFlag  = waitFlags.Bool("stream", false, "wait for the streaming suite server (Stream) instead")
 )
 
 func main() {
@@ -124,7 +125,11 @@ func main() {
 		}
 
 		start := time.Now()
-		if err := client.Wait(*waitUrlFlag, *waitTimeoutFlag); err != nil {
+		wait := client.Wait
+		if *waitStreamFlag {
+			wait = stream.Wait
+		}
+		if err := wait(*waitUrlFlag, *waitTimeoutFlag); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
