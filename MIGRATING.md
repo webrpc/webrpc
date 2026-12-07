@@ -2,7 +2,7 @@
 
 Breaking changes per release, newest first. Each entry starts with the error you see after regenerating with the new `webrpc-gen`, so you can search this page for it.
 
-## Unreleased
+## v0.58.0
 
 ### TypeScript server: streaming methods take a `WebrpcStreamWriter`
 
