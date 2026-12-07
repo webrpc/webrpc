@@ -62,12 +62,19 @@ except UserNotFound as err:
     print(err.status, err.cause)
 ```
 
-`<Service>Client(base_url, transport=None, *, headers=None)`:
+`<Service>Client(base_url, transport=None, *, headers=None, max_body_size=32 << 20)`:
 
 - `base_url` is the server's address, with the path of the app's mount point
   if any (`https://example.com/api`). It must be an `http` or `https` URL
   with a host and no query or fragment; a trailing `/` is dropped.
 - `headers` go on every request, after `Accept`, `Content-Type` and `Webrpc`.
+- `max_body_size=32 << 20`, with stream or file methods only, caps what the
+  client reads itself: each item of a stream, and the whole response of a
+  file method, an error response included. It also caps an upload, which
+  the client refuses to send (`WebrpcRequestFailed`). Over the limit, a
+  read is `WebrpcBadResponse`. The responses of other methods are read
+  whole by the transport, uncapped: limit them in your HTTP library's
+  client if you need to.
 - Optional arguments default to `None` when every argument after them is
   optional too.
 
@@ -122,7 +129,7 @@ client = ExampleClient("https://api.example.com", requests_transport(requests.Se
 
 ### Async client
 
-`Async<Service>Client(base_url, transport=None, *, headers=None)` has the
+`Async<Service>Client(base_url, transport=None, *, headers=None, max_body_size=32 << 20)` has the
 same methods as `async def`, the same arguments, results and errors.
 Cancelling a call raises `CancelledError` in the caller and cancels an
 async transport's call. The default transport's blocking urllib call, once
@@ -445,6 +452,87 @@ A framework view returns `response.stream` as its streaming response
 [the examples](../../_examples/python-frameworks); `wsgi_app` and
 `asgi_app` stream on their own.
 
+## Files
+
+A method can take files and return one, compatible with the Go server and
+client in both directions. `file` and `[]file` are inputs, as arguments
+or as top-level fields of an input struct; one `file` is an output.
+
+```ridl
+service Docs
+  - Upload(title: string, data: file, attachments?: []file) => (id: uint64)
+  - Download(id: uint64) => (data: file)
+```
+
+A file is a `WebrpcFile`, whole in memory:
+
+```python
+@dataclass(frozen=True, slots=True)
+class WebrpcFile:
+    data: bytes
+    name: str | None = None  # the file name the sender gave, if any
+    content_type: str | None = None  # its media type, if any
+```
+
+The service takes and returns files as the client does:
+
+```python
+class MyDocs:
+    def upload(self, ctx: RequestContext, title: str, data: WebrpcFile, attachments: list[WebrpcFile] | None) -> int:
+        return store(title, data.name, data.data)
+
+    def download(self, ctx: RequestContext, id: int) -> WebrpcFile:
+        doc = load(id)
+        return WebrpcFile(doc.data, name=doc.name, content_type="application/pdf")
+
+
+id = client.upload("Report", WebrpcFile(pdf, name="report.pdf", content_type="application/pdf"), None)
+report = client.download(id)  # a WebrpcFile; await client.download(id) on the async client
+```
+
+A download that returns `None` is a `500 WebrpcBadResponse`
+(`method Download returned a nil file`), as in Go; the client's download
+method returns a `WebrpcFile` even when the output is optional.
+
+On the wire:
+
+- An upload is `multipart/form-data`: a `json` part with the arguments,
+  each file a `null` placeholder (a `[]file`, one per file), then a part
+  per file in the schema's order, named after its argument or its field's
+  JSON key. A file without a name goes with its part's name, one without a
+  media type as `application/octet-stream`, as from Go's client. A name or
+  media type with a CR, LF or NUL is `WebrpcRequestFailed`.
+- The server binds the parts in one pass, as Go's does: a part of an
+  unknown name is skipped, and a part of a later file leaves the earlier
+  one missing. It reads names as Go's `mime.ParseMediaType` does (quoted
+  strings, an RFC 8187 `filename*` over `filename`), and keeps the last
+  path component of a file name: `""`, `.` and `..` are no name.
+- A download is the file's bytes, with its `Content-Type`
+  (`application/octet-stream` without one), `X-Content-Type-Options:
+  nosniff`, `Content-Length` and, when it has a name,
+  `Content-Disposition: inline; filename=...` as Go writes it. The
+  client asks for it with `Accept-Encoding: identity`.
+- File methods have no REST routes.
+
+The server's `max_body_size` caps the whole upload, which it reads into
+memory before binding (Go's server streams the parts to the method); what
+a method returns is not capped. The client's `max_body_size` caps an
+upload and a file method's response (see [Client](#client)). File methods
+set `request.stream_response`, as stream methods do, so that the client
+reads the response with that cap.
+
+Where Go differs:
+
+- A required file whose part is missing is `400 WebrpcBadRequest`
+  (`multipart part "data" is missing`) before the method runs; Go
+  passes `nil`. A `[]file` left out of the `json` part is a `400` in both.
+- A part's bytes are kept as sent: a `Content-Transfer-Encoding:
+  quoted-printable` part is not decoded, as Go's reader does. Browsers and
+  webrpc clients don't send one.
+- WSGI servers that can't read a chunked request body (`wsgiref`) get no
+  upload from Go's client, which streams it chunked: serve uploads from Go
+  clients with one that can (gunicorn, werkzeug's) or over ASGI.
+
 ## Names
 
 Attributes, parameters and methods are the `snake_case` of the schema names
@@ -475,6 +563,7 @@ service named like a name the module imports or defines (`Any`, `Protocol`,
 | `bigint` | `int` | a decimal string |
 | `timestamp` | `datetime` | RFC 3339 with an offset; sent in UTC with `Z`. A naive `datetime` is refused on output |
 | `any` | `Any` | passed through; `null` or missing is `None` |
+| `file` | `WebrpcFile` | a `null` placeholder in an upload's `json` part, bound to its part (see [Files](#files)) |
 
 A missing or `null` value of any other required type is an error: the
 server answers `400 WebrpcBadRequest` and the client raises
@@ -482,8 +571,8 @@ server answers `400 WebrpcBadRequest` and the client raises
 
 ## Known gaps and limits
 
-- Stream inputs and the `file` core type are not supported: the
-  generator fails when the schema uses them. So does a stream with a
+- Stream inputs are not supported: the generator fails when the schema
+  uses them. So does a stream with a
   succinct `any` or map output, or an output with the JSON key
   `webrpcError`, which can't be told apart from a stream error.
 - Timestamps keep microsecond precision: the nanoseconds of a Go timestamp are
@@ -492,7 +581,8 @@ server answers `400 WebrpcBadRequest` and the client raises
   first member: Go's zero value is no member, which Python can't represent.
 - Decoding is stricter than Go's, which reads a missing value as its zero
   value: a missing required scalar, string, timestamp or enum, or an unknown
-  enum value, is an error.
+  enum value, is an error; so is a missing required file, which Go passes as
+  `nil` (see [Files](#files)).
 - A `float32` is decoded as a `float` (binary64), then rounded to float32. A
   decimal very close to halfway between two float32 values can round to the
   other neighbour than Go, which rounds the decimal once.
@@ -504,19 +594,21 @@ server answers `400 WebrpcBadRequest` and the client raises
 `tests/interop-python` runs the generated code against the Go reference
 implementation (`webrpc-test`): a generated Python client against the Go
 server, and the Go client against a generated Python server under
-`wsgiref` and, with async services over `asgi_app`, under uvicorn, for
-the RPC and the REST suites (`webrpc-test -rest`). The
-interop schema is `tests/schema/test.ridl` without its `file` methods. A
+werkzeug's server and, with async services over `asgi_app`, under uvicorn,
+for the RPC suite of `tests/schema/test.ridl`, file methods included, and
+the REST suite (`webrpc-test -rest`). A
 Python client also runs against the Go wire peer
 (`tests/interop-rust/go/wire`), which echoes every type. `test_wire.py`
 covers the decoding rules above, `test_core.py` the client and server
 behaviour, `test_rest.py` the REST routes (with the Rust interop's REST
 schemas), `test_async.py` the async client, `handle_async` and
 `asgi_app`, `test_stream.py` the output streams (wire bytes,
-keep-alives, closing, reader framing), and `test.sh` runs them with ruff, mypy and pyright
+keep-alives, closing, reader framing), `test_files.py` the file methods
+(multipart framing and binding, names, downloads, the client's limits), and `test.sh` runs them with ruff, mypy and pyright
 (`requirements-dev.txt`) over the generated modules, typing fixtures and
 `_examples/python-basics`. The typing gate also checks that a service
 class mixing sync and async methods is rejected. The streams of
 `tests/interop-rust/stream.ridl` run against its Go fixture both ways: the
 Python sync and async clients against the Go server, and the Go client
-against the Python WSGI and ASGI servers.
+against the Python WSGI and ASGI servers; so do the file methods of
+`tests/interop-rust/files.ridl` against theirs (`tests/interop-rust/go/files`).

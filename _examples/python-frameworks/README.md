@@ -8,7 +8,7 @@ which imports no framework; the frameworks are for this folder only
 
 | File | Shows |
 | --- | --- |
-| [service.py](./service.py) | the Greeter service, sync and async, with the `Count` stream as a generator |
+| [service.py](./service.py) | the Greeter service, sync and async, with the `Count` stream as a generator and the `Echo` file method |
 | [fastapi_app.py](./fastapi_app.py) | `asgi_app` mounted at `/api` with `app.mount` |
 | [flask_app.py](./flask_app.py) | `wsgi_app` mounted at `/api` with `DispatcherMiddleware`, and a view at `/rpc/` calling `server.handle` |
 | [django_app.py](./django_app.py) | the same two for Django, in one file with its settings |

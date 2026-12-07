@@ -271,6 +271,10 @@ make_server("127.0.0.1", 4242, wsgi_app(ExampleServer(ExampleService()))).serve_
       for n, at in items:
           print(n, at)
   ```
+- Files: `file` arguments and outputs are `WebrpcFile(data, name=None, content_type=None)`,
+  whole in memory (`data: bytes`). Send `WebrpcFile(pdf, name="a.pdf", content_type="application/pdf")`;
+  a download method returns a `WebrpcFile` (awaited on the async client). Both sides take
+  `max_body_size=` (bytes) to cap uploads and file responses.
 
 ## Rules
 - Edit `.ridl` sources, never `*.gen.*` output — rerun codegen instead.

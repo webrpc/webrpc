@@ -3,7 +3,7 @@ Django), async for the ASGI ones (FastAPI)."""
 
 from collections.abc import AsyncIterator, Iterator
 
-from example_gen import EmptyName, RequestContext
+from example_gen import EmptyName, RequestContext, WebrpcFile
 
 
 def greeting(name: str) -> str:
@@ -22,6 +22,10 @@ class Greeter:
         # Each yield is one item of the stream, sent as the client reads it.
         yield from range(1, n + 1)
 
+    def echo(self, ctx: RequestContext, data: WebrpcFile) -> WebrpcFile:
+        # An upload is whole in memory, as is the file a method returns.
+        return data
+
 
 class AsyncGreeter:
     """Implements the AsyncGreeter protocol, served by handle_async and asgi_app."""
@@ -32,3 +36,6 @@ class AsyncGreeter:
     async def count(self, ctx: RequestContext, n: int) -> AsyncIterator[int]:
         for number in range(1, n + 1):
             yield number
+
+    async def echo(self, ctx: RequestContext, data: WebrpcFile) -> WebrpcFile:
+        return data

@@ -21,7 +21,7 @@ from werkzeug.middleware.dispatcher import DispatcherMiddleware
 import django_app
 import fastapi_app
 import flask_app
-from example_gen import AsyncGreeterClient, EmptyName, GreeterClient, GreeterServer, RequestContext, WebrpcBadRequest, WebrpcBadResponse, WebrpcBadRoute
+from example_gen import AsyncGreeterClient, EmptyName, GreeterClient, GreeterServer, RequestContext, WebrpcBadRequest, WebrpcBadResponse, WebrpcBadRoute, WebrpcFile
 from service import Greeter
 from transports import aiohttp_transport, httpx_async_transport, httpx_transport, requests_transport
 
@@ -76,6 +76,10 @@ class WatchedGreeter(Greeter):
             self._closed.set()
 
 
+# A file with bytes outside UTF-8 and a name outside ASCII, to catch an encoding of either.
+FILE = WebrpcFile(b"\x00\xffbinary\r\n--boundary", name="résumé.pdf", content_type="application/pdf")
+
+
 def health(base_url: str) -> Any:
     with urllib.request.urlopen(base_url + "/health") as response:
         return json.load(response)
@@ -90,6 +94,7 @@ class WSGITest(unittest.TestCase):
             with self.assertRaises(EmptyName):
                 client.greet("")
             self.assertEqual(list(client.count(3)), [1, 2, 3])
+            self.assertEqual(client.echo(FILE), FILE)
         with self.assertRaises(WebrpcBadRoute):
             GreeterClient(base_url + "/api/nope").greet("Ann")
 
@@ -141,6 +146,7 @@ class WSGITest(unittest.TestCase):
                 with self.assertRaises(EmptyName):
                     greeter.greet("")
                 self.assertEqual(list(greeter.count(3)), [1, 2, 3])
+                self.assertEqual(greeter.echo(FILE), FILE)
                 closed.clear()
                 # An item arrives as it is sent, not after the body ends, and
                 # leaving early releases the connection: the session goes on.
@@ -173,6 +179,7 @@ class FastAPITest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(EmptyName):
             await client.greet("")
         self.assertEqual([number async for number in client.count(3)], [1, 2, 3])
+        self.assertEqual(await client.echo(FILE), FILE)
         # Leaving a stream early releases its connection: the session goes on.
         async with client.count(1_000_000) as numbers:
             self.assertEqual(await anext(numbers), 1)
