@@ -27,6 +27,18 @@ async watch(ctx, req, stream) { await stream.write({ key: req.key, seq: 1 }) }
 
 In addition, a schema with a stream output (or a succinct stream output struct field) whose wire name is `webrpcError` no longer generates for TypeScript: `webrpcError` is reserved for stream error frames, and the client previously read every message carrying it as an error. Rename the output or its `+ json` meta.
 
+### JavaScript: stream methods fail generation
+
+**Error**
+
+```
+javascript generator error: stream methods are not supported (Example.Watch); use the typescript target
+```
+
+**Fix**
+
+Previously, the JavaScript target generated `=> stream (...)` methods as unary calls in both the client and the server, so no stream client or server could use them. Generate code for schemas with stream methods with the `typescript` target, or use `-service` to generate only services without streams.
+
 ### Python, Rust and Kotlin: acronyms in snake_case names
 
 **Error**
