@@ -38,10 +38,11 @@ webrpc-gen -schema=example.ridl -target=python -client -server -out=./example_ap
   what the server sent for an unknown code.
 - **HTTP**: `HTTPRequest` and `HTTPResponse`, the frozen dataclasses that
   clients, transports and servers exchange, and `RequestContext`.
-- **Client**: a `<Service>Client` per service. Methods are `snake_case`,
+- **Client**: a `<Service>Client` and an `Async<Service>Client` per service. Methods are `snake_case`,
   return typed values and raise the matching error on a non-2xx response.
-- **Server**: a `<Service>` `typing.Protocol` to implement, a
-  `<Service>Server` that serves one `HTTPRequest`, and `wsgi_app`.
+- **Server**: a `<Service>` `typing.Protocol` and an `Async<Service>`
+  protocol to implement, a `<Service>Server` that serves one `HTTPRequest`
+  with `handle` or `handle_async`, and `wsgi_app` and `asgi_app`.
 - **JSON**: `NaN` and infinities are refused both ways, as JSON has no such
   numbers.
 

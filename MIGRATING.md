@@ -2,7 +2,7 @@
 
 Breaking changes per release, newest first. Each entry starts with the error you see after regenerating with the new `webrpc-gen`, so you can search this page for it.
 
-## Unreleased
+## v0.57.0
 
 ### Service names must start with an ASCII A-Z letter
 
@@ -26,7 +26,35 @@ service Users
   - GetUser(GetUserRequest) => (GetUserResponse)
 ```
 
-`pathcase = camelCase` lowers the first ASCII letter of every service and method name in default RPC paths, so `Users.GetUser` and `Users.getUser` are both served at `/rpc/users/getUser`. For mixed paths that do not match `camelCase` (such as `/rpc/users/GetUser` or `/rpc/Admin/ping`), keep `literal` and add an explicit `+ POST` route at each old path instead. REST routes and generated names do not change. The values are `literal` (default), `camelCase` and `PascalCase`.
+`pathcase = camelCase` lowers the first ASCII letter of every service and method name in default RPC paths, so `Users.GetUser` and `Users.getUser` are both served at `/rpc/users/getUser`. For mixed paths that do not match `camelCase` (such as `/rpc/users/GetUser` or `/rpc/Admin/ping`), keep `literal`. Where every target you generate supports REST routes (Go, TypeScript, Rust, Python, and C# clients), add an explicit `+ POST` route at each old path instead. Write the route without the basepath, which is prepended: with `basepath = /rpc`, `+ POST /users/GetUser` serves `/rpc/users/GetUser`. Stream and file methods cannot have routes: for those, or for other targets, rewrite the old URL to the new one on your server or proxy, or move clients to the new path. REST routes and generated names do not change. The values are `literal` (default), `camelCase` and `PascalCase`.
+
+### Python: the generated API is redesigned
+
+**Error**
+
+```
+TypeError: ExampleClient.__init__() got an unexpected keyword argument 'client'
+```
+
+`ExampleClient` stands for your generated client. Other errors are possible, depending on which parts of the old API your code used.
+
+**Fix**
+
+Regenerate, then update your code:
+
+- Python 3.13 or newer is required. The generated module uses only the standard library.
+- The client no longer uses httpx. `ExampleClient(base_url, client=httpx.Client())` becomes `ExampleClient(base_url)`, which uses `UrllibTransport`, or `ExampleClient(base_url, transport)` with your own transport ([examples](_examples/python-frameworks/transports.py)).
+- `ExampleServer(service)` is no longer a WSGI app. Serve `wsgi_app(ExampleServer(service))`, or `asgi_app(...)` for ASGI.
+- Service methods take a `RequestContext` first: `def get_user(self, ctx, user_id)`.
+- Fields and arguments are `snake_case` (`user.user_id` for `userId`), and dataclasses take keyword arguments only.
+- In the JSON body, inline arguments and outputs with `json` metadata use their `json` name, as the Go generator does, where v0.56.0 used their schema name; REST path and query params keep the argument's name. A `json = -` argument is never in the JSON body but is still sent as a path or query param when its route has one, and a `json = -` output is never sent. Struct fields and everything else keep their wire names.
+- `WebRPCError` is now `WebrpcError`. An error's first argument is its cause, as in `UserNotFound("no user 7")`, and its message is fixed.
+- Enums are `StrEnum`s.
+- A naive `datetime` is refused on output, where v0.56.0 sent it as UTC. Use timezone-aware values, such as `datetime.now(UTC)`.
+- `[]uint8` is `bytes`, sent as a base64 string, as Go sends it. v0.56.0 sent a list of integers. Old and new peers can't decode each other's `[]uint8` values, so upgrade both sides together.
+- A method with REST routes is served and called only on its routes, where v0.56.0 used the default RPC path, `POST <basepath><Service>/<Method>`, for every method. If none of the method's routes is the old POST path, the old path is no longer the method's RPC endpoint: it gets a 404, a 405 when a route uses the same path with another verb, or whichever route matches it, such as `POST /Items/{id}`, which may bind `GetItem` as a path parameter of this or another method. An upgraded client also fails against a v0.56.0 server: upgrade clients and servers together. A route at the old path, such as `+ POST /Items/GetItem` for `/rpc/Items/GetItem` with `basepath = /rpc`, keeps an old client working only if the method's JSON keys did not change (see the `json` metadata bullet above).
+
+See [gen/python/README.md](gen/python/README.md) for the full API.
 
 ## v0.52.0
 
