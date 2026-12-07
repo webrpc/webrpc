@@ -1130,31 +1130,36 @@ class _StreamDecoder[T]:
         self._limit = limit
         self._lines: _deque[bytes] = _deque()
         self._partial = bytearray()
+        self._error: WebrpcBadResponse | None = None
 
     def feed(self, chunk: bytes) -> None:
-        """Takes a chunk of the body. A line over limit bytes is WebrpcBadResponse,
-        however many chunks it spans: the stream as a whole is never capped."""
-        if b"\n" not in chunk:
-            self._partial += chunk
-            self._check(len(self._partial))
+        """Takes a chunk of the body. A line over limit bytes, however many
+        chunks it spans, ends the stream with WebrpcBadResponse once the lines
+        before it are taken: the stream as a whole is never capped."""
+        if self._error is not None:
             return
-        lines = chunk.split(b"\n")
-        self._partial += lines[0]
-        self._check(max(len(self._partial), len(lines[-1]), *map(len, lines[1:-1])))
-        self._lines.append(bytes(self._partial))
-        self._lines.extend(lines[1:-1])
-        self._partial = bytearray(lines[-1])
-
-    def _check(self, size: int) -> None:
-        if size > self._limit:
-            raise WebrpcBadResponse(f"stream item larger than max_body_size ({self._limit} bytes)")
+        *complete, rest = chunk.split(b"\n")
+        for part in complete:
+            self._partial += part
+            if len(self._partial) > self._limit:
+                break
+            self._lines.append(bytes(self._partial))
+            self._partial.clear()
+        else:
+            self._partial += rest
+        if len(self._partial) > self._limit:
+            self._error = WebrpcBadResponse(f"stream item larger than max_body_size ({self._limit} bytes)")
+            self._partial.clear()
 
     def line(self) -> bytes | None:
-        """The next complete line that is not a keep-alive, if one has arrived."""
+        """The next complete line that is not a keep-alive, if one has arrived.
+        After the lines before an oversized one, its error is raised."""
         while self._lines:
             line = self._lines.popleft()
             if line:
                 return line
+        if self._error is not None:
+            raise self._error
         return None
 
     def item(self, line: bytes) -> T:
@@ -1205,13 +1210,13 @@ class StreamReader[T]:
 
     def __next__(self) -> T:
         while not self._closed:
-            line = self._decoder.line()
-            if line is not None:
-                try:
+            try:
+                line = self._decoder.line()
+                if line is not None:
                     return self._decoder.item(line)
-                except BaseException:
-                    self.close()
-                    raise
+            except BaseException:
+                self.close()
+                raise
             try:
                 chunk = next(self._chunks, None)
             except BaseException as err:
@@ -1225,11 +1230,7 @@ class StreamReader[T]:
                 finally:
                     self.close()
             else:
-                try:
-                    self._decoder.feed(chunk)
-                except BaseException:
-                    self.close()
-                    raise
+                self._decoder.feed(chunk)
         raise StopIteration
 
     def close(self) -> None:
@@ -1312,13 +1313,13 @@ class AsyncStreamReader[T]:
     async def __anext__(self) -> T:
         chunks = await self._open() if not self._closed else None
         while chunks is not None and not self._closed:
-            line = self._decoder.line()
-            if line is not None:
-                try:
+            try:
+                line = self._decoder.line()
+                if line is not None:
                     return self._decoder.item(line)
-                except BaseException:
-                    await self.aclose()
-                    raise
+            except BaseException:
+                await self.aclose()
+                raise
             try:
                 chunk = await anext(chunks, None)
             except BaseException as err:
@@ -1365,47 +1366,47 @@ class StreamClient:
         self._base = _client_base(base_url)
         self._transport: Transport = transport if transport is not None else UrllibTransport()
         self._headers = _client_headers(headers)
-        self.max_body_size = max_body_size
+        self._webrpc_max_body_size = max_body_size
 
     def countdown(self, from_: int) -> StreamReader[tuple[int, datetime]]:
         """Multiple outputs (from tests/interop-csharp/csharp.ridl)."""
         _request = _StreamCodec.countdown_request(self._base, self._headers, from_)
-        return _read_stream(_send(self._transport, _request), _StreamCodec.countdown_result, self.max_body_size)
+        return _read_stream(_send(self._transport, _request), _StreamCodec.countdown_result, self._webrpc_max_body_size)
 
     def watch(self, watch_request: WatchRequest) -> StreamReader[WatchResponse | None]:
         """Succinct output (from tests/interop-csharp/csharp.ridl)."""
         _request = _StreamCodec.watch_request(self._base, self._headers, watch_request)
-        return _read_stream(_send(self._transport, _request), _StreamCodec.watch_result, self.max_body_size)
+        return _read_stream(_send(self._transport, _request), _StreamCodec.watch_result, self._webrpc_max_body_size)
 
     def countdown_fail(self, from_: int) -> StreamReader[int]:
         """Error mid-stream (from tests/interop-csharp/csharp.ridl)."""
         _request = _StreamCodec.countdown_fail_request(self._base, self._headers, from_)
-        return _read_stream(_send(self._transport, _request), _StreamCodec.countdown_fail_result, self.max_body_size)
+        return _read_stream(_send(self._transport, _request), _StreamCodec.countdown_fail_result, self._webrpc_max_body_size)
 
     def pulse(self, count: int) -> StreamReader[None]:
         """Stream with no outputs."""
         _request = _StreamCodec.pulse_request(self._base, self._headers, count)
-        return _read_stream(_send(self._transport, _request), _StreamCodec.pulse_result, self.max_body_size)
+        return _read_stream(_send(self._transport, _request), _StreamCodec.pulse_result, self._webrpc_max_body_size)
 
     def fail_immediately(self) -> StreamReader[int]:
         """Stream that fails before its first item."""
         _request = _StreamCodec.fail_immediately_request(self._base, self._headers)
-        return _read_stream(_send(self._transport, _request), _StreamCodec.fail_immediately_result, self.max_body_size)
+        return _read_stream(_send(self._transport, _request), _StreamCodec.fail_immediately_result, self._webrpc_max_body_size)
 
     def null_list(self) -> StreamReader[list[str]]:
         """Stream whose item has a required list that the Go server sends as null."""
         _request = _StreamCodec.null_list_request(self._base, self._headers)
-        return _read_stream(_send(self._transport, _request), _StreamCodec.null_list_result, self.max_body_size)
+        return _read_stream(_send(self._transport, _request), _StreamCodec.null_list_result, self._webrpc_max_body_size)
 
     def stream_shapes(self, count: int) -> StreamReader[tuple[StreamKind, StreamState | None, bytes, bytes | None, StreamNode | None, StreamNode | None, str | None]]:
         """Multi-output stream shapes: optional, recursive, bytes, enum."""
         _request = _StreamCodec.stream_shapes_request(self._base, self._headers, count)
-        return _read_stream(_send(self._transport, _request), _StreamCodec.stream_shapes_result, self.max_body_size)
+        return _read_stream(_send(self._transport, _request), _StreamCodec.stream_shapes_result, self._webrpc_max_body_size)
 
     def stream_shapes_succinct(self, stream_shapes_request: StreamShapesRequest) -> StreamReader[StreamShapesResponse | None]:
         """Succinct stream shapes: optional, recursive, bytes, enum, required list."""
         _request = _StreamCodec.stream_shapes_succinct_request(self._base, self._headers, stream_shapes_request)
-        return _read_stream(_send(self._transport, _request), _StreamCodec.stream_shapes_succinct_result, self.max_body_size)
+        return _read_stream(_send(self._transport, _request), _StreamCodec.stream_shapes_succinct_result, self._webrpc_max_body_size)
 
 
 class AsyncStreamClient:
@@ -1422,47 +1423,47 @@ class AsyncStreamClient:
         self._base = _client_base(base_url)
         self._transport: AsyncTransport = transport if transport is not None else _in_thread(UrllibTransport())
         self._headers = _client_headers(headers)
-        self.max_body_size = max_body_size
+        self._webrpc_max_body_size = max_body_size
 
     def countdown(self, from_: int) -> AsyncStreamReader[tuple[int, datetime]]:
         """Multiple outputs (from tests/interop-csharp/csharp.ridl)."""
         _request = _StreamCodec.countdown_request(self._base, self._headers, from_)
-        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.countdown_result, self.max_body_size)
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.countdown_result, self._webrpc_max_body_size)
 
     def watch(self, watch_request: WatchRequest) -> AsyncStreamReader[WatchResponse | None]:
         """Succinct output (from tests/interop-csharp/csharp.ridl)."""
         _request = _StreamCodec.watch_request(self._base, self._headers, watch_request)
-        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.watch_result, self.max_body_size)
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.watch_result, self._webrpc_max_body_size)
 
     def countdown_fail(self, from_: int) -> AsyncStreamReader[int]:
         """Error mid-stream (from tests/interop-csharp/csharp.ridl)."""
         _request = _StreamCodec.countdown_fail_request(self._base, self._headers, from_)
-        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.countdown_fail_result, self.max_body_size)
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.countdown_fail_result, self._webrpc_max_body_size)
 
     def pulse(self, count: int) -> AsyncStreamReader[None]:
         """Stream with no outputs."""
         _request = _StreamCodec.pulse_request(self._base, self._headers, count)
-        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.pulse_result, self.max_body_size)
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.pulse_result, self._webrpc_max_body_size)
 
     def fail_immediately(self) -> AsyncStreamReader[int]:
         """Stream that fails before its first item."""
         _request = _StreamCodec.fail_immediately_request(self._base, self._headers)
-        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.fail_immediately_result, self.max_body_size)
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.fail_immediately_result, self._webrpc_max_body_size)
 
     def null_list(self) -> AsyncStreamReader[list[str]]:
         """Stream whose item has a required list that the Go server sends as null."""
         _request = _StreamCodec.null_list_request(self._base, self._headers)
-        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.null_list_result, self.max_body_size)
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.null_list_result, self._webrpc_max_body_size)
 
     def stream_shapes(self, count: int) -> AsyncStreamReader[tuple[StreamKind, StreamState | None, bytes, bytes | None, StreamNode | None, StreamNode | None, str | None]]:
         """Multi-output stream shapes: optional, recursive, bytes, enum."""
         _request = _StreamCodec.stream_shapes_request(self._base, self._headers, count)
-        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.stream_shapes_result, self.max_body_size)
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.stream_shapes_result, self._webrpc_max_body_size)
 
     def stream_shapes_succinct(self, stream_shapes_request: StreamShapesRequest) -> AsyncStreamReader[StreamShapesResponse | None]:
         """Succinct stream shapes: optional, recursive, bytes, enum, required list."""
         _request = _StreamCodec.stream_shapes_succinct_request(self._base, self._headers, stream_shapes_request)
-        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.stream_shapes_succinct_result, self.max_body_size)
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _StreamCodec.stream_shapes_succinct_result, self._webrpc_max_body_size)
 
 
 _logger = _logging.getLogger(__name__)

@@ -160,6 +160,36 @@ func TestPythonFileSignatures(t *testing.T) {
 	}
 }
 
+// A types-only module of a schema whose only declared type is WebrpcFile
+// imports dataclass for it.
+func TestPythonFileTypesOnly(t *testing.T) {
+	schema := "webrpc = v1\n\nname = files\nversion = v1.0.0\nbasepath = /rpc\n\nservice Files\n  - Get(id: uint64) => (data: file)\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"from dataclasses import dataclass\n", "@dataclass(frozen=True, slots=True)\nclass WebrpcFile:\n"} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected %q in:\n%s", want, out.Code)
+		}
+	}
+}
+
+// A method named MaxBodySize is not shadowed by the client's limit.
+func TestPythonMaxBodySizeMethod(t *testing.T) {
+	schema := pythonTestSchema + "  - MaxBodySize() => (n: uint64)\n  - Download(id: uint64) => (data: file)\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.Code, "self.max_body_size") {
+		t.Errorf("the client's limit shadows max_body_size():\n%s", out.Code)
+	}
+	if !strings.Contains(out.Code, "    def max_body_size(self) -> int:\n") {
+		t.Errorf("expected the max_body_size method in:\n%s", out.Code)
+	}
+}
+
 // Names are reserved only where the generated code defines or imports them.
 func TestPythonReservedByMode(t *testing.T) {
 	for _, tc := range []struct {

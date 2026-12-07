@@ -347,7 +347,7 @@ import urllib.request as _urllib_request
 import warnings as _warnings
 {{- end}}
 from collections.abc import {{if or $client $server}}AsyncIterator, Awaitable, {{end}}Callable{{if or $server (and $client $fileMethods)}}, Iterable{{end}}{{if or $client $server}}, Iterator{{end}}, Mapping
-{{- if or $structs $client $server}}
+{{- if or $structs $files $client $server}}
 from dataclasses import {{if or $client $server}}KW_ONLY, {{end}}dataclass{{if or $client $server}}, field{{end}}
 {{- end}}
 from datetime import UTC, datetime

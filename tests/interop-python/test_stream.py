@@ -154,10 +154,14 @@ class Scripted:
         self.closed += 1
 
 
-def scripted_client(*body, status=200):
+def scripted_client(*body, status=200, max_body_size=32 << 20):
     stream = Scripted(*body)
-    client = api.StreamClient(BASE, lambda request: api.HTTPResponse(status, {}, stream=stream))
+    client = api.StreamClient(BASE, lambda request: api.HTTPResponse(status, {}, stream=stream), max_body_size=max_body_size)
     return client, stream
+
+
+async def _async_value(value):
+    return value
 
 
 class InProcessTest(unittest.TestCase):
@@ -176,14 +180,44 @@ class InProcessTest(unittest.TestCase):
 
     def test_max_body_size(self):
         """A stream line over the client's max_body_size is a WebrpcBadResponse, and closes the stream."""
-        client, stream = scripted_client(b"\n", b'{"n":1,"at":"2026-01-01T00:00:01Z"}\n', b'{"n":2,' + b" " * 64)
-        client.max_body_size = 40
+        client, stream = scripted_client(b"\n", b'{"n":1,"at":"2026-01-01T00:00:01Z"}\n', b'{"n":2,' + b" " * 64, max_body_size=40)
         reader = client.countdown(2)
         self.assertEqual(countdown_item(1), next(reader))
         with self.assertRaises(api.WebrpcBadResponse) as raised:
             next(reader)
         self.assertEqual("stream item larger than max_body_size (40 bytes)", raised.exception.cause)
         self.assertEqual(1, stream.closed)
+
+    def test_max_body_size_after_complete_lines_in_one_chunk(self):
+        """The lines a chunk completes are delivered before the oversized line
+        that follows them in the same chunk raises."""
+        chunk = b'{"n":1,"at":"2026-01-01T00:00:01Z"}\n\n{"n":2,"at":"2026-01-01T00:00:02Z"}\n{"n":3,' + b" " * 64
+        client, stream = scripted_client(chunk, max_body_size=40)
+        reader = client.countdown(3)
+        self.assertEqual([countdown_item(1), countdown_item(2)], [next(reader), next(reader)])
+        with self.assertRaises(api.WebrpcBadResponse) as raised:
+            next(reader)
+        self.assertEqual("stream item larger than max_body_size (40 bytes)", raised.exception.cause)
+        self.assertEqual(1, stream.closed)
+        # An oversized complete line in the middle of a chunk: the lines before it, then the error.
+        client, stream = scripted_client(b'{"n":1,"at":"2026-01-01T00:00:01Z"}\n{"n":2,' + b" " * 64 + b"}\n{}\n", max_body_size=40)
+        reader = client.countdown(3)
+        self.assertEqual(countdown_item(1), next(reader))
+        with self.assertRaises(api.WebrpcBadResponse):
+            next(reader)
+        self.assertEqual(1, stream.closed)
+
+        async def main():
+            async def body():
+                yield chunk
+
+            client = api.AsyncStreamClient(BASE, lambda request: _async_value(api.HTTPResponse(200, {}, stream=body())), max_body_size=40)
+            reader = client.countdown(3)
+            self.assertEqual([countdown_item(1), countdown_item(2)], [await anext(reader), await anext(reader)])
+            with self.assertRaises(api.WebrpcBadResponse):
+                await anext(reader)
+
+        asyncio.run(main())
 
     def test_wire(self):
         server = api.StreamServer(StreamImpl(), stream_keep_alive=None)

@@ -624,7 +624,7 @@ class InProcessTest(unittest.TestCase):
             transport = Scripted(200, {}, b'{"info":{"content":"' + b"x" * 8 + b'"}}', cls=AsyncChunks)
             client = sf.AsyncServerFilesClient("http://test", transport.send_async, max_body_size=1000)
             self.assertEqual("x" * 8, (await client.only(SF(b""))).content)
-            client.max_body_size = 300
+            client = sf.AsyncServerFilesClient("http://test", transport.send_async, max_body_size=300)
             with self.assertRaises(sf.WebrpcRequestFailed):
                 await client.only(SF(b"x" * 300))
 

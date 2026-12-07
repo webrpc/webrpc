@@ -122,7 +122,6 @@ def call(client: ServerFilesClient) -> bytes:
     assert_type(client.store(Doc(title="t", main=file, extra=None, attachments=[], more=None)), Stored | None)
     # A download returns a file, even when the method's output is optional.
     assert_type(client.get_maybe(True), WebrpcFile)
-    assert_type(client.max_body_size, int)
     return client.get(None, None, 3, False).data
 
 

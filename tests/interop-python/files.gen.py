@@ -1254,23 +1254,23 @@ class FilesClient:
         self._base = _client_base(base_url)
         self._transport: Transport = transport if transport is not None else UrllibTransport()
         self._headers = _client_headers(headers)
-        self.max_body_size = max_body_size
+        self._webrpc_max_body_size = max_body_size
 
     def upload_succinct(self, succinct_upload_request: SuccinctUploadRequest) -> SuccinctUploadResponse | None:
-        _request = _FilesCodec.upload_succinct_request(self._base, self._headers, self.max_body_size, succinct_upload_request)
-        return _result(_buffered(_send(self._transport, _request), self.max_body_size), _FilesCodec.upload_succinct_result)
+        _request = _FilesCodec.upload_succinct_request(self._base, self._headers, self._webrpc_max_body_size, succinct_upload_request)
+        return _result(_buffered(_send(self._transport, _request), self._webrpc_max_body_size), _FilesCodec.upload_succinct_result)
 
     def upload_wrapped(self, wrapper: Wrapper | None) -> tuple[str, FileEcho | None]:
-        _request = _FilesCodec.upload_wrapped_request(self._base, self._headers, self.max_body_size, wrapper)
-        return _result(_buffered(_send(self._transport, _request), self.max_body_size), _FilesCodec.upload_wrapped_result)
+        _request = _FilesCodec.upload_wrapped_request(self._base, self._headers, self._webrpc_max_body_size, wrapper)
+        return _result(_buffered(_send(self._transport, _request), self._webrpc_max_body_size), _FilesCodec.upload_wrapped_result)
 
     def upload_optional(self, note: str, data: WebrpcFile | None = None) -> tuple[str, FileEcho | None]:
-        _request = _FilesCodec.upload_optional_request(self._base, self._headers, self.max_body_size, note, data)
-        return _result(_buffered(_send(self._transport, _request), self.max_body_size), _FilesCodec.upload_optional_result)
+        _request = _FilesCodec.upload_optional_request(self._base, self._headers, self._webrpc_max_body_size, note, data)
+        return _result(_buffered(_send(self._transport, _request), self._webrpc_max_body_size), _FilesCodec.upload_optional_result)
 
     def upload_optional_list(self, files: list[WebrpcFile] | None = None) -> list[FileEcho]:
-        _request = _FilesCodec.upload_optional_list_request(self._base, self._headers, self.max_body_size, files)
-        return _result(_buffered(_send(self._transport, _request), self.max_body_size), _FilesCodec.upload_optional_list_result)
+        _request = _FilesCodec.upload_optional_list_request(self._base, self._headers, self._webrpc_max_body_size, files)
+        return _result(_buffered(_send(self._transport, _request), self._webrpc_max_body_size), _FilesCodec.upload_optional_list_result)
 
 
 class AsyncFilesClient:
@@ -1285,23 +1285,23 @@ class AsyncFilesClient:
         self._base = _client_base(base_url)
         self._transport: AsyncTransport = transport if transport is not None else _in_thread(UrllibTransport())
         self._headers = _client_headers(headers)
-        self.max_body_size = max_body_size
+        self._webrpc_max_body_size = max_body_size
 
     async def upload_succinct(self, succinct_upload_request: SuccinctUploadRequest) -> SuccinctUploadResponse | None:
-        _request = _FilesCodec.upload_succinct_request(self._base, self._headers, self.max_body_size, succinct_upload_request)
-        return _result(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size), _FilesCodec.upload_succinct_result)
+        _request = _FilesCodec.upload_succinct_request(self._base, self._headers, self._webrpc_max_body_size, succinct_upload_request)
+        return _result(await _buffered_async(await _send_async(self._transport, _request), self._webrpc_max_body_size), _FilesCodec.upload_succinct_result)
 
     async def upload_wrapped(self, wrapper: Wrapper | None) -> tuple[str, FileEcho | None]:
-        _request = _FilesCodec.upload_wrapped_request(self._base, self._headers, self.max_body_size, wrapper)
-        return _result(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size), _FilesCodec.upload_wrapped_result)
+        _request = _FilesCodec.upload_wrapped_request(self._base, self._headers, self._webrpc_max_body_size, wrapper)
+        return _result(await _buffered_async(await _send_async(self._transport, _request), self._webrpc_max_body_size), _FilesCodec.upload_wrapped_result)
 
     async def upload_optional(self, note: str, data: WebrpcFile | None = None) -> tuple[str, FileEcho | None]:
-        _request = _FilesCodec.upload_optional_request(self._base, self._headers, self.max_body_size, note, data)
-        return _result(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size), _FilesCodec.upload_optional_result)
+        _request = _FilesCodec.upload_optional_request(self._base, self._headers, self._webrpc_max_body_size, note, data)
+        return _result(await _buffered_async(await _send_async(self._transport, _request), self._webrpc_max_body_size), _FilesCodec.upload_optional_result)
 
     async def upload_optional_list(self, files: list[WebrpcFile] | None = None) -> list[FileEcho]:
-        _request = _FilesCodec.upload_optional_list_request(self._base, self._headers, self.max_body_size, files)
-        return _result(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size), _FilesCodec.upload_optional_list_result)
+        _request = _FilesCodec.upload_optional_list_request(self._base, self._headers, self._webrpc_max_body_size, files)
+        return _result(await _buffered_async(await _send_async(self._transport, _request), self._webrpc_max_body_size), _FilesCodec.upload_optional_list_result)
 
 
 _logger = _logging.getLogger(__name__)

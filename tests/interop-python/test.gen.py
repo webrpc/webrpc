@@ -2056,7 +2056,7 @@ class TestApiClient:
         self._base = _client_base(base_url)
         self._transport: Transport = transport if transport is not None else UrllibTransport()
         self._headers = _client_headers(headers)
-        self.max_body_size = max_body_size
+        self._webrpc_max_body_size = max_body_size
 
     def get_empty(self) -> None:
         _request = _TestApiCodec.get_empty_request(self._base, self._headers)
@@ -2105,20 +2105,20 @@ class TestApiClient:
 
     def upload_file(self, name: str, data: WebrpcFile) -> int:
         """added in v0.46.0"""
-        _request = _TestApiCodec.upload_file_request(self._base, self._headers, self.max_body_size, name, data)
-        return _result(_buffered(_send(self._transport, _request), self.max_body_size), _TestApiCodec.upload_file_result)
+        _request = _TestApiCodec.upload_file_request(self._base, self._headers, self._webrpc_max_body_size, name, data)
+        return _result(_buffered(_send(self._transport, _request), self._webrpc_max_body_size), _TestApiCodec.upload_file_result)
 
     def upload_files(self, files: list[WebrpcFile]) -> int:
-        _request = _TestApiCodec.upload_files_request(self._base, self._headers, self.max_body_size, files)
-        return _result(_buffered(_send(self._transport, _request), self.max_body_size), _TestApiCodec.upload_files_result)
+        _request = _TestApiCodec.upload_files_request(self._base, self._headers, self._webrpc_max_body_size, files)
+        return _result(_buffered(_send(self._transport, _request), self._webrpc_max_body_size), _TestApiCodec.upload_files_result)
 
     def download_file(self, name: str) -> WebrpcFile:
-        _request = _TestApiCodec.download_file_request(self._base, self._headers, self.max_body_size, name)
-        return _file_of(_buffered(_send(self._transport, _request), self.max_body_size))
+        _request = _TestApiCodec.download_file_request(self._base, self._headers, self._webrpc_max_body_size, name)
+        return _file_of(_buffered(_send(self._transport, _request), self._webrpc_max_body_size))
 
     def echo_file(self, data: WebrpcFile) -> WebrpcFile:
-        _request = _TestApiCodec.echo_file_request(self._base, self._headers, self.max_body_size, data)
-        return _file_of(_buffered(_send(self._transport, _request), self.max_body_size))
+        _request = _TestApiCodec.echo_file_request(self._base, self._headers, self._webrpc_max_body_size, data)
+        return _file_of(_buffered(_send(self._transport, _request), self._webrpc_max_body_size))
 
 
 class AsyncTestApiClient:
@@ -2133,7 +2133,7 @@ class AsyncTestApiClient:
         self._base = _client_base(base_url)
         self._transport: AsyncTransport = transport if transport is not None else _in_thread(UrllibTransport())
         self._headers = _client_headers(headers)
-        self.max_body_size = max_body_size
+        self._webrpc_max_body_size = max_body_size
 
     async def get_empty(self) -> None:
         _request = _TestApiCodec.get_empty_request(self._base, self._headers)
@@ -2182,20 +2182,20 @@ class AsyncTestApiClient:
 
     async def upload_file(self, name: str, data: WebrpcFile) -> int:
         """added in v0.46.0"""
-        _request = _TestApiCodec.upload_file_request(self._base, self._headers, self.max_body_size, name, data)
-        return _result(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size), _TestApiCodec.upload_file_result)
+        _request = _TestApiCodec.upload_file_request(self._base, self._headers, self._webrpc_max_body_size, name, data)
+        return _result(await _buffered_async(await _send_async(self._transport, _request), self._webrpc_max_body_size), _TestApiCodec.upload_file_result)
 
     async def upload_files(self, files: list[WebrpcFile]) -> int:
-        _request = _TestApiCodec.upload_files_request(self._base, self._headers, self.max_body_size, files)
-        return _result(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size), _TestApiCodec.upload_files_result)
+        _request = _TestApiCodec.upload_files_request(self._base, self._headers, self._webrpc_max_body_size, files)
+        return _result(await _buffered_async(await _send_async(self._transport, _request), self._webrpc_max_body_size), _TestApiCodec.upload_files_result)
 
     async def download_file(self, name: str) -> WebrpcFile:
-        _request = _TestApiCodec.download_file_request(self._base, self._headers, self.max_body_size, name)
-        return _file_of(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size))
+        _request = _TestApiCodec.download_file_request(self._base, self._headers, self._webrpc_max_body_size, name)
+        return _file_of(await _buffered_async(await _send_async(self._transport, _request), self._webrpc_max_body_size))
 
     async def echo_file(self, data: WebrpcFile) -> WebrpcFile:
-        _request = _TestApiCodec.echo_file_request(self._base, self._headers, self.max_body_size, data)
-        return _file_of(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size))
+        _request = _TestApiCodec.echo_file_request(self._base, self._headers, self._webrpc_max_body_size, data)
+        return _file_of(await _buffered_async(await _send_async(self._transport, _request), self._webrpc_max_body_size))
 
 
 class TestApiRestClient:

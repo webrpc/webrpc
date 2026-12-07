@@ -1000,31 +1000,36 @@ class _StreamDecoder[T]:
         self._limit = limit
         self._lines: _deque[bytes] = _deque()
         self._partial = bytearray()
+        self._error: WebrpcBadResponse | None = None
 
     def feed(self, chunk: bytes) -> None:
-        """Takes a chunk of the body. A line over limit bytes is WebrpcBadResponse,
-        however many chunks it spans: the stream as a whole is never capped."""
-        if b"\n" not in chunk:
-            self._partial += chunk
-            self._check(len(self._partial))
+        """Takes a chunk of the body. A line over limit bytes, however many
+        chunks it spans, ends the stream with WebrpcBadResponse once the lines
+        before it are taken: the stream as a whole is never capped."""
+        if self._error is not None:
             return
-        lines = chunk.split(b"\n")
-        self._partial += lines[0]
-        self._check(max(len(self._partial), len(lines[-1]), *map(len, lines[1:-1])))
-        self._lines.append(bytes(self._partial))
-        self._lines.extend(lines[1:-1])
-        self._partial = bytearray(lines[-1])
-
-    def _check(self, size: int) -> None:
-        if size > self._limit:
-            raise WebrpcBadResponse(f"stream item larger than max_body_size ({self._limit} bytes)")
+        *complete, rest = chunk.split(b"\n")
+        for part in complete:
+            self._partial += part
+            if len(self._partial) > self._limit:
+                break
+            self._lines.append(bytes(self._partial))
+            self._partial.clear()
+        else:
+            self._partial += rest
+        if len(self._partial) > self._limit:
+            self._error = WebrpcBadResponse(f"stream item larger than max_body_size ({self._limit} bytes)")
+            self._partial.clear()
 
     def line(self) -> bytes | None:
-        """The next complete line that is not a keep-alive, if one has arrived."""
+        """The next complete line that is not a keep-alive, if one has arrived.
+        After the lines before an oversized one, its error is raised."""
         while self._lines:
             line = self._lines.popleft()
             if line:
                 return line
+        if self._error is not None:
+            raise self._error
         return None
 
     def item(self, line: bytes) -> T:
@@ -1075,13 +1080,13 @@ class StreamReader[T]:
 
     def __next__(self) -> T:
         while not self._closed:
-            line = self._decoder.line()
-            if line is not None:
-                try:
+            try:
+                line = self._decoder.line()
+                if line is not None:
                     return self._decoder.item(line)
-                except BaseException:
-                    self.close()
-                    raise
+            except BaseException:
+                self.close()
+                raise
             try:
                 chunk = next(self._chunks, None)
             except BaseException as err:
@@ -1095,11 +1100,7 @@ class StreamReader[T]:
                 finally:
                     self.close()
             else:
-                try:
-                    self._decoder.feed(chunk)
-                except BaseException:
-                    self.close()
-                    raise
+                self._decoder.feed(chunk)
         raise StopIteration
 
     def close(self) -> None:
@@ -1182,13 +1183,13 @@ class AsyncStreamReader[T]:
     async def __anext__(self) -> T:
         chunks = await self._open() if not self._closed else None
         while chunks is not None and not self._closed:
-            line = self._decoder.line()
-            if line is not None:
-                try:
+            try:
+                line = self._decoder.line()
+                if line is not None:
                     return self._decoder.item(line)
-                except BaseException:
-                    await self.aclose()
-                    raise
+            except BaseException:
+                await self.aclose()
+                raise
             try:
                 chunk = await anext(chunks, None)
             except BaseException as err:
@@ -1298,7 +1299,7 @@ class GreeterClient:
         self._base = _client_base(base_url)
         self._transport: Transport = transport if transport is not None else UrllibTransport()
         self._headers = _client_headers(headers)
-        self.max_body_size = max_body_size
+        self._webrpc_max_body_size = max_body_size
 
     def greet(self, name: str) -> str:
         """Greet returns a greeting for name."""
@@ -1308,12 +1309,12 @@ class GreeterClient:
     def count(self, n: int) -> StreamReader[int]:
         """Count streams the numbers from 1 to n."""
         _request = _GreeterCodec.count_request(self._base, self._headers, n)
-        return _read_stream(_send(self._transport, _request), _GreeterCodec.count_result, self.max_body_size)
+        return _read_stream(_send(self._transport, _request), _GreeterCodec.count_result, self._webrpc_max_body_size)
 
     def echo(self, data: WebrpcFile) -> WebrpcFile:
         """Echo returns the uploaded file as it came, with its name and media type."""
-        _request = _GreeterCodec.echo_request(self._base, self._headers, self.max_body_size, data)
-        return _file_of(_buffered(_send(self._transport, _request), self.max_body_size))
+        _request = _GreeterCodec.echo_request(self._base, self._headers, self._webrpc_max_body_size, data)
+        return _file_of(_buffered(_send(self._transport, _request), self._webrpc_max_body_size))
 
 
 class AsyncGreeterClient:
@@ -1328,7 +1329,7 @@ class AsyncGreeterClient:
         self._base = _client_base(base_url)
         self._transport: AsyncTransport = transport if transport is not None else _in_thread(UrllibTransport())
         self._headers = _client_headers(headers)
-        self.max_body_size = max_body_size
+        self._webrpc_max_body_size = max_body_size
 
     async def greet(self, name: str) -> str:
         """Greet returns a greeting for name."""
@@ -1338,12 +1339,12 @@ class AsyncGreeterClient:
     def count(self, n: int) -> AsyncStreamReader[int]:
         """Count streams the numbers from 1 to n."""
         _request = _GreeterCodec.count_request(self._base, self._headers, n)
-        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _GreeterCodec.count_result, self.max_body_size)
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _GreeterCodec.count_result, self._webrpc_max_body_size)
 
     async def echo(self, data: WebrpcFile) -> WebrpcFile:
         """Echo returns the uploaded file as it came, with its name and media type."""
-        _request = _GreeterCodec.echo_request(self._base, self._headers, self.max_body_size, data)
-        return _file_of(await _buffered_async(await _send_async(self._transport, _request), self.max_body_size))
+        _request = _GreeterCodec.echo_request(self._base, self._headers, self._webrpc_max_body_size, data)
+        return _file_of(await _buffered_async(await _send_async(self._transport, _request), self._webrpc_max_body_size))
 
 
 _logger = _logging.getLogger(__name__)
