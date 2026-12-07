@@ -35,9 +35,13 @@ In addition, a schema with a stream output (or a succinct stream output struct f
 javascript generator error: stream methods are not supported (Example.Watch); use the typescript target
 ```
 
+```
+javascript generator error: stream input methods are not supported (Example.Send)
+```
+
 **Fix**
 
-Previously, the JavaScript target generated `=> stream (...)` methods as unary calls in both the client and the server, so no stream client or server could use them. Generate code for schemas with stream methods with the `typescript` target, or use `-service` to generate only services without streams.
+Previously, the JavaScript target generated stream methods as unary calls in both the client and the server, so no stream client or server could use them. Now `-client` and `-server` fail on them; generating the types alone still works. Generate a client or server for output streams (`=> stream (...)`) with the `typescript` target. For any stream method, you can use `-service` to generate only services without streams.
 
 ### Python, Rust and Kotlin: acronyms in snake_case names
 
