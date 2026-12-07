@@ -95,13 +95,6 @@ const flush = () => new Promise<void>((res) => setImmediate(res))
 const listeners = (s: AbortSignal) => getEventListeners(s, 'abort').length
 const noopCbs = { onMessage: () => {}, onError: () => {} }
 
-// Compile-time check: an empty stream output uses Record<string, never>, rejecting scalar writes.
-const _checkEmptyStreamRejectsScalar: StreamServer<null>['pulse'] = async (_ctx, _req, stream) => {
-  // @ts-expect-error empty stream response must reject scalar writes
-  await stream.write(42)
-}
-void _checkEmptyStreamRejectsScalar
-
 const runInProcessTests = async (): Promise<void> => {
   console.log('==> TypeScript server streaming (in-process)')
 

@@ -18,8 +18,6 @@ export interface {{$service.Name}}Server<Context = unknown> {
   {{- if $method.Succinct -}}
     {{- $reqType = printf "%s" (index $method.Inputs 0).Type -}}
     {{- $respType = printf "%s" (index $method.Outputs 0).Type -}}
-  {{- else if eq (len $method.Outputs) 0 -}}
-    {{- $respType = "Record<string, never>" -}}
   {{- end }}
   {{firstLetterToLower $method.Name}}(ctx: Context, req: {{$reqType}}, stream: WebrpcStreamWriter<{{$respType}}>): Promise<void>
   {{- else if and $method.Succinct (not (MethodHasFileDownload $method)) }}

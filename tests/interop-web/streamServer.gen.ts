@@ -22,7 +22,7 @@ export interface StreamServer<Context = unknown> {
   countdown(ctx: Context, req: CountdownRequest, stream: WebrpcStreamWriter<CountdownResponse>): Promise<void>
   watch(ctx: Context, req: WatchRequest, stream: WebrpcStreamWriter<WatchResponse>): Promise<void>
   countdownFail(ctx: Context, req: CountdownFailRequest, stream: WebrpcStreamWriter<CountdownFailResponse>): Promise<void>
-  pulse(ctx: Context, req: PulseRequest, stream: WebrpcStreamWriter<Record<string, never>>): Promise<void>
+  pulse(ctx: Context, req: PulseRequest, stream: WebrpcStreamWriter<PulseResponse>): Promise<void>
   failImmediately(ctx: Context, req: FailImmediatelyRequest, stream: WebrpcStreamWriter<FailImmediatelyResponse>): Promise<void>
   nullList(ctx: Context, req: NullListRequest, stream: WebrpcStreamWriter<NullListResponse>): Promise<void>
   streamShapes(ctx: Context, req: StreamShapesRequest, stream: WebrpcStreamWriter<StreamShapesResponse>): Promise<void>
