@@ -228,11 +228,14 @@ suspend inline fun <O> executeWebRpc(
 // region Errors
 enum class ErrorKind(val code: Int) {
 
-    {{- range $_, $error := $webrpcErrors}}
-    {{toUpper (snakeCase $error.Name)}}({{$error.Code}}),
+    {{- $constants := dict "UNKNOWN" "the generated fallback" }}
+    {{- range $_, $error := concat $webrpcErrors $schemaErrors }}
+    {{- $constant := toUpper (snakeCase $error.Name) }}
+    {{- if exists $constants $constant }}
+        {{- fail (printf "kotlin generator error: %s and error %s both generate ErrorKind.%s" (get $constants $constant) $error.Name $constant) }}
     {{- end }}
-    {{- range $_, $error := $schemaErrors}}
-    {{toUpper (snakeCase $error.Name)}}({{$error.Code}}),
+    {{- set $constants $constant (printf "error %s" $error.Name) }}
+    {{$constant}}({{$error.Code}}),
     {{- end }}
     UNKNOWN(-999);
 

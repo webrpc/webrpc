@@ -3,6 +3,7 @@ package gen
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/webrpc/webrpc/schema"
 )
@@ -50,6 +51,37 @@ func join(elems interface{}, sep string) string {
 
 func split(sep string, str string) []string {
 	return strings.Split(str, sep)
+}
+
+// snakeCase converts input to snake_case. A word ends at any rune that is not
+// a letter or a digit, and before an upper-case letter that follows a
+// lower-case one. A run of capitals is one word, except its last letter when a
+// lower-case letter follows, so "HTTPStatusV2" becomes "http_status_v2". Digits
+// stay in the word before them.
+func snakeCase(input string) string {
+	runes := []rune(input)
+	var b strings.Builder
+	newWord := false
+	for i, r := range runes {
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
+			newWord = true
+			continue
+		}
+		if i > 0 && unicode.IsUpper(r) {
+			prev := runes[i-1]
+			if unicode.IsLetter(prev) && !unicode.IsUpper(prev) {
+				newWord = true // fooBar
+			} else if unicode.IsUpper(prev) && i+1 < len(runes) && unicode.IsLetter(runes[i+1]) && !unicode.IsUpper(runes[i+1]) {
+				newWord = true // HTTPStatus
+			}
+		}
+		if newWord && b.Len() > 0 {
+			b.WriteByte('_')
+		}
+		newWord = false
+		b.WriteRune(unicode.ToLower(r))
+	}
+	return b.String()
 }
 
 func applyStringFunction(fnName string, fn func(string) string) func(v interface{}) string {
