@@ -217,8 +217,9 @@ const main = async () => {
 
     const jsBytesUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/WithBytes`
     assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: 'AQI=', one: 42 }) })).status, 200, 'JS server accepts []uint8, []Octet as base64 strings and scalar Octet as number')
-    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: [1, 2], octets: 'AQI=', one: 42 }) })).status, 400, 'JS server rejects array for []uint8')
-    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: [1, 2], one: 42 }) })).status, 400, 'JS server rejects array for []Octet')
+    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: [1, 2], octets: [1, 2], one: 42 }) })).status, 200, 'JS server accepts []uint8, []Octet as number arrays')
+    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 123, octets: 'AQI=', one: 42 }) })).status, 400, 'JS server rejects number for []uint8')
+    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: {}, one: 42 }) })).status, 400, 'JS server rejects object for []Octet')
     assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: 'AQI=', one: '42' }) })).status, 400, 'JS server rejects string for scalar Octet')
   } finally {
     jsServer.close()

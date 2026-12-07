@@ -143,8 +143,8 @@ import express from 'express'
 {{- if isAliasType $elem -}}
 {{- template "jsListCheck" dict "Elem" $elem.Alias.Type.Type "Name" $name "Prefix" $prefix -}}
 {{- else if or (eq (printf "%v" $elem) "byte") (eq (printf "%v" $elem) "uint8") -}}
-{{$prefix}}if (typeof req.body["{{$name}}"] !== "string") {
-                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected string", 400);
+{{$prefix}}if (typeof req.body["{{$name}}"] !== "string" && !Array.isArray(req.body["{{$name}}"])) {
+                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected string or array", 400);
                                     }
 {{- else -}}
 {{$prefix}}if (!Array.isArray(req.body["{{$name}}"])) {

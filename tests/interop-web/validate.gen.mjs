@@ -442,16 +442,16 @@ import express from 'express'
                                         throw new WebRPCError("Missing Argument `raw`")
                                     }
 
-                                    if (typeof req.body["raw"] !== "string") {
-                                        throw new WebRPCError("Invalid arg: raw, got type " + typeof req.body["raw"] + " expected string", 400);
+                                    if (typeof req.body["raw"] !== "string" && !Array.isArray(req.body["raw"])) {
+                                        throw new WebRPCError("Invalid arg: raw, got type " + typeof req.body["raw"] + " expected string or array", 400);
                                     }
                             
                                     if (!("octets" in req.body)) {
                                         throw new WebRPCError("Missing Argument `octets`")
                                     }
 
-                                    if (typeof req.body["octets"] !== "string") {
-                                        throw new WebRPCError("Invalid arg: octets, got type " + typeof req.body["octets"] + " expected string", 400);
+                                    if (typeof req.body["octets"] !== "string" && !Array.isArray(req.body["octets"])) {
+                                        throw new WebRPCError("Invalid arg: octets, got type " + typeof req.body["octets"] + " expected string or array", 400);
                                     }
                             
                                     if (!("one" in req.body)) {
