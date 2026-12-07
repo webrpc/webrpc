@@ -2,7 +2,7 @@
 
 Breaking changes per release, newest first. Each entry starts with the error you see after regenerating with the new `webrpc-gen`, so you can search this page for it.
 
-## Unreleased
+## v0.57.0
 
 ### Service names must start with an ASCII A-Z letter
 
@@ -27,6 +27,31 @@ service Users
 ```
 
 `pathcase = camelCase` lowers the first ASCII letter of every service and method name in default RPC paths, so `Users.GetUser` and `Users.getUser` are both served at `/rpc/users/getUser`. For mixed paths that do not match `camelCase` (such as `/rpc/users/GetUser` or `/rpc/Admin/ping`), keep `literal` and add an explicit `+ POST` route at each old path instead. REST routes and generated names do not change. The values are `literal` (default), `camelCase` and `PascalCase`.
+
+### Python: the generated API is redesigned
+
+**Error**
+
+```
+TypeError: ExampleClient.__init__() got an unexpected keyword argument 'client'
+```
+
+`ExampleClient` stands for your generated client. Other errors are possible, depending on which parts of the old API your code used.
+
+**Fix**
+
+Regenerate, then update your code:
+
+- Python 3.13 or newer is required. The generated module uses only the standard library.
+- The client no longer uses httpx. `ExampleClient(base_url, client=httpx.Client())` becomes `ExampleClient(base_url)`, which uses `UrllibTransport`, or `ExampleClient(base_url, transport)` with your own transport ([examples](_examples/python-frameworks/transports.py)).
+- `ExampleServer(service)` is no longer a WSGI app. Serve `wsgi_app(ExampleServer(service))`, or `asgi_app(...)` for ASGI.
+- Service methods take a `RequestContext` first: `def get_user(self, ctx, user_id)`.
+- Fields and arguments are `snake_case` (`user.user_id` for `userId`), and dataclasses take keyword arguments only. The JSON on the wire does not change.
+- `WebRPCError` is now `WebrpcError`. An error's first argument is its cause, as in `UserNotFound("no user 7")`, and its message is fixed.
+- Enums are `StrEnum`s.
+- Methods with REST routes now generate, and the client calls their routes.
+
+See [gen/python/README.md](gen/python/README.md) for the full API.
 
 ## v0.52.0
 

@@ -297,9 +297,9 @@ You have access to all template functions in [sprig v3](https://masterminds.gith
 
 | Path helpers                                   | Description                    | webrpc-gen |
 |------------------------------------------------|-------------------------------------------------|-------------|
-| `MethodRPCPath METHOD`                         | Returns the method's default RPC path, `{basepath}{Service}/{Method}`, with the schema's `pathcase` applied | Unreleased |
-| `ServiceRPCName SERVICE`                       | Returns the service name as it appears in the default RPC path | Unreleased |
-| `MethodRPCName METHOD`                         | Returns the method name as it appears in the default RPC path | Unreleased |
+| `MethodRPCPath METHOD`                         | Returns the method's default RPC path, `{basepath}{Service}/{Method}`, with the schema's `pathcase` applied | v0.57.0 |
+| `ServiceRPCName SERVICE`                       | Returns the service name as it appears in the default RPC path | v0.57.0 |
+| `MethodRPCName METHOD`                         | Returns the method name as it appears in the default RPC path | v0.57.0 |
 
 Build default RPC paths with these helpers. A template that joins the basepath, the service name and the method name itself ignores the schema's `pathcase`.
 
