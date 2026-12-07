@@ -172,6 +172,17 @@ class InProcessTest(unittest.TestCase):
         transport = api._in_thread(api.StreamServer(StreamImpl()).handle)
         asyncio.run(run_async_client_suite(api.AsyncStreamClient(BASE, transport)))
 
+    def test_max_body_size(self):
+        """A stream line over the client's max_body_size is a WebrpcBadResponse, and closes the stream."""
+        client, stream = scripted_client(b"\n", b'{"n":1,"at":"2026-01-01T00:00:01Z"}\n', b'{"n":2,' + b" " * 64)
+        client.max_body_size = 40
+        reader = client.countdown(2)
+        self.assertEqual(countdown_item(1), next(reader))
+        with self.assertRaises(api.WebrpcBadResponse) as raised:
+            next(reader)
+        self.assertEqual("stream item larger than max_body_size (40 bytes)", raised.exception.cause)
+        self.assertEqual(1, stream.closed)
+
     def test_wire(self):
         server = api.StreamServer(StreamImpl(), stream_keep_alive=None)
         response = server.handle(request("Countdown", b'{"from":2}'))

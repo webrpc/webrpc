@@ -13,7 +13,8 @@ class HTTPRequest:
     _: KW_ONLY
     stream_response: bool = False
     """Asks the transport for a live response: returned at the headers, with
-    the body in stream. The client sets it on stream methods; it is never sent."""
+    the body in stream. The client sets it on stream and file methods, whose
+    bodies it reads itself, up to its max_body_size; it is never sent."""
 
 
 @dataclass(frozen=True, slots=True)

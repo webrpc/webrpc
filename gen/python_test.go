@@ -121,6 +121,45 @@ func TestPythonStreamSignatures(t *testing.T) {
 	}
 }
 
+// File methods: an upload takes WebrpcFile arguments and sends a multipart
+// body; a download returns a WebrpcFile, on the client even when its output
+// is optional. The client has max_body_size only with streams or file methods.
+func TestPythonFileSignatures(t *testing.T) {
+	schema := pythonTestSchema + "  - Upload(name: string, data: file, extra?: file, more: []file) => (size: uint64)\n  - Download(id: uint64) => (data?: file)\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"class WebrpcFile:\n",
+		"    def upload(self, ctx: RequestContext, name: str, data: WebrpcFile, extra: WebrpcFile | None, more: list[WebrpcFile]) -> int:\n",
+		"    def upload(self, name: str, data: WebrpcFile, extra: WebrpcFile | None, more: list[WebrpcFile]) -> int:\n",
+		"    def download(self, ctx: RequestContext, id: int) -> WebrpcFile | None:\n",
+		"    def download(self, id: int) -> WebrpcFile:\n",
+		"    async def download(self, id: int) -> WebrpcFile:\n",
+		", max_body_size: int = 32 << 20) -> None:\n",
+		"        _a[1] = _upload.file(\"data\", 0)\n",
+		"        _a[2] = _upload.optional_file(\"extra\", 1)\n",
+		"        _a[3] = _upload.files(\"more\", 2, _a[3])\n",
+		"                parts=(\"data\", \"extra\", \"more\"),\n",
+		"                download=True,\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected %q in:\n%s", want, out.Code)
+		}
+	}
+
+	out, err = Generate(parseCSharpTestSchema(t, pythonTestSchema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, unwanted := range []string{"WebrpcFile", "max_body_size caps what the client", "_Upload", "_upload_request", "_live"} {
+		if strings.Contains(out.Code, unwanted) {
+			t.Errorf("unexpected %q without files", unwanted)
+		}
+	}
+}
+
 // Names are reserved only where the generated code defines or imports them.
 func TestPythonReservedByMode(t *testing.T) {
 	for _, tc := range []struct {
@@ -134,6 +173,8 @@ func TestPythonReservedByMode(t *testing.T) {
 		// The stream readers exist only in a client of a schema with streams.
 		{pythonTestSchema + "\nstruct StreamReader\n  - id: uint64\n", map[string]interface{}{"client": ""}},
 		{pythonTestSchema + "  - Watch() => stream (n: uint32)\n\nstruct AsyncStreamReader\n  - id: uint64\n", map[string]interface{}{"server": ""}},
+		// WebrpcFile exists only in a schema with the file type.
+		{pythonTestSchema + "\nstruct WebrpcFile\n  - id: uint64\n", map[string]interface{}{"client": "", "server": ""}},
 	} {
 		if _, err := Generate(parseCSharpTestSchema(t, tc.schema), "python", &Config{TemplateOptions: tc.opts}); err != nil {
 			t.Errorf("%v: %v", tc.opts, err)
@@ -258,14 +299,15 @@ func TestPythonErrors(t *testing.T) {
 			err:    `python generator error: the struct StreamReader: the generated module uses the name "StreamReader"`,
 		},
 		{
-			name:   "file method",
-			schema: pythonTestSchema + "  - Upload(data: file) => (size: uint64)\n",
-			err:    "python generator error: the file type is not supported (Items.Upload)",
+			name:   "WebrpcFile with a file method",
+			schema: pythonTestSchema + "  - Upload(data: file) => (size: uint64)\n\nstruct WebrpcFile\n  - id: uint64\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    `python generator error: the struct WebrpcFile: the generated module uses the name "WebrpcFile"`,
 		},
 		{
-			name:   "file field",
-			schema: pythonTestSchema + "\nstruct Blob\n  - data: file\n",
-			err:    "python generator error: the file type is not supported (Blob.data)",
+			name:   "WebrpcFile with a file field",
+			schema: pythonTestSchema + "\nstruct Blob\n  - data: file\n\nstruct WebrpcFile\n  - id: uint64\n",
+			err:    `python generator error: the struct WebrpcFile: the generated module uses the name "WebrpcFile"`,
 		},
 		{
 			name:   "Awaitable with -server",

@@ -1,0 +1,103 @@
+{{- define "live"}}
+
+
+def _header(headers: Mapping[str, str], name: str) -> str | None:
+    """A response header by its lower-case name, whatever its case in headers."""
+    for key, value in headers.items():
+        if key.lower() == name:
+            return value
+    return None
+
+
+def _is_success(response: HTTPResponse) -> bool:
+    return 200 <= response.status <= 299
+
+
+def _too_large(limit: int) -> WebrpcBadResponse:
+    return WebrpcBadResponse(f"response body larger than max_body_size ({limit} bytes)")
+
+
+def _declared_length(response: HTTPResponse, limit: int) -> int | None:
+    """The Content-Length of a response whose body is the raw entity, refused
+    early when it is over limit; None without one, or with a Content-Encoding."""
+    encoding = _header(response.headers, "content-encoding")
+    length = _header(response.headers, "content-length")
+    if length is None or (encoding is not None and encoding.strip().lower() != "identity"):
+        return None
+    length = length.strip()
+    if not (length.isascii() and length.isdecimal()):
+        raise WebrpcBadResponse(f"invalid Content-Length {length!r}")
+    if len(length) > len(str(limit)) or int(length) > limit:
+        raise _too_large(limit)
+    return int(length)
+
+
+def _buffered(response: HTTPResponse, limit: int) -> HTTPResponse:
+    """A response with its whole body read, at most limit bytes, and its stream
+    closed. A body over limit, a read error, or a live body that is not as long
+    as its Content-Length says, is WebrpcBadResponse."""
+    stream = response.stream
+    if not isinstance(stream, Iterator):
+        if len(response.body) > limit:
+            raise _too_large(limit)
+        return response
+    try:
+        declared = _declared_length(response, limit)
+        chunks: list[bytes] = []
+        size = 0
+        try:
+            for chunk in stream:
+                size += len(chunk)
+                if size > limit:
+                    raise _too_large(limit)
+                chunks.append(chunk)
+        except WebrpcError:
+            raise
+        except Exception as err:
+            raise WebrpcBadResponse(f"failed to read response body: {err}") from err
+    finally:
+        close = getattr(stream, "close", None)
+        if close is not None:
+            close()
+    return _whole(response, b"".join(chunks), declared)
+
+
+async def _buffered_async(response: HTTPResponse, limit: int) -> HTTPResponse:
+    """_buffered for a response from an AsyncTransport."""
+    stream = response.stream
+    if not isinstance(stream, AsyncIterator):
+        return _buffered(response, limit)
+    try:
+        declared = _declared_length(response, limit)
+        chunks: list[bytes] = []
+        size = 0
+        try:
+            async for chunk in stream:
+                size += len(chunk)
+                if size > limit:
+                    raise _too_large(limit)
+                chunks.append(chunk)
+        except WebrpcError:
+            raise
+        except Exception as err:
+            raise WebrpcBadResponse(f"failed to read response body: {err}") from err
+    finally:
+        await _aclose(stream)
+    return _whole(response, b"".join(chunks), declared)
+
+
+def _whole(response: HTTPResponse, body: bytes, declared: int | None) -> HTTPResponse:
+    if declared is not None and len(body) != declared:
+        raise WebrpcBadResponse(f"response body of {len(body)} bytes, but its Content-Length is {declared}")
+    return HTTPResponse(response.status, response.headers, body)
+
+
+async def _aclose(stream: object) -> None:
+    aclose = getattr(stream, "aclose", None)
+    if aclose is not None:
+        await aclose()
+    else:
+        close = getattr(stream, "close", None)
+        if close is not None:
+            close()
+{{- end -}}

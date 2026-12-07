@@ -1,6 +1,7 @@
 {{- define "server" -}}
 {{- $ctx := .Ctx -}}
 {{- $streams := .Streams -}}
+{{- $fileMethods := .FileMethods -}}
 {{- $services := .Services}}
 
 
@@ -22,6 +23,14 @@ class _Method:
 {{- if $streams}}
     stream: bool = False
     """An output stream: the method returns an iterator of results."""
+{{- end}}
+{{- if $fileMethods}}
+    parts: tuple[str, ...] = ()
+    """An upload's file part names, in wire order."""
+    bind: Callable[[tuple[Any, ...], _Upload], tuple[Any, ...]] | None = None
+    """An upload: puts the files of its parts into the arguments."""
+    download: bool = False
+    """The method returns a file, sent as the raw response body."""
 {{- end}}
 
 
@@ -257,8 +266,14 @@ class _Server:
         # An RPC path always needs JSON; a REST route only for a body of its body fields.
         if route.rpc or (route.body_fields and payload):
             content_type = ctx.headers.get("content-type", "")
+{{- if $fileMethods}}
+            expected = "multipart/form-data" if route.method.bind is not None else "application/json"
+            if content_type.split(";")[0].strip().lower() != expected:
+                raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only {expected} is allowed)")
+{{- else}}
             if content_type.split(";")[0].strip().lower() != "application/json":
                 raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
+{{- end}}
         return route
 
     def _route(self, ctx: RequestContext) -> _Route:
@@ -281,14 +296,26 @@ class _Server:
         raise WebrpcBadRoute(f"no webrpc method defined for path {_request_path(request.url)}")
 
     def _arguments(self, route: _Route, request: HTTPRequest) -> tuple[Any, ...]:
-        """The method's arguments: the JSON body, with the path and query params over it."""
-        data: Any = None
+        """The method's arguments: the JSON body, with the path and query params over it.
+{{- if $fileMethods}}
+        An upload's are those of its "json" part, with the files of its other parts.
+{{- end}}"""
+        body = b""
+{{- if $fileMethods}}
+        upload: _Upload | None = None
+        if route.method.bind is not None:
+            content_type = next((value for name, value in request.headers.items() if name.lower() == "content-type"), "")
+            upload = _Upload(request.body, _boundary(content_type), route.method.parts)
+            body = upload.json
+        elif route.rpc or route.verb not in ("GET", "DELETE"):  # GET and DELETE ignore the body
+{{- else}}
         if route.rpc or route.verb not in ("GET", "DELETE"):  # GET and DELETE ignore the body
+{{- end}}
             body = request.body if route.rpc else request.body.strip()
-            try:
-                data = _json_loads(body) if body else None
-            except (ValueError, RecursionError) as err:
-                raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+        try:
+            data: Any = _json_loads(body) if body else None
+        except (ValueError, RecursionError) as err:
+            raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
         if data is None:
             data = {}
         if not isinstance(data, dict):
@@ -298,9 +325,14 @@ class _Server:
         if route.params:
             _bind_params(route, request.url, fields, hidden)
         try:
-            return route.method.args(fields, hidden)
+            args = route.method.args(fields, hidden)
         except (ValueError, TypeError, KeyError, AttributeError) as err:
             raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+{{- if $fileMethods}}
+        if upload is not None and route.method.bind is not None:
+            return route.method.bind(args, upload)
+{{- end}}
+        return args
 
     def _success(self, ctx: RequestContext, route: _Route, result: Any) -> HTTPResponse:
         if route.rpc:
@@ -309,6 +341,10 @@ class _Server:
             status = route.success[0]
         else:  # the method picks one of the declared codes with ctx.status
             status = ctx.status if ctx.status in route.success else 200
+{{- if $fileMethods}}
+        if route.method.download:
+            return self._file_response(ctx, result)
+{{- end}}
         if route.bodyless or ctx.request.method == "HEAD":
             # HEAD runs the method but does not encode its result.
             return self._response(ctx, status, None, json=not route.bodyless)
@@ -317,6 +353,30 @@ class _Server:
         except Exception as err:
             raise WebrpcBadResponse("failed to marshal json response") from err
         return self._response(ctx, status, body)
+
+{{- if $fileMethods}}
+
+    def _file_response(self, ctx: RequestContext, result: Any) -> HTTPResponse:
+        """A download's response: the file's bytes, its metadata in headers."""
+        if not isinstance(result, WebrpcFile):
+            raise WebrpcBadResponse(f"method {ctx.method} returned a nil file")
+        content_type = result.content_type or "application/octet-stream"
+        if not all(" " <= char <= "~" or char == "\t" for char in content_type):
+            raise WebrpcBadResponse(f"invalid file content type {content_type!r}")
+        headers = {
+            WEBRPC_HEADER: WEBRPC_HEADER_VALUE,
+            "Content-Type": content_type,
+            "X-Content-Type-Options": "nosniff",
+            "Content-Length": str(len(result.data)),
+        }
+        if result.name:
+            headers["Content-Disposition"] = _content_disposition(result.name)
+        names = {name.lower() for name in headers}
+        for name, value in ctx.response_headers.items():
+            if name.lower() not in names:
+                headers[name] = value
+        return HTTPResponse(200, headers, result.data)
+{{- end}}
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
         """The error response for an exception, after a sync on_error."""
@@ -460,6 +520,9 @@ class _Server:
         return HTTPResponse(status, headers, b"" if body is None or head else body)
 
 
+{{- if $fileMethods}}
+{{- template "fileServer" dict}}
+{{- end}}
 {{- if $streams}}
 
 
@@ -670,10 +733,17 @@ _Route(
                 {{template "pyStr" $m.Py}},
                 {{template "pyStr" $method.Name}},
                 _{{$service.Name}}Codec.{{$m.Py}}_args,
-                {{if $m.Out}}_{{$service.Name}}Codec.{{$m.Py}}_output{{else}}None{{end}},
+                {{if and $m.Out (not $m.Download)}}_{{$service.Name}}Codec.{{$m.Py}}_output{{else}}None{{end}},
                 {{template "pyAnnotations" $method.Annotations}},
 {{- if $method.StreamOutput}}
                 stream=True,
+{{- end}}
+{{- if $m.Files}}
+                parts=({{range $i, $s := $m.Files}}{{if $i}}, {{end}}{{template "pyStr" $s.Part}}{{end}}{{if eq (len $m.Files) 1}},{{end}}),
+                bind=_{{$service.Name}}Codec.{{$m.Py}}_files,
+{{- end}}
+{{- if $m.Download}}
+                download=True,
 {{- end}}
             ),
 {{- if .Route}}

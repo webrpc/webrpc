@@ -327,7 +327,8 @@ class HTTPRequest:
     _: KW_ONLY
     stream_response: bool = False
     """Asks the transport for a live response: returned at the headers, with
-    the body in stream. The client sets it on stream methods; it is never sent."""
+    the body in stream. The client sets it on stream and file methods, whose
+    bodies it reads itself, up to its max_body_size; it is never sent."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -918,13 +919,13 @@ class _Server:
 
     def _arguments(self, route: _Route, request: HTTPRequest) -> tuple[Any, ...]:
         """The method's arguments: the JSON body, with the path and query params over it."""
-        data: Any = None
+        body = b""
         if route.rpc or route.verb not in ("GET", "DELETE"):  # GET and DELETE ignore the body
             body = request.body if route.rpc else request.body.strip()
-            try:
-                data = _json_loads(body) if body else None
-            except (ValueError, RecursionError) as err:
-                raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+        try:
+            data: Any = _json_loads(body) if body else None
+        except (ValueError, RecursionError) as err:
+            raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
         if data is None:
             data = {}
         if not isinstance(data, dict):
@@ -934,9 +935,10 @@ class _Server:
         if route.params:
             _bind_params(route, request.url, fields, hidden)
         try:
-            return route.method.args(fields, hidden)
+            args = route.method.args(fields, hidden)
         except (ValueError, TypeError, KeyError, AttributeError) as err:
             raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+        return args
 
     def _success(self, ctx: RequestContext, route: _Route, result: Any) -> HTTPResponse:
         if route.rpc:

@@ -1,0 +1,356 @@
+{{- define "fileType"}}
+
+
+@dataclass(frozen=True, slots=True)
+class WebrpcFile:
+    """A file a method takes or returns, whole in memory: its bytes, and the
+    name and media type the sender gave, if any. An empty file is
+    WebrpcFile(b""); no file is None."""
+
+    data: bytes
+    name: str | None = None
+    content_type: str | None = None
+
+
+_NO_FILE = WebrpcFile(b"")
+"""The decoded placeholder of a file in an upload's JSON, until its part binds."""
+
+
+_UNDECLARED: list[WebrpcFile] = []
+"""The placeholders of a required []file the JSON leaves out or null: told
+apart by identity, and never filled, as binding it is a 400."""
+
+
+def _file_slots(value: Any) -> list[WebrpcFile]:
+    """The placeholders of a required []file: its JSON array has one null per file part."""
+    return _UNDECLARED if value is None else [_NO_FILE] * len(_list(value))
+{{- end -}}
+
+
+{{- define "fileParams"}}
+
+
+_TSPECIALS = frozenset('()<>@,;:\\"/[]?=')
+_BAD_PERCENT = _re.compile(r"%(?![0-9A-Fa-f]{2})")
+
+
+def _is_token(text: str) -> bool:
+    return bool(text) and all(" " < char < "\x7f" and char not in _TSPECIALS for char in text)
+
+
+def _split_params(value: str) -> list[str] | None:
+    """value split at each ";" outside a quoted-string; None for an unterminated quote."""
+    segments: list[str] = []
+    start = 0
+    quoted = escaped = False
+    for i, char in enumerate(value):
+        if escaped:
+            escaped = False
+        elif char == "\\" and quoted:
+            escaped = True
+        elif char == '"':
+            quoted = not quoted
+        elif char == ";" and not quoted:
+            segments.append(value[start:i])
+            start = i + 1
+    if quoted:
+        return None
+    segments.append(value[start:])
+    return segments
+
+
+def _unquote_param(raw: str) -> str | None:
+    """A quoted-string with its escapes undone; None unless only whitespace follows its closing quote."""
+    out: list[str] = []
+    chars = iter(raw[1:])
+    for char in chars:
+        if char == "\\":
+            escaped = next(chars, None)
+            if escaped is None:
+                return None
+            out.append(escaped)
+        elif char == '"':
+            return "".join(out) if not "".join(chars).strip() else None
+        else:
+            out.append(char)
+    return None
+
+
+def _ext_value(value: str) -> str | None:
+    """An RFC 8187 value, UTF-8'<language>'<percent-encoded bytes>, decoded; None when it is not one."""
+    charset, quote, rest = value.partition("'")
+    _, quote2, encoded = rest.partition("'")
+    if not (quote and quote2) or charset.lower() not in ("utf-8", "utf8") or _BAD_PERCENT.search(encoded):
+        return None
+    try:
+        return _unquote_to_bytes(encoded).decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _media_params(value: str) -> tuple[str, dict[str, str]] | None:
+    """The lower-case type and the parameters of a Content-Type or
+    Content-Disposition value, as Go's mime.ParseMediaType reads them: keys
+    lower-case, quoted values unescaped, and a valid key* (RFC 8187) over key
+    in either order. None when a parameter is malformed or repeated."""
+    segments = _split_params(value)
+    if segments is None:
+        return None
+    params: dict[str, str] = {}
+    extended: dict[str, str] = {}
+    seen: set[str] = set()
+    for i, segment in enumerate(segments[1:], 2):
+        segment = segment.strip()
+        if not segment:
+            if i == len(segments):  # a trailing ";"
+                break
+            return None
+        key, equals, raw = segment.partition("=")
+        key, raw = key.strip().lower(), raw.strip()
+        if not equals or not _is_token(key) or key in seen:
+            return None
+        seen.add(key)
+        if raw.startswith('"'):
+            unquoted = _unquote_param(raw)
+            if unquoted is None:
+                return None
+            if not key.endswith("*"):  # an extended value is never quoted
+                params[key] = unquoted
+        elif not _is_token(raw):
+            return None
+        elif key.endswith("*"):
+            decoded = _ext_value(raw)
+            if decoded is not None:
+                extended[key[:-1]] = decoded
+        else:
+            params[key] = raw
+    params.update(extended)
+    return segments[0].strip().lower(), params
+{{- end -}}
+
+{{- define "fileClient"}}
+
+
+def _file_headers(headers: Mapping[str, str], content_type: str | None) -> dict[str, str]:
+    """The headers of a file method's request: identity encoding, so that a
+    download's length is its file's, and an upload's multipart Content-Type."""
+    replace = {"accept-encoding": "identity"}
+    if content_type is not None:
+        replace["content-type"] = content_type
+    out = {name: value for name, value in headers.items() if name.lower() not in replace}
+    out["Accept-Encoding"] = "identity"
+    if content_type is not None:
+        out["Content-Type"] = content_type
+    return out
+
+
+def _file_request(url: str, headers: Mapping[str, str], body: bytes) -> HTTPRequest:
+    """The request of a download without files to upload: JSON, with a live response."""
+    return HTTPRequest("POST", url, _file_headers(headers, None), body, stream_response=True)
+
+
+def _header_value(value: str) -> str:
+    if any(char in value for char in "\r\n\0"):
+        raise WebrpcRequestFailed(f"invalid multipart header value {value!r}")
+    return value
+
+
+def _quoted(value: str) -> str:
+    return _header_value(value).replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _upload_request(url: str, headers: Mapping[str, str], body: bytes, parts: Iterable[tuple[str, Iterable[WebrpcFile | None]]], limit: int) -> HTTPRequest:
+    """A multipart/form-data upload, as Go's client sends one: a "json" part
+    with the arguments, then a part per file in the method's order. A file
+    without a name is named after its part, one without a type is
+    application/octet-stream. A body over limit is WebrpcRequestFailed."""
+    boundary = _secrets.token_hex(24)
+    pieces = [f'--{boundary}\r\nContent-Disposition: form-data; name="json"\r\n\r\n'.encode(), body]
+    for name, files in parts:
+        for file in files:
+            if file is None:
+                continue
+            content_type = _header_value(file.content_type or "application/octet-stream")
+            disposition = f'form-data; name="{_quoted(name)}"; filename="{_quoted(file.name or name)}"'
+            pieces.append(f"\r\n--{boundary}\r\nContent-Disposition: {disposition}\r\nContent-Type: {content_type}\r\n\r\n".encode())
+            pieces.append(file.data)
+    pieces.append(f"\r\n--{boundary}--\r\n".encode())
+    size = sum(map(len, pieces))
+    if size > limit:
+        raise WebrpcRequestFailed(f"request body of {size} bytes, over max_body_size ({limit} bytes)")
+    return HTTPRequest("POST", url, _file_headers(headers, f"multipart/form-data; boundary={boundary}"), b"".join(pieces), stream_response=True)
+
+
+def _file_of(response: HTTPResponse) -> WebrpcFile:
+    """The file of a download's whole response, or the error it carries."""
+    _check(response)
+    content_type = _header(response.headers, "content-type")
+    disposition = _header(response.headers, "content-disposition")
+    params = _media_params(disposition) if disposition is not None else None
+    name = params[1].get("filename") if params is not None else None
+    return WebrpcFile(response.body, name=name or None, content_type=content_type or None)
+{{- end -}}
+
+{{- define "fileServer"}}
+
+
+_MAX_PART_HEADER = 16 << 10
+"""The most bytes the header block of one multipart part may take."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Part:
+    name: str | None
+    """The form-data name: None without a valid Content-Disposition."""
+    filename: str | None
+    content_type: str | None
+    data: memoryview
+
+
+def _bad_multipart(reason: str) -> WebrpcBadRequest:
+    return WebrpcBadRequest(f"failed to parse multipart form: {reason}")
+
+
+def _boundary(content_type: str) -> str:
+    params = _media_params(content_type)
+    boundary = params[1].get("boundary", "") if params is not None else ""
+    if not 0 < len(boundary) <= 70 or not boundary.isascii():
+        raise _bad_multipart("no multipart boundary param in Content-Type")
+    return boundary
+
+
+def _ends_delimiter(body: bytes, end: int) -> bool:
+    """Whether the "--boundary" ending at end is a delimiter: followed by "--",
+    or by spaces and tabs and a CRLF. Boundary-like text in a part is not."""
+    if body.startswith(b"--", end):
+        return True
+    while body[end : end + 1] in (b" ", b"\t"):
+        end += 1
+    return body.startswith(b"\r\n", end)
+
+
+def _next_delimiter(body: bytes, dash: bytes, start: int) -> int:
+    """Where the CRLF before the next delimiter is, from start; -1 if there is none."""
+    i = body.find(b"\r\n" + dash, start)
+    while i >= 0 and not _ends_delimiter(body, i + 2 + len(dash)):
+        i = body.find(b"\r\n" + dash, i + 1)
+    return i
+
+
+def _multipart_parts(body: bytes, boundary: str) -> Iterator[_Part]:
+    """The parts of a multipart body in order, each found when the reader asks
+    for it: framing past the last part read is never looked at. A part's data
+    is a view of body, every byte as sent. Malformed framing is WebrpcBadRequest."""
+    dash = b"--" + boundary.encode("ascii")
+    view = memoryview(body)
+    if body.startswith(dash) and _ends_delimiter(body, len(dash)):
+        pos = 0
+    else:  # past a preamble
+        pos = _next_delimiter(body, dash, 0)
+        if pos < 0:
+            raise _bad_multipart("no part")
+        pos += 2
+    while True:
+        pos += len(dash)
+        if body.startswith(b"--", pos):  # the close delimiter: what follows is an epilogue
+            return
+        pos = body.index(b"\r\n", pos) + 2
+        if body.startswith(b"\r\n", pos):
+            block, start = b"", pos + 2
+        else:
+            end = body.find(b"\r\n\r\n", pos, pos + _MAX_PART_HEADER)
+            if end < 0:
+                raise _bad_multipart("malformed or too large part headers")
+            block, start = body[pos:end], end + 4
+        end = _next_delimiter(body, dash, start)
+        if end < 0:
+            raise _bad_multipart("unexpected end of the body")
+        yield _part(block, view[start:end])
+        pos = end + 2
+
+
+def _part(block: bytes, data: memoryview) -> _Part:
+    """A part of its header block: the first of a repeated header counts, as in
+    Go. Its name and file name come from a form-data Content-Disposition."""
+    headers: dict[str, str] = {}
+    for line in block.split(b"\r\n") if block else ():
+        key, colon, value = line.partition(b":")
+        if not colon or not _is_token(key.decode("latin-1")):
+            raise _bad_multipart("malformed MIME header line")
+        headers.setdefault(key.decode("latin-1").lower(), value.strip(b" \t").decode("utf-8", "replace"))
+    params = _media_params(headers.get("content-disposition", ""))
+    name = filename = None
+    if params is not None and params[0] == "form-data":
+        name = params[1].get("name")
+        given = params[1].get("filename")
+        if given is not None:
+            # The last component of a path, and never "." or "..": a name, not a place.
+            base = given.replace("\\", "/").rpartition("/")[2]
+            filename = None if base in ("", ".", "..") else base
+    return _Part(name, filename, headers.get("content-type") or None, data)
+
+
+def _undeclared(name: str) -> WebrpcBadRequest:
+    return WebrpcBadRequest(f'multipart part "json" must declare {_json.dumps(name)} as a JSON array with one null per file part')
+
+
+class _Upload:
+    """The parts of a multipart upload, bound to a method's file slots in one
+    pass, as Go's server binds them. The first part is the "json" one, if it is
+    named so. A slot takes the next part of its name: a part of an unknown name
+    is skipped, and a part of a later slot's name leaves the slot missing."""
+
+    def __init__(self, body: bytes, boundary: str, names: tuple[str, ...]) -> None:
+        self._parts = _multipart_parts(body, boundary)
+        self._names = names
+        self._pending: _Part | None = None
+        self.json = b""
+        first = self._next()
+        if first is not None and first.name == "json":
+            self.json = bytes(first.data)
+        else:
+            self._pending = first
+
+    def _next(self) -> _Part | None:
+        part, self._pending = self._pending, None
+        return part if part is not None else next(self._parts, None)
+
+    def optional_file(self, name: str, pos: int) -> WebrpcFile | None:
+        """The file of the slot at pos, named name, or None when it is missing."""
+        while (part := self._next()) is not None:
+            if part.name == name:
+                return WebrpcFile(bytes(part.data), part.filename, part.content_type)
+            if part.name in self._names[pos + 1 :]:
+                self._pending = part
+                break
+        return None
+
+    def file(self, name: str, pos: int) -> WebrpcFile:
+        """optional_file for a required file: a missing one is a 400."""
+        file = self.optional_file(name, pos)
+        if file is None:
+            raise WebrpcBadRequest(f"multipart part {_json.dumps(name)} is missing")
+        return file
+
+    def files(self, name: str, pos: int, slots: list[WebrpcFile] | None) -> list[WebrpcFile]:
+        """The files of a []file slot, one per placeholder of its declaration,
+        bound as the parts come, so a large declared count allocates nothing."""
+        if slots is None or slots is _UNDECLARED:
+            raise _undeclared(name)
+        return [self.file(name, pos) for _ in slots]
+
+    def optional_files(self, name: str, pos: int, slots: list[WebrpcFile] | None) -> list[WebrpcFile] | None:
+        """files for an optional []file: None when it was not declared."""
+        return None if slots is None else self.files(name, pos, slots)
+
+
+def _content_disposition(name: str) -> str:
+    """inline with the file name, as Go's mime.FormatMediaType writes it: a
+    token as it is, other printable ASCII quoted, else UTF-8 in filename*."""
+    if all(" " <= char <= "~" or char == "\t" for char in name):
+        if _is_token(name):
+            return f"inline; filename={name}"
+        return 'inline; filename="' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    encoded = "".join(chr(byte) if _is_token(chr(byte)) and chr(byte) not in "*'%" else f"%{byte:02X}" for byte in name.encode("utf-8"))
+    return f"inline; filename*=utf-8''{encoded}"
+{{- end -}}

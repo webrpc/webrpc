@@ -30,6 +30,8 @@ _str({{$var}})
 None
 {{- else if eq $tn "any" -}}
 {{$var}}
+{{- else if eq $tn "file" -}}
+_NO_FILE
 {{- else if hasKey $ctx.Enums $tn -}}
 _enum({{$tn}}, {{$var}})
 {{- else -}}
@@ -43,7 +45,13 @@ _enum({{$tn}}, {{$var}})
        list, map or bytes, and an error otherwise. */ -}}
 {{- $tn := printf "%v" .Type -}}
 {{- if hasKey .Ctx.Resolved $tn -}}{{- $tn = get .Ctx.Resolved $tn -}}{{- end -}}
-{{- if or .Optional (hasKey .Ctx.Structs $tn) -}}
+{{- /* A file is a placeholder in the JSON, whatever its value: the upload's
+       parts replace it. A required []file must declare its files' count. */ -}}
+{{- if eq $tn "file" -}}
+{{if .Optional}}None{{else}}_NO_FILE{{end}}
+{{- else if and (eq $tn "[]file") (not .Optional) -}}
+_file_slots({{.Data}}.get({{template "pyStr" .Key}}))
+{{- else if or .Optional (hasKey .Ctx.Structs $tn) -}}
 None if {{.Data}}.get({{template "pyStr" .Key}}) is None else {{template "fromValue" dict "Type" .Type "Ctx" .Ctx "Var" (printf "%s[%q]" .Data .Key)}}
 {{- else if or (isListType $tn) (isMapType $tn) (eq $tn "any") (eq $tn "null") -}}
 {{template "fromValue" dict "Type" .Type "Ctx" .Ctx "Var" (printf "%s.get(%q)" .Data .Key)}}

@@ -34,22 +34,21 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* The file core type is not supported; fail loudly rather than emit broken code. */ -}}
+{{- /* Files: $fileMethods when a method uploads or downloads one, $files when
+       the module has the WebrpcFile type (a file method or a file field). The
+       schema allows file and []file only as inputs and top-level fields of
+       input structs, and file as a method's single output. */ -}}
+{{- $fileMethods := false -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
-    {{- if or (MethodHasFileUpload $method) (MethodHasFileDownload $method) -}}
-      {{- stderrPrintf "%s generator error: the file type is not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
-      {{- exit 1 -}}
-    {{- end -}}
+    {{- if or (MethodHasFileUpload $method) (MethodHasFileDownload $method) -}}{{- $fileMethods = true -}}{{- end -}}
   {{- end -}}
 {{- end -}}
+{{- $files := $fileMethods -}}
 {{- range $_, $type := .Types -}}
   {{- if isStructType $type -}}
     {{- range $_, $field := $type.Fields -}}
-      {{- if or (eq (printf "%v" $field.Type) "file") (eq (printf "%v" $field.Type) "[]file") -}}
-        {{- stderrPrintf "%s generator error: the file type is not supported (%s.%s)\n" $.WebrpcTarget $type.Name $field.Name -}}
-        {{- exit 1 -}}
-      {{- end -}}
+      {{- if in (printf "%v" $field.Type) "file" "[]file" -}}{{- $files = true -}}{{- end -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -71,7 +70,9 @@
 {{- if or $client $server -}}{{- $reserved = concat $reserved (list "KW_ONLY" "AsyncIterator" "AsyncTransport" "Awaitable" "HTTPRequest" "HTTPResponse" "Iterator" "Transport") -}}{{- end -}}
 {{- if $client -}}{{- $reserved = append $reserved "UrllibTransport" -}}{{- end -}}
 {{- if and $client $streams -}}{{- $reserved = concat $reserved (list "AsyncStreamReader" "StreamReader") -}}{{- end -}}
-{{- if $server -}}{{- $reserved = concat $reserved (list "Iterable" "RequestContext") -}}{{- end -}}
+{{- if $files -}}{{- $reserved = append $reserved "WebrpcFile" -}}{{- end -}}
+{{- if $server -}}{{- $reserved = concat $reserved (list "RequestContext") -}}{{- end -}}
+{{- if or $server (and $client $fileMethods) -}}{{- $reserved = concat $reserved (list "Iterable") -}}{{- end -}}
 
 {{- /* Every module-level name the schema declares, to catch two declarations
        of one name (a struct and an error, a service and its client, ...). */ -}}
@@ -187,12 +188,29 @@
           {{- exit 1 -}}
         {{- end -}}
         {{- set $seen $py $arg.Name -}}
-        {{- $in = append $in (dict "A" $arg "Key" $key "Py" $py "Default" (gt (len $in) $lastRequired)) -}}
+        {{- $in = append $in (dict "A" $arg "Key" $key "Py" $py "Default" (and (not $method.Succinct) (gt (len $in) $lastRequired))) -}}
       {{- else -}}
         {{- $out = append $out (dict "A" $arg "Key" $key "Py" $py) -}}
       {{- end -}}
     {{- end -}}
-    {{- set $methods (printf "%s.%s" $service.Name $method.Name) (dict "Py" $snake "In" $in "Out" $out) -}}
+    {{- /* The file slots of an upload, in wire order: a file or []file argument,
+           whose part is named after it, or a top-level field of a struct
+           argument, whose part is named after the field's JSON key. */ -}}
+    {{- $slots := list -}}
+    {{- range $i, $arg := $in -}}
+      {{- $tn := printf "%v" $arg.A.Type -}}
+      {{- if in $tn "file" "[]file" -}}
+        {{- $slots = append $slots (dict "Part" $arg.A.Name "Arg" $arg "Index" $i "Field" "" "Repeated" (eq $tn "[]file") "Optional" $arg.A.Optional "Pos" (len $slots)) -}}
+      {{- else if hasKey $fields $tn -}}
+        {{- range $_, $f := get $fields $tn -}}
+          {{- $ftn := printf "%v" $f.F.Type -}}
+          {{- if in $ftn "file" "[]file" -}}
+            {{- $slots = append $slots (dict "Part" $f.Key "Arg" $arg "Index" $i "Field" $f "Repeated" (eq $ftn "[]file") "Optional" $f.F.Optional "Pos" (len $slots)) -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+    {{- set $methods (printf "%s.%s" $service.Name $method.Name) (dict "Py" $snake "In" $in "Out" $out "Files" $slots "Download" (MethodHasFileDownload $method)) -}}
   {{- end -}}
 {{- end -}}
 
@@ -217,6 +235,7 @@
 {{- set $typeMap "bigint" "int" -}}
 {{- set $typeMap "string" "str" -}}
 {{- set $typeMap "timestamp" "datetime" -}}
+{{- set $typeMap "file" "WebrpcFile" -}}
 
 {{- /* Kinds of the schema's names, for the codecs: structs, enums, and each alias
        resolved to the type it finally names. */ -}}
@@ -270,6 +289,8 @@
 {{- end -}}
 
 {{- $ctx := dict "TypeMap" $typeMap "Structs" $structs "Enums" $enums "Resolved" $resolved "ByteNames" $byteNames "Suffixed" $suffixed "Fields" $fields "Methods" $methods -}}
+{{- /* A live response: a stream, or the bounded body of a file method. */ -}}
+{{- $live := or $streams $fileMethods -}}
 
 {{- $deprecated := false -}}
 {{- if or $opts.client $opts.server -}}
@@ -304,8 +325,13 @@ import re as _re
 {{- if $client}}
 import ssl as _ssl
 {{- end}}
-{{- if and $client $streams}}
+{{- if and $client $fileMethods}}
+import secrets as _secrets
+{{- end}}
+{{- if and $client $live}}
 import threading as _threading
+{{- end}}
+{{- if and $client $streams}}
 from collections import deque as _deque
 {{- end}}
 {{- if and $server $streams}}
@@ -320,7 +346,7 @@ import urllib.request as _urllib_request
 {{- if $deprecated}}
 import warnings as _warnings
 {{- end}}
-from collections.abc import {{if or $client $server}}AsyncIterator, Awaitable, {{end}}Callable{{if $server}}, Iterable{{end}}{{if or $client $server}}, Iterator{{end}}, Mapping
+from collections.abc import {{if or $client $server}}AsyncIterator, Awaitable, {{end}}Callable{{if or $server (and $client $fileMethods)}}, Iterable{{end}}{{if or $client $server}}, Iterator{{end}}, Mapping
 {{- if or $structs $client $server}}
 from dataclasses import {{if or $client $server}}KW_ONLY, {{end}}dataclass{{if or $client $server}}, field{{end}}
 {{- end}}
@@ -339,6 +365,8 @@ from urllib.parse import quote as _quote
 {{- if $server}}
 from urllib.parse import parse_qs as _parse_qs
 from urllib.parse import unquote as _unquote
+{{- end}}
+{{- if or $server (and $client $fileMethods)}}
 from urllib.parse import unquote_to_bytes as _unquote_to_bytes
 {{- end}}
 {{- if $client}}
@@ -356,18 +384,21 @@ WEBRPC_VERSION = {{template "pyStr" .WebrpcVersion}}
 WEBRPC_SCHEMA_VERSION = {{template "pyStr" .SchemaVersion}}
 WEBRPC_SCHEMA_HASH = {{template "pyStr" .SchemaHash}}
 {{- end}}
-{{- template "types" dict "Types" .Types "Ctx" $ctx}}
+{{- template "types" dict "Types" .Types "Ctx" $ctx "Files" $files}}
 {{- template "errors" dict "WebrpcErrors" .WebrpcErrors "Errors" .Errors}}
 {{- template "helpers" dict}}
 {{- if or $client $server}}
 {{- template "http" dict "Server" $server}}
 {{- template "codec" dict "Services" .Services "Ctx" $ctx "Client" $client "Server" $server}}
+{{- if $fileMethods}}
+{{- template "fileParams" dict}}
+{{- end}}
 {{- end}}
 {{- if $client}}
-{{- template "client" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "Errors" .Errors "Ctx" $ctx "WebrpcHeader" $opts.webrpcHeader "Streams" $streams}}
+{{- template "client" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "Errors" .Errors "Ctx" $ctx "WebrpcHeader" $opts.webrpcHeader "Streams" $streams "Live" $live "FileMethods" $fileMethods}}
 {{- end}}
 {{- if $server}}
-{{- template "server" dict "Services" .Services "Ctx" $ctx "Streams" $streams}}
+{{- template "server" dict "Services" .Services "Ctx" $ctx "Streams" $streams "FileMethods" $fileMethods}}
 {{- template "adapters" dict "Streams" $streams}}
 {{- end}}
 {{- printf "\n"}}

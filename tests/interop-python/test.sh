@@ -3,8 +3,9 @@
 # checks of the generator's input validation, and the interoperability tests
 # against the Go reference implementation (webrpc-test): the generated client
 # against the Go server, and the Go client against the generated WSGI server,
-# for the RPC (TestApi) and the REST (TestApiRest) suites; and the output
-# streams of ../interop-rust/stream.ridl against its Go fixture, both ways.
+# for the RPC (TestApi, with its file methods) and the REST (TestApiRest)
+# suites; and the output streams of ../interop-rust/stream.ridl and the file
+# methods of ../interop-rust/files.ridl against their Go fixtures, both ways.
 # Requires go and Python 3.13+; the static checks need the tools of
 # requirements-dev.txt (see `make venv`). Set $PYTHON to pick the interpreter.
 set -eu
@@ -36,6 +37,10 @@ echo "async client, handle_async and asgi_app"
 
 echo "output streams in process"
 "$PYTHON" test_stream.py
+
+echo "file methods in process"
+gen -schema=../interop-rust/server-files.ridl -client -server -out="$TMP/server-files.py" >/dev/null
+"$PYTHON" test_files.py "$TMP/server-files.py"
 
 echo "python-basics example"
 "$PYTHON" -m unittest discover -s ../../_examples/python-basics -t ../../_examples/python-basics
@@ -71,20 +76,21 @@ echo "static checks: ruff over the generated modules, mypy and pyright (strict) 
 STATIC="$TMP/static"
 mkdir -p "$STATIC"
 gen -schema=example.ridl -out="$STATIC/example_types.py" >/dev/null
-gen -schema=test.ridl -out="$STATIC/test_types.py" >/dev/null
+gen -schema=../schema/test.ridl -out="$STATIC/test_types.py" >/dev/null
 gen -schema=wire.ridl -out="$STATIC/wire_types.py" >/dev/null
 gen -schema=../interop-rust/wire.ridl -out="$STATIC/go_wire_types.py" >/dev/null
 gen -schema=../interop-rust/stream.ridl -out="$STATIC/stream_types.py" >/dev/null
-for schema in example test wire rest-empty ../interop-rust/client-rest ../interop-rust/server-rest ../interop-rust/stream; do
+gen -schema=../interop-rust/files.ridl -out="$STATIC/files_types.py" >/dev/null
+for schema in example ../schema/test wire rest-empty ../interop-rust/client-rest ../interop-rust/server-rest ../interop-rust/stream ../interop-rust/files ../interop-rust/server-files; do
     name=$(basename $schema | tr - _)
     gen -schema=$schema.ridl -client -server -out="$STATIC/${name}_full.py" >/dev/null
     gen -schema=$schema.ridl -client -out="$STATIC/${name}_client.py" >/dev/null
     gen -schema=$schema.ridl -server -out="$STATIC/${name}_server.py" >/dev/null
 done
-for schema in ../interop-rust/argmeta-rest ../interop-rust/dr2-stream-shapes hidden; do
+for schema in ../interop-rust/argmeta-rest ../interop-rust/dr2-stream-shapes ../interop-rust/dr2-file-shapes hidden; do
     gen -schema=$schema.json -client -server -out="$STATIC/$(basename $schema | tr - _)_full.py" >/dev/null
 done
-cp typing_fixture.py typing_service.py typing_async_service.py typing_stream_service.py "$STATIC/"
+cp typing_fixture.py typing_service.py typing_async_service.py typing_stream_service.py typing_files_service.py "$STATIC/"
 # The example is typed too: its modules have names no other file here uses.
 cp ../../_examples/python-basics/*.py "$STATIC/"
 # pyright resolves the fixture's imports from its project root: make that $STATIC.
@@ -118,12 +124,9 @@ expect_type_errors() {
 expect_type_errors mypy "$PYTHON" -m mypy --config-file pyproject.toml --no-error-summary "$NEGATIVE/typing_mixed_service.py"
 expect_type_errors pyright "$PYTHON" -m pyright --pythonpath "$PYEXE" --project "$NEGATIVE" "$NEGATIVE/typing_mixed_service.py"
 
-echo "stream inputs, ambiguous stream outputs and file schemas are rejected"
+echo "stream inputs and ambiguous stream outputs are rejected"
 expect_rejected stream-input.json "streaming inputs are not supported"
 expect_rejected stream-map.json "can't be told apart from a stream error"
-for schema in file.ridl file-field.ridl; do
-    expect_rejected $schema "not supported"
-done
 
 echo "a basepath outside ASCII is percent-encoded"
 gen -schema=basepath.ridl -client -server -out="$TMP/basepath.py" >/dev/null
@@ -209,8 +212,7 @@ echo "Go client -> Python server"
 "$PYTHON" serve.py $PY_SERVER_PORT &
 PIDS="$PIDS $!"
 wait_for_port $PY_SERVER_PORT
-# The file type is not supported by the Python generator.
-"$TMP/webrpc-test" -client -url="http://127.0.0.1:$PY_SERVER_PORT" -skip=files
+"$TMP/webrpc-test" -client -url="http://127.0.0.1:$PY_SERVER_PORT"
 echo "GO CLIENT OK"
 
 echo "Go REST client -> Python server"
@@ -221,7 +223,7 @@ echo "Go client -> Python async services over asgi_app under uvicorn (RPC and RE
 "$PYTHON" serve.py $PY_ASGI_PORT asgi &
 PIDS="$PIDS $!"
 wait_for_port $PY_ASGI_PORT
-"$TMP/webrpc-test" -client -url="http://127.0.0.1:$PY_ASGI_PORT" -skip=files
+"$TMP/webrpc-test" -client -url="http://127.0.0.1:$PY_ASGI_PORT"
 "$TMP/webrpc-test" -client -rest -url="http://127.0.0.1:$PY_ASGI_PORT"
 echo "GO CLIENT -> ASGI OK"
 
@@ -252,6 +254,34 @@ wait_for_port $PY_STREAM_PORT
 wait_for_port $PY_STREAM_ASGI_PORT
 "$TMP/stream-go" -client -url="http://127.0.0.1:$PY_STREAM_PORT"
 "$TMP/stream-go" -client -url="http://127.0.0.1:$PY_STREAM_ASGI_PORT"
+
+PY_FILES_PORT=9984
+PY_FILES_ASGI_PORT=9985
+
+echo "Python sync and async file clients -> Go files server"
+go build -o "$TMP/files-go" ../interop-rust/go/files
+"$TMP/files-go" -port=0 -addr-file="$TMP/files.addr" 2>/dev/null &
+PIDS="$PIDS $!"
+tries=0
+until [ -s "$TMP/files.addr" ]; do
+    tries=$((tries + 1))
+    if [ $tries -gt 300 ]; then
+        echo "the Go files server did not start" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+"$PYTHON" test_files.py client "http://$(cat "$TMP/files.addr")"
+
+echo "Go files client -> Python WSGI (werkzeug) and ASGI file servers"
+"$PYTHON" test_files.py serve $PY_FILES_PORT &
+PIDS="$PIDS $!"
+"$PYTHON" test_files.py serve $PY_FILES_ASGI_PORT asgi &
+PIDS="$PIDS $!"
+wait_for_port $PY_FILES_PORT
+wait_for_port $PY_FILES_ASGI_PORT
+"$TMP/files-go" -client -url="http://127.0.0.1:$PY_FILES_PORT"
+"$TMP/files-go" -client -url="http://127.0.0.1:$PY_FILES_ASGI_PORT"
 
 GO_PATHCASE_PORT=9997
 PY_PATHCASE_PORT=9998

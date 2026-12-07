@@ -6,20 +6,29 @@ class _StreamDecoder[T]:
     per line. An empty line is a keep-alive, and an object with a non-null
     "webrpcError" is the error that ends the stream."""
 
-    def __init__(self, decode: Callable[[Any], T]) -> None:
+    def __init__(self, decode: Callable[[Any], T], limit: int) -> None:
         self._decode = decode
+        self._limit = limit
         self._lines: _deque[bytes] = _deque()
         self._partial = bytearray()
 
     def feed(self, chunk: bytes) -> None:
+        """Takes a chunk of the body. A line over limit bytes is WebrpcBadResponse,
+        however many chunks it spans: the stream as a whole is never capped."""
         if b"\n" not in chunk:
             self._partial += chunk
+            self._check(len(self._partial))
             return
         lines = chunk.split(b"\n")
         self._partial += lines[0]
+        self._check(max(len(self._partial), len(lines[-1]), *map(len, lines[1:-1])))
         self._lines.append(bytes(self._partial))
         self._lines.extend(lines[1:-1])
         self._partial = bytearray(lines[-1])
+
+    def _check(self, size: int) -> None:
+        if size > self._limit:
+            raise WebrpcBadResponse(f"stream item larger than max_body_size ({self._limit} bytes)")
 
     def line(self) -> bytes | None:
         """The next complete line that is not a keep-alive, if one has arrived."""
@@ -57,23 +66,19 @@ class _StreamDecoder[T]:
         self._partial.clear()
 
 
-def _is_success(response: HTTPResponse) -> bool:
-    return 200 <= response.status <= 299
-
-
 class StreamReader[T]:
     """The items of a stream method as they arrive. Iterate it; use it as a
     context manager, or call close(), to leave a stream early. Keep-alives
     never surface. The pull that reaches the stream's error raises it, and a
     connection lost mid-stream raises WebrpcStreamLost."""
 
-    def __init__(self, response: HTTPResponse, decode: Callable[[Any], T]) -> None:
+    def __init__(self, response: HTTPResponse, decode: Callable[[Any], T], limit: int = 32 << 20) -> None:
         stream = response.stream
         if stream is not None and not isinstance(stream, Iterator):
             raise TypeError("a sync client needs a sync stream from its transport")
         self._stream = stream
         self._chunks: Iterator[bytes] = stream if stream is not None else iter((response.body,))
-        self._decoder = _StreamDecoder(decode)
+        self._decoder = _StreamDecoder(decode, limit)
         self._closed = False
 
     def __iter__(self) -> Self:
@@ -101,7 +106,11 @@ class StreamReader[T]:
                 finally:
                     self.close()
             else:
-                self._decoder.feed(chunk)
+                try:
+                    self._decoder.feed(chunk)
+                except BaseException:
+                    self.close()
+                    raise
         raise StopIteration
 
     def close(self) -> None:
@@ -121,47 +130,11 @@ class StreamReader[T]:
         self.close()
 
 
-def _read_stream[T](response: HTTPResponse, decode: Callable[[Any], T]) -> StreamReader[T]:
+def _read_stream[T](response: HTTPResponse, decode: Callable[[Any], T], limit: int) -> StreamReader[T]:
     """The reader of a stream method's response, or the error of a response that is not a 2xx."""
     if not _is_success(response):
-        _check(_buffered(response))
-    return StreamReader(response, decode)
-
-
-def _buffered(response: HTTPResponse) -> HTTPResponse:
-    """A response with its whole body read, and its stream closed."""
-    stream = response.stream
-    if not isinstance(stream, Iterator):
-        return response
-    try:
-        body = b"".join(stream)
-    finally:
-        close = getattr(stream, "close", None)
-        if close is not None:
-            close()
-    return HTTPResponse(response.status, response.headers, body)
-
-
-async def _buffered_async(response: HTTPResponse) -> HTTPResponse:
-    """_buffered for a response from an AsyncTransport."""
-    stream = response.stream
-    if not isinstance(stream, AsyncIterator):
-        return _buffered(response)
-    try:
-        body = b"".join([chunk async for chunk in stream])
-    finally:
-        await _aclose(stream)
-    return HTTPResponse(response.status, response.headers, body)
-
-
-async def _aclose(stream: object) -> None:
-    aclose = getattr(stream, "aclose", None)
-    if aclose is not None:
-        await aclose()
-    else:
-        close = getattr(stream, "close", None)
-        if close is not None:
-            close()
+        _check(_buffered(response, limit))
+    return StreamReader(response, decode, limit)
 
 
 async def _one_chunk(body: bytes) -> AsyncIterator[bytes]:
@@ -176,11 +149,12 @@ class AsyncStreamReader[T]:
     that reaches the stream's error raises it, and a connection lost mid-stream
     raises WebrpcStreamLost."""
 
-    def __init__(self, send: Callable[[], Awaitable[HTTPResponse]], decode: Callable[[Any], T]) -> None:
+    def __init__(self, send: Callable[[], Awaitable[HTTPResponse]], decode: Callable[[Any], T], limit: int = 32 << 20) -> None:
         self._send: Callable[[], Awaitable[HTTPResponse]] | None = send
         self._stream: AsyncIterator[bytes] | Iterator[bytes] | None = None
         self._chunks: AsyncIterator[bytes] | None = None
-        self._decoder = _StreamDecoder(decode)
+        self._limit = limit
+        self._decoder = _StreamDecoder(decode, limit)
         self._closed = False
 
     async def _open(self) -> AsyncIterator[bytes]:
@@ -194,7 +168,7 @@ class AsyncStreamReader[T]:
             self._stream = response.stream
             if not _is_success(response):
                 self._stream = None
-                _check(await _buffered_async(response))
+                _check(await _buffered_async(response, self._limit))
             if response.stream is None:
                 self._chunks = _one_chunk(response.body)
             elif isinstance(response.stream, AsyncIterator):
@@ -239,7 +213,11 @@ class AsyncStreamReader[T]:
                 finally:
                     await self.aclose()
             else:
-                self._decoder.feed(chunk)
+                try:
+                    self._decoder.feed(chunk)
+                except BaseException:
+                    await self.aclose()
+                    raise
                 # A chunk that was ready at once is no suspension: let the loop run, so cancellation can land.
                 await _asyncio.sleep(0)
         raise StopAsyncIteration

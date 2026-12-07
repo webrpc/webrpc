@@ -18,7 +18,7 @@ _bytes_json({{$var}})
 _time_json({{$var}})
 {{- else if eq $tn "bigint" -}}
 str({{$var}})
-{{- else if eq $tn "null" -}}
+{{- else if in $tn "null" "file" -}}
 None
 {{- else if hasKey $ctx.Enums $tn -}}
 {{$var}}.value

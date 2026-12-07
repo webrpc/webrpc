@@ -4,7 +4,7 @@ Usage: python test_interop.py <server url>
 """
 import sys
 
-from common import COMPLEX, ENUM_LIST, ENUM_MAP, ONE, SCHEMA_ERRORS, THREE, TWO, api
+from common import COMPLEX, ENUM_LIST, ENUM_MAP, FILE_CONTENT, FILE_NAME, FILES_CONTENT, ONE, SCHEMA_ERRORS, THREE, TWO, api
 
 
 def check(name, want, got):
@@ -46,6 +46,13 @@ def main(url):
             check(f"GetSchemaError({code}) cause", cause, err.cause)
         else:
             raise AssertionError(f"GetSchemaError({code}): expected an error")
+
+    check("UploadFile", len(FILE_CONTENT), client.upload_file(FILE_NAME, api.WebrpcFile(FILE_CONTENT, FILE_NAME)))
+    files = [api.WebrpcFile(content, f"file-{i}.bin") for i, content in enumerate(FILES_CONTENT)]
+    check("UploadFiles", len(FILES_CONTENT), client.upload_files(files))
+    check("DownloadFile", api.WebrpcFile(FILE_CONTENT, FILE_NAME, "application/octet-stream"), client.download_file(FILE_NAME))
+    echo = api.WebrpcFile(FILE_CONTENT, "résumé \"1\".bin", "application/x-test")
+    check("EchoFile", echo, client.echo_file(echo))
 
     print("INTEROP OK")
 
