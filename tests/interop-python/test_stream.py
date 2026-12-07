@@ -7,6 +7,8 @@ Usage:
   python test_stream.py serve <port> [asgi] serve StreamImpl over WSGI, or AsyncStreamImpl over ASGI
 """
 import asyncio
+import concurrent.futures
+import contextvars
 import json
 import sys
 import threading
@@ -15,7 +17,7 @@ import unittest
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-from stream_service import AsyncStreamImpl, StreamImpl, api, countdown_item, shape_item, shape_succinct_item
+from stream_service import BASE_TIME, AsyncStreamImpl, StreamImpl, api, countdown_item, shape_item, shape_succinct_item
 
 
 def expect(name, want, got):
@@ -450,6 +452,123 @@ class InProcessTest(unittest.TestCase):
                 self.assertEqual([], [item async for item in reader], use)
 
         asyncio.run(main())
+
+    def test_asgi_keep_alives_and_close_while_the_call_blocks(self):
+        """A sync stream method that blocks before it returns its iterator:
+        keep-alives go out meanwhile, and when the client leaves, the iterator
+        it returns late is closed."""
+        release, closed = threading.Event(), threading.Event()
+
+        class Late:
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                raise StopIteration
+
+            def close(self):
+                closed.set()
+
+        class Blocking:
+            def countdown(self, ctx, from_):
+                release.wait(10)
+                return Late()
+
+        async def main():
+            server = api.StreamServer(Blocking(), stream_keep_alive=0.01)
+            response = await server.handle_async(request("Countdown", b'{"from":1}'))
+            self.assertEqual([b"\n", b"\n", b"\n"], [await anext(response.stream) for _ in range(3)])
+            await response.stream.aclose()  # the client leaves during the call
+            release.set()
+            self.assertTrue(await asyncio.to_thread(closed.wait, 10))
+
+        asyncio.run(main())
+
+    def test_async_generator_keeps_its_context(self):
+        """The pulls and the close of an async generator run in one context: a
+        ContextVar it sets holds from pull to pull, and resets in its finally."""
+        var = contextvars.ContextVar("var", default=0)
+        reset = []
+
+        class Service:
+            async def countdown(self, ctx, from_):
+                token = var.set(from_)
+                try:
+                    yield 1, BASE_TIME
+                    yield var.get(), BASE_TIME
+                finally:
+                    var.reset(token)
+                    reset.append(True)
+
+        async def main():
+            server = api.StreamServer(Service(), stream_keep_alive=None)
+            response = await server.handle_async(request("Countdown", b'{"from":7}'))
+            return await chunks_async(response)
+
+        lines = asyncio.run(main())
+        self.assertEqual(b'{"n":7,"at":"2026-01-01T00:00:00Z"}\n', lines[2])
+        self.assertEqual([True], reset)
+
+    def test_hook_content_length_is_dropped(self):
+        def hook(ctx):
+            ctx.response_headers["content-LENGTH"] = "5"
+            ctx.response_headers["X-Kept"] = "1"
+
+        server = api.StreamServer(StreamImpl(), on_request=hook, stream_keep_alive=None)
+        response = server.handle(request("Countdown", b'{"from":1}'))
+        self.assertEqual(["1"], [v for k, v in response.headers.items() if k == "X-Kept"])
+        self.assertEqual([], [k for k in response.headers if k.lower() == "content-length"])
+        chunks(response)
+
+    def test_cancelled_queued_thread_read_still_closes(self):
+        """A _ThreadChunks read cancelled while queued, before it starts, leaves
+        nothing that keeps aclose() from closing the response."""
+        stream = Scripted(b"\n")
+
+        async def main():
+            loop = asyncio.get_running_loop()
+            loop.set_default_executor(concurrent.futures.ThreadPoolExecutor(1))
+            blocker = threading.Event()
+            busy = loop.run_in_executor(None, blocker.wait, 10)  # holds the only worker
+            chunks = api._ThreadChunks(stream)
+            read = asyncio.ensure_future(anext(chunks))
+            await asyncio.sleep(0.01)
+            read.cancel()
+            closing = asyncio.ensure_future(chunks.aclose())
+            await asyncio.sleep(0.01)
+            blocker.set()
+            await busy
+            await closing
+
+        asyncio.run(main())
+        self.assertEqual(1, stream.closed)
+
+    def test_premature_eof_is_stream_lost(self):
+        """A body that ends before its Content-Length is a lost stream, not its end."""
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        class Short(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                body = b'\n{"n":1,"at":"2026-01-01T00:00:01Z"}\n'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.send_header("Content-Length", str(len(body) + 100))
+                self.end_headers()
+                self.wfile.write(body)
+                self.close_connection = True
+
+            def log_message(self, *args):
+                pass
+
+        httpd = HTTPServer(("127.0.0.1", 0), Short)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        with api.StreamClient(f"http://127.0.0.1:{httpd.server_port}").countdown(1) as items:
+            self.assertEqual(countdown_item(1), next(items))
+            with self.assertRaises(api.WebrpcStreamLost):
+                next(items)
 
     def test_cancelled_between_chunks_closes_the_stream(self):
         """A cancellation that lands where the async reader lets the loop run,

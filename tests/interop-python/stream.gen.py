@@ -787,6 +787,9 @@ class _UrllibChunks:
     def __next__(self) -> bytes:
         chunk: bytes = self._response.read1(64 << 10)
         if not chunk:
+            # http.client's length: what a Content-Length still owes; None without one.
+            if getattr(self._response, "length", None):
+                raise WebrpcStreamLost("the connection closed before the end of the body")
             raise StopIteration
         return chunk
 
@@ -796,39 +799,42 @@ class _UrllibChunks:
 
 class _ThreadChunks:
     """A sync chunk iterator as an async one: each read, and the close, in a
-    worker thread. A close during a read waits for that read to end."""
+    worker thread. A close during a read waits for that read to end; a read
+    that starts after the close reads nothing."""
 
     def __init__(self, chunks: Iterator[bytes]) -> None:
         self._chunks = chunks
         self._lock = _threading.Lock()
         self._reading = False
-        self._close_after_read = False
+        self._closed = False
 
     def __aiter__(self) -> _ThreadChunks:
         return self
 
     async def __anext__(self) -> bytes:
-        with self._lock:
-            self._reading = True
         chunk = await _asyncio.to_thread(self._read)
         if chunk is None:
             raise StopAsyncIteration
         return chunk
 
     def _read(self) -> bytes | None:
+        with self._lock:
+            if self._closed:
+                return None
+            self._reading = True
         try:
             return next(self._chunks, None)
         finally:
             with self._lock:
                 self._reading = False
-                close = self._close_after_read
+                close = self._closed
             if close:
                 self._close()
 
     async def aclose(self) -> None:
         with self._lock:
+            self._closed = True
             if self._reading:  # a cancelled read still runs: it closes when it ends
-                self._close_after_read = True
                 return
         await _asyncio.to_thread(self._close)
 
@@ -1793,14 +1799,16 @@ class _Server:
 
     def _stream_response(self, ctx: RequestContext, body: Iterator[bytes] | AsyncIterator[bytes]) -> HTTPResponse:
         """The response of a stream method: a 200 whose NDJSON body is produced
-        as the client reads it. The headers are final here, before the method runs."""
+        as the client reads it. The headers are final here, before the method
+        runs. A Content-Length from ctx.response_headers is dropped: the body
+        has none."""
         headers = {
             WEBRPC_HEADER: WEBRPC_HEADER_VALUE,
             "Content-Type": "application/x-ndjson",
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         }
-        names = {name.lower() for name in headers}
+        names = {name.lower() for name in headers} | {"content-length"}
         for name, value in ctx.response_headers.items():
             if name.lower() not in names:
                 headers[name] = value
@@ -1838,35 +1846,53 @@ class _Server:
             items.close()
 
     async def _stream_body_async(self, ctx: RequestContext, route: _Route, args: tuple[Any, ...]) -> AsyncIterator[bytes]:
-        """_stream_body for handle_async: an async iterator is pulled on the
-        event loop, a sync one in a thread of its own."""
+        """_stream_body for handle_async. Keep-alives go out while the method
+        is called, as while it is pulled. An async iterator is pulled on the
+        event loop, a sync one in a thread of its own. The call, the pulls and
+        the close run in one context, as in one task, so the ContextVars an
+        async generator sets hold from pull to pull and in its finally."""
         yield b"\n"
+        method = getattr(self._service, route.method.name)
+        context = _contextvars.copy_context()
         items: AsyncIterator[Any] | _StreamItems | None = None
-        pull: _asyncio.Future[Any] | None = None
+        pull: _asyncio.Future[Any] = _asyncio.create_task(_call_async(method, ctx, *args), context=context)
         try:
-            result = await _call_async(getattr(self._service, route.method.name), ctx, *args)
-            items = cast(AsyncIterator[Any], result) if isinstance(result, AsyncIterator) else _StreamItems(lambda: iter(result), True)
             while True:
-                pull = _asyncio.ensure_future(anext(items, _END)) if isinstance(items, AsyncIterator) else _asyncio.wrap_future(items.submit())
                 while not (await _asyncio.wait((pull,), timeout=self.stream_keep_alive))[0]:
                     yield b"\n"
-                item = pull.result()
-                pull = None
-                if item is _END:
-                    return
-                yield self._stream_line(route, item)
+                if items is None:  # the call returned the iterator
+                    result = pull.result()
+                    if isinstance(result, AsyncIterator):
+                        items = cast(AsyncIterator[Any], result)
+                    else:  # a sync iterable, pulled in a thread: an iterator's __iter__ returns it
+                        items = _StreamItems(iter(cast(Iterable[Any], result)).__iter__, True)
+                else:
+                    item = pull.result()
+                    if item is _END:
+                        return
+                    yield self._stream_line(route, item)
+                if isinstance(items, AsyncIterator):
+                    pull = _asyncio.create_task(anext(items, _END), context=context)
+                else:
+                    pull = _asyncio.wrap_future(items.submit())
         except Exception as err:
             yield _stream_error(await self._report_async(ctx, err))
         finally:
-            if isinstance(items, _StreamItems):
+            if items is None:
+                # The client left during the call: a sync method runs on in its
+                # thread, so close the iterator it returns once it does.
+                if _inspect.iscoroutinefunction(method):
+                    pull.cancel()
+                pull.add_done_callback(_close_late)
+            elif isinstance(items, _StreamItems):
                 items.close()
-            elif items is not None:
-                if pull is not None:
+            else:
+                if not pull.done():
                     pull.cancel()
                     await _asyncio.wait((pull,))
                 aclose = getattr(items, "aclose", None)
                 if aclose is not None:
-                    await aclose()
+                    await _asyncio.create_task(aclose(), context=context)
 
     def _error(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
         """The error to send for an exception: a WebrpcError as it is, any other a
@@ -1913,6 +1939,16 @@ def _sync_items(result: Any, ctx: RequestContext) -> Iterator[Any]:
         raise TypeError(f"{ctx.service}.{ctx.method} is async: serve it with handle_async or asgi_app")
     _not_awaitable(result, f"{ctx.service}.{ctx.method}")
     return iter(cast(Iterable[Any], result))
+
+
+def _close_late(call: _asyncio.Future[Any]) -> None:
+    """Closes the sync iterator a stream method returned after its client left."""
+    if call.cancelled() or call.exception() is not None:
+        return
+    result = call.result()
+    close = getattr(result, "close", None)
+    if not isinstance(result, AsyncIterator) and close is not None:
+        close()
 
 
 def _stream_error(err: WebrpcError) -> bytes:
