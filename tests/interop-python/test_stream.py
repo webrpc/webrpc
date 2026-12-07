@@ -440,6 +440,37 @@ class InProcessTest(unittest.TestCase):
 
         asyncio.run(main())
 
+    def test_cancelled_between_chunks_closes_the_stream(self):
+        """A cancellation that lands where the async reader lets the loop run,
+        after it fed a chunk that was ready at once, still closes the response."""
+
+        class CancelsDuringNext:
+            def __init__(self):
+                self.closed = 0
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                asyncio.current_task().cancel()  # delivered at the reader's next suspension
+                return b'{"n":1,'  # a partial line: the reader feeds it and reads on
+
+            async def aclose(self):
+                self.closed += 1
+
+        async def main():
+            source = CancelsDuringNext()
+
+            async def transport(request):
+                return api.HTTPResponse(200, {}, stream=source)
+
+            reader = api.AsyncStreamClient(BASE, transport).countdown(1)
+            with self.assertRaises(asyncio.CancelledError):
+                await anext(reader)
+            self.assertEqual(1, source.closed)
+
+        asyncio.run(main())
+
     def test_early_exit_closes_the_connection(self):
         """Leaving the context manager closes the urllib response and its
         socket, and the server sees the client leave."""

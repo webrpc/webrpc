@@ -968,9 +968,13 @@ class AsyncStreamReader[T]:
                 finally:
                     await self.aclose()
             else:
-                self._decoder.feed(chunk)
-                # A chunk that was ready at once is no suspension: let the loop run, so cancellation can land.
-                await _asyncio.sleep(0)
+                try:
+                    self._decoder.feed(chunk)
+                    # A chunk that was ready at once is no suspension: let the loop run, so cancellation can land.
+                    await _asyncio.sleep(0)
+                except BaseException:
+                    await self.aclose()
+                    raise
         raise StopAsyncIteration
 
     async def aclose(self) -> None:
