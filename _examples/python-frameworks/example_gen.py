@@ -1794,17 +1794,22 @@ class _Server:
 
     async def _stream_pump(self, ctx: RequestContext, route: _Route, args: tuple[Any, ...], lines: _asyncio.Queue[bytes | None], context: _contextvars.Context) -> None:
         """The task of _stream_body_async: looks the method up, calls it and
-        pulls it, putting each line on lines once the one before is sent. Sync
-        work (the call, iter(), next(), close()) runs in one worker thread; an
-        awaitable is awaited here, so cancelling the task cancels it. At the
-        end, cancelled or not, what the method returned is closed, after any
-        sync work still running, so a late result too."""
+        pulls it, putting each line on lines once the one before is sent. An
+        async method is called here, and an awaitable awaited here, so
+        cancelling the task cancels it; sync work (a sync method's call,
+        iter(), next(), close()) runs in one worker thread, started at the
+        first. At the end, cancelled or not, what the method returned is
+        closed, after any sync work still running, so a late result too, and
+        only then is an error line sent."""
         loop = _asyncio.get_running_loop()
-        worker = _futures.ThreadPoolExecutor(1)
+        worker: _futures.ThreadPoolExecutor | None = None
         work = _contextvars.copy_context()
         result: Any = None
+        error: bytes | None = None
 
         def sync(function: Callable[..., Any], *a: Any) -> _asyncio.Future[Any]:
+            nonlocal worker
+            worker = worker or _futures.ThreadPoolExecutor(1)
             return _asyncio.wrap_future(worker.submit(work.run, function, *a))
 
         def returned(function: Callable[..., Any], *a: Any) -> None:  # set in the worker, even once cancelled
@@ -1818,7 +1823,11 @@ class _Server:
                 getattr(result, "close", lambda: None)()
 
         try:
-            await sync(returned, getattr(self._service, route.method.name), ctx, *args)
+            method = getattr(self._service, route.method.name)
+            if _inspect.iscoroutinefunction(method) or _inspect.isasyncgenfunction(method):
+                result = method(ctx, *args)
+            else:
+                await sync(returned, method, ctx, *args)
             while _inspect.isawaitable(result):
                 result = await result
             if isinstance(result, AsyncIterator):
@@ -1832,13 +1841,16 @@ class _Server:
                     lines.put_nowait(self._stream_line(route, item))
                     await lines.join()
         except Exception as err:
-            lines.put_nowait(_stream_error(await self._report_async(ctx, err)))
+            error = _stream_error(await self._report_async(ctx, err))
         finally:
             if (aclose := getattr(cast(object, result), "aclose", None)) is not None:
                 await aclose()
-            else:
+            elif worker is not None:
                 worker.submit(work.run, close)
-            worker.shutdown(wait=False)
+            if worker is not None:
+                worker.shutdown(wait=False)
+        if error is not None:
+            lines.put_nowait(error)
 
     def _error(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
         """The error to send for an exception: a WebrpcError as it is, any other a
