@@ -1,0 +1,8 @@
+webrpc = v1
+
+name = basepath
+version = v1.0.0
+basepath = /café
+
+service Menu
+  - Echo(note: string) => (note: string)

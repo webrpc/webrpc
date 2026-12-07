@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus as _HTTPStatus
 from typing import Any, Protocol, Self, cast
+from types import MappingProxyType as _MappingProxyType
 from urllib.parse import quote as _quote
 from urllib.parse import unquote as _unquote
 from urllib.parse import unquote_to_bytes as _unquote_to_bytes
@@ -798,7 +799,7 @@ class _TestApiCodec:
     def get_empty_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/GetEmpty", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetEmpty", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_empty_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -808,7 +809,7 @@ class _TestApiCodec:
     def get_error_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/GetError", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetError", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_error_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -818,7 +819,7 @@ class _TestApiCodec:
     def get_one_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/GetOne", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetOne", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_one_result(_data: Any) -> Simple | None:
@@ -838,7 +839,7 @@ class _TestApiCodec:
         _body: dict[str, Any] = {
             "one": None if one is None else one.to_dict(),
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/SendOne", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/SendOne", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def send_one_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -850,7 +851,7 @@ class _TestApiCodec:
     def get_multi_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/GetMulti", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetMulti", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_multi_result(_data: Any) -> tuple[Simple | None, Simple | None, Simple | None]:
@@ -881,7 +882,7 @@ class _TestApiCodec:
             "two": None if two is None else two.to_dict(),
             "three": None if three is None else three.to_dict(),
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/SendMulti", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/SendMulti", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def send_multi_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -895,7 +896,7 @@ class _TestApiCodec:
     def get_complex_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/GetComplex", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetComplex", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_complex_result(_data: Any) -> Complex | None:
@@ -915,7 +916,7 @@ class _TestApiCodec:
         _body: dict[str, Any] = {
             "complex": None if complex is None else complex.to_dict(),
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/SendComplex", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/SendComplex", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def send_complex_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -927,7 +928,7 @@ class _TestApiCodec:
     def get_enum_list_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/GetEnumList", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetEnumList", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_enum_list_result(_data: Any) -> list[Status]:
@@ -946,7 +947,7 @@ class _TestApiCodec:
     def get_enum_map_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/GetEnumMap", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetEnumMap", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_enum_map_result(_data: Any) -> dict[Access, int]:
@@ -966,7 +967,7 @@ class _TestApiCodec:
         _body: dict[str, Any] = {
             "code": code,
         }
-        return HTTPRequest("POST", _base + "/rpc/TestApi/GetSchemaError", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/TestApi/GetSchemaError", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_schema_error_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -975,20 +976,28 @@ class _TestApiCodec:
         )
 
 
+class _NoRedirect(_urllib_request.HTTPRedirectHandler):
+    """Answers a redirect as a response: following it would send the request,
+    and its credentials, to another URL."""
+
+    def redirect_request(self, req: Any, fp: Any, code: Any, msg: Any, headers: Any, newurl: Any) -> None:
+        return None
+
+
 class UrllibTransport:
     """The default transport: urllib.request from the standard library, one
-    connection per call. Pass another Transport to a client to reuse
-    connections or add retries."""
+    connection per call. It does not follow redirects: a 3xx is the response.
+    Pass another Transport to a client to reuse connections or add retries."""
 
     def __init__(self, timeout: float | None = 30.0, context: _ssl.SSLContext | None = None) -> None:
         self.timeout = timeout
-        self.context = context
+        self._opener = _urllib_request.build_opener(_NoRedirect(), _urllib_request.HTTPSHandler(context=context))
 
     def __call__(self, request: HTTPRequest) -> HTTPResponse:
         req = _urllib_request.Request(request.url, data=request.body or None, headers=dict(request.headers), method=request.method)
         response: Any
         try:
-            response = _urllib_request.urlopen(req, timeout=self.timeout, context=self.context)
+            response = self._opener.open(req, timeout=self.timeout)
         except _urllib_error.HTTPError as err:  # an error status is a response, not a failure
             response = err
         with response:
@@ -1003,12 +1012,18 @@ def _client_base(base_url: str) -> str:
     parts = _urlsplit(base_url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError(f"base_url must be an http or https URL with a host, got {base_url!r}")
+    if parts.query or parts.fragment or base_url.endswith(("?", "#")):
+        raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
     return base_url.rstrip("/")
 
 
 def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
     out = {"Accept": "application/json", "Content-Type": "application/json", WEBRPC_HEADER: WEBRPC_HEADER_VALUE}
-    out.update(headers or {})
+    if headers:
+        # Header names are case-insensitive: a given header replaces a default of any case.
+        given = {name.lower() for name in headers}
+        out = {name: value for name, value in out.items() if name.lower() not in given}
+        out.update(headers)
     return out
 
 
@@ -1165,6 +1180,7 @@ class _Method:
     output: Callable[[Any], Any] | None
     """Return value to response JSON; None for a method without outputs."""
     annotations: Mapping[str, str]
+    """Read-only: the requests share it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1176,13 +1192,25 @@ class _Route:
     rpc: bool = False
 
 
+def _request_path(url: str) -> str:
+    """The path of a request URL: a server's path and query, where "//x" is a
+    path, or the absolute URL a client gives its transport."""
+    if not url.startswith("/"):
+        url = _urlsplit(url).path
+    return url.partition("?")[0]
+
+
 def _path_segments(url: str) -> tuple[str, ...] | None:
     """The decoded segments of a request URL's path, None when one is not UTF-8.
     Each segment is decoded once, and the path is not cleaned."""
     try:
-        return tuple(_unquote(segment, errors="strict") for segment in _urlsplit(url).path.split("/")[1:])
+        return tuple(_unquote(segment, errors="strict") for segment in _request_path(url).split("/")[1:])
     except UnicodeDecodeError:
         return None
+
+
+def _context(request: HTTPRequest) -> RequestContext:
+    return RequestContext(request=request, headers={name.lower(): value for name, value in request.headers.items()})
 
 
 def _not_awaitable(value: object, what: str) -> None:
@@ -1219,16 +1247,24 @@ class _Server:
         segments = _path_segments(request.url)
         return any(path == segments for path, _ in self._allow)
 
+    def preflight(self, request: HTTPRequest) -> HTTPResponse | None:
+        """The error response for a request that fails before its body is read
+        (unknown path, wrong method, bad Content-Length or Content-Type), else
+        None. An adapter calls it before reading the body; handle checks again."""
+        ctx = _context(request)
+        try:
+            self._check_head(ctx)
+        except Exception as err:
+            return self._failure(ctx, err)
+        return None
+
     def handle(self, request: HTTPRequest) -> HTTPResponse:
         """Serves one request. It never raises an Exception: a failure is an error response."""
-        ctx = RequestContext(request=request, headers={k.lower(): v for k, v in request.headers.items()})
+        ctx = _context(request)
         try:
-            route = self._route(ctx)
+            route = self._check_head(ctx)
             if len(request.body) > self.max_body_size:
                 raise WebrpcBadRequest("request body too large")
-            content_type = ctx.headers.get("content-type", "")
-            if content_type.split(";")[0].strip().lower() != "application/json":
-                raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
             if self._on_request is not None:
                 _not_awaitable(self._on_request(ctx), "on_request")
             try:
@@ -1253,6 +1289,21 @@ class _Server:
         except Exception as err:
             return self._failure(ctx, err)
 
+    def _check_head(self, ctx: RequestContext) -> _Route:
+        """The route of a request whose method, path and headers are valid."""
+        route = self._route(ctx)
+        length = ctx.headers.get("content-length")
+        if length is not None:
+            if not (length.isascii() and length.isdecimal()):
+                raise WebrpcBadRequest("invalid Content-Length")
+            digits = length.lstrip("0")
+            if len(digits) > len(str(self.max_body_size)) or int(digits or "0") > self.max_body_size:
+                raise WebrpcBadRequest("request body too large")
+        content_type = ctx.headers.get("content-type", "")
+        if content_type.split(";")[0].strip().lower() != "application/json":
+            raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
+        return route
+
     def _route(self, ctx: RequestContext) -> _Route:
         request = ctx.request
         segments = _path_segments(request.url)
@@ -1269,7 +1320,7 @@ class _Server:
                 rpc = any(route.rpc and route.path == segments for route in self._routes)
                 only = "only POST is allowed" if rpc else f"allowed: {allow}"
                 raise WebrpcBadMethod(f"unsupported HTTP method {request.method} ({only})")
-        raise WebrpcBadRoute(f"no webrpc method defined for path {_urlsplit(request.url).path}")
+        raise WebrpcBadRoute(f"no webrpc method defined for path {_request_path(request.url)}")
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
         if isinstance(raised, WebrpcError):
@@ -1353,7 +1404,7 @@ class TestApiServer(_Server):
                 "GetEmpty",
                 _TestApiCodec.get_empty_args,
                 None,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1365,7 +1416,7 @@ class TestApiServer(_Server):
                 "GetError",
                 _TestApiCodec.get_error_args,
                 None,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1377,7 +1428,7 @@ class TestApiServer(_Server):
                 "GetOne",
                 _TestApiCodec.get_one_args,
                 _TestApiCodec.get_one_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1389,7 +1440,7 @@ class TestApiServer(_Server):
                 "SendOne",
                 _TestApiCodec.send_one_args,
                 None,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1401,7 +1452,7 @@ class TestApiServer(_Server):
                 "GetMulti",
                 _TestApiCodec.get_multi_args,
                 _TestApiCodec.get_multi_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1413,7 +1464,7 @@ class TestApiServer(_Server):
                 "SendMulti",
                 _TestApiCodec.send_multi_args,
                 None,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1425,7 +1476,7 @@ class TestApiServer(_Server):
                 "GetComplex",
                 _TestApiCodec.get_complex_args,
                 _TestApiCodec.get_complex_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1437,7 +1488,7 @@ class TestApiServer(_Server):
                 "SendComplex",
                 _TestApiCodec.send_complex_args,
                 None,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1449,7 +1500,7 @@ class TestApiServer(_Server):
                 "GetEnumList",
                 _TestApiCodec.get_enum_list_args,
                 _TestApiCodec.get_enum_list_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1461,7 +1512,7 @@ class TestApiServer(_Server):
                 "GetEnumMap",
                 _TestApiCodec.get_enum_map_args,
                 _TestApiCodec.get_enum_map_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1473,7 +1524,7 @@ class TestApiServer(_Server):
                 "GetSchemaError",
                 _TestApiCodec.get_schema_error_args,
                 None,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1537,17 +1588,21 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
         for key in ("CONTENT_TYPE", "CONTENT_LENGTH"):
             if environ.get(key):
                 headers[key.replace("_", "-").lower()] = environ[key]
-        server = next((s for s in servers if s.matches(HTTPRequest(method, url))), servers[0])
-        # wsgi.input may not end where the body does (PEP 3333): read Content-Length
-        # bytes, or to the end only when the server says the input is terminated.
-        limit = server.max_body_size + 1
-        length = environ.get("CONTENT_LENGTH", "")
-        body = b""
-        if length.isascii() and length.isdecimal():
-            body = environ["wsgi.input"].read(min(int(length), limit))
-        elif environ.get("wsgi.input_terminated"):
-            body = environ["wsgi.input"].read(limit)
-        response = server.handle(HTTPRequest(method, url, headers, body))
+        head = HTTPRequest(method, url, headers)
+        server = next((s for s in servers if s.matches(head)), servers[0])
+        # A request that fails on its path or headers is answered unread. Else
+        # read Content-Length bytes, which preflight checked, as wsgi.input may
+        # not end where the body does (PEP 3333); without it, read to the end
+        # only when the server says the input is terminated.
+        response = server.preflight(head)
+        if response is None:
+            limit = server.max_body_size + 1
+            body = b""
+            if "content-length" in headers:
+                body = environ["wsgi.input"].read(min(int(headers["content-length"]), limit))
+            elif environ.get("wsgi.input_terminated"):
+                body = environ["wsgi.input"].read(limit)
+            response = server.handle(HTTPRequest(method, url, headers, body))
         start_response(_status_line(response.status), list(response.headers.items()))
         return [response.body]
 

@@ -643,12 +643,11 @@ def test_body_is_read_by_content_length_only():
     assert (status, body["error"]) == ("400 Bad Request", "WebrpcBadRequest"), body
     terminated = {"wsgi.input_terminated": True}
     assert _call(Impl(), "From", {"class": "c"}, content_length=False, environ=terminated) == ("200 OK", {"ok": True})
-    # An invalid Content-Length counts as none.
-    for length in ("-1", "x", " 9"):
-        status, body = _call(Impl(), "From", {"class": "c"}, environ={"CONTENT_LENGTH": length})
-        assert (status, body["cause"]) == ("400 Bad Request", "failed to unmarshal request data: missing required value: class"), (length, body)
-        status, body = _call(Impl(), "From", {"class": "c"}, environ={"CONTENT_LENGTH": length, **terminated})
-        assert (status, body) == ("200 OK", {"ok": True}), (length, body)
+    # An invalid Content-Length is refused, terminated input or not.
+    for length in ("-1", "x", " 9", "+9", "٩"):
+        for extra in ({}, terminated):
+            status, body = _call(Impl(), "From", {"class": "c"}, environ={"CONTENT_LENGTH": length, **extra})
+            assert (status, body["cause"]) == ("400 Bad Request", "invalid Content-Length"), (length, body)
     # Only Content-Length bytes are read, even when more follow.
     raw = b'{"class": "c"}'
     status, out = _serve(Impl(), "From", raw + b"trailing garbage", environ={"CONTENT_LENGTH": str(len(raw))})

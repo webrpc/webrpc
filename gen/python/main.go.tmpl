@@ -79,7 +79,12 @@
 {{- /* Names the module imports or uses unqualified. A type, error or service
        with one of these names would shadow it, so generation fails. Lower-case
        names cannot collide: schema type, error and service names start upper case. */ -}}
-{{- $reserved := list "Any" "Awaitable" "Callable" "Iterable" "Mapping" "Protocol" "Self" "StrEnum" "UTC" "HTTPRequest" "HTTPResponse" "Transport" "AsyncTransport" "RequestContext" "UrllibTransport" "AttributeError" "Exception" "KeyError" "OverflowError" "RecursionError" "TypeError" "ValueError" "WebrpcError" "WEBRPC_HEADER" "WEBRPC_HEADER_VALUE" "WEBRPC_VERSION" "WEBRPC_SCHEMA_VERSION" "WEBRPC_SCHEMA_HASH" -}}
+{{- $client := and $opts.client (gt (len .Services) 0) -}}
+{{- $server := and $opts.server (gt (len .Services) 0) -}}
+{{- $reserved := list "Any" "Callable" "Mapping" "Protocol" "Self" "StrEnum" "UTC" "AttributeError" "Exception" "KeyError" "OverflowError" "RecursionError" "TypeError" "ValueError" "WebrpcError" "WEBRPC_HEADER" "WEBRPC_HEADER_VALUE" "WEBRPC_VERSION" "WEBRPC_SCHEMA_VERSION" "WEBRPC_SCHEMA_HASH" -}}
+{{- if or $client $server -}}{{- $reserved = concat $reserved (list "HTTPRequest" "HTTPResponse" "Transport") -}}{{- end -}}
+{{- if $client -}}{{- $reserved = append $reserved "UrllibTransport" -}}{{- end -}}
+{{- if $server -}}{{- $reserved = concat $reserved (list "Iterable" "RequestContext") -}}{{- end -}}
 
 {{- /* Every module-level name the schema declares, to catch two declarations
        of one name (a struct and an error, a service and its client, ...). */ -}}
@@ -244,8 +249,6 @@
   {{- if in $target "byte" "uint8" -}}{{- set $byteNames $name true -}}{{- end -}}
 {{- end -}}
 
-{{- $client := and $opts.client (gt (len .Services) 0) -}}
-{{- $server := and $opts.server (gt (len .Services) 0) -}}
 
 {{- $ctx := dict "TypeMap" $typeMap "Structs" $structs "Enums" $enums "Resolved" $resolved "ByteNames" $byteNames "Suffixed" $suffixed "Fields" $fields "Methods" $methods -}}
 
@@ -299,7 +302,12 @@ from http import HTTPStatus as _HTTPStatus
 {{- end}}
 from typing import Any, {{if $server}}Protocol, {{end}}{{if $structs}}Self, {{end}}cast
 {{- if $server}}
+from types import MappingProxyType as _MappingProxyType
+{{- end}}
+{{- if or $client $server}}
 from urllib.parse import quote as _quote
+{{- end}}
+{{- if $server}}
 from urllib.parse import unquote as _unquote
 from urllib.parse import unquote_to_bytes as _unquote_to_bytes
 {{- end}}

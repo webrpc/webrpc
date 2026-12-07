@@ -2,6 +2,7 @@
 the client over server.handle, the request context and hooks, the failure
 table, the body limit and Content-Length, the transport's failure modes, the
 default transport over real HTTP, and wsgi_app."""
+import contextlib
 import importlib.util
 import io
 import json
@@ -116,7 +117,10 @@ class ClientOverHandleTest(unittest.TestCase):
 
         client = api.ExampleServiceClient("https://example.com/api/", transport, headers={"Authorization": "Bearer t"})
         client.put_one("x")
-        (request,) = sent
+        # A given header replaces the default of any case.
+        api.ExampleServiceClient("http://test", transport, headers={"accept": "text/plain", "WEBRPC": "x"}).put_one("x")
+        request, cased = sent
+        self.assertEqual(dict(cased.headers), {"Content-Type": "application/json", "accept": "text/plain", "WEBRPC": "x"})
         self.assertEqual((request.method, request.url), ("POST", "https://example.com/api/v1/ExampleService/PutOne"))
         self.assertEqual(json.loads(request.body), {"itemId": "x"})
         self.assertEqual(request.headers["Content-Type"], "application/json")
@@ -125,7 +129,8 @@ class ClientOverHandleTest(unittest.TestCase):
         self.assertEqual(request.headers["Authorization"], "Bearer t")
 
     def test_base_url_is_checked(self):
-        for url in ("ftp://example.com", "http://", "example.com", "/v1"):
+        bad = ("ftp://example.com", "http://", "example.com", "/v1", "http://example.com?tenant=x", "http://example.com/api#x", "http://example.com/?", "http://example.com#")
+        for url in bad:
             with self.assertRaises(ValueError, msg=url):
                 api.ExampleServiceClient(url)
 
@@ -159,6 +164,19 @@ class ContextTest(unittest.TestCase):
 
         response = server.handle(_post("/v1/ExampleService/GetItem", b'{"itemId": "missing"}'))
         self.assertEqual((response.status, response.headers["X-Request-Id"]), (404, "r1"))
+
+    def test_annotations_are_read_only(self):
+        seen = []
+
+        def on_request(ctx):
+            with self.assertRaises(TypeError):
+                ctx.annotations["auth"] = "nobody"
+            seen.append(dict(ctx.annotations))
+
+        server = api.ExampleServiceServer(Service(), on_request=on_request)
+        for _ in range(2):
+            self.assertEqual(server.handle(_post("/v1/ExampleService/DeleteItem", b'{"itemId": "1"}')).status, 200)
+        self.assertEqual(seen, [{"auth": "admin"}, {"auth": "admin"}])
 
     def test_on_request_rejects(self):
         service = Service()
@@ -243,6 +261,11 @@ class FailureTest(unittest.TestCase):
         cases = [
             (_post("/v1/ExampleService/Nope"), 404, "no webrpc method defined for path /v1/ExampleService/Nope"),
             (_post("/v1/ExampleService/%ff"), 404, "no webrpc method defined for path /v1/ExampleService/%ff"),
+            # "//v1" is a path, not the authority "v1".
+            (_post("//v1/ExampleService/GetItems"), 404, "no webrpc method defined for path //v1/ExampleService/GetItems"),
+            (_post("/v1/ExampleService/GetItems", b"{}", {**JSON, "Content-Length": "-1"}), 400, "invalid Content-Length"),
+            (_post("/v1/ExampleService/GetItems", b"{}", {**JSON, "Content-Length": "9" * 4301}), 400, "request body too large"),
+            (_post("/v1/ExampleService/GetItems", b"{}", {**JSON, "Content-Length": "17"}), 400, "request body too large"),
             (api.HTTPRequest("GET", "/v1/ExampleService/GetItems"), 405, "unsupported HTTP method GET (only POST is allowed)"),
             (_post("/v1/ExampleService/GetItems", b"{}", {}), 400, 'unsupported Content-Type "" (only application/json is allowed)'),
             (_post("/v1/ExampleService/GetItems", b"{}", {"content-type": "text/plain"}), 400, 'unsupported Content-Type "text/plain" (only application/json is allowed)'),
@@ -258,6 +281,10 @@ class FailureTest(unittest.TestCase):
         # The content type is compared without parameters and case.
         response = server.handle(_post("/v1/ExampleService/GetItems", b"{}", {"CONTENT-TYPE": "Application/JSON; charset=utf-8"}))
         self.assertEqual(response.status, 200)
+        # A query is not part of the path, whatever it holds.
+        self.assertEqual(server.handle(_post("/v1/ExampleService/GetItems?next=//x/y")).status, 200)
+        # Leading zeros do not make a Content-Length too large.
+        self.assertEqual(server.handle(_post("/v1/ExampleService/GetItems", b"{}", {**JSON, "Content-Length": "0" * 30 + "2"})).status, 200)
         # An empty body or null is {}.
         for body in (b"", b"null"):
             self.assertEqual(server.handle(_post("/v1/ExampleService/GetItems", body)).status, 200)
@@ -311,17 +338,51 @@ class TransportTest(unittest.TestCase):
         self.assertIsNone(self.client(lambda request: api.HTTPResponse(200, {}, b"<html>")).put_one("x"))
 
     def test_connection_refused_over_urllib(self):
+        # Bound and not listening: the port refuses connections and is not reused meanwhile.
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        client = api.ExampleServiceClient(f"http://127.0.0.1:{port}", api.UrllibTransport(timeout=5))
-        with self.assertRaises(api.WebrpcRequestFailed):
-            client.get_items()
+            client = api.ExampleServiceClient("http://127.0.0.1:%d" % sock.getsockname()[1], api.UrllibTransport(timeout=5))
+            with self.assertRaises(api.WebrpcRequestFailed):
+                client.get_items()
+
+    def test_redirect_is_not_followed(self):
+        seen = []
+
+        def target(environ, start_response):
+            seen.append(environ.get("HTTP_AUTHORIZATION"))
+            start_response("200 OK", [("Content-Type", "application/json")])
+            return [b'{"items": []}']
+
+        with _serve(target) as target_url:
+            for status in ("302 Found", "307 Temporary Redirect", "308 Permanent Redirect"):
+
+                def redirect(environ, start_response, status=status):
+                    start_response(status, [("Location", target_url + environ["PATH_INFO"])])
+                    return [b""]
+
+                with _serve(redirect) as url:
+                    client = api.ExampleServiceClient(url, headers={"Authorization": "Bearer secret"})
+                    with self.assertRaises(api.WebrpcBadResponse) as caught:
+                        client.get_items()
+                    self.assertEqual(caught.exception.cause, f"unexpected response (status {status[:3]})")
+        self.assertEqual(seen, [])
 
 
 class QuietHandler(WSGIRequestHandler):
     def log_message(self, *args):
         pass
+
+
+@contextlib.contextmanager
+def _serve(app):
+    """Serves a WSGI app with wsgiref on a free port; yields its base URL."""
+    httpd = make_server("127.0.0.1", 0, app, handler_class=QuietHandler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        yield "http://127.0.0.1:%d" % httpd.server_address[1]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
 
 class HTTPTest(unittest.TestCase):
@@ -393,15 +454,37 @@ class WsgiAppTest(unittest.TestCase):
 
     def test_body_is_read_up_to_the_limit(self):
         class Input(io.BytesIO):
+            asked = None
+
             def read(self, size=-1):
                 self.asked = size
                 return super().read(size)
 
+        # Without Content-Length, a terminated input is read up to one byte past the limit.
         wsgi_input = Input(b'{"x": "' + b"a" * 100 + b'"}')
-        (status, headers), body, _ = self.run_app(_environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="200", **{"wsgi.input": wsgi_input}), max_body_size=16)
+        environ = _environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="", **{"wsgi.input": wsgi_input, "wsgi.input_terminated": True})
+        (status, headers), body, _ = self.run_app(environ, max_body_size=16)
         self.assertEqual((status, json.loads(body)["cause"]), ("400 Bad Request", "request body too large"))
         self.assertEqual(wsgi_input.asked, 17)
         self.assertEqual(headers["Content-Length"], str(len(body)))
+
+    def test_rejected_request_is_not_read(self):
+        class Unread(io.BytesIO):
+            def read(self, size=-1):
+                raise AssertionError("the body was read")
+
+        cases = [
+            (_environ("/v1/Nope/Ping"), "404 Not Found"),
+            (_environ("/v1/ExampleService/GetItems", REQUEST_METHOD="PUT"), "405 Method Not Allowed"),
+            (_environ("/v1/ExampleService/GetItems", CONTENT_TYPE="text/plain"), "400 Bad Request"),
+            (_environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="abc"), "400 Bad Request"),
+            (_environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="9" * 4301), "400 Bad Request"),
+            (_environ("/v1/ExampleService/GetItems", CONTENT_LENGTH="17"), "400 Bad Request"),
+        ]
+        for environ, want in cases:
+            environ["wsgi.input"] = Unread()
+            (status, _), _, _ = self.run_app(environ, max_body_size=16)
+            self.assertEqual(status, want, environ)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus as _HTTPStatus
 from typing import Any, Protocol, Self, cast
+from types import MappingProxyType as _MappingProxyType
 from urllib.parse import quote as _quote
 from urllib.parse import unquote as _unquote
 from urllib.parse import unquote_to_bytes as _unquote_to_bytes
@@ -488,7 +489,7 @@ class _ExampleCodec:
     def ping_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/v1/Example/Ping", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/Ping", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def ping_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -498,7 +499,7 @@ class _ExampleCodec:
     def status_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/v1/Example/Status", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/Status", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def status_result(_data: Any) -> bool:
@@ -517,7 +518,7 @@ class _ExampleCodec:
     def version_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/v1/Example/Version", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/Version", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def version_result(_data: Any) -> Version | None:
@@ -535,7 +536,7 @@ class _ExampleCodec:
     @staticmethod
     def get_user_request(_base: str, _headers: Mapping[str, str], get_user_request: GetUserRequest) -> HTTPRequest:
         _body: Any = get_user_request.to_dict()
-        return HTTPRequest("POST", _base + "/v1/Example/GetUser", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/GetUser", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_user_result(_data: Any) -> GetUserResponse | None:
@@ -552,7 +553,7 @@ class _ExampleCodec:
     @staticmethod
     def get_user_v2_request(_base: str, _headers: Mapping[str, str], get_user_request: GetUserRequest) -> HTTPRequest:
         _body: Any = get_user_request.to_dict()
-        return HTTPRequest("POST", _base + "/v1/Example/GetUserV2", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/GetUserV2", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_user_v2_result(_data: Any) -> GetUserResponse | None:
@@ -573,7 +574,7 @@ class _ExampleCodec:
         }
         if limit is not None:
             _body["limit"] = limit
-        return HTTPRequest("POST", _base + "/v1/Example/FindUsers", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/FindUsers", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def find_users_result(_data: Any) -> list[User]:
@@ -595,7 +596,7 @@ class _ExampleCodec:
     def get_intents_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/v1/Example/GetIntents", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/GetIntents", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_intents_result(_data: Any) -> list[Intent]:
@@ -615,7 +616,7 @@ class _ExampleCodec:
         _body: dict[str, Any] = {
             "userId": user_id,
         }
-        return HTTPRequest("POST", _base + "/v1/Example/CountIntents", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Example/CountIntents", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def count_intents_result(_data: Any) -> dict[Intent, int]:
@@ -640,7 +641,7 @@ class _AdminCodec:
     def auth_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/v1/Admin/Auth", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Admin/Auth", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def auth_result(_data: Any) -> tuple[str, str]:
@@ -666,7 +667,7 @@ class _AdminCodec:
     def status_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/v1/Admin/Status", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/v1/Admin/Status", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def status_result(_data: Any) -> bool:
@@ -682,20 +683,28 @@ class _AdminCodec:
         return {"status": _result}
 
 
+class _NoRedirect(_urllib_request.HTTPRedirectHandler):
+    """Answers a redirect as a response: following it would send the request,
+    and its credentials, to another URL."""
+
+    def redirect_request(self, req: Any, fp: Any, code: Any, msg: Any, headers: Any, newurl: Any) -> None:
+        return None
+
+
 class UrllibTransport:
     """The default transport: urllib.request from the standard library, one
-    connection per call. Pass another Transport to a client to reuse
-    connections or add retries."""
+    connection per call. It does not follow redirects: a 3xx is the response.
+    Pass another Transport to a client to reuse connections or add retries."""
 
     def __init__(self, timeout: float | None = 30.0, context: _ssl.SSLContext | None = None) -> None:
         self.timeout = timeout
-        self.context = context
+        self._opener = _urllib_request.build_opener(_NoRedirect(), _urllib_request.HTTPSHandler(context=context))
 
     def __call__(self, request: HTTPRequest) -> HTTPResponse:
         req = _urllib_request.Request(request.url, data=request.body or None, headers=dict(request.headers), method=request.method)
         response: Any
         try:
-            response = _urllib_request.urlopen(req, timeout=self.timeout, context=self.context)
+            response = self._opener.open(req, timeout=self.timeout)
         except _urllib_error.HTTPError as err:  # an error status is a response, not a failure
             response = err
         with response:
@@ -710,12 +719,18 @@ def _client_base(base_url: str) -> str:
     parts = _urlsplit(base_url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError(f"base_url must be an http or https URL with a host, got {base_url!r}")
+    if parts.query or parts.fragment or base_url.endswith(("?", "#")):
+        raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
     return base_url.rstrip("/")
 
 
 def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
     out = {"Accept": "application/json", "Content-Type": "application/json", WEBRPC_HEADER: WEBRPC_HEADER_VALUE}
-    out.update(headers or {})
+    if headers:
+        # Header names are case-insensitive: a given header replaces a default of any case.
+        given = {name.lower() for name in headers}
+        out = {name: value for name, value in out.items() if name.lower() not in given}
+        out.update(headers)
     return out
 
 
@@ -863,6 +878,7 @@ class _Method:
     output: Callable[[Any], Any] | None
     """Return value to response JSON; None for a method without outputs."""
     annotations: Mapping[str, str]
+    """Read-only: the requests share it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -874,13 +890,25 @@ class _Route:
     rpc: bool = False
 
 
+def _request_path(url: str) -> str:
+    """The path of a request URL: a server's path and query, where "//x" is a
+    path, or the absolute URL a client gives its transport."""
+    if not url.startswith("/"):
+        url = _urlsplit(url).path
+    return url.partition("?")[0]
+
+
 def _path_segments(url: str) -> tuple[str, ...] | None:
     """The decoded segments of a request URL's path, None when one is not UTF-8.
     Each segment is decoded once, and the path is not cleaned."""
     try:
-        return tuple(_unquote(segment, errors="strict") for segment in _urlsplit(url).path.split("/")[1:])
+        return tuple(_unquote(segment, errors="strict") for segment in _request_path(url).split("/")[1:])
     except UnicodeDecodeError:
         return None
+
+
+def _context(request: HTTPRequest) -> RequestContext:
+    return RequestContext(request=request, headers={name.lower(): value for name, value in request.headers.items()})
 
 
 def _not_awaitable(value: object, what: str) -> None:
@@ -917,16 +945,24 @@ class _Server:
         segments = _path_segments(request.url)
         return any(path == segments for path, _ in self._allow)
 
+    def preflight(self, request: HTTPRequest) -> HTTPResponse | None:
+        """The error response for a request that fails before its body is read
+        (unknown path, wrong method, bad Content-Length or Content-Type), else
+        None. An adapter calls it before reading the body; handle checks again."""
+        ctx = _context(request)
+        try:
+            self._check_head(ctx)
+        except Exception as err:
+            return self._failure(ctx, err)
+        return None
+
     def handle(self, request: HTTPRequest) -> HTTPResponse:
         """Serves one request. It never raises an Exception: a failure is an error response."""
-        ctx = RequestContext(request=request, headers={k.lower(): v for k, v in request.headers.items()})
+        ctx = _context(request)
         try:
-            route = self._route(ctx)
+            route = self._check_head(ctx)
             if len(request.body) > self.max_body_size:
                 raise WebrpcBadRequest("request body too large")
-            content_type = ctx.headers.get("content-type", "")
-            if content_type.split(";")[0].strip().lower() != "application/json":
-                raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
             if self._on_request is not None:
                 _not_awaitable(self._on_request(ctx), "on_request")
             try:
@@ -951,6 +987,21 @@ class _Server:
         except Exception as err:
             return self._failure(ctx, err)
 
+    def _check_head(self, ctx: RequestContext) -> _Route:
+        """The route of a request whose method, path and headers are valid."""
+        route = self._route(ctx)
+        length = ctx.headers.get("content-length")
+        if length is not None:
+            if not (length.isascii() and length.isdecimal()):
+                raise WebrpcBadRequest("invalid Content-Length")
+            digits = length.lstrip("0")
+            if len(digits) > len(str(self.max_body_size)) or int(digits or "0") > self.max_body_size:
+                raise WebrpcBadRequest("request body too large")
+        content_type = ctx.headers.get("content-type", "")
+        if content_type.split(";")[0].strip().lower() != "application/json":
+            raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
+        return route
+
     def _route(self, ctx: RequestContext) -> _Route:
         request = ctx.request
         segments = _path_segments(request.url)
@@ -967,7 +1018,7 @@ class _Server:
                 rpc = any(route.rpc and route.path == segments for route in self._routes)
                 only = "only POST is allowed" if rpc else f"allowed: {allow}"
                 raise WebrpcBadMethod(f"unsupported HTTP method {request.method} ({only})")
-        raise WebrpcBadRoute(f"no webrpc method defined for path {_urlsplit(request.url).path}")
+        raise WebrpcBadRoute(f"no webrpc method defined for path {_request_path(request.url)}")
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
         if isinstance(raised, WebrpcError):
@@ -1043,7 +1094,7 @@ class ExampleServer(_Server):
                 "Ping",
                 _ExampleCodec.ping_args,
                 None,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1055,7 +1106,7 @@ class ExampleServer(_Server):
                 "Status",
                 _ExampleCodec.status_args,
                 _ExampleCodec.status_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1067,7 +1118,7 @@ class ExampleServer(_Server):
                 "Version",
                 _ExampleCodec.version_args,
                 _ExampleCodec.version_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1079,7 +1130,7 @@ class ExampleServer(_Server):
                 "GetUser",
                 _ExampleCodec.get_user_args,
                 _ExampleCodec.get_user_output,
-                {"deprecated": "Use GetUserV2 instead."},
+                _MappingProxyType({"deprecated": "Use GetUserV2 instead."}),
             ),
             rpc=True,
         ),
@@ -1091,7 +1142,7 @@ class ExampleServer(_Server):
                 "GetUserV2",
                 _ExampleCodec.get_user_v2_args,
                 _ExampleCodec.get_user_v2_output,
-                {"auth": "X-Access-Key"},
+                _MappingProxyType({"auth": "X-Access-Key"}),
             ),
             rpc=True,
         ),
@@ -1103,7 +1154,7 @@ class ExampleServer(_Server):
                 "FindUsers",
                 _ExampleCodec.find_users_args,
                 _ExampleCodec.find_users_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1115,7 +1166,7 @@ class ExampleServer(_Server):
                 "GetIntents",
                 _ExampleCodec.get_intents_args,
                 _ExampleCodec.get_intents_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1127,7 +1178,7 @@ class ExampleServer(_Server):
                 "CountIntents",
                 _ExampleCodec.count_intents_args,
                 _ExampleCodec.count_intents_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1179,7 +1230,7 @@ class AdminServer(_Server):
                 "Auth",
                 _AdminCodec.auth_args,
                 _AdminCodec.auth_output,
-                {"auth": "X-Access-Key"},
+                _MappingProxyType({"auth": "X-Access-Key"}),
             ),
             rpc=True,
         ),
@@ -1191,7 +1242,7 @@ class AdminServer(_Server):
                 "Status",
                 _AdminCodec.status_args,
                 _AdminCodec.status_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1246,17 +1297,21 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
         for key in ("CONTENT_TYPE", "CONTENT_LENGTH"):
             if environ.get(key):
                 headers[key.replace("_", "-").lower()] = environ[key]
-        server = next((s for s in servers if s.matches(HTTPRequest(method, url))), servers[0])
-        # wsgi.input may not end where the body does (PEP 3333): read Content-Length
-        # bytes, or to the end only when the server says the input is terminated.
-        limit = server.max_body_size + 1
-        length = environ.get("CONTENT_LENGTH", "")
-        body = b""
-        if length.isascii() and length.isdecimal():
-            body = environ["wsgi.input"].read(min(int(length), limit))
-        elif environ.get("wsgi.input_terminated"):
-            body = environ["wsgi.input"].read(limit)
-        response = server.handle(HTTPRequest(method, url, headers, body))
+        head = HTTPRequest(method, url, headers)
+        server = next((s for s in servers if s.matches(head)), servers[0])
+        # A request that fails on its path or headers is answered unread. Else
+        # read Content-Length bytes, which preflight checked, as wsgi.input may
+        # not end where the body does (PEP 3333); without it, read to the end
+        # only when the server says the input is terminated.
+        response = server.preflight(head)
+        if response is None:
+            limit = server.max_body_size + 1
+            body = b""
+            if "content-length" in headers:
+                body = environ["wsgi.input"].read(min(int(headers["content-length"]), limit))
+            elif environ.get("wsgi.input_terminated"):
+                body = environ["wsgi.input"].read(limit)
+            response = server.handle(HTTPRequest(method, url, headers, body))
         start_response(_status_line(response.status), list(response.headers.items()))
         return [response.body]
 

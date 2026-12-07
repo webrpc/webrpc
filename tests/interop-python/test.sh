@@ -76,6 +76,10 @@ for schema in streaming.ridl file.ridl file-field.ridl; do
     expect_rejected $schema
 done
 
+echo "a basepath outside ASCII is percent-encoded"
+gen -schema=basepath.ridl -client -server -out="$TMP/basepath.py" >/dev/null
+"$PYTHON" test_basepath.py "$TMP/basepath.py"
+
 echo "keyword identifiers generate valid Python"
 gen -schema=keywords.ridl -client -server -out="$TMP/keywords.py" >/dev/null
 "$PYTHON" -m py_compile "$TMP/keywords.py"

@@ -84,6 +84,23 @@ func TestPythonMethodSignatures(t *testing.T) {
 	}
 }
 
+// Names are reserved only where the generated code defines or imports them.
+func TestPythonReservedByMode(t *testing.T) {
+	for _, tc := range []struct {
+		schema string
+		opts   map[string]interface{}
+	}{
+		{pythonTestSchema + "\ntype Awaitable: string\ntype AsyncTransport: string\n", map[string]interface{}{"client": "", "server": ""}},
+		{pythonTestSchema + "\nstruct HTTPRequest\n  - id: uint64\n", map[string]interface{}{}},
+		{pythonTestSchema + "\nstruct RequestContext\n  - id: uint64\n", map[string]interface{}{"client": ""}},
+		{pythonTestSchema + "\nstruct UrllibTransport\n  - id: uint64\n", map[string]interface{}{"server": ""}},
+	} {
+		if _, err := Generate(parseCSharpTestSchema(t, tc.schema), "python", &Config{TemplateOptions: tc.opts}); err != nil {
+			t.Errorf("%v: %v", tc.opts, err)
+		}
+	}
+}
+
 // pythonRoutedSchema is pythonTestSchema with a REST route on GetItem.
 var pythonRoutedSchema = strings.Replace(pythonTestSchema, "  - GetItem(id: uint64) => (item: Item)\n", "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}\n", 1)
 
@@ -215,6 +232,7 @@ func TestPythonErrors(t *testing.T) {
 		{
 			name:   "struct named like a generated class",
 			schema: pythonTestSchema + "\nstruct RequestContext\n  - id: uint64\n",
+			opts:   map[string]interface{}{"server": ""},
 			err:    `python generator error: the struct RequestContext: the generated module uses the name "RequestContext"`,
 		},
 		{

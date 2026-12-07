@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus as _HTTPStatus
 from typing import Any, Protocol, Self, cast
+from types import MappingProxyType as _MappingProxyType
 from urllib.parse import quote as _quote
 from urllib.parse import unquote as _unquote
 from urllib.parse import unquote_to_bytes as _unquote_to_bytes
@@ -707,7 +708,7 @@ class _WireCodec:
     @staticmethod
     def flatten_request(_base: str, _headers: Mapping[str, str], flatten_request: FlattenRequest) -> HTTPRequest:
         _body: Any = flatten_request.to_dict()
-        return HTTPRequest("POST", _base + "/rpc/Wire/Flatten", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Flatten", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def flatten_result(_data: Any) -> FlattenResponse | None:
@@ -724,7 +725,7 @@ class _WireCodec:
     @staticmethod
     def go_request(_base: str, _headers: Mapping[str, str], import_: Import) -> HTTPRequest:
         _body: Any = import_.to_dict()
-        return HTTPRequest("POST", _base + "/rpc/Wire/Go", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Go", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def go_result(_data: Any) -> FlattenResponse | None:
@@ -743,7 +744,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "class": class_,
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/From", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/From", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def from__result(_data: Any) -> bool:
@@ -764,7 +765,7 @@ class _WireCodec:
     def import__request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/Import", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Import", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def import__args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -775,7 +776,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "self": self_,
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/Get", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Get", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_result(_data: Any) -> bool:
@@ -796,7 +797,7 @@ class _WireCodec:
     def respond_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/Respond", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Respond", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def respond_result(_data: Any) -> str:
@@ -815,7 +816,7 @@ class _WireCodec:
     def error_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/Error", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Error", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def error_result(_data: Any) -> str:
@@ -834,7 +835,7 @@ class _WireCodec:
     def headers_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/Headers", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Headers", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def headers_result(_data: Any) -> str:
@@ -853,7 +854,7 @@ class _WireCodec:
     def get_kind_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/GetKind", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/GetKind", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def get_kind_result(_data: Any) -> Kind:
@@ -878,7 +879,7 @@ class _WireCodec:
             "ok": ok,
             "f": f,
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/Check", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Check", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def check_result(_data: Any) -> bool:
@@ -907,7 +908,7 @@ class _WireCodec:
         }
         if x is not None:
             _body["x"] = x
-        return HTTPRequest("POST", _base + "/rpc/Wire/Maybe", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Maybe", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def maybe_result(_data: Any) -> tuple[str | None, str]:
@@ -938,7 +939,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "user": None if user is None else user.to_dict(),
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/AliasStruct", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/AliasStruct", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def alias_struct_result(_data: Any) -> UserAlias2 | None:
@@ -960,7 +961,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "text": text,
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/AliasText", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/AliasText", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def alias_text_result(_data: Any) -> TextAlias:
@@ -981,7 +982,7 @@ class _WireCodec:
     def things_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/Things", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Things", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def things_result(_data: Any) -> tuple[Users, dict[str, User]]:
@@ -1007,7 +1008,7 @@ class _WireCodec:
     def ratio_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/Ratio", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Ratio", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def ratio_result(_data: Any) -> float:
@@ -1026,7 +1027,7 @@ class _WireCodec:
     def anything_request(_base: str, _headers: Mapping[str, str]) -> HTTPRequest:
         _body: dict[str, Any] = {
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/Anything", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/Anything", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def anything_result(_data: Any) -> Any:
@@ -1046,7 +1047,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "bytes": None if bytes_ is None else bytes_.to_dict(),
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/EchoBytes", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/EchoBytes", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def echo_bytes_result(_data: Any) -> Bytes | None:
@@ -1068,7 +1069,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "tree": None if tree is None else tree.to_dict(),
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/EchoTree", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/EchoTree", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def echo_tree_result(_data: Any) -> Tree | None:
@@ -1090,7 +1091,7 @@ class _WireCodec:
         _body: dict[str, Any] = {
             "scalars": None if scalars is None else scalars.to_dict(),
         }
-        return HTTPRequest("POST", _base + "/rpc/Wire/EchoScalars", _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote("/rpc/Wire/EchoScalars", safe="/%"), _headers, _json_dumps(_body))
 
     @staticmethod
     def echo_scalars_result(_data: Any) -> Scalars | None:
@@ -1108,20 +1109,28 @@ class _WireCodec:
         return {"scalars": None if _result is None else _result.to_dict()}
 
 
+class _NoRedirect(_urllib_request.HTTPRedirectHandler):
+    """Answers a redirect as a response: following it would send the request,
+    and its credentials, to another URL."""
+
+    def redirect_request(self, req: Any, fp: Any, code: Any, msg: Any, headers: Any, newurl: Any) -> None:
+        return None
+
+
 class UrllibTransport:
     """The default transport: urllib.request from the standard library, one
-    connection per call. Pass another Transport to a client to reuse
-    connections or add retries."""
+    connection per call. It does not follow redirects: a 3xx is the response.
+    Pass another Transport to a client to reuse connections or add retries."""
 
     def __init__(self, timeout: float | None = 30.0, context: _ssl.SSLContext | None = None) -> None:
         self.timeout = timeout
-        self.context = context
+        self._opener = _urllib_request.build_opener(_NoRedirect(), _urllib_request.HTTPSHandler(context=context))
 
     def __call__(self, request: HTTPRequest) -> HTTPResponse:
         req = _urllib_request.Request(request.url, data=request.body or None, headers=dict(request.headers), method=request.method)
         response: Any
         try:
-            response = _urllib_request.urlopen(req, timeout=self.timeout, context=self.context)
+            response = self._opener.open(req, timeout=self.timeout)
         except _urllib_error.HTTPError as err:  # an error status is a response, not a failure
             response = err
         with response:
@@ -1136,12 +1145,18 @@ def _client_base(base_url: str) -> str:
     parts = _urlsplit(base_url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError(f"base_url must be an http or https URL with a host, got {base_url!r}")
+    if parts.query or parts.fragment or base_url.endswith(("?", "#")):
+        raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
     return base_url.rstrip("/")
 
 
 def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
     out = {"Accept": "application/json", "Content-Type": "application/json", WEBRPC_HEADER: WEBRPC_HEADER_VALUE}
-    out.update(headers or {})
+    if headers:
+        # Header names are case-insensitive: a given header replaces a default of any case.
+        given = {name.lower() for name in headers}
+        out = {name: value for name, value in out.items() if name.lower() not in given}
+        out.update(headers)
     return out
 
 
@@ -1311,6 +1326,7 @@ class _Method:
     output: Callable[[Any], Any] | None
     """Return value to response JSON; None for a method without outputs."""
     annotations: Mapping[str, str]
+    """Read-only: the requests share it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1322,13 +1338,25 @@ class _Route:
     rpc: bool = False
 
 
+def _request_path(url: str) -> str:
+    """The path of a request URL: a server's path and query, where "//x" is a
+    path, or the absolute URL a client gives its transport."""
+    if not url.startswith("/"):
+        url = _urlsplit(url).path
+    return url.partition("?")[0]
+
+
 def _path_segments(url: str) -> tuple[str, ...] | None:
     """The decoded segments of a request URL's path, None when one is not UTF-8.
     Each segment is decoded once, and the path is not cleaned."""
     try:
-        return tuple(_unquote(segment, errors="strict") for segment in _urlsplit(url).path.split("/")[1:])
+        return tuple(_unquote(segment, errors="strict") for segment in _request_path(url).split("/")[1:])
     except UnicodeDecodeError:
         return None
+
+
+def _context(request: HTTPRequest) -> RequestContext:
+    return RequestContext(request=request, headers={name.lower(): value for name, value in request.headers.items()})
 
 
 def _not_awaitable(value: object, what: str) -> None:
@@ -1365,16 +1393,24 @@ class _Server:
         segments = _path_segments(request.url)
         return any(path == segments for path, _ in self._allow)
 
+    def preflight(self, request: HTTPRequest) -> HTTPResponse | None:
+        """The error response for a request that fails before its body is read
+        (unknown path, wrong method, bad Content-Length or Content-Type), else
+        None. An adapter calls it before reading the body; handle checks again."""
+        ctx = _context(request)
+        try:
+            self._check_head(ctx)
+        except Exception as err:
+            return self._failure(ctx, err)
+        return None
+
     def handle(self, request: HTTPRequest) -> HTTPResponse:
         """Serves one request. It never raises an Exception: a failure is an error response."""
-        ctx = RequestContext(request=request, headers={k.lower(): v for k, v in request.headers.items()})
+        ctx = _context(request)
         try:
-            route = self._route(ctx)
+            route = self._check_head(ctx)
             if len(request.body) > self.max_body_size:
                 raise WebrpcBadRequest("request body too large")
-            content_type = ctx.headers.get("content-type", "")
-            if content_type.split(";")[0].strip().lower() != "application/json":
-                raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
             if self._on_request is not None:
                 _not_awaitable(self._on_request(ctx), "on_request")
             try:
@@ -1399,6 +1435,21 @@ class _Server:
         except Exception as err:
             return self._failure(ctx, err)
 
+    def _check_head(self, ctx: RequestContext) -> _Route:
+        """The route of a request whose method, path and headers are valid."""
+        route = self._route(ctx)
+        length = ctx.headers.get("content-length")
+        if length is not None:
+            if not (length.isascii() and length.isdecimal()):
+                raise WebrpcBadRequest("invalid Content-Length")
+            digits = length.lstrip("0")
+            if len(digits) > len(str(self.max_body_size)) or int(digits or "0") > self.max_body_size:
+                raise WebrpcBadRequest("request body too large")
+        content_type = ctx.headers.get("content-type", "")
+        if content_type.split(";")[0].strip().lower() != "application/json":
+            raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
+        return route
+
     def _route(self, ctx: RequestContext) -> _Route:
         request = ctx.request
         segments = _path_segments(request.url)
@@ -1415,7 +1466,7 @@ class _Server:
                 rpc = any(route.rpc and route.path == segments for route in self._routes)
                 only = "only POST is allowed" if rpc else f"allowed: {allow}"
                 raise WebrpcBadMethod(f"unsupported HTTP method {request.method} ({only})")
-        raise WebrpcBadRoute(f"no webrpc method defined for path {_urlsplit(request.url).path}")
+        raise WebrpcBadRoute(f"no webrpc method defined for path {_request_path(request.url)}")
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
         if isinstance(raised, WebrpcError):
@@ -1522,7 +1573,7 @@ class WireServer(_Server):
                 "Flatten",
                 _WireCodec.flatten_args,
                 _WireCodec.flatten_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1534,7 +1585,7 @@ class WireServer(_Server):
                 "Go",
                 _WireCodec.go_args,
                 _WireCodec.go_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1546,7 +1597,7 @@ class WireServer(_Server):
                 "From",
                 _WireCodec.from__args,
                 _WireCodec.from__output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1558,7 +1609,7 @@ class WireServer(_Server):
                 "Import",
                 _WireCodec.import__args,
                 None,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1570,7 +1621,7 @@ class WireServer(_Server):
                 "Get",
                 _WireCodec.get_args,
                 _WireCodec.get_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1582,7 +1633,7 @@ class WireServer(_Server):
                 "Respond",
                 _WireCodec.respond_args,
                 _WireCodec.respond_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1594,7 +1645,7 @@ class WireServer(_Server):
                 "Error",
                 _WireCodec.error_args,
                 _WireCodec.error_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1606,7 +1657,7 @@ class WireServer(_Server):
                 "Headers",
                 _WireCodec.headers_args,
                 _WireCodec.headers_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1618,7 +1669,7 @@ class WireServer(_Server):
                 "GetKind",
                 _WireCodec.get_kind_args,
                 _WireCodec.get_kind_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1630,7 +1681,7 @@ class WireServer(_Server):
                 "Check",
                 _WireCodec.check_args,
                 _WireCodec.check_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1642,7 +1693,7 @@ class WireServer(_Server):
                 "Maybe",
                 _WireCodec.maybe_args,
                 _WireCodec.maybe_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1654,7 +1705,7 @@ class WireServer(_Server):
                 "AliasStruct",
                 _WireCodec.alias_struct_args,
                 _WireCodec.alias_struct_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1666,7 +1717,7 @@ class WireServer(_Server):
                 "AliasText",
                 _WireCodec.alias_text_args,
                 _WireCodec.alias_text_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1678,7 +1729,7 @@ class WireServer(_Server):
                 "Things",
                 _WireCodec.things_args,
                 _WireCodec.things_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1690,7 +1741,7 @@ class WireServer(_Server):
                 "Ratio",
                 _WireCodec.ratio_args,
                 _WireCodec.ratio_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1702,7 +1753,7 @@ class WireServer(_Server):
                 "Anything",
                 _WireCodec.anything_args,
                 _WireCodec.anything_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1714,7 +1765,7 @@ class WireServer(_Server):
                 "EchoBytes",
                 _WireCodec.echo_bytes_args,
                 _WireCodec.echo_bytes_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1726,7 +1777,7 @@ class WireServer(_Server):
                 "EchoTree",
                 _WireCodec.echo_tree_args,
                 _WireCodec.echo_tree_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1738,7 +1789,7 @@ class WireServer(_Server):
                 "EchoScalars",
                 _WireCodec.echo_scalars_args,
                 _WireCodec.echo_scalars_output,
-                {},
+                _MappingProxyType({}),
             ),
             rpc=True,
         ),
@@ -1810,17 +1861,21 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
         for key in ("CONTENT_TYPE", "CONTENT_LENGTH"):
             if environ.get(key):
                 headers[key.replace("_", "-").lower()] = environ[key]
-        server = next((s for s in servers if s.matches(HTTPRequest(method, url))), servers[0])
-        # wsgi.input may not end where the body does (PEP 3333): read Content-Length
-        # bytes, or to the end only when the server says the input is terminated.
-        limit = server.max_body_size + 1
-        length = environ.get("CONTENT_LENGTH", "")
-        body = b""
-        if length.isascii() and length.isdecimal():
-            body = environ["wsgi.input"].read(min(int(length), limit))
-        elif environ.get("wsgi.input_terminated"):
-            body = environ["wsgi.input"].read(limit)
-        response = server.handle(HTTPRequest(method, url, headers, body))
+        head = HTTPRequest(method, url, headers)
+        server = next((s for s in servers if s.matches(head)), servers[0])
+        # A request that fails on its path or headers is answered unread. Else
+        # read Content-Length bytes, which preflight checked, as wsgi.input may
+        # not end where the body does (PEP 3333); without it, read to the end
+        # only when the server says the input is terminated.
+        response = server.preflight(head)
+        if response is None:
+            limit = server.max_body_size + 1
+            body = b""
+            if "content-length" in headers:
+                body = environ["wsgi.input"].read(min(int(headers["content-length"]), limit))
+            elif environ.get("wsgi.input_terminated"):
+                body = environ["wsgi.input"].read(limit)
+            response = server.handle(HTTPRequest(method, url, headers, body))
         start_response(_status_line(response.status), list(response.headers.items()))
         return [response.body]
 

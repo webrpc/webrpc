@@ -16,6 +16,7 @@ class _Method:
     output: Callable[[Any], Any] | None
     """Return value to response JSON; None for a method without outputs."""
     annotations: Mapping[str, str]
+    """Read-only: the requests share it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,13 +28,25 @@ class _Route:
     rpc: bool = False
 
 
+def _request_path(url: str) -> str:
+    """The path of a request URL: a server's path and query, where "//x" is a
+    path, or the absolute URL a client gives its transport."""
+    if not url.startswith("/"):
+        url = _urlsplit(url).path
+    return url.partition("?")[0]
+
+
 def _path_segments(url: str) -> tuple[str, ...] | None:
     """The decoded segments of a request URL's path, None when one is not UTF-8.
     Each segment is decoded once, and the path is not cleaned."""
     try:
-        return tuple(_unquote(segment, errors="strict") for segment in _urlsplit(url).path.split("/")[1:])
+        return tuple(_unquote(segment, errors="strict") for segment in _request_path(url).split("/")[1:])
     except UnicodeDecodeError:
         return None
+
+
+def _context(request: HTTPRequest) -> RequestContext:
+    return RequestContext(request=request, headers={name.lower(): value for name, value in request.headers.items()})
 
 
 def _not_awaitable(value: object, what: str) -> None:
@@ -70,16 +83,24 @@ class _Server:
         segments = _path_segments(request.url)
         return any(path == segments for path, _ in self._allow)
 
+    def preflight(self, request: HTTPRequest) -> HTTPResponse | None:
+        """The error response for a request that fails before its body is read
+        (unknown path, wrong method, bad Content-Length or Content-Type), else
+        None. An adapter calls it before reading the body; handle checks again."""
+        ctx = _context(request)
+        try:
+            self._check_head(ctx)
+        except Exception as err:
+            return self._failure(ctx, err)
+        return None
+
     def handle(self, request: HTTPRequest) -> HTTPResponse:
         """Serves one request. It never raises an Exception: a failure is an error response."""
-        ctx = RequestContext(request=request, headers={k.lower(): v for k, v in request.headers.items()})
+        ctx = _context(request)
         try:
-            route = self._route(ctx)
+            route = self._check_head(ctx)
             if len(request.body) > self.max_body_size:
                 raise WebrpcBadRequest("request body too large")
-            content_type = ctx.headers.get("content-type", "")
-            if content_type.split(";")[0].strip().lower() != "application/json":
-                raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
             if self._on_request is not None:
                 _not_awaitable(self._on_request(ctx), "on_request")
             try:
@@ -104,6 +125,21 @@ class _Server:
         except Exception as err:
             return self._failure(ctx, err)
 
+    def _check_head(self, ctx: RequestContext) -> _Route:
+        """The route of a request whose method, path and headers are valid."""
+        route = self._route(ctx)
+        length = ctx.headers.get("content-length")
+        if length is not None:
+            if not (length.isascii() and length.isdecimal()):
+                raise WebrpcBadRequest("invalid Content-Length")
+            digits = length.lstrip("0")
+            if len(digits) > len(str(self.max_body_size)) or int(digits or "0") > self.max_body_size:
+                raise WebrpcBadRequest("request body too large")
+        content_type = ctx.headers.get("content-type", "")
+        if content_type.split(";")[0].strip().lower() != "application/json":
+            raise WebrpcBadRequest(f"unsupported Content-Type {_json.dumps(content_type)} (only application/json is allowed)")
+        return route
+
     def _route(self, ctx: RequestContext) -> _Route:
         request = ctx.request
         segments = _path_segments(request.url)
@@ -120,7 +156,7 @@ class _Server:
                 rpc = any(route.rpc and route.path == segments for route in self._routes)
                 only = "only POST is allowed" if rpc else f"allowed: {allow}"
                 raise WebrpcBadMethod(f"unsupported HTTP method {request.method} ({only})")
-        raise WebrpcBadRoute(f"no webrpc method defined for path {_urlsplit(request.url).path}")
+        raise WebrpcBadRoute(f"no webrpc method defined for path {_request_path(request.url)}")
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
         if isinstance(raised, WebrpcError):
@@ -228,7 +264,7 @@ class {{$service.Name}}Server(_Server):
 
 
 {{- define "pyAnnotations" -}}
-{{- /* Method annotations as a Python dict of their values. */ -}}
+{{- /* Method annotations as a read-only Python mapping of their values. */ -}}
 {{- $first := true -}}
-{ {{- range $name, $a := . -}}{{if not $first}}, {{end}}{{$first = false}}{{template "pyStr" $name}}: {{template "pyStr" $a.Value}}{{- end -}} }
+_MappingProxyType({ {{- range $name, $a := . -}}{{if not $first}}, {{end}}{{$first = false}}{{template "pyStr" $name}}: {{template "pyStr" $a.Value}}{{- end -}} })
 {{- end -}}

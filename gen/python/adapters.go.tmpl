@@ -31,17 +31,21 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
         for key in ("CONTENT_TYPE", "CONTENT_LENGTH"):
             if environ.get(key):
                 headers[key.replace("_", "-").lower()] = environ[key]
-        server = next((s for s in servers if s.matches(HTTPRequest(method, url))), servers[0])
-        # wsgi.input may not end where the body does (PEP 3333): read Content-Length
-        # bytes, or to the end only when the server says the input is terminated.
-        limit = server.max_body_size + 1
-        length = environ.get("CONTENT_LENGTH", "")
-        body = b""
-        if length.isascii() and length.isdecimal():
-            body = environ["wsgi.input"].read(min(int(length), limit))
-        elif environ.get("wsgi.input_terminated"):
-            body = environ["wsgi.input"].read(limit)
-        response = server.handle(HTTPRequest(method, url, headers, body))
+        head = HTTPRequest(method, url, headers)
+        server = next((s for s in servers if s.matches(head)), servers[0])
+        # A request that fails on its path or headers is answered unread. Else
+        # read Content-Length bytes, which preflight checked, as wsgi.input may
+        # not end where the body does (PEP 3333); without it, read to the end
+        # only when the server says the input is terminated.
+        response = server.preflight(head)
+        if response is None:
+            limit = server.max_body_size + 1
+            body = b""
+            if "content-length" in headers:
+                body = environ["wsgi.input"].read(min(int(headers["content-length"]), limit))
+            elif environ.get("wsgi.input_terminated"):
+                body = environ["wsgi.input"].read(limit)
+            response = server.handle(HTTPRequest(method, url, headers, body))
         start_response(_status_line(response.status), list(response.headers.items()))
         return [response.body]
 
