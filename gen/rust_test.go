@@ -348,55 +348,6 @@ service Files
 	}
 }
 
-// A service name may start in lower case, so it can be a Rust keyword. The
-// trait is then a raw identifier; the server, the client and the route keep
-// the schema name. (Type and error names start in upper case.)
-func TestRustServiceNamedLikeAKeyword(t *testing.T) {
-	const schema = `
-webrpc = v1
-
-name = rust-test
-version = v1.0.0
-basepath = /rpc
-
-service gen
-  - Ping()
-  - Pong()
-      + GET /pong
-  - Tick(from: uint32) => stream (n: uint32)
-`
-	out, err := Generate(parseCSharpTestSchema(t, schema), "rust", &Config{TemplateOptions: map[string]any{"server": "", "client": ""}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A schema without enums has no enum helper.
-	if strings.Contains(out.Code, "webrpc_deserialize_enum") {
-		t.Error("generated code has the enum helper, but the schema has no enum")
-	}
-	for _, want := range []string{
-		"pub trait r#gen: ::std::marker::Send + ::std::marker::Sync + 'static {\n",
-		"pub struct genServer<S> {\n",
-		"impl<S: self::r#gen> genServer<S> {\n",
-		"    S: self::r#gen,\n",
-		"<S as self::r#gen>::ping(&self.service, &ctx)",
-		// A REST route calls through the trait name too.
-		"<S as self::r#gen>::pong(&self.service, &ctx)",
-		// A streaming method's writer is named after the service, unescaped.
-		"pub struct genTickWriter {\n",
-		"fn tick(&self, ctx: &RequestContext, from: u32, stream: genTickWriter)",
-		"let webrpc_stream = genTickWriter { tx: webrpc_tx };",
-		"<S as self::r#gen>::tick(&webrpc_service, &webrpc_ctx, ",
-		// With a REST route in the service, paths are matched by segments.
-		"webrpc_rest_match::<0>(webrpc_segs, webrpc_method == \"POST\", &[\"rpc\", \"gen\", \"Ping\"])",
-		"pub struct genClient<T> {\n",
-		"webrpc_call(&self.transport, webrpc_base_url, \"/rpc/gen/Ping\", ",
-	} {
-		if !strings.Contains(out.Code, want) {
-			t.Errorf("generated code does not contain:\n%s", want)
-		}
-	}
-}
-
 // rustMetaSchema is a JSON schema: only JSON can put a json meta on a method
 // argument. Go names such an argument by its json meta in JSON bodies, and by
 // its schema name in a URL and as a multipart part.
@@ -684,11 +635,6 @@ service Items
 			name:   "stream output with the json name webrpcError",
 			schema: `{"webrpc": "v1", "name": "rust-test", "version": "v1.0.0", "basepath": "/rpc", "services": [{"name": "Items", "methods": [{"name": "Watch", "streamOutput": true, "inputs": [], "outputs": [{"name": "failure", "type": "string", "optional": false, "meta": [{"json": "webrpcError"}]}]}]}]}`,
 			err:    `rust generator error: the stream output failure of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
-		},
-		{
-			name:   "service named self",
-			schema: strings.Replace(base, "service Items", "service self", 1),
-			err:    `rust generator error: the service name "self" is a Rust keyword that cannot be a raw identifier`,
 		},
 		{
 			name:   "server route placeholder via go.tag.json",

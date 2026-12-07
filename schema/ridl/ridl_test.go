@@ -2,6 +2,7 @@ package ridl
 
 import (
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"testing"
@@ -201,14 +202,14 @@ name = example
 version = v1.0.0
 basepath = /rpc
 
-service v1/Example
+service V1/Example
   - Ping()
 `
 	s, err := parseString(buf)
 	require.NoError(t, err)
 	require.Len(t, s.Services, 1)
 	assert.Equal(t, "/rpc/", s.BasePath)
-	assert.Equal(t, "v1/Example", s.Services[0].Name)
+	assert.Equal(t, "V1/Example", s.Services[0].Name)
 }
 
 func TestRIDLImports(t *testing.T) {
@@ -1419,4 +1420,82 @@ func TestRIDLTypeAliasUsage(t *testing.T) {
 
 	setAge := s.Services[0].Methods[1]
 	assert.Equal(t, "Age", setAge.Inputs[0].Type.String())
+}
+
+func TestRIDLServiceAndTypeNameInitialLetter(t *testing.T) {
+	for _, svcName := range []string{"users", "_Internal"} {
+		t.Run("service/"+svcName, func(t *testing.T) {
+			input := fmt.Sprintf(`
+				webrpc = v1
+				name = test
+				version = v1.0.0
+				basepath = /v1
+
+				service %s
+					- Ping()
+			`, svcName)
+			_, err := parseString(input)
+			assert.EqualError(t, err, fmt.Sprintf("schema error: service name must start with upper case: '%s'", svcName))
+		})
+	}
+
+	for _, svcName := range []string{"Écho", "écho", "Дерево"} {
+		t.Run("service/non-ascii/"+svcName, func(t *testing.T) {
+			input := fmt.Sprintf(`
+				webrpc = v1
+				name = test
+				version = v1.0.0
+				basepath = /v1
+
+				service %s
+					- Ping()
+			`, svcName)
+			_, err := parseString(input)
+			assert.Error(t, err)
+		})
+	}
+
+	for _, typName := range []string{"user", "_Hidden"} {
+		t.Run("type/"+typName, func(t *testing.T) {
+			input := fmt.Sprintf(`
+				webrpc = v1
+				name = test
+				version = v1.0.0
+
+				struct %s
+					- id: uint64
+			`, typName)
+			_, err := parseString(input)
+			assert.EqualError(t, err, fmt.Sprintf("schema error: type name must start with upper case for '%s'", typName))
+		})
+	}
+
+	for _, typName := range []string{"Éclair", "élan", "Дерево"} {
+		t.Run("type/non-ascii/"+typName, func(t *testing.T) {
+			input := fmt.Sprintf(`
+				webrpc = v1
+				name = test
+				version = v1.0.0
+
+				struct %s
+					- id: uint64
+			`, typName)
+			_, err := parseString(input)
+			assert.Error(t, err)
+		})
+	}
+
+	t.Run("valid service with lowercase method", func(t *testing.T) {
+		input := `
+			webrpc = v1
+			name = test
+			version = v1.0.0
+			basepath = /v1
+
+			service Users
+				- ping()
+		`
+		_, err := parseString(input)
+		require.NoError(t, err)
+	})
 }

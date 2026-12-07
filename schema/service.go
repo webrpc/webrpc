@@ -58,6 +58,9 @@ func (s *Service) Parse(schema *WebRPCSchema) error {
 	if string(s.Name) == "" {
 		return fmt.Errorf("schema error: service name cannot be empty")
 	}
+	if !startsWithUpper(serviceName) {
+		return fmt.Errorf("schema error: service name must start with upper case: '%s'", serviceName)
+	}
 
 	// Ensure we don't have dupe service names (w/ normalization)
 	name := strings.ToLower(s.Name)
