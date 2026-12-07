@@ -536,10 +536,10 @@ async fn succinct_null_response_decodes_to_default() {
         CaptureTransport::ok(StatusCode::OK, "null"),
     );
     let resp = client
-        .echo_succinct(&wire_api::EchoRequest::default())
+        .echo_succinct(&wire_api::EchoInput::default())
         .await
         .expect("succinct null response should decode to default");
-    assert_eq!(resp, wire_api::EchoResponse::default());
+    assert_eq!(resp, wire_api::EchoOutput::default());
 }
 
 #[tokio::test]

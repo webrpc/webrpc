@@ -11,7 +11,7 @@ from example_full import (
     AsyncExampleService,
     AsyncExampleServiceClient,
     AsyncTransport,
-    CreateItemRequest,
+    NewItem,
     ExampleServiceServer,
     HTTPRequest,
     HTTPResponse,
@@ -45,7 +45,7 @@ class AsyncService:
             created_at=datetime(2020, 1, 1, tzinfo=UTC),
         )
 
-    async def create_item(self, ctx: RequestContext, item: CreateItemRequest | None) -> None:
+    async def create_item(self, ctx: RequestContext, item: NewItem | None) -> None:
         ctx.state["created"] = item
 
     async def put_one(self, ctx: RequestContext, item_id: str) -> None:
@@ -81,6 +81,6 @@ async def call() -> None:
     client = AsyncExampleServiceClient("http://test", transport, headers={"Authorization": "Bearer x"})
     assert_type(await client.get_items(), list[ItemSummary])
     assert_type(await client.get_item("1"), Item | None)
-    assert_type(await client.create_item(CreateItemRequest(name="n", tier=ItemTier.REGULAR)), None)
+    assert_type(await client.create_item(NewItem(name="n", tier=ItemTier.REGULAR)), None)
     assert_type(await client.count_by_tier(), dict[ItemTier, int])
     AsyncExampleServiceClient("https://example.com/api")

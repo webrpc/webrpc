@@ -19,8 +19,8 @@ use std::time::Duration;
 use api::{
     Base64Bytes, KeepAlive, RequestContext, ResponseBody, ServerOptions, Stream,
     StreamCountdownFailWriter, StreamCountdownWriter, StreamFailImmediatelyWriter, StreamKind,
-    StreamNode, StreamNullListWriter, StreamPulseWriter, StreamServer, StreamShapesRequest,
-    StreamShapesResponse, StreamState, StreamStreamShapesSuccinctWriter, StreamStreamShapesWriter,
+    StreamNode, StreamNullListWriter, StreamPulseWriter, StreamServer, StreamShapeItem,
+    StreamShapeQuery, StreamState, StreamStreamShapesSuccinctWriter, StreamStreamShapesWriter,
     StreamWatchWriter, WatchRequest, WatchResponse, WebrpcError,
 };
 use bytes::Bytes;
@@ -67,9 +67,9 @@ fn node(id: u32) -> StreamNode {
     }
 }
 
-fn shape_item(i: u32) -> StreamShapesResponse {
+fn shape_item(i: u32) -> StreamShapeItem {
     if i.is_multiple_of(2) {
-        StreamShapesResponse {
+        StreamShapeItem {
             kind: StreamKind::Warn,
             state: Some(StreamState::Open),
             data: Base64Bytes(vec![0x00, 0x01, 0xfe, 0xff]),
@@ -84,11 +84,11 @@ fn shape_item(i: u32) -> StreamShapesResponse {
             note: Some("present".into()),
         }
     } else {
-        StreamShapesResponse {
+        StreamShapeItem {
             kind: StreamKind::Error,
             data: Base64Bytes(vec![]),
             node: node(i + 1),
-            ..StreamShapesResponse::default()
+            ..StreamShapeItem::default()
         }
     }
 }
@@ -235,7 +235,7 @@ impl Stream for Service {
     async fn stream_shapes_succinct(
         &self,
         _ctx: &RequestContext,
-        req: StreamShapesRequest,
+        req: StreamShapeQuery,
         mut stream: StreamStreamShapesSuccinctWriter,
     ) -> Result<(), WebrpcError> {
         for i in 0..req.count {

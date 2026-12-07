@@ -111,9 +111,9 @@ impl wire::Wire for WireApi {
     async fn echo_succinct(
         &self,
         _ctx: &wire::RequestContext,
-        req: wire::EchoRequest,
-    ) -> Result<wire::EchoResponse, wire::WebrpcError> {
-        Ok(wire::EchoResponse { wire: req.wire })
+        req: wire::EchoInput,
+    ) -> Result<wire::EchoOutput, wire::WebrpcError> {
+        Ok(wire::EchoOutput { wire: req.wire })
     }
 
     async fn fail(&self, _ctx: &wire::RequestContext, code: i64) -> Result<(), wire::WebrpcError> {
@@ -239,7 +239,7 @@ async fn wire_client_against_wire_server_loopback() {
 
     // EchoSuccinct
     let succinct = client
-        .echo_succinct(&wire::EchoRequest {
+        .echo_succinct(&wire::EchoInput {
             wire: populated.clone(),
         })
         .await

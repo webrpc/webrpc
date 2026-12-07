@@ -28,7 +28,7 @@ service Stream
   - StreamShapes(count: uint32) => stream (kind: StreamKind, state?: StreamState, data: []byte, optData?: []byte, node: StreamNode, optNode?: StreamNode, note?: string)
 
   # Succinct stream shapes: optional, recursive, bytes, enum, required list.
-  - StreamShapesSuccinct(StreamShapesRequest) => stream (StreamShapesResponse)
+  - StreamShapesSuccinct(StreamShapeQuery) => stream (StreamShapeItem)
 
 enum StreamKind: uint32
   - Info
@@ -52,10 +52,10 @@ struct StreamNode
   - parent: StreamNode
   - next?: StreamNode
 
-struct StreamShapesRequest
+struct StreamShapeQuery
   - count: uint32
 
-struct StreamShapesResponse
+struct StreamShapeItem
   - kind: StreamKind
   - state?: StreamState
   - data: []byte

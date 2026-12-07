@@ -478,7 +478,7 @@ async fn empty_enum_strings_in_stream_items_are_the_first_member() {
     )]);
     let client = api::StreamClient::new("http://stream.test", transport);
     let mut reader = client
-        .stream_shapes_succinct(&api::StreamShapesRequest { count: 1 })
+        .stream_shapes_succinct(&api::StreamShapeQuery { count: 1 })
         .await
         .expect("open");
     let item = reader.next().await.unwrap().unwrap();

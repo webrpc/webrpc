@@ -4,6 +4,10 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## v0.58.0
 
+### TypeScript method interfaces and schema types must have distinct names
+
+`typescript generator error: the generated request interface for Items.Get collides with schema struct GetRequest` now stops generation. Rename the schema type and its references if its name matches a generated `<Method>Request` or `<Method>Response` (`Args` or `Return` with `-compat`). Previously, TypeScript silently merged identically named interfaces. Succinct methods use their declared types directly.
+
 ### TypeScript server: streaming methods take a `WebrpcStreamWriter`
 
 **Error**
@@ -26,6 +30,22 @@ async watch(ctx, req, stream) { await stream.write({ key: req.key, seq: 1 }) }
 ```
 
 In addition, a schema with a stream output (or a succinct stream output struct field) whose wire name is `webrpcError` no longer generates for TypeScript: `webrpcError` is reserved for stream error frames, and the client previously read every message carrying it as an error. Rename the output or its `+ json` meta.
+
+### JavaScript: stream methods fail generation
+
+**Error**
+
+```
+javascript generator error: stream methods are not supported (Example.Watch); use the typescript target
+```
+
+```
+javascript generator error: stream input methods are not supported (Example.Send)
+```
+
+**Fix**
+
+Previously, the JavaScript target generated stream methods as unary calls in both the client and the server, so no stream client or server could use them. Now `-client` and `-server` fail on them; generating the types alone still works. Generate a client or server for output streams (`=> stream (...)`) with the `typescript` target. For any stream method, you can use `-service` to generate only services without streams.
 
 ### Python, Rust, Kotlin, Swift and C#: acronyms in generated names
 

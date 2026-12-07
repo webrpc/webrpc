@@ -19,8 +19,8 @@ from stream_full import (
     StreamNode,
     StreamReader,
     StreamServer,
-    StreamShapesRequest,
-    StreamShapesResponse,
+    StreamShapeQuery,
+    StreamShapeItem,
     StreamState,
     WatchRequest,
     WatchResponse,
@@ -57,7 +57,7 @@ class SyncService:
     def stream_shapes(self, ctx: RequestContext, count: int) -> Iterator[Shape]:
         yield StreamKind.Info, None, b"", None, StreamNode(id=1, parent=None), None, None
 
-    def stream_shapes_succinct(self, ctx: RequestContext, stream_shapes_request: StreamShapesRequest) -> Iterator[StreamShapesResponse | None]:
+    def stream_shapes_succinct(self, ctx: RequestContext, stream_shape_query: StreamShapeQuery) -> Iterator[StreamShapeItem | None]:
         yield None
 
 
@@ -84,7 +84,7 @@ class AsyncService:
     async def stream_shapes(self, ctx: RequestContext, count: int) -> AsyncIterator[Shape]:
         yield StreamKind.Info, None, b"", None, None, None, None
 
-    async def stream_shapes_succinct(self, ctx: RequestContext, stream_shapes_request: StreamShapesRequest) -> AsyncIterator[StreamShapesResponse | None]:
+    async def stream_shapes_succinct(self, ctx: RequestContext, stream_shape_query: StreamShapeQuery) -> AsyncIterator[StreamShapeItem | None]:
         yield None
 
 

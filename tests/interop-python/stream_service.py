@@ -30,7 +30,7 @@ def shape_item(i):
 def shape_succinct_item(i):
     kind, state, data, opt_data, node, opt_node, note = shape_item(i)
     tags = ["t1", "t2"] if i % 2 == 0 else []
-    return api.StreamShapesResponse(
+    return api.StreamShapeItem(
         kind=kind, state=state, data=data, opt_data=opt_data, node=node, opt_node=opt_node, tags=tags, note=note
     )
 

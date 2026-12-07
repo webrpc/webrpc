@@ -229,7 +229,7 @@ async fn run_client(url: &str) -> Result<(), String> {
     // 9. StreamShapesSuccinct (succinct)
     {
         let mut stream = client
-            .stream_shapes_succinct(&api::StreamShapesRequest { count: 2 })
+            .stream_shapes_succinct(&api::StreamShapeQuery { count: 2 })
             .await
             .map_err(|e| format!("StreamShapesSuccinct open: {e}"))?;
 

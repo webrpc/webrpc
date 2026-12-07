@@ -49,6 +49,14 @@ Example:
 webrpc-gen -schema=example.ridl -target=javascript -server -client -exports=false -out=./example.gen.js
 ```
 
+## Streams
+
+The JavaScript target does not support stream methods: generating the client
+or the server (`-client` or `-server`) from a schema with a stream method
+fails with a clear error. Generating the types alone still works. Use the
+`typescript` target for output streams (`=> stream (...)`); no target
+supports stream inputs (`- stream Method(...)`) yet.
+
 ## File uploads and downloads
 
 The generated client supports the webrpc `file` core type, mirroring the
