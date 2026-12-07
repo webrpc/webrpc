@@ -22,7 +22,7 @@ export interface StreamServer<Context = unknown> {
   countdown(ctx: Context, req: CountdownRequest, stream: WebrpcStreamWriter<CountdownResponse>): Promise<void>
   watch(ctx: Context, req: WatchRequest, stream: WebrpcStreamWriter<WatchResponse>): Promise<void>
   countdownFail(ctx: Context, req: CountdownFailRequest, stream: WebrpcStreamWriter<CountdownFailResponse>): Promise<void>
-  pulse(ctx: Context, req: PulseRequest, stream: WebrpcStreamWriter<PulseResponse>): Promise<void>
+  pulse(ctx: Context, req: PulseRequest, stream: WebrpcStreamWriter<Record<string, never>>): Promise<void>
   failImmediately(ctx: Context, req: FailImmediatelyRequest, stream: WebrpcStreamWriter<FailImmediatelyResponse>): Promise<void>
   nullList(ctx: Context, req: NullListRequest, stream: WebrpcStreamWriter<NullListResponse>): Promise<void>
   streamShapes(ctx: Context, req: StreamShapesRequest, stream: WebrpcStreamWriter<StreamShapesResponse>): Promise<void>
@@ -319,6 +319,8 @@ export interface WebrpcStreamWriter<T> {
 export interface WebrpcServerOptions {
   // Stream ping period in milliseconds. Defaults to
   // DefaultStreamKeepAliveInterval when 0 or unset. Negative disables keep-alive.
+  // Generated TypeScript clients assume pings at least every ~10 s (11 s idle
+  // timeout); only raise or disable this when clients do not enforce that limit.
   streamKeepAliveInterval?: number
 }
 
@@ -360,6 +362,7 @@ const webrpcStreamResponse = <T>(request: Request, options: WebrpcServerOptions 
   const close = (reason?: unknown) => { closed = true; clearInterval(timer); abort.abort(reason); wake() }
   // Hosts that abort the request when the client goes away.
   const onAbort = () => {
+    if (gone) return
     lost(request.signal.reason)
     controller.error(request.signal.reason)
   }
@@ -393,11 +396,14 @@ const webrpcStreamResponse = <T>(request: Request, options: WebrpcServerOptions 
     }
     if (gone) return
     close()
+    // A stream.signal abort listener may have cancelled the body or aborted request.signal.
+    if (gone) return
     if (errorLine !== undefined) {
       await wanting(() => gone)
       if (gone) return
       enqueue(errorLine)
     }
+    if (gone) return
     end()
     controller.close()
   }

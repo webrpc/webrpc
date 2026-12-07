@@ -100,9 +100,16 @@ export class Chat implements ChatClient {
       const forward = () => abortController.abort(options.signal?.reason)
       if (options.signal?.aborted) forward()
       options.signal?.addEventListener("abort", forward, { once: true })
-      return this.fetch(this.url('SubscribeMessages'),
-        createHttpRequest(JsonEncode(req), options.headers, abortSignal)
-      ).then(async (res) => {
+      let reqPromise: Promise<Response>
+      try {
+        reqPromise = this.fetch(this.url('SubscribeMessages'),
+          createHttpRequest(JsonEncode(req), options.headers, abortSignal)
+        )
+      } catch (error) {
+        options.signal?.removeEventListener("abort", forward)
+        throw error
+      }
+      return reqPromise.then(async (res) => {
         await sseResponse(res, options, _fetch)
       }, (error) => {
         options.onError(error, _fetch)
