@@ -9,6 +9,7 @@ Run: flask --app flask_app run
 Call: GreeterClient("http://127.0.0.1:5000/api") or GreeterClient("http://127.0.0.1:5000")
 """
 
+from dataclasses import replace
 from urllib.parse import quote
 
 from flask import Flask, Response, request
@@ -30,7 +31,12 @@ def health() -> dict[str, str]:
 def webrpc(method: str) -> Response:
     # request.path is decoded: the server takes the path encoded again.
     url = quote(request.path) + ("?" + request.query_string.decode("latin-1") if request.query_string else "")
-    response = server.handle(HTTPRequest(request.method, url, dict(request.headers), request.get_data()))
+    head = HTTPRequest(request.method, url, dict(request.headers))
+    # A bad path or a declared length over the limit is answered unread. Else
+    # read at most max_body_size + 1 bytes: handle answers 400 to more.
+    response = server.preflight(head)
+    if response is None:
+        response = server.handle(replace(head, body=request.stream.read(server.max_body_size + 1)))
     return Response(response.body, response.status, response.headers)
 
 

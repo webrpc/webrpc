@@ -110,6 +110,11 @@ transports over [httpx](https://www.python-httpx.org/) (or its fork
 and [requests](https://requests.readthedocs.io/), a few lines each:
 
 ```python
+import httpx
+import requests
+
+from transports import httpx_transport, requests_transport
+
 client = ExampleClient("https://api.example.com", httpx_transport(httpx.Client(timeout=10)))
 client = ExampleClient("https://api.example.com", requests_transport(requests.Session()))
 ```
@@ -140,6 +145,10 @@ For many concurrent calls, wrap an async HTTP library:
 transports over aiohttp and httpx (`httpx_async_transport`):
 
 ```python
+import aiohttp
+
+from transports import aiohttp_transport
+
 async with aiohttp.ClientSession() as session:
     client = AsyncExampleClient("https://api.example.com", aiohttp_transport(session))
 ```

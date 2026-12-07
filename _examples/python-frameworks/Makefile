@@ -10,7 +10,7 @@ build:
 	make -C ../../ build
 
 format:
-	go run github.com/webrpc/ridlfmt -w example.ridl
+	go run github.com/webrpc/ridlfmt@v0.4.0 -w example.ridl
 
 generate: build
 	webrpc-gen -schema=example.ridl -target=python -client -server -out=./example_gen.py

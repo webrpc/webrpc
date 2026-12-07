@@ -25,10 +25,17 @@ make test PYTHON=.venv/bin/python # ruff and the smoke tests
 Mount or view:
 
 - A **mount** serves the service below a path, outside the framework's
-  router: its middleware and auth don't apply, `on_request` does.
-- A **view** runs inside the router, so they do. It builds an
+  router. Middleware that wraps the whole app still applies (FastAPI's
+  `app.add_middleware`), but nothing tied to routes does: FastAPI
+  dependencies, Flask's request hooks and sessions, and Django's middleware,
+  which runs inside the app the mount sits in front of. `on_request`
+  applies either way.
+- A **view** runs inside the router, so those apply. It builds an
   `HTTPRequest` from the framework's request, with the path encoded again,
-  and returns the `HTTPResponse` as the framework's response. Django needs
-  the view exempt from CSRF: webrpc clients send no token.
+  calls `preflight`, reads at most `max_body_size + 1` bytes, and returns
+  the `HTTPResponse` as the framework's response.
+- Django's view is `csrf_exempt`, as webrpc clients send no CSRF token.
+  That is right only for a bearer token or an API key header; calls
+  authenticated by the session cookie need CSRF protection.
 
 See the [generator's README](../../gen/python/README.md#frameworks).
