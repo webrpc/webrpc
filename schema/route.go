@@ -332,8 +332,12 @@ func (s *WebRPCSchema) validateMethodRoute(svc *Service, m *Method, route *Metho
 		if f.optional {
 			return fmt.Errorf("schema error: path param '{%s}' of method '%s' must bind to a required field, but '%s' is optional", p, methodID, f.name)
 		}
-		if _, ok := resolveRouteScalar(f.typ); !ok {
+		resolved, ok := resolveRouteScalar(f.typ)
+		if !ok {
 			return fmt.Errorf("schema error: path param '{%s}' of method '%s' must bind to a scalar field, but '%s' is of type '%s'", p, methodID, f.name, f.typ)
+		}
+		if f.typ.Type == T_Alias && resolved.Type == T_BigInt {
+			return fmt.Errorf("schema error: path param '{%s}' of method '%s' binds to '%s', an alias of bigint; use bigint directly", p, methodID, f.typ)
 		}
 	}
 
@@ -344,11 +348,17 @@ func (s *WebRPCSchema) validateMethodRoute(svc *Service, m *Method, route *Metho
 			if seenParams[f.name] {
 				continue
 			}
-			if _, ok := resolveRouteScalar(f.typ); ok {
+			if resolved, ok := resolveRouteScalar(f.typ); ok {
+				if f.typ.Type == T_Alias && resolved.Type == T_BigInt {
+					return fmt.Errorf("schema error: query param '%s' of method '%s' binds to '%s', an alias of bigint; use bigint directly", f.name, methodID, f.typ)
+				}
 				continue
 			}
 			if f.typ != nil && f.typ.Type == T_List && f.typ.List != nil {
-				if _, ok := resolveRouteScalar(f.typ.List.Elem); ok {
+				if resolved, ok := resolveRouteScalar(f.typ.List.Elem); ok {
+					if f.typ.List.Elem.Type == T_Alias && resolved.Type == T_BigInt {
+						return fmt.Errorf("schema error: query param '%s' of method '%s' binds to '%s', an alias of bigint; use bigint directly", f.name, methodID, f.typ)
+					}
 					continue
 				}
 			}

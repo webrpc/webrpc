@@ -52,6 +52,14 @@ func TestRESTOverridesRoundTrip(t *testing.T) {
 		t.Errorf("Scale(1.5) = %v, %v; want 3", got, err)
 	}
 
+	// bigint param with go.field.type = string sends bare decimal text and round-trips.
+	bigVal := "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+	if got, err := api.BigIntOverride(ctx, client.BigIntOverrideRequest{Id: bigVal, N: "-42"}); err != nil {
+		t.Fatalf("BigIntOverride: %v", err)
+	} else if want := "id=" + bigVal + " n=-42"; got.Echo != want {
+		t.Errorf("BigIntOverride: echo %q, want %q", got.Echo, want)
+	}
+
 	// Alias route with a trailing literal after the param: dispatch and binding.
 	resp, err := http.Get(srv.URL + "/scale/2.5/half")
 	if err != nil {
@@ -93,6 +101,10 @@ func TestRESTOverridesRawRequests(t *testing.T) {
 		{"raw dot segments are 404, not a redirect", "/by/../x?n=1", http.StatusNotFound, ""},
 		{"float32 overflow is 400", "/scale/1e40", http.StatusBadRequest, "is not a valid float32"},
 		{"NaN is 400", "/scale/NaN", http.StatusBadRequest, "is not a valid float32"},
+		{"bigint string override accepts decimal", "/big/-123456789012345678901234567890?n=42", http.StatusOK, "id=-123456789012345678901234567890 n=42"},
+		{"bigint string override rejects plus", "/big/+5", http.StatusBadRequest, "is not a valid bigint"},
+		{"bigint string override rejects hex", "/big/0x1f", http.StatusBadRequest, "is not a valid bigint"},
+		{"bigint string override rejects non-digits in query", "/big/1?n=abc", http.StatusBadRequest, "is not a valid bigint"},
 		{"root route serves /", "/", http.StatusOK, ""},
 		{"root route is exact", "/anything/else", http.StatusNotFound, ""},
 	}

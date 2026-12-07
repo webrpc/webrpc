@@ -502,6 +502,19 @@ func restJSONString[T any](s string) (T, error) {
 	return restJSON[T](s)
 }
 {{- end}}
+{{- if $rest.Parsers.jsonBigInt}}
+
+// restJSONBigInt validates the decimal form of a bigint override before
+// delegating to restJSONString (bigint encodes as a decimal string in JSON).
+func restJSONBigInt[T any](s string) (T, error) {
+	digits := strings.TrimPrefix(s, "-")
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		var zero T
+		return zero, errors.New("not a decimal integer")
+	}
+	return restJSONString[T](s)
+}
+{{- end}}
 {{- end}}
 
 {{- if and $opts.fixEmptyArrays $opts.server}}

@@ -169,7 +169,7 @@ func New{{firstLetterToUpper $service.Name}}Server(svc {{$typePrefix}}{{.Name}}S
 			{{- end}}
 			{{- $isPath := ne (replaceAll $routePath (printf "{%s}" $param.Name) "") $routePath}}
 			{{- $parser := "restText"}}
-			{{- if $matchCustom}}{{$parser = "restJSON"}}{{if eq $param.TypeExpr "string"}}{{$parser = "restJSONString"}}{{end}}{{else if eq $param.TypeExpr "string"}}{{$parser = "restString"}}{{else if eq $param.TypeExpr "bool"}}{{$parser = "restBool"}}{{else if eq $param.TypeExpr "bigint"}}{{$parser = "restBigInt"}}{{else if hasPrefix $param.TypeExpr "uint"}}{{$parser = "restUint"}}{{else if hasPrefix $param.TypeExpr "int"}}{{$parser = "restInt"}}{{else if hasPrefix $param.TypeExpr "float"}}{{$parser = "restFloat"}}{{end}}
+			{{- if $matchCustom}}{{$parser = "restJSON"}}{{if eq $param.TypeExpr "string"}}{{$parser = "restJSONString"}}{{else if eq $param.TypeExpr "bigint"}}{{$parser = "restJSONBigInt"}}{{end}}{{else if eq $param.TypeExpr "string"}}{{$parser = "restString"}}{{else if eq $param.TypeExpr "bool"}}{{$parser = "restBool"}}{{else if eq $param.TypeExpr "bigint"}}{{$parser = "restBigInt"}}{{else if hasPrefix $param.TypeExpr "uint"}}{{$parser = "restUint"}}{{else if hasPrefix $param.TypeExpr "int"}}{{$parser = "restInt"}}{{else if hasPrefix $param.TypeExpr "float"}}{{$parser = "restFloat"}}{{end}}
 			{{- if $isPath}}
 			if err := restPath(p, "{{$param.Name}}", "{{$param.TypeExpr}}", &req.{{$expr}}, {{$parser}}); err != nil {
 				return err

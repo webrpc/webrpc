@@ -17,3 +17,7 @@ func (Impl) Search(ctx context.Context, req SearchRequest) (*SearchResponse, err
 func (Impl) Scale(ctx context.Context, factor float32) (float32, error) {
 	return factor * 2, nil
 }
+
+func (Impl) BigIntOverride(ctx context.Context, req BigIntOverrideRequest) (*BigIntOverrideResponse, error) {
+	return &BigIntOverrideResponse{Echo: fmt.Sprintf("id=%s n=%s", req.Id, req.N)}, nil
+}

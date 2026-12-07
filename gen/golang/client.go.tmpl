@@ -377,7 +377,7 @@ var ub restURL
 {{- end }}
 {{- end }}
 {{- $kind := "Text" }}
-{{- if $matchCustom }}{{ $kind = "Custom" }}{{ if eq $param.TypeExpr "string" }}{{ $kind = "CustomString" }}{{ end }}
+{{- if $matchCustom }}{{ $kind = "Custom" }}{{ if or (eq $param.TypeExpr "string") (eq $param.TypeExpr "bigint") }}{{ $kind = "CustomString" }}{{ end }}
 {{- else if eq $param.TypeExpr "string" }}{{ $kind = "String" }}
 {{- else if eq $param.TypeExpr "bool" }}{{ $kind = "Bool" }}
 {{- else if eq $param.TypeExpr "bigint" }}{{ $kind = "BigInt" }}

@@ -602,7 +602,7 @@ func RestFeaturesOf(services []*Service) *RestFeatures {
 					switch kind := restParamParser(p, custom); kind {
 					case "json":
 						f.ClientKinds["custom"] = true
-					case "jsonString":
+					case "jsonString", "jsonBigInt":
 						f.ClientKinds["customString"] = true
 					default:
 						f.ClientKinds[kind] = true
@@ -611,7 +611,10 @@ func RestFeaturesOf(services []*Service) *RestFeatures {
 			}
 		}
 	}
-	// restJSONString wraps restJSON, so the base parser must be emitted too.
+	// restJSONBigInt wraps restJSONString, which wraps restJSON.
+	if f.Parsers["jsonBigInt"] {
+		f.Parsers["jsonString"] = true
+	}
 	if f.Parsers["jsonString"] {
 		f.Parsers["json"] = true
 	}
@@ -651,6 +654,9 @@ func restParamParser(p *RouteParam, custom string) string {
 	case custom != "":
 		if p.TypeExpr == "string" {
 			return "jsonString"
+		}
+		if p.TypeExpr == "bigint" {
+			return "jsonBigInt"
 		}
 		return "json"
 	case p.TypeExpr == "string":

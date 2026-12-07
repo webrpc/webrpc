@@ -173,18 +173,17 @@ func TestRouteNormalFormBinding(t *testing.T) {
 }
 
 func TestRouteBigIntParams(t *testing.T) {
-	// bigint and its aliases bind to path and query params, as scalars and lists.
-	s, err := parseRouteTestSchema(t, "/api", `{"kind": "alias", "name": "Wei", "type": "bigint"}`, `
+	// Direct bigint binds to path and query params, as scalars and lists.
+	s, err := parseRouteTestSchema(t, "/api", ``, `
 		{
 			"name": "Balances",
 			"methods": [
 				{
 					"name": "Get",
-					"routes": [{"verb": "GET", "path": "/balances/{id}/{wei}"}],
+					"routes": [{"verb": "GET", "path": "/balances/{id}"}],
 					"inputs": [
 						{"name": "id", "type": "bigint"},
-						{"name": "wei", "type": "Wei"},
-						{"name": "min", "type": "Wei", "optional": true},
+						{"name": "min", "type": "bigint", "optional": true},
 						{"name": "ids", "type": "[]bigint"}
 					],
 					"outputs": []
@@ -197,7 +196,6 @@ func TestRouteBigIntParams(t *testing.T) {
 	route := s.Services[0].Methods[0].Routes[0]
 	assert.Equal(t, []*RouteParam{
 		{Name: "id", TypeExpr: "bigint"},
-		{Name: "wei", TypeExpr: "bigint"},
 		{Name: "min", TypeExpr: "bigint", Optional: true},
 		{Name: "ids", TypeExpr: "bigint", Repeated: true},
 	}, RouteParams(route))
@@ -205,6 +203,56 @@ func TestRouteBigIntParams(t *testing.T) {
 	features := RestFeaturesOf(s.Services)
 	assert.Equal(t, map[string]bool{"bigint": true}, features.Parsers)
 	assert.Equal(t, map[string]bool{"bigint": true}, features.ClientKinds)
+
+	// Aliases of bigint (including transitive aliases) are rejected as route params.
+	for _, tc := range []struct {
+		name   string
+		path   string
+		inputs string
+		want   string
+	}{
+		{
+			name:   "path param",
+			path:   "/balances/{id}",
+			inputs: `[{"name": "id", "type": "Wei"}]`,
+			want:   "path param '{id}' of method 'Balances.Get' binds to 'Wei', an alias of bigint; use bigint directly",
+		},
+		{
+			name:   "transitive alias path param",
+			path:   "/balances/{id}",
+			inputs: `[{"name": "id", "type": "Gas"}]`,
+			want:   "path param '{id}' of method 'Balances.Get' binds to 'Gas', an alias of bigint; use bigint directly",
+		},
+		{
+			name:   "query param",
+			path:   "/balances",
+			inputs: `[{"name": "min", "type": "Wei", "optional": true}]`,
+			want:   "query param 'min' of method 'Balances.Get' binds to 'Wei', an alias of bigint; use bigint directly",
+		},
+		{
+			name:   "list query param",
+			path:   "/balances",
+			inputs: `[{"name": "ids", "type": "[]Wei"}]`,
+			want:   "query param 'ids' of method 'Balances.Get' binds to '[]Wei', an alias of bigint; use bigint directly",
+		},
+	} {
+		t.Run("reject alias/"+tc.name, func(t *testing.T) {
+			_, err := parseRouteTestSchema(t, "/api", `
+				{"kind": "alias", "name": "Wei", "type": "bigint"},
+				{"kind": "alias", "name": "Gas", "type": "Wei"}
+			`, fmt.Sprintf(`{
+				"name": "Balances",
+				"methods": [{
+					"name": "Get",
+					"routes": [{"verb": "GET", "path": %q}],
+					"inputs": %s,
+					"outputs": []
+				}]
+			}`, tc.path, tc.inputs))
+			require.Error(t, err)
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
 }
 
 func TestRouteInvalidSchemas(t *testing.T) {
