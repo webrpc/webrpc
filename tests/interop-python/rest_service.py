@@ -101,3 +101,6 @@ class TestApiRestImpl:
 
     def find_items(self, ctx, q):
         return self.query_items(ctx, q)
+
+    def echo_big_int(self, ctx, id, n):
+        return id, n

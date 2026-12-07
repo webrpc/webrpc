@@ -167,6 +167,7 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - A bad path param returns 400, e.g. `invalid path param 'id'`.
 - A missing required query param returns 400, e.g. `missing query param 'limit'`.
 - Integer params are range-checked per type. `int8` value `300` returns 400.
+- `bigint` params are an optional `-` and decimal digits, of any size. `0x1f`, `1e3`, `+5`, `1_000` and whitespace return 400.
 - `WebrpcMethods()` keys routed methods by their ServeMux pattern, e.g. `GET /v1/users/{id}`.
   Mount them on `http.ServeMux` (Go 1.23+) or chi v5.2.3+. Older chi treats the key as a literal path.
   The generated server itself no longer routes through `http.ServeMux`: services with routes get a

@@ -100,6 +100,7 @@ var routeParamCoreTypes = []CoreType{
 	T_Uint, T_Uint8, T_Uint16, T_Uint32, T_Uint64,
 	T_Int, T_Int8, T_Int16, T_Int32, T_Int64,
 	T_Float32, T_Float64,
+	T_BigInt,
 	T_String, T_Timestamp,
 	T_Enum,
 }

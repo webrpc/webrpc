@@ -380,6 +380,7 @@ var ub restURL
 {{- if $matchCustom }}{{ $kind = "Custom" }}{{ if eq $param.TypeExpr "string" }}{{ $kind = "CustomString" }}{{ end }}
 {{- else if eq $param.TypeExpr "string" }}{{ $kind = "String" }}
 {{- else if eq $param.TypeExpr "bool" }}{{ $kind = "Bool" }}
+{{- else if eq $param.TypeExpr "bigint" }}{{ $kind = "BigInt" }}
 {{- else if hasPrefix $param.TypeExpr "uint" }}{{ $kind = "Uint" }}
 {{- else if hasPrefix $param.TypeExpr "int" }}{{ $kind = "Int" }}
 {{- else if hasPrefix $param.TypeExpr "float" }}{{ $kind = "Float" }}

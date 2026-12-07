@@ -410,7 +410,8 @@ another verb serves a `405 WebrpcBadMethod` with an `Allow` header.
 Path segments are percent-decoded once, so `%2F` stays inside its param.
 Path and query params are parsed with Go's rules for their type (`strconv`
 for numbers and bools, underscores between digits of a float included;
-`time.Time.UnmarshalText` for timestamps; enums as their JSON string), and a
+`time.Time.UnmarshalText` for timestamps; enums as their JSON string; a
+`bigint` as an optional `-` and decimal digits, of any size), and a
 query param is read from the first of its repeated keys; a list takes them
 all. On POST, PUT, PATCH and QUERY the other arguments are the JSON body,
 where a path param wins over the same field in the body. A body route with

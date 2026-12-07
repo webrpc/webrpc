@@ -172,6 +172,41 @@ func TestRouteNormalFormBinding(t *testing.T) {
 	}, RouteParams(s.Services[0].Methods[0].Routes[0]))
 }
 
+func TestRouteBigIntParams(t *testing.T) {
+	// bigint and its aliases bind to path and query params, as scalars and lists.
+	s, err := parseRouteTestSchema(t, "/api", `{"kind": "alias", "name": "Wei", "type": "bigint"}`, `
+		{
+			"name": "Balances",
+			"methods": [
+				{
+					"name": "Get",
+					"routes": [{"verb": "GET", "path": "/balances/{id}/{wei}"}],
+					"inputs": [
+						{"name": "id", "type": "bigint"},
+						{"name": "wei", "type": "Wei"},
+						{"name": "min", "type": "Wei", "optional": true},
+						{"name": "ids", "type": "[]bigint"}
+					],
+					"outputs": []
+				}
+			]
+		}
+	`)
+	require.NoError(t, err)
+
+	route := s.Services[0].Methods[0].Routes[0]
+	assert.Equal(t, []*RouteParam{
+		{Name: "id", TypeExpr: "bigint"},
+		{Name: "wei", TypeExpr: "bigint"},
+		{Name: "min", TypeExpr: "bigint", Optional: true},
+		{Name: "ids", TypeExpr: "bigint", Repeated: true},
+	}, RouteParams(route))
+
+	features := RestFeaturesOf(s.Services)
+	assert.Equal(t, map[string]bool{"bigint": true}, features.Parsers)
+	assert.Equal(t, map[string]bool{"bigint": true}, features.ClientKinds)
+}
+
 func TestRouteInvalidSchemas(t *testing.T) {
 	tt := []struct {
 		name     string

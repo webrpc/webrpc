@@ -437,6 +437,20 @@ func restUint[T ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](s string) (T, erro
 	return T(v), err
 }
 {{- end}}
+{{- if $rest.Parsers.bigint}}
+
+// restBigInt accepts only the form BigInt.String writes: an optional '-' and
+// decimal digits. big.Int's SetString alone would also take a leading '+'.
+func restBigInt(s string) (BigInt, error) {
+	digits := strings.TrimPrefix(s, "-")
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		return BigInt{}, errors.New("not a decimal integer")
+	}
+	var v big.Int
+	v.SetString(s, 10)
+	return BigInt(v), nil
+}
+{{- end}}
 {{- if $rest.Parsers.float}}
 
 // restFloat parses at T's bit size and rejects NaN and infinities.

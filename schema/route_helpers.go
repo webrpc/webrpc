@@ -548,11 +548,11 @@ type RestFeatures struct {
 	QueryOpt   bool            // restQueryOpt: optional scalar query param
 	QueryMaybe bool            // restQueryMaybe: optional query param, non-pointer field
 	QueryList  bool            // restQueryList: []scalar query param
-	Parsers    map[string]bool // string, bool, uint, int, float, text, json, jsonString
+	Parsers    map[string]bool // string, bool, uint, int, bigint, float, text, json, jsonString
 
 	ClientPath  bool            // restURL.setPath: canonical route has path params
 	ClientQuery bool            // restURL.addQuery: canonical route has query params
-	ClientKinds map[string]bool // string, bool, uint, int, float, text, custom, customString
+	ClientKinds map[string]bool // string, bool, uint, int, bigint, float, text, custom, customString
 }
 
 // RestFeaturesOf scans the services' routes for the helpers they call.
@@ -657,6 +657,8 @@ func restParamParser(p *RouteParam, custom string) string {
 		return "string"
 	case p.TypeExpr == "bool":
 		return "bool"
+	case p.TypeExpr == "bigint":
+		return "bigint"
 	case strings.HasPrefix(p.TypeExpr, "uint"):
 		return "uint"
 	case strings.HasPrefix(p.TypeExpr, "int"):
