@@ -55,7 +55,8 @@ None if {{.Data}}.get({{template "pyStr" .Key}}) is None else {{template "fromVa
 {{- define "zeroValue" -}}
 {{- /* Go's zero value of .Type, for an argument with json = -, which is on the
        wire nowhere: None for a struct (a nil pointer in Go), any or null; the
-       member with the value 0 of an enum, else its first. */ -}}
+       member with the value 0 of an enum, or the first of an enum without a
+       zero member. */ -}}
 {{- $ctx := .Ctx -}}
 {{- $tn := printf "%v" .Type -}}
 {{- if hasKey $ctx.Resolved $tn -}}{{- $tn = get $ctx.Resolved $tn -}}{{- end -}}

@@ -49,6 +49,10 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
                 body = environ["wsgi.input"].read(limit)
             response = server.handle(HTTPRequest(method, url, headers, body))
         start_response(_status_line(response.status), list(response.headers.items()))
+        if not response.body and "Content-Length" not in response.headers:
+            # A 204 or a HEAD: an iterable without len(), so the WSGI server
+            # doesn't add the Content-Length the core left out (wsgiref would).
+            return iter((b"",))
         return [response.body]
 
     return app

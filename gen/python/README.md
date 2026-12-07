@@ -226,10 +226,10 @@ route.
   not a valid uint64`.
 - An argument with `json = -` is never in the JSON body, on RPC paths
   either: it travels only as a path or query param, as with Go. Unbound, the
-  server passes its Go zero value (`""`, `0`, `[]`, `None` for a
-  struct, the member with the value `0` of an enum, else its first). An
-  output with `json = -` is never sent, and the client returns its zero
-  value.
+  server passes its Go zero value: `""`, `0`, `[]`, `None` for a
+  struct, the member with the value `0` of an enum. An enum without a zero
+  member takes its first, as Go's zero is no member. An output with
+  `json = -` is never sent, and the client returns its zero value.
 - `Content-Type: application/json` is required only for a non-empty body on
   a route with body fields. An empty or `null` body is `{}`.
 - A path with routes for other verbs answers `405` with their `Allow`
@@ -238,7 +238,8 @@ route.
   method sets one of them on `ctx.status`; unset or undeclared is `200`.
   A method with no outputs, or one empty struct, on a route that declares
   `204` or `205` never has a body or `Content-Type`, whatever the code.
-  Its client returns `None` or the empty struct.
+  Its client returns `None` or the empty struct; elsewhere an empty body is
+  `WebrpcBadResponse`.
 - `HEAD` runs the `GET` method and answers its status and `Content-Type`
   with no body and no `Content-Length`.
 
@@ -302,6 +303,8 @@ server answers `400 WebrpcBadRequest` and the client raises
 - No async client or service, and no ASGI app yet.
 - Timestamps keep microsecond precision: the nanoseconds of a Go timestamp are
   truncated on decode.
+- An unbound `json = -` argument of an enum without a zero member is its
+  first member: Go's zero value is no member, which Python can't represent.
 - Decoding is stricter than Go's, which reads a missing value as its zero
   value: a missing required scalar, string, timestamp or enum, or an unknown
   enum value, is an error.

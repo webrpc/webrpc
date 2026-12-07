@@ -189,7 +189,9 @@ class {{$service.Name}}Client:
         _request = _{{$service.Name}}Codec.{{$m.Py}}_request(self._base, self._headers{{range $_, $in := $m.In}}, {{$in.Py}}{{end}})
 {{- if $m.Out}}
         return _result(_send(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result
-{{- if and (MethodHasEmptyResponse $method) (eq (len $method.Outputs) 1)}}, {{(index $method.Outputs 0).Type.Struct.Name}}{{end}})
+{{- /* An empty body is the empty struct only where the route may answer without one. */}}
+{{- $route := MethodCanonicalRoute $method}}
+{{- if and $route (MethodHasEmptyResponse $method) (eq (len $method.Outputs) 1) (or (has 204 (RouteSuccessCodes $route)) (has 205 (RouteSuccessCodes $route)))}}, {{(index $method.Outputs 0).Type.Struct.Name}}{{end}})
 {{- else}}
         _check(_send(self._transport, _request))
 {{- end}}

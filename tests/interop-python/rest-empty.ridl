@@ -1,0 +1,20 @@
+webrpc = v1
+
+# A single empty-struct output: an empty body is the empty struct only on a
+# route that may answer without one (test_rest.py).
+name = rest-empty
+version = v0.1.0
+basepath = /rpc
+
+struct Empty
+
+service RestEmpty
+  - Rpc() => (e: Empty)
+  - Get() => (e: Empty)
+      + GET /empty
+  - Delete() => (e: Empty)
+      + success 200|204
+      + DELETE /empty
+  - Reset() => (e: Empty)
+      + success 205
+      + POST /reset

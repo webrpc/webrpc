@@ -161,6 +161,21 @@ func TestPythonHiddenArgs(t *testing.T) {
 	}
 }
 
+// A single empty-struct output reads an empty body as the empty struct only on
+// a route that declares 204 or 205; on an RPC path or a 200 route it is an error.
+func TestPythonEmptyStructFallback(t *testing.T) {
+	schema := pythonTestSchema + "\nstruct Empty\n\nservice Empties\n  - Rpc() => (e: Empty)\n  - Get() => (e: Empty)\n      + GET /empty\n  - Delete() => (e: Empty)\n      + success 200|204\n      + DELETE /empty\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"_EmptiesCodec.rpc_result)", "_EmptiesCodec.get_result)", "_EmptiesCodec.delete_result, Empty)"} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected %q in:\n%s", want, out.Code)
+		}
+	}
+}
+
 // The templates exit the process on unsupported input, so the error cases run
 // in a subprocess of the test binary.
 func TestPythonErrors(t *testing.T) {

@@ -1116,7 +1116,8 @@ class _Server:
 
     def _check_head(self, ctx: RequestContext, body: bytes | None) -> _Route:
         """The route of a request whose method, path and headers are valid. body
-        is None before it is read: Content-Length then tells whether there is one."""
+        is None before it is read: then only a non-zero Content-Length says there
+        is one, as an adapter reads no body without it; handle checks the body."""
         route = self._route(ctx)
         length = ctx.headers.get("content-length")
         if length is not None:
@@ -1125,7 +1126,7 @@ class _Server:
             digits = length.lstrip("0")
             if len(digits) > len(str(self.max_body_size)) or int(digits or "0") > self.max_body_size:
                 raise WebrpcBadRequest("request body too large")
-        payload = bool(body) if body is not None else length is None or length.strip("0") != ""
+        payload = bool(body) if body is not None else length is not None and length.strip("0") != ""
         # An RPC path always needs JSON; a REST route only for a body of its body fields.
         if route.rpc or (route.body_fields and payload):
             content_type = ctx.headers.get("content-type", "")
@@ -1514,6 +1515,10 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
                 body = environ["wsgi.input"].read(limit)
             response = server.handle(HTTPRequest(method, url, headers, body))
         start_response(_status_line(response.status), list(response.headers.items()))
+        if not response.body and "Content-Length" not in response.headers:
+            # A 204 or a HEAD: an iterable without len(), so the WSGI server
+            # doesn't add the Content-Length the core left out (wsgiref would).
+            return iter((b"",))
         return [response.body]
 
     return app

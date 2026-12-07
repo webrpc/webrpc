@@ -3,18 +3,21 @@ schemas): the generated client over the generated server in process, and the
 server's answers held to the Go REST server's (tests/server/rest_server_test.go,
 gen/golang/helpers.go.tmpl): routing, Allow, params, statuses and headers.
 
-python test_rest.py <server-rest.py> <client-rest.py> <argmeta-rest.py>
+python test_rest.py <server-rest.py> <client-rest.py> <argmeta-rest.py> <rest-empty.py>
     runs the in-process tests, with the modules test.sh generates.
 python test_rest.py <url>
     runs the client suite against the Go REST server (webrpc-test -server -rest).
 """
+import http.client
 import importlib.util
 import io
 import json
 import logging
 import sys
+import threading
 import unittest
 from datetime import UTC, datetime
+from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from common import api
 from rest_service import TestApiRestImpl
@@ -408,11 +411,56 @@ class WsgiTest(unittest.TestCase):
         self.assertNotIn("Content-Length", headers)
         status, headers, body = self.run_app(server, {"REQUEST_METHOD": "HEAD", "PATH_INFO": "/rpc/items/7"})
         self.assertEqual((status, body), (400, ""))
-        # A body verb with body fields and no Content-Length (chunked) needs JSON before it is read.
-        status, _, body = self.run_app(server, {"REQUEST_METHOD": "POST", "PATH_INFO": "/rpc/items", "wsgi.input": io.BytesIO(b"x")})
+        server = _rest_server()
+        # No Content-Length and an input that is not terminated: no body is read,
+        # so none needs a Content-Type, and the optional body field is absent.
+        status, _, body = self.run_app(server, {"REQUEST_METHOD": "PATCH", "PATH_INFO": "/rpc/items/7", "wsgi.input": io.BytesIO(b"x")})
+        self.assertEqual((status, json.loads(body)), (200, {"item": {"id": 7, "name": "seven"}}))
+        # A terminated input is read, and its body needs JSON.
+        terminated = {"REQUEST_METHOD": "PATCH", "PATH_INFO": "/rpc/items/7", "wsgi.input": io.BytesIO(b'{"name":"x"}'), "wsgi.input_terminated": True}
+        status, _, body = self.run_app(server, terminated)
         self.assertEqual((status, cause(body)), (400, 'unsupported Content-Type "" (only application/json is allowed)'))
+        status, _, body = self.run_app(server, {**terminated, "wsgi.input": io.BytesIO(b'{"name":"x"}'), "CONTENT_TYPE": "application/json"})
+        self.assertEqual((status, json.loads(body)), (200, {"item": {"id": 7, "name": "x"}}))
         status, _, _ = self.run_app(server, {"REQUEST_METHOD": "POST", "PATH_INFO": "/rpc/items/reset", "CONTENT_LENGTH": "0"})
         self.assertEqual(status, 200)
+
+
+class WsgirefTest(unittest.TestCase):
+    """Content-Length over a real WSGI server: wsgiref adds one to a response
+    without it unless the app's iterable has no len()."""
+
+    def test_content_length(self):
+        server = _rest_server()
+        call(server, "POST", "/rpc/items", b'{"item":{"id":10,"name":"ten"}}', JSON)
+        httpd = make_server("127.0.0.1", 0, api.wsgi_app(server), handler_class=QuietHandler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        for method, path, status, length in [
+            ("HEAD", "/rpc/items/7", 200, None),
+            ("HEAD", "/rpc/items/99", 400, "x"),
+            ("GET", "/rpc/items/7", 200, "x"),
+            ("DELETE", "/rpc/items/10", 200, "0"),
+            ("DELETE", "/rpc/items/7", 204, None),
+        ]:
+            connection = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1])
+            self.addCleanup(connection.close)
+            connection.request(method, path)
+            response = connection.getresponse()
+            response.read()
+            got = response.getheader("Content-Length")
+            self.assertEqual(response.status, status, (method, path))
+            if length == "x":
+                self.assertIsNotNone(got, (method, path))
+                self.assertNotEqual(got, "0", (method, path))
+            else:
+                self.assertEqual(got, length, (method, path))
+
+
+class QuietHandler(WSGIRequestHandler):
+    def log_message(self, *args):
+        pass
 
 
 class RestSchemasTest(unittest.TestCase):
@@ -424,6 +472,20 @@ class RestSchemasTest(unittest.TestCase):
         cls.sr = _load("server_rest", MODULES[0])
         cls.cr = _load("client_rest", MODULES[1])
         cls.am = _load("argmeta_rest", MODULES[2])
+        cls.re = _load("rest_empty", MODULES[3])
+
+    def test_empty_struct_on_empty_body(self):
+        # Only a route that declares 204 or 205 may answer without a body.
+        re = self.re
+        for status in (200, 204, 205):
+            client = re.RestEmptyClient("http://test", lambda request, status=status: re.HTTPResponse(status))
+            self.assertEqual(client.delete(), re.Empty(), status)
+            self.assertEqual(client.reset(), re.Empty(), status)
+            for method in (client.rpc, client.get):
+                with self.assertRaises(re.WebrpcBadResponse, msg=(status, method)):
+                    method()
+        client = re.RestEmptyClient("http://test", lambda request: re.HTTPResponse(200, JSON, b'{"e":{}}'))
+        self.assertEqual((client.rpc(), client.get(), client.delete()), (re.Empty(), re.Empty(), re.Empty()))
 
     def test_server_rest_params(self):
         sr = self.sr
@@ -662,7 +724,7 @@ if __name__ == "__main__":
         run_client_suite(api.TestApiRestClient(sys.argv[1]))
         print("PYTHON REST CLIENT OK")
     else:
-        MODULES = sys.argv[1:4]
-        if len(MODULES) != 3:
+        MODULES = sys.argv[1:5]
+        if len(MODULES) != 4:
             sys.exit(__doc__)
         unittest.main(argv=sys.argv[:1])

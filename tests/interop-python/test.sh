@@ -55,7 +55,8 @@ for schema in client-rest server-rest; do
     gen -schema=../interop-rust/$schema.ridl -client -server -out="$TMP/$schema.py" >/dev/null
 done
 gen -schema=../interop-rust/argmeta-rest.json -client -server -out="$TMP/argmeta-rest.py" >/dev/null
-"$PYTHON" test_rest.py "$TMP/server-rest.py" "$TMP/client-rest.py" "$TMP/argmeta-rest.py"
+gen -schema=rest-empty.ridl -client -server -out="$TMP/rest-empty.py" >/dev/null
+"$PYTHON" test_rest.py "$TMP/server-rest.py" "$TMP/client-rest.py" "$TMP/argmeta-rest.py" "$TMP/rest-empty.py"
 
 # Requires the pinned tools of requirements-dev.txt (see `make venv`).
 echo "static checks: ruff over the generated modules, mypy and pyright (strict) over generated modules and the typing fixtures"
@@ -65,7 +66,7 @@ gen -schema=example.ridl -out="$STATIC/example_types.py" >/dev/null
 gen -schema=test.ridl -out="$STATIC/test_types.py" >/dev/null
 gen -schema=wire.ridl -out="$STATIC/wire_types.py" >/dev/null
 gen -schema=../interop-rust/wire.ridl -out="$STATIC/go_wire_types.py" >/dev/null
-for schema in example test wire ../interop-rust/client-rest ../interop-rust/server-rest; do
+for schema in example test wire rest-empty ../interop-rust/client-rest ../interop-rust/server-rest; do
     name=$(basename $schema | tr - _)
     gen -schema=$schema.ridl -client -server -out="$STATIC/${name}_full.py" >/dev/null
     gen -schema=$schema.ridl -client -out="$STATIC/${name}_client.py" >/dev/null
