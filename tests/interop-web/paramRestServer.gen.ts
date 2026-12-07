@@ -148,7 +148,7 @@ export const serveParamRestRpc = async <Context>(service: ParamRestServer<Contex
   }
 }
 
-const paramRestUnroutedMethods = new Set<string>([])
+const paramRestUnroutedMethods = new globalThis.Set<string>([])
 
 const paramRestRestRoutes: WebrpcRestRoute[] = [
   { method: 'GET', path: '/rpc/params/probe', name: 'Probe', hasBody: false, hasBodyFields: false, params: [{ name: 'constructor', type: 'string', optional: false, list: false }, { name: 'toString', type: 'string', optional: true, list: false }, { name: 'i8', type: 'int8', optional: false, list: false }, { name: 'u8', type: 'uint8', optional: false, list: false }, { name: 'i32', type: 'int32', optional: false, list: false }, { name: 'flag', type: 'bool', optional: false, list: false }] },

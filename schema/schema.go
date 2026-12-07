@@ -113,6 +113,10 @@ func (s *WebRPCSchema) ValidateImport() error {
 		return err
 	}
 
+	if err := s.validateRouteDefinitions(); err != nil {
+		return err
+	}
+
 	return nil
 }
 

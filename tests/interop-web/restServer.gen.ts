@@ -281,7 +281,7 @@ export const serveTestApiRestRpc = async <Context>(service: TestApiRestServer<Co
   }
 }
 
-const testApiRestUnroutedMethods = new Set<string>(['RpcMethod', ])
+const testApiRestUnroutedMethods = new globalThis.Set<string>(['RpcMethod', ])
 
 const testApiRestRestRoutes: WebrpcRestRoute[] = [
   { method: 'GET', path: '/rpc/items/{id}', name: 'GetItem', hasBody: false, hasBodyFields: false, params: [{ name: 'id', type: 'uint64', optional: false, list: false }, { name: 'details', type: 'bool', optional: true, list: false }] },

@@ -313,3 +313,28 @@ func TestPathCaseLiteralByteIdentical(t *testing.T) {
 		})
 	}
 }
+
+func TestTypeScriptServerDoesNotShadowSet(t *testing.T) {
+	s := parseCSharpTestSchema(t, `webrpc = v1
+name = set-shadow
+version = v0.1.0
+basepath = /v1
+
+enum Set: string
+  - A
+  - B
+
+service Example
+  - Ping(s: Set) => (ok: bool)
+`)
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]any{"server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.Code, "new globalThis.Set<string>(") {
+		t.Errorf("expected TS server to use globalThis.Set<string>")
+	}
+	if strings.Contains(out.Code, "new Set<string>(") {
+		t.Errorf("TS server must not use bare Set<string>, which is shadowed by enum Set")
+	}
+}

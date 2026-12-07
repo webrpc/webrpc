@@ -67,7 +67,7 @@ export const serve{{$service.Name}}Rpc = async <Context>(service: {{$service.Nam
   }
 }
 
-const {{firstLetterToLower $service.Name}}UnroutedMethods = new Set<string>([{{range $_, $method := $service.Methods}}{{if not (MethodHasRoute $method)}}'{{MethodRPCName $method}}', {{end}}{{end}}])
+const {{firstLetterToLower $service.Name}}UnroutedMethods = new globalThis.Set<string>([{{range $_, $method := $service.Methods}}{{if not (MethodHasRoute $method)}}'{{MethodRPCName $method}}', {{end}}{{end}}])
 {{- if $serviceHasRoutes }}
 
 const {{firstLetterToLower $service.Name}}RestRoutes: WebrpcRestRoute[] = [

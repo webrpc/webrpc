@@ -240,7 +240,8 @@ default RPC paths: `literal` (default, names as written), `camelCase` or `Pascal
 Only the first letter changes (`GetURL` becomes `getURL`), and REST routes and generated names
 stay as written. Like basepath, it is declared in the root file; an imported file may omit it or
 repeat the same value. Service names must start with an ASCII A-Z letter, so use
-`pathcase = camelCase` when the URLs must be lowercase.
+`pathcase = camelCase` when the first letter of the path segments must be lowercase
+(`GetURL` becomes `getURL`).
 
 Imports merge into one flat schema. An import with no referenced member can be
 intentional (pulls types into the generated package) — keep those in codegen roots only.

@@ -90,7 +90,7 @@ export const servePathCaseRestRpc = async <Context>(service: PathCaseRestServer<
   }
 }
 
-const pathCaseRestUnroutedMethods = new Set<string>(['getUser', 'ping', ])
+const pathCaseRestUnroutedMethods = new globalThis.Set<string>(['getUser', 'ping', ])
 
 const pathCaseRestRestRoutes: WebrpcRestRoute[] = [
   { method: 'GET', path: '/v1/Users', name: 'listUsers', hasBody: false, hasBodyFields: false, params: [] },

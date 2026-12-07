@@ -84,7 +84,7 @@ export const serveValidateRpc = async <Context>(service: ValidateServer<Context>
   }
 }
 
-const validateUnroutedMethods = new Set<string>(['Check', ])
+const validateUnroutedMethods = new globalThis.Set<string>(['Check', ])
 
 const dispatchValidateRequest = async <Context>(service: ValidateServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {

@@ -188,7 +188,7 @@ export const serveExampleRpc = async <Context>(service: ExampleServer<Context>, 
   }
 }
 
-const exampleUnroutedMethods = new Set<string>(['Ping', 'Status', 'Version', 'GetUser', 'GetUserV2', 'FindUser', 'GetIntents', 'CountIntents', 'UploadAvatar', 'DownloadAvatar', ])
+const exampleUnroutedMethods = new globalThis.Set<string>(['Ping', 'Status', 'Version', 'GetUser', 'GetUserV2', 'FindUser', 'GetIntents', 'CountIntents', 'UploadAvatar', 'DownloadAvatar', ])
 
 const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {

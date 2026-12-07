@@ -144,6 +144,23 @@ func methodRouteFields(m *Method) []*routeField {
 	return fields
 }
 
+// validateRouteDefinitions checks each declared route's own syntax, verb,
+// success codes, and field bindings without depending on basepath or pathcase.
+// Called on imported files as well as the root so excluded services cannot
+// hide malformed routes.
+func (s *WebRPCSchema) validateRouteDefinitions() error {
+	for _, svc := range s.Services {
+		for _, m := range svc.Methods {
+			for _, route := range m.Routes {
+				if err := s.validateMethodRoute(svc, m, route); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // validateRoutes enforces the REST route rules across the whole schema. It
 // runs after services are parsed, so all back-references and types are set.
 func (s *WebRPCSchema) validateRoutes() error {

@@ -68,7 +68,7 @@ export const servePathCaseRpc = async <Context>(service: PathCaseServer<Context>
   }
 }
 
-const pathCaseUnroutedMethods = new Set<string>(['getUser', 'ping', ])
+const pathCaseUnroutedMethods = new globalThis.Set<string>(['getUser', 'ping', ])
 
 const dispatchPathCaseRequest = async <Context>(service: PathCaseServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {

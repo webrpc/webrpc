@@ -235,6 +235,33 @@ service Users
 		assert.ErrorContains(t, err, "overlaps the default webrpc dispatch path")
 	})
 
+	t.Run("selectively excluded service still validates route syntax and bindings", func(t *testing.T) {
+		fsys := fstest.MapFS{
+			"root.ridl": {Data: []byte(`webrpc = v1
+name = root
+version = v1.0.0
+basepath = /v1
+pathcase = camelCase
+
+import ./defs.ridl
+  - Good
+`)},
+			"defs.ridl": {Data: []byte(`webrpc = v1
+name = defs
+version = v1.0.0
+
+service Good
+  - Ping()
+
+service Bad
+  - Get()
+      + GET /items/{missing}
+`)},
+		}
+		_, err := NewParser(fsys, "/", "root.ridl").Parse()
+		assert.ErrorContains(t, err, "missing")
+	})
+
 	t.Run("reused parser gives identical result on second Parse", func(t *testing.T) {
 		fsys := fstest.MapFS{
 			"root.ridl": {Data: []byte(`webrpc = v1

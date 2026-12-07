@@ -6,7 +6,7 @@ namespace Interop.Tests
 {
     // Runs the C# client interoperability tests; see ../test.sh.
     //
-    // Usage: dotnet run -- <TestApi URL> <TestApiRest URL> <CSharp URL>
+    // Usage: dotnet run -- <TestApi URL> <TestApiRest URL> <CSharp URL> <PathCase URL>
     internal static class Program
     {
         public static async Task<int> Main(string[] args)
