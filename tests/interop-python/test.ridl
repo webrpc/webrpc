@@ -1,4 +1,4 @@
-# Code generated from ../schema/test.ridl without its file methods and REST service. DO NOT EDIT.
+# Code generated from ../schema/test.ridl without its file methods. DO NOT EDIT.
 
 webrpc = v1
 
@@ -28,6 +28,46 @@ service TestApi
   # added in v0.46.0
 
 # added in v0.47.0 (REST routes)
+service TestApiRest
+  - GetItem(GetItemRequest) => (GetItemResponse)
+      + GET /items/{id}
+  - ListItems(ListItemsRequest) => (ListItemsResponse)
+      + GET /items
+  - CreateItem(CreateItemRequest) => (CreateItemResponse)
+      + success 201
+      + POST /items
+  - UpdateItem(id: uint64, name: string) => (item: Item)
+      + PUT /items/{id}
+  - PatchItem(id: uint64, name?: string) => (item: Item)
+      + PATCH /items/{id}
+  - UpsertItem(item: Item) => (item: Item)
+      + success 200|201
+      + PUT /items
+  - DeleteItem(id: uint64) => ()
+      + success 200|204
+      + DELETE /items/{id}
+  - PurgeItems()
+      + success 204
+      + POST /items/purge
+  - QueryItems(q: string) => (items: []Item)
+      + QUERY /items/search
+  - EchoParams(str: string, num: int64, flag: bool, fl: float64, ts: timestamp, status: Status, tags: []string, opt?: string) => (echo: string)
+      + GET /items/echo/params
+  - GetChild(id: uint64, childId: uint64) => (path: string)
+      + GET /items/{id}/children/{childId}
+  - GetItemStatus(id: uint64) => (status: string)
+      + GET /items/{id}/status/latest
+  - ResetItems()
+      + POST /items/reset
+  - LookupItem(id: uint64) => (item: Item)
+      + GET /items/lookup/{id}
+      + POST /TestApiRest/LookupItem
+  - FindItems(q: string) => (items: []Item)
+      + GET /items/find
+      + QUERY /items/find
+
+  - RpcMethod(id: uint64) => (item: Item)
+
 struct Item
   - id: uint64
   - name: string

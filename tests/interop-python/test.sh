@@ -2,7 +2,8 @@
 # Runs the Python generator tests: the generated example's roundtrip suite,
 # checks of the generator's input validation, and the interoperability tests
 # against the Go reference implementation (webrpc-test): the generated client
-# against the Go server, and the Go client against the generated WSGI server.
+# against the Go server, and the Go client against the generated WSGI server,
+# for the RPC (TestApi) and the REST (TestApiRest) suites.
 # Requires go and Python 3.13+; the static checks need the tools of
 # requirements-dev.txt (see `make venv`). Set $PYTHON to pick the interpreter.
 set -eu
@@ -49,6 +50,14 @@ expect_rejected() {
 echo "wire format"
 "$PYTHON" test_wire.py
 
+echo "REST routes in process (TestApiRest and the Rust interop's REST schemas)"
+for schema in client-rest server-rest; do
+    gen -schema=../interop-rust/$schema.ridl -client -server -out="$TMP/$schema.py" >/dev/null
+done
+gen -schema=../interop-rust/argmeta-rest.json -client -server -out="$TMP/argmeta-rest.py" >/dev/null
+gen -schema=rest-empty.ridl -client -server -out="$TMP/rest-empty.py" >/dev/null
+"$PYTHON" test_rest.py "$TMP/server-rest.py" "$TMP/client-rest.py" "$TMP/argmeta-rest.py" "$TMP/rest-empty.py"
+
 # Requires the pinned tools of requirements-dev.txt (see `make venv`).
 echo "static checks: ruff over the generated modules, mypy and pyright (strict) over generated modules and the typing fixtures"
 STATIC="$TMP/static"
@@ -57,10 +66,14 @@ gen -schema=example.ridl -out="$STATIC/example_types.py" >/dev/null
 gen -schema=test.ridl -out="$STATIC/test_types.py" >/dev/null
 gen -schema=wire.ridl -out="$STATIC/wire_types.py" >/dev/null
 gen -schema=../interop-rust/wire.ridl -out="$STATIC/go_wire_types.py" >/dev/null
-for schema in example test wire; do
-    gen -schema=$schema.ridl -client -server -out="$STATIC/${schema}_full.py" >/dev/null
-    gen -schema=$schema.ridl -client -out="$STATIC/${schema}_client.py" >/dev/null
-    gen -schema=$schema.ridl -server -out="$STATIC/${schema}_server.py" >/dev/null
+for schema in example test wire rest-empty ../interop-rust/client-rest ../interop-rust/server-rest; do
+    name=$(basename $schema | tr - _)
+    gen -schema=$schema.ridl -client -server -out="$STATIC/${name}_full.py" >/dev/null
+    gen -schema=$schema.ridl -client -out="$STATIC/${name}_client.py" >/dev/null
+    gen -schema=$schema.ridl -server -out="$STATIC/${name}_server.py" >/dev/null
+done
+for schema in ../interop-rust/argmeta-rest hidden; do
+    gen -schema=$schema.json -client -server -out="$STATIC/$(basename $schema | tr - _)_full.py" >/dev/null
 done
 cp typing_fixture.py typing_service.py "$STATIC/"
 # The example is typed too: its modules have names no other file here uses.
@@ -102,6 +115,9 @@ PY
 GO_SERVER_PORT=9994
 PY_SERVER_PORT=9995
 GO_WIRE_PORT=9996
+GO_REST_PORT=9999
+GO_HIDDEN_PORT=9990
+PY_HIDDEN_PORT=9989
 
 wait_for_port() {
     tries=0
@@ -123,6 +139,12 @@ PIDS="$PIDS $!"
 wait_for_port $GO_SERVER_PORT
 "$PYTHON" test_interop.py "http://127.0.0.1:$GO_SERVER_PORT"
 
+echo "Python client -> Go REST server"
+"$TMP/webrpc-test" -server -rest -port=$GO_REST_PORT -timeout=10m &
+PIDS="$PIDS $!"
+wait_for_port $GO_REST_PORT
+"$PYTHON" test_rest.py "http://127.0.0.1:$GO_REST_PORT"
+
 echo "Python client -> Go wire server (every type both ways, json metas)"
 go build -o "$TMP/wire-go" ../interop-rust/go/wire
 gen -schema=../interop-rust/wire.ridl -client -out="$TMP/go_wire.py" >/dev/null
@@ -132,6 +154,20 @@ PIDS="$PIDS $!"
 wait_for_port $GO_WIRE_PORT
 "$PYTHON" test_go_wire.py "$TMP/go_wire.py" "$TMP/go_argmeta.py" "http://127.0.0.1:$GO_WIRE_PORT"
 
+echo "Python client -> Go server (json = - arguments, RPC and REST)"
+go build -o "$TMP/hidden-go" ./go/hidden
+gen -schema=hidden.json -client -server -out="$TMP/hidden.py" >/dev/null
+"$TMP/hidden-go" -port=$GO_HIDDEN_PORT 2>/dev/null &
+PIDS="$PIDS $!"
+wait_for_port $GO_HIDDEN_PORT
+"$PYTHON" test_go_hidden.py "$TMP/hidden.py" client "http://127.0.0.1:$GO_HIDDEN_PORT"
+
+echo "Go client -> Python server (json = - arguments, RPC and REST)"
+"$PYTHON" test_go_hidden.py "$TMP/hidden.py" serve $PY_HIDDEN_PORT &
+PIDS="$PIDS $!"
+wait_for_port $PY_HIDDEN_PORT
+"$TMP/hidden-go" -client -url="http://127.0.0.1:$PY_HIDDEN_PORT"
+
 echo "Go client -> Python server"
 "$PYTHON" serve.py $PY_SERVER_PORT &
 PIDS="$PIDS $!"
@@ -139,6 +175,10 @@ wait_for_port $PY_SERVER_PORT
 # The file type is not supported by the Python generator.
 "$TMP/webrpc-test" -client -url="http://127.0.0.1:$PY_SERVER_PORT" -skip=files
 echo "GO CLIENT OK"
+
+echo "Go REST client -> Python server"
+"$TMP/webrpc-test" -client -rest -url="http://127.0.0.1:$PY_SERVER_PORT"
+echo "GO REST CLIENT OK"
 
 GO_PATHCASE_PORT=9997
 PY_PATHCASE_PORT=9998

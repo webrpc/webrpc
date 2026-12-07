@@ -21,6 +21,21 @@ class HTTPResponse:
     body: bytes = b""
 
 
+@dataclass(frozen=True, slots=True)
+class _Param:
+    """A method argument bound to a REST path param, or to a query param on GET and DELETE."""
+
+    name: str
+    """The name in the path template and the query."""
+    kind: str | type[StrEnum]
+    """The scalar type of its values, an enum class, or "bytes" for a []uint8."""
+    key: str = ""
+    """The key in the request JSON object, when it is not the name."""
+    in_path: bool = False
+    repeated: bool = False
+    optional: bool = False
+
+
 # Sends a request and returns the response, whatever its status. It raises
 # only when there is no usable response (connection refused, timeout, ...).
 type Transport = Callable[[HTTPRequest], HTTPResponse]
@@ -52,4 +67,40 @@ class RequestContext:
     response_headers: dict[str, str] = field(default_factory=dict[str, str])
     """Headers to add to the response, success or error, unless the server sets that name."""
 {{- end}}
+{{- end -}}
+
+{{- define "pyParams" -}}
+{{- /* The _Param tuple of a route; .M is the method's entry of $ctx.Methods. A
+       field hidden with json = - is on the wire nowhere, so it is no param. */ -}}
+{{- $m := .M -}}
+{{- $method := .Method -}}
+{{- $segments := split "/" (RoutePath .Route) -}}
+{{- $n := 0 -}}
+(
+{{- range $_, $p := RouteParams .Route -}}
+{{- if ne $p.Name "-" -}}
+{{- $inPath := false -}}
+{{- range $_, $s := $segments}}{{if eq $s (printf "{%s}" $p.Name)}}{{$inPath = true}}{{end}}{{end -}}
+{{- if $n}}, {{end}}{{$n = add $n 1 -}}
+_Param({{template "pyStr" $p.Name}}, {{template "paramKind" $p}}
+{{- if not $method.Succinct}}{{range $_, $in := $m.In}}{{if and (eq $in.A.Name $p.Name) (ne $in.Key $p.Name)}}, key={{template "pyStr" $in.Key}}{{end}}{{end}}{{end -}}
+{{- if $inPath}}, in_path=True{{end -}}
+{{- if $p.Repeated}}, repeated=True{{end -}}
+{{- if $p.Optional}}, optional=True{{end -}}
+)
+{{- end -}}
+{{- end -}}
+{{- if eq $n 1}},{{end -}}
+)
+{{- end -}}
+
+{{- define "paramKind" -}}
+{{- /* A param's kind: a core scalar type's name, "bytes" for []uint8, or the enum class. */ -}}
+{{- if and .Repeated (in .TypeExpr "uint8" "byte") -}}
+"bytes"
+{{- else if in .TypeExpr "bool" "string" "timestamp" "float32" "float64" "int" "int8" "int16" "int32" "int64" "uint" "uint8" "uint16" "uint32" "uint64" "byte" -}}
+{{template "pyStr" .TypeExpr}}
+{{- else -}}
+{{.TypeExpr}}
+{{- end -}}
 {{- end -}}

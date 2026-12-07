@@ -32,22 +32,6 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* REST routes are not supported by the client and server yet: they would
-       call and serve the RPC path, which a routed method doesn't answer on. Fail
-       rather than emit code that can't interoperate. Types only still work. */ -}}
-{{- range $_, $service := .Services -}}
-  {{- range $_, $method := $service.Methods -}}
-    {{- if MethodHasRoute $method -}}
-      {{- range $_, $dir := list "client" "server" -}}
-        {{- if get $opts $dir -}}
-          {{- stderrPrintf "%s generator error: REST routes are not supported by -%s yet (%s.%s); generate without -client and -server for the types only\n" $.WebrpcTarget $dir $service.Name $method.Name -}}
-          {{- exit 1 -}}
-        {{- end -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-
 {{- /* The file core type is not supported; fail loudly rather than emit broken code. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
@@ -232,7 +216,7 @@
 {{- $resolved := dict -}}
 {{- range $_, $t := .Types -}}
   {{- if isStructType $t -}}{{- set $structs $t.Name true -}}{{- end -}}
-  {{- if isEnumType $t -}}{{- set $enums $t.Name true -}}{{- end -}}
+  {{- if isEnumType $t -}}{{- set $enums $t.Name $t -}}{{- end -}}
   {{- if isAliasType $t -}}{{- set $resolved $t.Name (printf "%v" $t.Type) -}}{{- end -}}
 {{- end -}}
 {{- range $_, $i := until (len .Types) -}}
@@ -306,8 +290,12 @@ from types import MappingProxyType as _MappingProxyType
 from urllib.parse import quote as _quote
 {{- end}}
 {{- if $server}}
+from urllib.parse import parse_qs as _parse_qs
 from urllib.parse import unquote as _unquote
 from urllib.parse import unquote_to_bytes as _unquote_to_bytes
+{{- end}}
+{{- if $client}}
+from urllib.parse import urlencode as _urlencode
 {{- end}}
 {{- if or $client $server}}
 from urllib.parse import urlsplit as _urlsplit
