@@ -93,7 +93,7 @@ export const servePathCaseRestRpc = async <Context>(service: PathCaseRestServer<
 const pathCaseRestUnroutedMethods = new Set<string>(['getUser', 'ping', ])
 
 const pathCaseRestRestRoutes: WebrpcRestRoute[] = [
-  { method: 'GET', path: '/v1/Users', rpcPath: '/v1/pathCaseRest/listUsers', name: 'listUsers', hasBody: false, hasBodyFields: false, params: [] },
+  { method: 'GET', path: '/v1/Users', name: 'listUsers', hasBody: false, hasBodyFields: false, params: [] },
 ]
 
 const dispatchPathCaseRestRequest = async <Context>(service: PathCaseRestServer<Context>, ctx: Context, method: string, request: Request, data?: { [key: string]: any }, status = 200): Promise<Response> => {
@@ -212,11 +212,11 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 // Routes are generated data, so the server never parses RIDL param strings.
 type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }
 
-type WebrpcRestRoute = { method: string, path: string, rpcPath: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
+type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 
 type WebrpcRestMatch = { route: WebrpcRestRoute, pathParams: Map<string, string> }
 
-// Null lets the caller try the RPC path; a routed method's RPC path gets a 404.
+// Null lets the caller try the RPC path or another service.
 const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRestMatch | Response | null => {
   const url = new URL(request.url)
   const segments = url.pathname.slice(1).split('/')
@@ -235,10 +235,6 @@ const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRes
   }
   if (!match) {
     if (allowed.length === 0) {
-      // A routed method answers only on its routes, unless one of them is its RPC path.
-      if (routes.some((route) => route.rpcPath === url.pathname)) {
-        return webrpcErrorResponse(new WebrpcBadRouteError({ cause: `no webrpc method defined for path ${url.pathname}` }))
-      }
       return null
     }
     // HEAD is served by every GET route, so it is allowed wherever GET is.

@@ -135,11 +135,12 @@ const testMixedRestInProcess = async () => {
   assert.equal(rest.status, 200)
   assert.deepEqual(await rest.json(), { names: ['alice', 'bob'] })
 
-  // Both spellings of the routed method's default path fail (404 or null).
+  // Both spellings of the routed method's default path return null (fall through
+  // to any service that owns those paths rather than claiming them with 404).
   const routedCamel = await servePathCaseRestRpc(pathCaseRestService, null, jsonPost('/v1/pathCaseRest/listUsers', '{}'))
-  assert.ok(routedCamel === null || routedCamel.status === 404)
+  assert.equal(routedCamel, null)
   const routedLiteral = await servePathCaseRestRpc(pathCaseRestService, null, jsonPost('/v1/PathCaseRest/ListUsers', '{}'))
-  assert.ok(routedLiteral === null || routedLiteral.status === 404)
+  assert.equal(routedLiteral, null)
 
   // Unknown method under the transformed prefix returns null (not 405), so a
   // later handler can serve it; a known unrouted RPC method still gets 405.
@@ -149,6 +150,15 @@ const testMixedRestInProcess = async () => {
   assert.ok(knownGet, 'expected 405 for GET on known unrouted RPC method')
   assert.equal(knownGet.status, 405)
   assert.equal(knownGet.headers.get('Allow'), 'POST')
+
+  // RPC-only service: unknown method under the transformed prefix returns null
+  // (not 405), while a known method still gets 405.
+  const rpcUnknownGet = await servePathCaseRpc(pathCaseService, null, new Request('http://127.0.0.1/v1/pathCase/status', { method: 'GET' }))
+  assert.equal(rpcUnknownGet, null)
+  const rpcKnownGet = await servePathCaseRpc(pathCaseService, null, new Request('http://127.0.0.1/v1/pathCase/ping', { method: 'GET' }))
+  assert.ok(rpcKnownGet, 'expected 405 for GET on known RPC-only method')
+  assert.equal(rpcKnownGet.status, 405)
+  assert.equal(rpcKnownGet.headers.get('Allow'), 'POST')
 }
 
 const main = async () => {

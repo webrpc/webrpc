@@ -71,7 +71,7 @@ export const serveValidateRpc = async <Context>(service: ValidateServer<Context>
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('/rpc/Validate/')) return null
   const method = pathname.slice('/rpc/Validate/'.length)
-  if (method === '' || method.includes('/')) return null
+  if (method === '' || method.includes('/') || !validateUnroutedMethods.has(method)) return null
 
   if (request.method !== 'POST') {
     return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
@@ -83,6 +83,8 @@ export const serveValidateRpc = async <Context>(service: ValidateServer<Context>
     return webrpcErrorResponse(err)
   }
 }
+
+const validateUnroutedMethods = new Set<string>(['Check', ])
 
 const dispatchValidateRequest = async <Context>(service: ValidateServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {

@@ -31,6 +31,20 @@ type WebRPCSchema struct {
 // the json has been unmarshalled. It does not require a basepath: the parsers
 // enforce that (ParseSchemaJSON, and the RIDL parser for the root file).
 func (s *WebRPCSchema) Validate() error {
+	if err := s.ValidateImport(); err != nil {
+		return err
+	}
+	if err := s.validateRoutes(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ValidateImport validates types, errors, services, file placement, and header
+// syntax without validating route/path overlaps. Imported RIDL files call this
+// so route and path validation runs once on the root schema with its effective
+// basepath and pathcase.
+func (s *WebRPCSchema) ValidateImport() error {
 	if s.WebrpcVersion != SCHEMA_VERSION {
 		return fmt.Errorf("webrpc schema version, '%s' is invalid, try '%s'", s.WebrpcVersion, SCHEMA_VERSION)
 	}
@@ -96,10 +110,6 @@ func (s *WebRPCSchema) Validate() error {
 	}
 
 	if err := s.validateFileTypeUsage(); err != nil {
-		return err
-	}
-
-	if err := s.validateRoutes(); err != nil {
 		return err
 	}
 

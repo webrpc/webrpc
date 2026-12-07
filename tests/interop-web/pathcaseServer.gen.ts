@@ -55,7 +55,7 @@ export const servePathCaseRpc = async <Context>(service: PathCaseServer<Context>
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('/v1/pathCase/')) return null
   const method = pathname.slice('/v1/pathCase/'.length)
-  if (method === '' || method.includes('/')) return null
+  if (method === '' || method.includes('/') || !pathCaseUnroutedMethods.has(method)) return null
 
   if (request.method !== 'POST') {
     return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
@@ -67,6 +67,8 @@ export const servePathCaseRpc = async <Context>(service: PathCaseServer<Context>
     return webrpcErrorResponse(err)
   }
 }
+
+const pathCaseUnroutedMethods = new Set<string>(['getUser', 'ping', ])
 
 const dispatchPathCaseRequest = async <Context>(service: PathCaseServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {

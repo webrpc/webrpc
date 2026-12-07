@@ -168,9 +168,11 @@ service Leaf
 		assert.Equal(t, "/v1/leaf/doWork", schema.MethodRPCPath(s.Services[0].Methods[0]))
 	})
 
-	t.Run("child that only validates under root casing is rejected", func(t *testing.T) {
-		// Child omits pathcase, so on its own it validates under literal, where
-		// + POST /Child/GetItem overlaps Child.GetItem's literal default path.
+	t.Run("three-file nested import validates routes under root pathcase", func(t *testing.T) {
+		// root (camelCase) -> mid (omitted) -> leaf (camelCase).
+		// leaf has unrouted Users.GetUser (default /v1/users/getUser under root's
+		// camelCase) and a legacy POST /Users/GetUser route, which must not fail
+		// while mid is parsed without pathcase.
 		fsys := fstest.MapFS{
 			"root.ridl": {Data: []byte(`webrpc = v1
 name = root
@@ -178,16 +180,55 @@ version = v1.0.0
 basepath = /v1
 pathcase = camelCase
 
-import ./child.ridl
+import ./mid.ridl
 `)},
-			"child.ridl": {Data: []byte(`webrpc = v1
-name = child
+			"mid.ridl": {Data: []byte(`webrpc = v1
+name = mid
 version = v1.0.0
 
-service Child
-  - GetItem()
-  - Other()
-      + POST /Child/GetItem
+import ./leaf.ridl
+`)},
+			"leaf.ridl": {Data: []byte(`webrpc = v1
+name = leaf
+version = v1.0.0
+pathcase = camelCase
+
+service Users
+  - GetUser()
+  - Legacy()
+      + POST /Users/GetUser
+`)},
+		}
+		s, err := NewParser(fsys, "/", "root.ridl").Parse()
+		require.NoError(t, err)
+		assert.Equal(t, "/v1/users/getUser", schema.MethodRPCPath(s.Services[0].Methods[0]))
+	})
+
+	t.Run("three-file nested import rejects route overlapping root pathcase default", func(t *testing.T) {
+		fsys := fstest.MapFS{
+			"root.ridl": {Data: []byte(`webrpc = v1
+name = root
+version = v1.0.0
+basepath = /v1
+pathcase = camelCase
+
+import ./mid.ridl
+`)},
+			"mid.ridl": {Data: []byte(`webrpc = v1
+name = mid
+version = v1.0.0
+
+import ./leaf.ridl
+`)},
+			"leaf.ridl": {Data: []byte(`webrpc = v1
+name = leaf
+version = v1.0.0
+pathcase = camelCase
+
+service Users
+  - GetUser()
+  - Conflict()
+      + POST /users/getUser
 `)},
 		}
 		_, err := NewParser(fsys, "/", "root.ridl").Parse()

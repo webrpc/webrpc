@@ -53,7 +53,7 @@ export const serve{{$service.Name}}Rpc = async <Context>(service: {{$service.Nam
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('{{$basepath}}{{ServiceRPCName $service}}/')) return null
   const method = pathname.slice('{{$basepath}}{{ServiceRPCName $service}}/'.length)
-  if (method === '' || method.includes('/')) return null
+  if (method === '' || method.includes('/') || !{{firstLetterToLower $service.Name}}UnroutedMethods.has(method)) return null
   {{- end }}
 
   if (request.method !== 'POST') {
@@ -67,14 +67,13 @@ export const serve{{$service.Name}}Rpc = async <Context>(service: {{$service.Nam
   }
 }
 
-{{- if $serviceHasRoutes }}
-
 const {{firstLetterToLower $service.Name}}UnroutedMethods = new Set<string>([{{range $_, $method := $service.Methods}}{{if not (MethodHasRoute $method)}}'{{MethodRPCName $method}}', {{end}}{{end}}])
+{{- if $serviceHasRoutes }}
 
 const {{firstLetterToLower $service.Name}}RestRoutes: WebrpcRestRoute[] = [
 {{- range $_, $method := $service.Methods}}
 {{- range $_, $route := $method.Routes}}
-  { method: '{{$route.Verb}}', path: '{{RoutePath $route}}', rpcPath: '{{MethodRPCPath $method}}', name: '{{MethodRPCName $method}}', hasBody: {{if RouteHasBody $route}}true{{else}}false{{end}}, hasBodyFields: {{if RouteHasBodyFields $route}}true{{else}}false{{end}}{{if $route.Success}}, success: {{RouteSuccessStatus $route}}{{end}}, params: [{{range $i, $p := RouteParams $route}}{{if $i}}, {{end}}{ name: '{{$p.Name}}', type: '{{$p.TypeExpr}}', optional: {{if $p.Optional}}true{{else}}false{{end}}, list: {{if $p.Repeated}}true{{else}}false{{end}} }{{end}}] },
+  { method: '{{$route.Verb}}', path: '{{RoutePath $route}}', name: '{{MethodRPCName $method}}', hasBody: {{if RouteHasBody $route}}true{{else}}false{{end}}, hasBodyFields: {{if RouteHasBodyFields $route}}true{{else}}false{{end}}{{if $route.Success}}, success: {{RouteSuccessStatus $route}}{{end}}, params: [{{range $i, $p := RouteParams $route}}{{if $i}}, {{end}}{ name: '{{$p.Name}}', type: '{{$p.TypeExpr}}', optional: {{if $p.Optional}}true{{else}}false{{end}}, list: {{if $p.Repeated}}true{{else}}false{{end}} }{{end}}] },
 {{- end}}
 {{- end}}
 ]
@@ -244,11 +243,11 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 // Routes are generated data, so the server never parses RIDL param strings.
 type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }
 
-type WebrpcRestRoute = { method: string, path: string, rpcPath: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
+type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 
 type WebrpcRestMatch = { route: WebrpcRestRoute, pathParams: Map<string, string> }
 
-// Null lets the caller try the RPC path; a routed method's RPC path gets a 404.
+// Null lets the caller try the RPC path or another service.
 const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRestMatch | Response | null => {
   const url = new URL(request.url)
   const segments = url.pathname.slice(1).split('/')
@@ -267,10 +266,6 @@ const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRes
   }
   if (!match) {
     if (allowed.length === 0) {
-      // A routed method answers only on its routes, unless one of them is its RPC path.
-      if (routes.some((route) => route.rpcPath === url.pathname)) {
-        return webrpcErrorResponse(new WebrpcBadRouteError({ cause: `no webrpc method defined for path ${url.pathname}` }))
-      }
       return null
     }
     // HEAD is served by every GET route, so it is allowed wherever GET is.

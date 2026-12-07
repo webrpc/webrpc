@@ -87,8 +87,13 @@ func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 		}
 	}
 
-	// run through schema validator, last step to ensure all is good.
-	err = s.Validate()
+	// Run schema validation. Imported files defer route/path validation so it
+	// runs once on the root schema with its effective basepath and pathcase.
+	if p.parent == nil {
+		err = s.Validate()
+	} else {
+		err = s.ValidateImport()
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -175,7 +175,7 @@ export const serveExampleRpc = async <Context>(service: ExampleServer<Context>, 
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('/v1/Example/')) return null
   const method = pathname.slice('/v1/Example/'.length)
-  if (method === '' || method.includes('/')) return null
+  if (method === '' || method.includes('/') || !exampleUnroutedMethods.has(method)) return null
 
   if (request.method !== 'POST') {
     return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
@@ -187,6 +187,8 @@ export const serveExampleRpc = async <Context>(service: ExampleServer<Context>, 
     return webrpcErrorResponse(err)
   }
 }
+
+const exampleUnroutedMethods = new Set<string>(['Ping', 'Status', 'Version', 'GetUser', 'GetUserV2', 'FindUser', 'GetIntents', 'CountIntents', 'UploadAvatar', 'DownloadAvatar', ])
 
 const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {
