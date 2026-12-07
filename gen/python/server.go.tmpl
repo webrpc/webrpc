@@ -176,6 +176,15 @@ class _Server:
             return self._failure(ctx, err)
         return None
 
+    async def preflight_async(self, request: HTTPRequest) -> HTTPResponse | None:
+        """preflight for an async adapter: on_error is called as under handle_async."""
+        ctx = _context(request)
+        try:
+            self._check_head(ctx, None)
+        except Exception as err:
+            return await self._failure_async(ctx, err)
+        return None
+
     def handle(self, request: HTTPRequest) -> HTTPResponse:
         """Serves one request, calling the service and the hooks synchronously; an
         async one is a 500. It never raises an Exception: a failure is an error response."""
@@ -203,13 +212,7 @@ class _Server:
             result = await _call_async(getattr(self._service, route.method.name), ctx, *args)
             return self._success(ctx, route, result)
         except Exception as err:
-            err = self._error(ctx, err)
-            if self._on_error is not None:
-                try:
-                    await _call_async(self._on_error, ctx, err)
-                except Exception:
-                    _logger.exception("webrpc: on_error raised an exception")
-            return self._error_response(ctx, err)
+            return await self._failure_async(ctx, err)
 
     def _begin(self, ctx: RequestContext, request: HTTPRequest) -> _Route:
         route = self._check_head(ctx, request.body)
@@ -300,6 +303,16 @@ class _Server:
         if self._on_error is not None:
             try:
                 _not_awaitable(self._on_error(ctx, err), "on_error")
+            except Exception:
+                _logger.exception("webrpc: on_error raised an exception")
+        return self._error_response(ctx, err)
+
+    async def _failure_async(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
+        """_failure with on_error called as under handle_async."""
+        err = self._error(ctx, raised)
+        if self._on_error is not None:
+            try:
+                await _call_async(self._on_error, ctx, err)
             except Exception:
                 _logger.exception("webrpc: on_error raised an exception")
         return self._error_response(ctx, err)

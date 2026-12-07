@@ -274,6 +274,38 @@ class AsgiTest(unittest.TestCase):
         status, _, body = self.call("POST", "/rpc/items", headers=[(b"content-type", b"application/json"), (b"content-length", b"99")], disconnect=True)
         self.assertEqual((status, cause(body)), (400, "request body too large"))
 
+    def test_body_frame_over_the_limit(self):
+        self.server.max_body_size = 10
+        bodies = []
+        handle_async = self.server.handle_async
+
+        async def recording(request):
+            bodies.append(len(request.body))
+            return await handle_async(request)
+
+        self.server.handle_async = recording
+        status, _, body = self.call("POST", "/rpc/items", headers=[(b"content-type", b"application/json")], chunks=(b"x" * 1_000_000,))
+        self.assertEqual((status, cause(body), bodies), (400, "request body too large", [11]))
+
+    def test_preflight_hooks(self):
+        loop_thread = threading.get_ident()
+        threads = []
+
+        async def on_error(ctx, err):
+            await asyncio.sleep(0)
+            ctx.response_headers["X-Error"] = type(err).__name__
+
+        def sync_on_error(ctx, err):
+            threads.append(threading.get_ident())
+
+        app = api.asgi_app(api.TestApiRestServer(TestApiRestImpl(), on_error=on_error))
+        status, headers, _ = run(asgi(app, "POST", "/rpc/nope", disconnect=True))
+        self.assertEqual((status, headers.get("x-error")), (404, "WebrpcBadRoute"))
+        app = api.asgi_app(api.TestApiRestServer(TestApiRestImpl(), on_error=sync_on_error))
+        self.assertEqual(run(asgi(app, "POST", "/rpc/nope", disconnect=True))[0], 404)
+        self.assertEqual(len(threads), 1)
+        self.assertNotEqual(threads[0], loop_thread)
+
     def test_disconnect(self):
         self.assertIsNone(self.call("POST", "/rpc/items", headers=[(b"content-type", b"application/json")], disconnect=True))
 

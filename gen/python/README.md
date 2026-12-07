@@ -145,7 +145,10 @@ client = ExampleClient("https://api.example.com", requests_transport(requests.Se
 
 `Async<Service>Client(base_url, transport=None, *, headers=None)` has the
 same methods as `async def`, the same arguments, results and errors.
-Cancelling a call cancels its transport call.
+Cancelling a call raises `CancelledError` in the caller and cancels an
+async transport's call. The default transport's blocking urllib call, once
+running in its worker thread, goes on until it completes or times out; use
+an async transport (httpx, aiohttp) where real cancellation matters.
 
 ```python
 user = await AsyncExampleClient("https://api.example.com").get_user(7)
@@ -235,7 +238,9 @@ so mypy and pyright reject it as either.
 - `preflight(request)` is the error response for a request that fails
   before its body is read (unknown path, wrong method, bad `Content-Length`
   or `Content-Type`, a declared length over `max_body_size`), else `None`.
-  An adapter calls it with the headers only, then reads the body.
+  An adapter calls it with the headers only, then reads the body;
+  `await preflight_async(request)` is its twin for an async adapter, with
+  `on_error` called as under `handle_async`.
 - `on_request(ctx)` runs once the route is known, before the request body is
   decoded. It can read `ctx.headers` and `ctx.annotations`, fill
   `ctx.state` for the method, and reject the request by raising a

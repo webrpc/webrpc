@@ -1196,6 +1196,15 @@ class _Server:
             return self._failure(ctx, err)
         return None
 
+    async def preflight_async(self, request: HTTPRequest) -> HTTPResponse | None:
+        """preflight for an async adapter: on_error is called as under handle_async."""
+        ctx = _context(request)
+        try:
+            self._check_head(ctx, None)
+        except Exception as err:
+            return await self._failure_async(ctx, err)
+        return None
+
     def handle(self, request: HTTPRequest) -> HTTPResponse:
         """Serves one request, calling the service and the hooks synchronously; an
         async one is a 500. It never raises an Exception: a failure is an error response."""
@@ -1223,13 +1232,7 @@ class _Server:
             result = await _call_async(getattr(self._service, route.method.name), ctx, *args)
             return self._success(ctx, route, result)
         except Exception as err:
-            err = self._error(ctx, err)
-            if self._on_error is not None:
-                try:
-                    await _call_async(self._on_error, ctx, err)
-                except Exception:
-                    _logger.exception("webrpc: on_error raised an exception")
-            return self._error_response(ctx, err)
+            return await self._failure_async(ctx, err)
 
     def _begin(self, ctx: RequestContext, request: HTTPRequest) -> _Route:
         route = self._check_head(ctx, request.body)
@@ -1320,6 +1323,16 @@ class _Server:
         if self._on_error is not None:
             try:
                 _not_awaitable(self._on_error(ctx, err), "on_error")
+            except Exception:
+                _logger.exception("webrpc: on_error raised an exception")
+        return self._error_response(ctx, err)
+
+    async def _failure_async(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
+        """_failure with on_error called as under handle_async."""
+        err = self._error(ctx, raised)
+        if self._on_error is not None:
+            try:
+                await _call_async(self._on_error, ctx, err)
             except Exception:
                 _logger.exception("webrpc: on_error raised an exception")
         return self._error_response(ctx, err)
@@ -1724,7 +1737,7 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
     return app
 
 
-def asgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any], Callable[..., Any]], Awaitable[None]]:
+def asgi_app(*servers: _Server) -> Callable[[Mapping[str, Any], Callable[..., Any], Callable[..., Any]], Awaitable[None]]:
     """An ASGI application serving servers with handle_async, under uvicorn,
     hypercorn or a framework that mounts ASGI apps. A request goes to the first
     server with a route for its path, else to the first server, which answers
@@ -1732,7 +1745,7 @@ def asgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any],
     if not servers:
         raise ValueError("asgi_app needs at least one server")
 
-    async def app(scope: dict[str, Any], receive: Callable[..., Any], send: Callable[..., Any]) -> None:
+    async def app(scope: Mapping[str, Any], receive: Callable[..., Any], send: Callable[..., Any]) -> None:
         if scope["type"] != "http":
             raise RuntimeError(f"webrpc serves only http, not {scope['type']!r}")
         query = bytes(scope.get("query_string", b"")).decode("latin-1")
@@ -1747,7 +1760,7 @@ def asgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any],
         server = next((s for s in servers if s.matches(head)), servers[0])
         # A request that fails on its path or headers is answered unread. Else
         # read the body, at most max_body_size + 1 bytes, which handle refuses.
-        response = server.preflight(head)
+        response = await server.preflight_async(head)
         if response is None:
             limit = server.max_body_size + 1
             chunks: list[bytes] = []
@@ -1757,7 +1770,8 @@ def asgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any],
                 if message["type"] == "http.disconnect":
                     return
                 if message["type"] == "http.request":
-                    chunk = bytes(message.get("body", b""))
+                    # Keep at most one byte past max_body_size, however large the frame.
+                    chunk = bytes(message.get("body", b""))[: limit - size]
                     chunks.append(chunk)
                     size += len(chunk)
                     if size >= limit or not message.get("more_body", False):

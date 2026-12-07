@@ -5,6 +5,8 @@ module generated from example.ridl with -client and -server."""
 from datetime import UTC, datetime
 from typing import assert_type
 
+from uvicorn._types import ASGI3Application
+
 from example_full import (
     AsyncExampleService,
     AsyncExampleServiceClient,
@@ -69,7 +71,7 @@ async def serve() -> None:
     server = ExampleServiceServer(service, on_request=on_request)
     response = await server.handle_async(HTTPRequest("POST", "/v1/ExampleService/GetItems", {"Content-Type": "application/json"}, b"{}"))
     assert_type(response, HTTPResponse)
-    app = asgi_app(server)
+    app: ASGI3Application = asgi_app(server)
     assert callable(app)
 
 
