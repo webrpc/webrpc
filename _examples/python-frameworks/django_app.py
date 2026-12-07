@@ -38,7 +38,9 @@ def webrpc(request: HttpRequest) -> HttpResponse:
     head = HTTPRequest(request.method or "GET", request.get_full_path_info(), dict(request.headers))
     # A bad path or a declared length over the limit is answered unread. Else
     # read at most max_body_size + 1 bytes, which handle answers 400 to: not
-    # request.body, which DATA_UPLOAD_MAX_MEMORY_SIZE (2.5 MiB) limits.
+    # request.body, which DATA_UPLOAD_MAX_MEMORY_SIZE (2.5 MiB) limits. If your
+    # middleware reads the body, set DATA_UPLOAD_MAX_MEMORY_SIZE to
+    # server.max_body_size and pass request.body instead.
     response = server.preflight(head)
     if response is None:
         response = server.handle(replace(head, body=request.read(server.max_body_size + 1)))

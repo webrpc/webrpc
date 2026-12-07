@@ -33,7 +33,9 @@ def webrpc(method: str) -> Response:
     url = quote(request.path) + ("?" + request.query_string.decode("latin-1") if request.query_string else "")
     head = HTTPRequest(request.method, url, dict(request.headers))
     # A bad path or a declared length over the limit is answered unread. Else
-    # read at most max_body_size + 1 bytes: handle answers 400 to more.
+    # read at most max_body_size + 1 bytes: handle answers 400 to more. If your
+    # hooks read the body, set MAX_CONTENT_LENGTH to server.max_body_size and
+    # pass request.get_data() instead.
     response = server.preflight(head)
     if response is None:
         response = server.handle(replace(head, body=request.stream.read(server.max_body_size + 1)))
