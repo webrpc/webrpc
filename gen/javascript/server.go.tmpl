@@ -51,16 +51,12 @@ import express from 'express'
                                         throw new WebRPCError("Missing Argument `{{ $input.Name }}`")
                                     }
 
-                                    if (req.body["{{$input.Name}}"] === null || typeof req.body["{{$input.Name}}"] !== "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}"{{if isMapType $input.Type}} || Array.isArray(req.body["{{$input.Name}}"]){{end}}) {
-                                        throw new WebRPCError("Invalid arg: {{ $input.Name }}, got type " + typeof req.body["{{ $input.Name }}"] + " expected " + "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}", 400);
-                                    }
+                                    {{template "jsArgCheck" dict "Type" $input.Type "TypeMap" $typeMap "Name" $input.Name "Prefix" ""}}
                                 {{- else }}
                                     if ("{{ $input.Name }}" in req.body) {
                                         if (req.body["{{$input.Name}}"] == null) {
                                             delete req.body["{{$input.Name}}"]
-                                        } else if (typeof req.body["{{$input.Name}}"] !== "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}"{{if isMapType $input.Type}} || Array.isArray(req.body["{{$input.Name}}"]){{end}}) {
-                                            throw new WebRPCError("Invalid arg: {{ $input.Name }}, got type " + typeof req.body["{{ $input.Name }}"] + " expected " + "{{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}", 400);
-                                        }
+                                        } {{template "jsArgCheck" dict "Type" $input.Type "TypeMap" $typeMap "Name" $input.Name "Prefix" "else "}}
                                     }
                                 {{- end }}
                             {{end}}
@@ -112,3 +108,47 @@ import express from 'express'
     {{- end}}
 {{end -}}
 {{end}}
+
+{{- define "jsArgCheck" -}}
+{{- $type := .Type -}}
+{{- $typeMap := .TypeMap -}}
+{{- $name := .Name -}}
+{{- $prefix := .Prefix -}}
+{{- if isAliasType $type -}}
+{{- template "jsArgCheck" dict "Type" $type.Alias.Type.Type "TypeMap" $typeMap "Name" $name "Prefix" $prefix -}}
+{{- else if or (isMapType $type) (isStructType $type) -}}
+{{$prefix}}if (req.body["{{$name}}"] === null || typeof req.body["{{$name}}"] !== "object" || Array.isArray(req.body["{{$name}}"])) {
+                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected object", 400);
+                                    }
+{{- else if isListType $type -}}
+{{- template "jsListCheck" dict "Elem" (listElemType $type) "Name" $name "Prefix" $prefix -}}
+{{- else if isEnumType $type -}}
+{{$prefix}}if (typeof req.body["{{$name}}"] !== "string") {
+                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected string", 400);
+                                    }
+{{- else if isCoreType $type -}}
+{{- $t := get $typeMap $type -}}
+{{- if in $t "boolean" "number" "string" -}}
+{{$prefix}}if (typeof req.body["{{$name}}"] !== "{{$t}}") {
+                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected {{$t}}", 400);
+                                    }
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "jsListCheck" -}}
+{{- $elem := .Elem -}}
+{{- $name := .Name -}}
+{{- $prefix := .Prefix -}}
+{{- if isAliasType $elem -}}
+{{- template "jsListCheck" dict "Elem" $elem.Alias.Type.Type "Name" $name "Prefix" $prefix -}}
+{{- else if or (eq (printf "%v" $elem) "byte") (eq (printf "%v" $elem) "uint8") -}}
+{{$prefix}}if (typeof req.body["{{$name}}"] !== "string" && !Array.isArray(req.body["{{$name}}"])) {
+                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected string or array", 400);
+                                    }
+{{- else -}}
+{{$prefix}}if (!Array.isArray(req.body["{{$name}}"])) {
+                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected array", 400);
+                                    }
+{{- end -}}
+{{- end -}}

@@ -89,13 +89,14 @@
 {{- $typeMap := dict }}
 {{- set $typeMap "null" "null" -}}
 {{- set $typeMap "any" "any" -}}
-{{- set $typeMap "byte" "string" -}}
+{{- set $typeMap "byte" "number" -}}
 {{- set $typeMap "bool" "boolean" -}}
 {{- set $typeMap "uint" "number" -}}
 {{- set $typeMap "uint8" "number" -}}
 {{- set $typeMap "uint16" "number" -}}
 {{- set $typeMap "uint32" "number" -}}
 {{- set $typeMap "uint64" "number" -}}
+{{- set $typeMap "bigint" "string" -}}
 {{- set $typeMap "int" "number" -}}
 {{- set $typeMap "int8" "number" -}}
 {{- set $typeMap "int16" "number" -}}
