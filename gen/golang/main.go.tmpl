@@ -270,11 +270,20 @@ func WebRPCSchemaHash() string {
 {{/* Client/server helpers */}}
 {{- if or $opts.client $opts.server }}
 {{ template "helpers" dict "Opts" $opts "Json" $json "Services" .Services "Rest" $restFeatures }}
-
-{{- if $usesBigInts}}
-{{ template "bigintHelpers" dict "Schema" .WebRPCSchema "Services" .Services "Opts" $opts }}
 {{ end -}}
 
+{{- if and $usesBigInts (or $opts.client $opts.server (and $opts.types (eq $typePrefix "")))}}
+{{- if $typePrefix}}
+// BigInt is the bigint type from the shared schema package.
+type BigInt = {{$typePrefix}}BigInt
+
+func NewBigInt(v int64) BigInt { return {{$typePrefix}}NewBigInt(v) }
+{{- else}}
+{{ template "bigintHelpers" dict "Schema" .WebRPCSchema "Services" .Services "Opts" $opts }}
+{{ end -}}
+{{ end -}}
+
+{{- if or $opts.client $opts.server }}
 {{- if or $opts.fileUpload $opts.fileDownload}}
 {{ template "fileHelpers" dict "Json" $json "Opts" $opts "TypePrefix" $typePrefix }}
 {{ end -}}
