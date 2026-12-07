@@ -73,8 +73,8 @@ service named like a name the module imports or defines (`Any`, `Protocol`,
 | `[]T`, `map<K,V>` | `list[T]`, `dict[K, V]` | `null` or missing is empty, as Go sends `null` for a nil slice or map; a `null` struct element is an error |
 | `[]byte`, `[]uint8` and aliases | `bytes` | standard base64 with padding; `null` or missing is `b""` |
 | enum | `StrEnum` | the wire value: the value of a string enum, the member name (or its `json` meta) of a numeric one. `""` is the first member, as Go sends `""` for an unset enum; also as a map key, where it and the first member together are an error |
-| integers | `int` | range-checked for their width; booleans and floats are refused. A map key is a decimal string |
-| `float32`, `float64` | `float` | finite; `float32` is range-checked |
+| integers | `int` | range-checked for their width; booleans and floats are refused. A map key is a decimal string, with an optional `+` or `-` when signed, as in Go |
+| `float32`, `float64` | `float` | finite; `float32` is rounded to the nearest float32, and a value that would round to infinity is refused |
 | `bigint` | `int` | a decimal string |
 | `timestamp` | `datetime` | RFC 3339 with an offset; sent in UTC with `Z`. A naive `datetime` is refused on output |
 | `any` | `Any` | passed through; `null` or missing is `None` |

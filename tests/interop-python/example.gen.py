@@ -12,6 +12,7 @@ import json as _json
 import logging as _logging
 import math as _math
 import re as _re
+import struct as _struct
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -361,25 +362,34 @@ def _int(value: Any, kind: str) -> int:
 
 
 def _int_key(text: str, kind: str) -> int:
-    """An integer map key: JSON object keys are strings of decimal digits."""
-    digits = text[1:] if text.startswith("-") else text
+    """An integer map key: JSON object keys are strings of decimal digits. As in
+    Go, a signed key may start with "-" or "+", an unsigned one with neither."""
+    signed = _INT_RANGES[kind][0] < 0
+    digits = text[1:] if text[:1] in ("-", "+") and signed else text
     if not (digits.isascii() and digits.isdecimal()):
         raise ValueError(f"expected an integer map key, got {text!r}")
     return _int(int(text), kind)
 
 
 _FLOAT32_MAX = 3.4028234663852886e38
+_FLOAT32_LIMIT = 2.0**128 - 2.0**103  # halfway from the largest float32 to 2**128
 
 
 def _float(value: Any, bits: int) -> float:
+    """A finite number; for float32, rounded to the nearest float32 as Go does
+    (Go writes the largest float32 as 3.4028235e+38, above _FLOAT32_MAX)."""
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         raise TypeError(f"expected a number, got {type(value).__name__}")
     try:
         result = float(value)
     except OverflowError:
         result = _math.inf
-    if not _math.isfinite(result) or (bits == 32 and abs(result) > _FLOAT32_MAX):
+    if not _math.isfinite(result) or (bits == 32 and abs(result) > _FLOAT32_LIMIT):
         raise ValueError(f"{value!r} is out of range for float{bits}")
+    if bits == 32:
+        if abs(result) >= _FLOAT32_MAX:
+            return _math.copysign(_FLOAT32_MAX, result)
+        result = _struct.unpack("<f", _struct.pack("<f", result))[0]
     return result
 
 
@@ -417,7 +427,7 @@ def _time(value: Any) -> datetime:
 
 
 def _time_json(value: datetime) -> str:
-    if value.tzinfo is None:
+    if value.utcoffset() is None:
         raise ValueError("naive datetime: use an aware one, such as datetime.now(UTC)")
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
@@ -434,8 +444,9 @@ def _bytes_json(value: bytes) -> str:
 
 def _enum[E: StrEnum](cls: type[E], value: Any) -> E:
     text = _str(value)
-    if text == "":  # Go writes "" for an enum that was never set
-        return next(iter(cls))
+    first = next(iter(cls), None)
+    if text == "" and first is not None:  # Go writes "" for an enum that was never set
+        return first
     try:
         return cls(text)
     except ValueError:

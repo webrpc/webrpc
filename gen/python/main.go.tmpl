@@ -144,13 +144,19 @@
     {{- set $fields $type.Name $list -}}
   {{- end -}}
   {{- if isEnumType $type -}}
+    {{- $seen := dict -}}
     {{- range $_, $field := $type.Fields -}}
       {{- $m := $field.Name -}}
-      {{- if has $m $kw -}}{{- $m = printf "%s_" $m -}}{{- end -}}
+      {{- if has $m $suffixed -}}{{- $m = printf "%s_" $m -}}{{- end -}}
       {{- if in $m "name" "value" -}}
         {{- stderrPrintf "%s generator error: the enum member %s.%s generates the reserved Python member %q\n" $.WebrpcTarget $type.Name $field.Name $m -}}
         {{- exit 1 -}}
       {{- end -}}
+      {{- if hasKey $seen $m -}}
+        {{- stderrPrintf "%s generator error: the enum members %s.%s and %s.%s both generate the Python member %q\n" $.WebrpcTarget $type.Name (get $seen $m) $type.Name $field.Name $m -}}
+        {{- exit 1 -}}
+      {{- end -}}
+      {{- set $seen $m $field.Name -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -262,6 +268,7 @@ import logging as _logging
 {{- end}}
 import math as _math
 import re as _re
+import struct as _struct
 {{- if $deprecated}}
 import warnings as _warnings
 {{- end}}

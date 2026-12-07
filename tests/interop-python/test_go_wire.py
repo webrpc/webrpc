@@ -6,6 +6,7 @@ encoded by Python and decoded by Go, then encoded by Go and decoded by Python.
 Usage: python test_go_wire.py <wire module> <argmeta module> <url>
 """
 import importlib.util
+import struct
 import sys
 from datetime import UTC, datetime
 
@@ -99,6 +100,14 @@ def main():
     assert client.echo_succinct(wire.EchoRequest(wire=nil)) is None  # Go returns a nil *EchoResponse
 
     assert client.new(wire.T(v="ok"), None) == (wire.T(v="ok"), None)
+
+    # Go writes the largest float32 as 3.4028235e+38, above it as a float64:
+    # it comes back as the largest float32.
+    float32_max = struct.unpack("<f", bytes.fromhex("ffff7f7f"))[0]
+    for sign in (1, -1):
+        value = populated()
+        value.f32 = sign * 3.4028235e38
+        assert client.echo(value).f32 == sign * float32_max
 
     try:
         client.fail(1000)

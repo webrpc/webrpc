@@ -161,6 +161,11 @@ func TestPythonErrors(t *testing.T) {
 			err:    `python generator error: the enum member Bad.name generates the reserved Python member "name"`,
 		},
 		{
+			name:   "enum member collision",
+			schema: pythonTestSchema + "\nenum Bad: string\n  - int = \"a\"\n  - int_ = \"b\"\n",
+			err:    `python generator error: the enum members Bad.int and Bad.int_ both generate the Python member "int_"`,
+		},
+		{
 			name:   "field snake case collision",
 			schema: pythonTestSchema + "\nstruct Clash\n  - userId: string\n  - user_id: string\n",
 			err:    `python generator error: the fields Clash.userId and Clash.user_id both generate the Python attribute "user_id"`,

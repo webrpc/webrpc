@@ -10,10 +10,11 @@ import json
 import logging
 import pathlib
 import socket
+import struct
 import sys
 import threading
 import typing
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 import httpx
@@ -99,6 +100,7 @@ def _scalars(**change):
         "kind": "ADMIN",
         "byCountry": {"USA": 1},
         "byId": {"-7": "x"},
+        "byCode": {"7": "x"},
         "anything": {"nested": [1, True, "ok", None]},
     }
     wire.update(change)
@@ -195,6 +197,11 @@ def test_enums():
     for keys in ({"": 1, "Canada": 2}, {"Canada": 2, "": 1}):
         assert _rejects(lambda: api.Scalars.from_dict(_scalars(byCountry=keys))), keys
 
+    # An enum without members has no first member: every value is an error.
+    assert list(api.Nothing) == []
+    for value in ("", "x", None):
+        assert _rejects(lambda: api.HasNothing.from_dict({"n": value})), value
+
 
 # 4.4 alias: as the aliased type.
 def test_aliases():
@@ -211,6 +218,9 @@ def test_aliases():
 def test_integers():
     assert api.Scalars.from_dict(_scalars()).u64 == 2**64 - 1
     assert api.Scalars.from_dict(_scalars(byId={"-9223372036854775808": "min"})).by_id == {-(2**63): "min"}
+    # As in Go, a signed key may carry a "+" and an unsigned one may not.
+    assert api.Scalars.from_dict(_scalars(byId={"+7": "x"})).by_id == {7: "x"}
+    assert api.Scalars.from_dict(_scalars(byCode={"4294967295": "x"})).by_code == {2**32 - 1: "x"}
     for change in (
         {"i8": 128},
         {"i8": -129},
@@ -223,6 +233,12 @@ def test_integers():
         {"byId": {"1_0": "x"}},
         {"byId": {" 1": "x"}},
         {"byId": {"9223372036854775808": "x"}},
+        {"byId": {"+9223372036854775808": "x"}},
+        {"byId": {"+-1": "x"}},
+        {"byId": {"+": "x"}},
+        {"byCode": {"+1": "x"}},
+        {"byCode": {"-1": "x"}},
+        {"byCode": {"4294967296": "x"}},
     ):
         assert _rejects(lambda: api.Scalars.from_dict(_scalars(**change))), change
 
@@ -231,7 +247,15 @@ def test_integers():
 def test_floats():
     scalars = api.Scalars.from_dict(_scalars(f32=1, f64=2))
     assert (scalars.f32, scalars.f64) == (1.0, 2.0) and type(scalars.f32) is float
-    assert api.Scalars.from_dict(_scalars(f32=3.4e38)).f32 == 3.4e38
+    # float32 is rounded to the nearest float32, as Go does. Go writes the
+    # largest float32 as 3.4028235e+38, which is above it as a float64.
+    float32_max = struct.unpack("<f", bytes.fromhex("ffff7f7f"))[0]
+    for sign in (1, -1):
+        assert api.Scalars.from_dict(_scalars(f32=sign * 3.4028235e38)).f32 == sign * float32_max
+        assert api.Scalars.from_dict(_scalars(f32=sign * (2.0**128 - 2.0**103))).f32 == sign * float32_max
+        assert _rejects(lambda: api.Scalars.from_dict(_scalars(f32=sign * 3.4028236e38)))
+    assert api.Scalars.from_dict(_scalars(f32=1.1)).f32 == struct.unpack("<f", struct.pack("<f", 1.1))[0] != 1.1
+    assert api.Scalars.from_dict(_scalars(f64=1.1)).f64 == 1.1
     for change in ({"f32": 3.5e38}, {"f64": float("nan")}, {"f64": float("inf")}, {"f64": True}, {"f64": "1.5"}, {"f32": 10**400}):
         assert _rejects(lambda: api.Scalars.from_dict(_scalars(**change))), change
 
@@ -276,6 +300,13 @@ def test_timestamps():
     scalars.at = datetime(2020, 1, 1, 1, 0, 0, 5, tzinfo=timezone(timedelta(hours=1)))
     assert scalars.to_dict()["at"] == "2020-01-01T00:00:00.000005Z"
     scalars.at = datetime(2020, 1, 1)
+    assert _rejects(scalars.to_dict)
+
+    class NoOffset(tzinfo):  # a tzinfo without an offset makes a naive datetime
+        def utcoffset(self, dt):
+            return None
+
+    scalars.at = datetime(2020, 1, 1, tzinfo=NoOffset())
     assert _rejects(scalars.to_dict)
 
 

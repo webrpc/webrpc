@@ -31,6 +31,9 @@ enum Country: string
   - CA = "Canada"
   - US = "USA"
 
+# An enum without members: every value is a decode error.
+enum Nothing: string
+
 struct Data
   - k: Kind
   - c: Country
@@ -111,4 +114,8 @@ struct Scalars
   - kind: Kind
   - byCountry: map<Country,uint32>
   - byId: map<int64,string>
+  - byCode: map<uint32,string>
   - anything: any
+
+struct HasNothing
+  - n: Nothing

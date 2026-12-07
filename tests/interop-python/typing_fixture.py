@@ -38,6 +38,7 @@ def build() -> list[dict[str, Any]]:
         kind=Kind.Admin,
         by_country={Country.US: 1},
         by_id={-7: "x"},
+        by_code={7: "x"},
         anything={"nested": [1, None]},
     )
     blob: Blob = b"\x00"
@@ -65,6 +66,7 @@ def decode(wire: dict[str, Any]) -> None:
     assert_type(scalars.country, Country)
     assert_type(scalars.by_country, dict[Country, int])
     assert_type(scalars.by_id, dict[int, str])
+    assert_type(scalars.by_code, dict[int, str])
     assert_type(scalars.anything, Any)
     tree = Tree.from_dict(wire)
     assert_type(tree.parent, Tree | None)

@@ -9,6 +9,9 @@ class {{$type.Name}}(StrEnum):
 {{- if $type.Comments}}
 {{template "doc" dict "Comments" $type.Comments "Indent" "    "}}
 {{- end}}
+{{- if not $type.Fields}}
+    pass
+{{- end}}
 {{- range $_, $field := $type.Fields}}
 {{- $m := $field.Name -}}{{- if has $field.Name $ctx.Suffixed -}}{{- $m = printf "%s_" $field.Name -}}{{- end}}
     {{$m}} = {{if eq $type.Type.Expr "string"}}{{template "pyStr" $field.Value}}{{else}}{{template "pyStr" (enumWireValue $field)}}{{end}}
