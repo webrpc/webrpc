@@ -141,6 +141,42 @@ def requests_transport(session: requests.Session, timeout: float = 30.0) -> Tran
 client = ExampleClient("https://api.example.com", requests_transport(requests.Session()))
 ```
 
+### Async client
+
+`Async<Service>Client(base_url, transport=None, *, headers=None)` has the
+same methods as `async def`, the same arguments, results and errors.
+Cancelling a call cancels its transport call.
+
+```python
+user = await AsyncExampleClient("https://api.example.com").get_user(7)
+```
+
+Its transport is an `AsyncTransport`:
+
+```python
+type AsyncTransport = Callable[[HTTPRequest], Awaitable[HTTPResponse]]
+```
+
+The default runs `UrllibTransport()` in a worker thread
+(`asyncio.to_thread`), as the standard library has no async HTTP client.
+For many concurrent calls, wrap an async HTTP library, such as httpx:
+
+```python
+import httpx
+
+from example_api import AsyncTransport, HTTPRequest, HTTPResponse
+
+
+def httpx_async_transport(client: httpx.AsyncClient) -> AsyncTransport:
+    async def send(request: HTTPRequest) -> HTTPResponse:
+        response = await client.request(request.method, request.url, headers=request.headers, content=request.body)
+        return HTTPResponse(response.status_code, dict(response.headers), response.content)
+
+    return send
+```
+
+A server's `handle_async` is an `AsyncTransport`, for in-process tests.
+
 ## Server
 
 ```python
@@ -160,13 +196,40 @@ make_server("127.0.0.1", 4242, app).serve_forever()
 
 A service implements the `<Service>` protocol: each method takes the
 `RequestContext` first, then the schema's arguments, and returns the outputs
-(a tuple when there are several). Methods are called synchronously; an
-`async def` method is answered with `500`.
+(a tuple when there are several). `handle` and `wsgi_app` call methods
+synchronously; an `async def` method, or one returning an awaitable, is
+answered with `500` and logged as `<Service>.<Method> is async: serve it
+with handle_async or asgi_app`.
+
+An async service implements `Async<Service>`, the same methods as
+`async def`, and is served by `handle_async` and `asgi_app`:
+
+```python
+import uvicorn
+
+from example_api import ExampleServer, RequestContext, User, asgi_app
+
+
+class MyAsyncService:
+    async def get_user(self, ctx: RequestContext, user_id: int) -> User | None:
+        ...
+
+
+uvicorn.run(asgi_app(ExampleServer(MyAsyncService())), port=4242)
+```
+
+`handle_async` runs an `async def` method or hook on the event loop and
+any other in a worker thread (`asyncio.to_thread`), so a sync service is
+served too, one thread per call. An awaitable result is awaited, as from a
+sync decorator around an async method. Cancellation propagates: a cancelled
+request raises `CancelledError` and is no error response. A class that mixes
+sync and async methods runs under `handle_async` but fits neither protocol,
+so mypy and pyright reject it as either.
 
 `<Service>Server(service, *, on_request=None, on_error=None, max_body_size=32 << 20)`:
 
 - `handle(request)` serves one `HTTPRequest` and returns the
-  `HTTPResponse`. It never raises: every failure is an error response.
+  `HTTPResponse`; `await handle_async(request)` is its async twin. It never raises: every failure is an error response.
   `request.url` is the percent-encoded path and query below the app's mount
   point. A framework without WSGI mounting can call `handle` from one view.
 - `preflight(request)` is the error response for a request that fails
@@ -261,6 +324,25 @@ a framework that mounts WSGI apps.
   Without a valid `Content-Length` it is read only when the WSGI server sets
   `wsgi.input_terminated`, as `wsgi.input` may not end where the body does.
 
+### ASGI
+
+`asgi_app(*servers)` is the ASGI twin of `wsgi_app`, served with
+`handle_async` by uvicorn, hypercorn or a framework that mounts ASGI apps
+(Starlette, FastAPI). The same server selection and rules apply:
+
+- The app serves the paths below its mount point (`root_path`), whether
+  the server's `path` includes it or not. The raw path (`raw_path`, which
+  is optional) is used when it agrees with the path, with or without the
+  mount point; otherwise the path is encoded again, and an encoded `/` is
+  then a `/`. A path that itself starts with the mount point's segments is
+  read as below it.
+- Repeated request headers are joined with `, `, `Cookie` with `; `.
+- A request that `preflight` refuses is answered without reading its body.
+  The body is read up to `max_body_size + 1` bytes. On `http.disconnect`
+  the app returns without answering.
+- Scopes other than `http` raise `RuntimeError`, which ASGI servers read
+  as "lifespan not supported".
+
 ## Names
 
 Attributes, parameters and methods are the `snake_case` of the schema names
@@ -300,7 +382,6 @@ server answers `400 WebrpcBadRequest` and the client raises
 
 - Streaming methods and the `file` core type are not supported: the
   generator fails when the schema uses them.
-- No async client or service, and no ASGI app yet.
 - Timestamps keep microsecond precision: the nanoseconds of a Go timestamp are
   truncated on decode.
 - An unbound `json = -` argument of an enum without a zero member is its
@@ -319,12 +400,15 @@ server answers `400 WebrpcBadRequest` and the client raises
 `tests/interop-python` runs the generated code against the Go reference
 implementation (`webrpc-test`): a generated Python client against the Go
 server, and the Go client against a generated Python server under
-`wsgiref`, for the RPC and the REST suites (`webrpc-test -rest`). The
+`wsgiref` and, with async services over `asgi_app`, under uvicorn, for
+the RPC and the REST suites (`webrpc-test -rest`). The
 interop schema is `tests/schema/test.ridl` without its `file` methods. A
 Python client also runs against the Go wire peer
 (`tests/interop-rust/go/wire`), which echoes every type. `test_wire.py`
 covers the decoding rules above, `test_core.py` the client and server
 behaviour, `test_rest.py` the REST routes (with the Rust interop's REST
-schemas), and `test.sh` runs them with ruff, mypy and pyright
+schemas), `test_async.py` the async client, `handle_async` and
+`asgi_app`, and `test.sh` runs them with ruff, mypy and pyright
 (`requirements-dev.txt`) over the generated modules, typing fixtures and
-`_examples/python-basics`.
+`_examples/python-basics`. The typing gate also checks that a service
+class mixing sync and async methods is rejected.

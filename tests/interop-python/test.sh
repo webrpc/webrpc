@@ -30,6 +30,9 @@ echo "example roundtrip"
 echo "client and server core"
 "$PYTHON" test_core.py
 
+echo "async client, handle_async and asgi_app"
+"$PYTHON" test_async.py
+
 echo "python-basics example"
 "$PYTHON" -m unittest discover -s ../../_examples/python-basics -t ../../_examples/python-basics
 
@@ -75,7 +78,7 @@ done
 for schema in ../interop-rust/argmeta-rest hidden; do
     gen -schema=$schema.json -client -server -out="$STATIC/$(basename $schema | tr - _)_full.py" >/dev/null
 done
-cp typing_fixture.py typing_service.py "$STATIC/"
+cp typing_fixture.py typing_service.py typing_async_service.py "$STATIC/"
 # The example is typed too: its modules have names no other file here uses.
 cp ../../_examples/python-basics/*.py "$STATIC/"
 # pyright resolves the fixture's imports from its project root: make that $STATIC.
@@ -83,6 +86,28 @@ printf '{"extends": "%s/pyproject.toml"}\n' "$PWD" >"$STATIC/pyrightconfig.json"
 "$PYTHON" -m ruff check --quiet --config pyproject.toml ./*.gen.py "$STATIC"
 "$PYTHON" -m mypy --config-file pyproject.toml --no-error-summary "$STATIC"
 "$PYTHON" -m pyright --project "$STATIC"
+
+echo "static checks: a service class mixing sync and async methods fits neither protocol"
+NEGATIVE="$TMP/negative"
+mkdir -p "$NEGATIVE"
+cp "$STATIC/example_full.py" typing_async_service.py typing_mixed_service.py "$NEGATIVE/"
+printf '{"extends": "%s/pyproject.toml"}\n' "$PWD" >"$NEGATIVE/pyrightconfig.json"
+expect_type_errors() {
+    # $1: the checker's name; the rest: the command. Both assignments must fail, nothing else.
+    name=$1
+    shift
+    if out=$("$@" 2>&1); then
+        echo "FAIL: $name accepted typing_mixed_service.py" >&2
+        exit 1
+    fi
+    lines=$(printf '%s\n' "$out" | grep -o 'typing_mixed_service.py:[0-9]*' | sort -u | cut -d: -f2 | tr '\n' ' ')
+    if [ "$lines" != "15 16 " ]; then
+        echo "FAIL: $name: expected errors on lines 15 and 16 of typing_mixed_service.py, got: $out" >&2
+        exit 1
+    fi
+}
+expect_type_errors mypy "$PYTHON" -m mypy --config-file pyproject.toml --no-error-summary "$NEGATIVE/typing_mixed_service.py"
+expect_type_errors pyright "$PYTHON" -m pyright --project "$NEGATIVE" "$NEGATIVE/typing_mixed_service.py"
 
 echo "streaming and file schemas are rejected"
 for schema in streaming.ridl file.ridl file-field.ridl; do
@@ -117,6 +142,7 @@ PY_SERVER_PORT=9995
 GO_WIRE_PORT=9996
 GO_REST_PORT=9999
 GO_HIDDEN_PORT=9990
+PY_ASGI_PORT=9988
 PY_HIDDEN_PORT=9989
 
 wait_for_port() {
@@ -179,6 +205,14 @@ echo "GO CLIENT OK"
 echo "Go REST client -> Python server"
 "$TMP/webrpc-test" -client -rest -url="http://127.0.0.1:$PY_SERVER_PORT"
 echo "GO REST CLIENT OK"
+
+echo "Go client -> Python async services over asgi_app under uvicorn (RPC and REST)"
+"$PYTHON" serve.py $PY_ASGI_PORT asgi &
+PIDS="$PIDS $!"
+wait_for_port $PY_ASGI_PORT
+"$TMP/webrpc-test" -client -url="http://127.0.0.1:$PY_ASGI_PORT" -skip=files
+"$TMP/webrpc-test" -client -rest -url="http://127.0.0.1:$PY_ASGI_PORT"
+echo "GO CLIENT -> ASGI OK"
 
 GO_PATHCASE_PORT=9997
 PY_PATHCASE_PORT=9998

@@ -1,12 +1,13 @@
-"""Serves the generated TestApi and TestApiRest over WSGI, for the Go
-reference client (webrpc-test -client, and -client -rest).
+"""Serves the generated TestApi and TestApiRest, for the Go reference client
+(webrpc-test -client, and -client -rest): over WSGI under wsgiref, or with
+"asgi" as async services over ASGI under uvicorn (a test dependency).
 
-Usage: python serve.py <port>
+Usage: python serve.py <port> [asgi]
 """
 import sys
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
-from common import COMPLEX, ENUM_LIST, ENUM_MAP, ONE, SCHEMA_ERRORS, THREE, TWO, api
+from common import COMPLEX, ENUM_LIST, ENUM_MAP, ONE, SCHEMA_ERRORS, THREE, TWO, api, asynced
 from rest_service import TestApiRestImpl
 
 
@@ -61,5 +62,12 @@ class QuietHandler(WSGIRequestHandler):
 
 
 if __name__ == "__main__":
-    server = make_server("127.0.0.1", int(sys.argv[1]), api.wsgi_app(api.TestApiServer(TestApiImpl()), api.TestApiRestServer(TestApiRestImpl())), handler_class=QuietHandler)
-    server.serve_forever()
+    port = int(sys.argv[1])
+    if sys.argv[2:] == ["asgi"]:
+        import uvicorn
+
+        app = api.asgi_app(api.TestApiServer(asynced(TestApiImpl())), api.TestApiRestServer(asynced(TestApiRestImpl())))
+        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", lifespan="off")
+    else:
+        app = api.wsgi_app(api.TestApiServer(TestApiImpl()), api.TestApiRestServer(TestApiRestImpl()))
+        make_server("127.0.0.1", port, app, handler_class=QuietHandler).serve_forever()

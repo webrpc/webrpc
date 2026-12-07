@@ -66,7 +66,7 @@
 {{- $client := and $opts.client (gt (len .Services) 0) -}}
 {{- $server := and $opts.server (gt (len .Services) 0) -}}
 {{- $reserved := list "Any" "Callable" "Mapping" "Protocol" "Self" "StrEnum" "UTC" "AttributeError" "Exception" "KeyError" "OverflowError" "RecursionError" "TypeError" "ValueError" "WebrpcError" "WEBRPC_HEADER" "WEBRPC_HEADER_VALUE" "WEBRPC_VERSION" "WEBRPC_SCHEMA_VERSION" "WEBRPC_SCHEMA_HASH" -}}
-{{- if or $client $server -}}{{- $reserved = concat $reserved (list "HTTPRequest" "HTTPResponse" "Transport") -}}{{- end -}}
+{{- if or $client $server -}}{{- $reserved = concat $reserved (list "AsyncTransport" "Awaitable" "HTTPRequest" "HTTPResponse" "Transport") -}}{{- end -}}
 {{- if $client -}}{{- $reserved = append $reserved "UrllibTransport" -}}{{- end -}}
 {{- if $server -}}{{- $reserved = concat $reserved (list "Iterable" "RequestContext") -}}{{- end -}}
 
@@ -85,8 +85,14 @@
 {{- end -}}
 {{- range $_, $service := .Services -}}
   {{- $decls = append $decls (list $service.Name (printf "the service %s" $service.Name)) -}}
-  {{- if $opts.client -}}{{- $decls = append $decls (list (printf "%sClient" $service.Name) (printf "the client of the service %s" $service.Name)) -}}{{- end -}}
-  {{- if $opts.server -}}{{- $decls = append $decls (list (printf "%sServer" $service.Name) (printf "the server of the service %s" $service.Name)) -}}{{- end -}}
+  {{- if $opts.client -}}
+    {{- $decls = append $decls (list (printf "%sClient" $service.Name) (printf "the client of the service %s" $service.Name)) -}}
+    {{- $decls = append $decls (list (printf "Async%sClient" $service.Name) (printf "the async client of the service %s" $service.Name)) -}}
+  {{- end -}}
+  {{- if $opts.server -}}
+    {{- $decls = append $decls (list (printf "Async%s" $service.Name) (printf "the async protocol of the service %s" $service.Name)) -}}
+    {{- $decls = append $decls (list (printf "%sServer" $service.Name) (printf "the server of the service %s" $service.Name)) -}}
+  {{- end -}}
 {{- end -}}
 {{- range $_, $decl := $decls -}}
   {{- $name := index $decl 0 -}}
@@ -251,7 +257,9 @@
 #
 # Requires Python 3.13+.
 from __future__ import annotations
-
+{{if or $client $server}}
+import asyncio as _asyncio
+{{- end}}
 import base64 as _base64
 {{- if $server}}
 import inspect as _inspect
@@ -273,7 +281,7 @@ import urllib.request as _urllib_request
 {{- if $deprecated}}
 import warnings as _warnings
 {{- end}}
-from collections.abc import Callable{{if $server}}, Iterable{{end}}, Mapping
+from collections.abc import {{if or $client $server}}Awaitable, {{end}}Callable{{if $server}}, Iterable{{end}}, Mapping
 {{- if or $structs $client $server}}
 from dataclasses import dataclass{{if or $client $server}}, field{{end}}
 {{- end}}

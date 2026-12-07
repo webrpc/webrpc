@@ -90,7 +90,7 @@ func TestPythonReservedByMode(t *testing.T) {
 		schema string
 		opts   map[string]interface{}
 	}{
-		{pythonTestSchema + "\ntype Awaitable: string\ntype AsyncTransport: string\n", map[string]interface{}{"client": "", "server": ""}},
+		{pythonTestSchema + "\ntype Awaitable: string\ntype AsyncTransport: string\n", map[string]interface{}{}},
 		{pythonTestSchema + "\nstruct HTTPRequest\n  - id: uint64\n", map[string]interface{}{}},
 		{pythonTestSchema + "\nstruct RequestContext\n  - id: uint64\n", map[string]interface{}{"client": ""}},
 		{pythonTestSchema + "\nstruct UrllibTransport\n  - id: uint64\n", map[string]interface{}{"server": ""}},
@@ -210,6 +210,30 @@ func TestPythonErrors(t *testing.T) {
 			name:   "file field",
 			schema: pythonTestSchema + "\nstruct Blob\n  - data: file\n",
 			err:    "python generator error: the file type is not supported (Blob.data)",
+		},
+		{
+			name:   "Awaitable with -server",
+			schema: pythonTestSchema + "\ntype Awaitable: string\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    `python generator error: the alias Awaitable: the generated module uses the name "Awaitable"`,
+		},
+		{
+			name:   "AsyncTransport with -client",
+			schema: pythonTestSchema + "\ntype AsyncTransport: string\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    `python generator error: the alias AsyncTransport: the generated module uses the name "AsyncTransport"`,
+		},
+		{
+			name:   "async client name",
+			schema: pythonTestSchema + "\nstruct AsyncItemsClient\n  - id: uint64\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    `python generator error: the struct AsyncItemsClient and the async client of the service Items both define the Python name "AsyncItemsClient"`,
+		},
+		{
+			name:   "async protocol name",
+			schema: pythonTestSchema + "\nstruct AsyncItems\n  - id: uint64\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    `python generator error: the struct AsyncItems and the async protocol of the service Items both define the Python name "AsyncItems"`,
 		},
 		{
 			name: "unknown option",

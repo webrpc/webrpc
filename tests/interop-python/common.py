@@ -1,5 +1,6 @@
 """Loads the generated TestApi module and holds the fixtures shared with the Go
 reference implementation (tests/server/server.go and tests/client/client.go)."""
+import asyncio
 import importlib.util
 import pathlib
 import sys
@@ -54,3 +55,22 @@ SCHEMA_ERRORS = [
     (301, api.FileInfected, None),
     (302, api.FileType, ".wav is not supported"),
 ]
+
+
+def asynced(impl):
+    """impl with each public method as an async def, run on the event loop."""
+
+    class Async:
+        pass
+
+    service = Async()
+    for name in dir(impl):
+        method = getattr(impl, name)
+        if not name.startswith("_") and callable(method):
+
+            async def call(*args, method=method):
+                await asyncio.sleep(0)
+                return method(*args)
+
+            setattr(service, name, call)
+    return service

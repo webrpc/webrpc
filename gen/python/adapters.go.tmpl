@@ -1,19 +1,43 @@
 {{- define "adapters"}}
 
 
+def _raw_below(prefix: bytes, path: bytes, raw: object) -> str | None:
+    """The raw (percent-encoded) request path below the mount point prefix, when
+    raw decodes to prefix + path; the prefix is matched by whole segments."""
+    if not isinstance(raw, str) or not raw.startswith("/"):
+        return None
+    segments = raw.split("?", 1)[0].split("/")
+    mount = prefix.count(b"/") + 1
+    if _unquote_to_bytes("/".join(segments[:mount])) == prefix and _unquote_to_bytes("/".join(segments)) == prefix + path:
+        return "/" + "/".join(segments[mount:]) if len(segments) > mount else ""
+    return None
+
+
 def _wsgi_path(environ: Mapping[str, Any]) -> str:
     """The percent-encoded path below the app's mount point (SCRIPT_NAME): the
     raw request path when the server gives one that agrees with SCRIPT_NAME and
     PATH_INFO, else PATH_INFO encoded again (an encoded "/" is then a "/")."""
     prefix = str(environ.get("SCRIPT_NAME", "")).encode("latin-1")
     path = str(environ.get("PATH_INFO", "")).encode("latin-1")
-    raw = environ.get("RAW_URI") or environ.get("REQUEST_URI")
-    if isinstance(raw, str) and raw.startswith("/"):
-        segments = raw.split("?", 1)[0].split("/")
-        mount = prefix.count(b"/") + 1
-        if _unquote_to_bytes("/".join(segments[:mount])) == prefix and _unquote_to_bytes("/".join(segments)) == prefix + path:
-            return "/" + "/".join(segments[mount:]) if len(segments) > mount else ""
-    return _quote(path, safe="/")
+    raw = _raw_below(prefix, path, environ.get("RAW_URI") or environ.get("REQUEST_URI"))
+    return raw if raw is not None else _quote(path, safe="/")
+
+
+def _asgi_path(scope: Mapping[str, Any]) -> str:
+    """The percent-encoded path below the app's mount point (root_path), which
+    scope["path"] may or may not include: the raw_path when it agrees, else the
+    path encoded again (an encoded "/" is then a "/")."""
+    root = str(scope.get("root_path", ""))
+    path = str(scope.get("path", ""))
+    if root and (path == root or path.startswith(root + "/")):
+        path = path[len(root) :]
+    raw_path = scope.get("raw_path")
+    raw = raw_path.decode("latin-1") if isinstance(raw_path, bytes) else None
+    # A proxy that strips the mount point sends the raw path without it.
+    below = _raw_below(root.encode(), path.encode(), raw)
+    if below is None:
+        below = _raw_below(b"", path.encode(), raw)
+    return below if below is not None else _quote(path.encode(), safe="/")
 
 
 def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]], Iterable[bytes]]:
@@ -54,6 +78,52 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
             # doesn't add the Content-Length the core left out (wsgiref would).
             return iter((b"",))
         return [response.body]
+
+    return app
+
+
+def asgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any], Callable[..., Any]], Awaitable[None]]:
+    """An ASGI application serving servers with handle_async, under uvicorn,
+    hypercorn or a framework that mounts ASGI apps. A request goes to the first
+    server with a route for its path, else to the first server, which answers
+    404. Scopes other than http (lifespan, websocket) raise RuntimeError."""
+    if not servers:
+        raise ValueError("asgi_app needs at least one server")
+
+    async def app(scope: dict[str, Any], receive: Callable[..., Any], send: Callable[..., Any]) -> None:
+        if scope["type"] != "http":
+            raise RuntimeError(f"webrpc serves only http, not {scope['type']!r}")
+        query = bytes(scope.get("query_string", b"")).decode("latin-1")
+        url = _asgi_path(scope) + ("?" + query if query else "")
+        method = str(scope["method"])
+        # One value per name: repeated headers are joined, cookies with "; ".
+        headers: dict[str, str] = {}
+        for raw_name, raw_value in scope.get("headers", ()):
+            name, value = bytes(raw_name).decode("latin-1").lower(), bytes(raw_value).decode("latin-1")
+            headers[name] = f"{headers[name]}{'; ' if name == 'cookie' else ', '}{value}" if name in headers else value
+        head = HTTPRequest(method, url, headers)
+        server = next((s for s in servers if s.matches(head)), servers[0])
+        # A request that fails on its path or headers is answered unread. Else
+        # read the body, at most max_body_size + 1 bytes, which handle refuses.
+        response = server.preflight(head)
+        if response is None:
+            limit = server.max_body_size + 1
+            chunks: list[bytes] = []
+            size = 0
+            while True:
+                message = await receive()
+                if message["type"] == "http.disconnect":
+                    return
+                if message["type"] == "http.request":
+                    chunk = bytes(message.get("body", b""))
+                    chunks.append(chunk)
+                    size += len(chunk)
+                    if size >= limit or not message.get("more_body", False):
+                        break
+            response = await server.handle_async(HTTPRequest(method, url, headers, b"".join(chunks)))
+        response_headers = [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in response.headers.items()]
+        await send({"type": "http.response.start", "status": response.status, "headers": response_headers})
+        await send({"type": "http.response.body", "body": response.body})
 
     return app
 {{- end -}}
