@@ -385,8 +385,10 @@ class MyAsyncFeed:
             yield event
 ```
 
-The client's method returns a reader: iterate it, and leave it with
-`with` (`async with`) or `break` to close the connection. The sync call
+The client's method returns a reader: iterate it. To leave a stream
+early, use `with` (`async with`), or call `close()` (`aclose()`):
+that closes the connection. A bare `break` doesn't guarantee cleanup:
+the connection stays open while the reader is still referenced. The sync call
 sends the request and waits for the response headers, so a failure before
 the stream (a `4xx` or `5xx`, a refused connection) raises at the call:
 
