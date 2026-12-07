@@ -1,0 +1,11 @@
+webrpc = v1
+
+name = frameworks
+version = v1.0.0
+basepath = /rpc
+
+service Greeter
+  # Greet returns a greeting for name.
+  - Greet(name: string) => (greeting: string)
+
+error 1000 EmptyName "name is empty" HTTP 400

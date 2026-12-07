@@ -7,7 +7,9 @@ The generated module needs only the Python 3.13+ standard library: `@dataclass`
 models, a client that sends with `urllib.request` unless you give it another
 transport, and a server core that a WSGI server, or any framework, can call.
 [`_examples/python-basics`](../../_examples/python-basics) is a complete
-server and client.
+server and client, and
+[`_examples/python-frameworks`](../../_examples/python-frameworks) serves one
+from FastAPI, Flask and Django and calls it over aiohttp and httpx.
 
 ## Usage
 
@@ -20,7 +22,7 @@ webrpc-gen -schema=example.ridl -target=python -client -server -out=./example_ap
 | webrpc-gen option | Description | Default |
 | --- | --- | --- |
 | `-client` | generate the clients | unset |
-| `-server` | generate the servers, the service `Protocol`s and `wsgi_app` | unset |
+| `-server` | generate the servers, the service `Protocol`s, `wsgi_app` and `asgi_app` | unset |
 | `-schemaHash=false` | omit the schema version and hash constants | `true` |
 | `-webrpcHeader=false` | don't send the `Webrpc` version header on requests | `true` |
 
@@ -162,20 +164,13 @@ type AsyncTransport = Callable[[HTTPRequest], Awaitable[HTTPResponse]]
 
 The default runs `UrllibTransport()` in a worker thread
 (`asyncio.to_thread`), as the standard library has no async HTTP client.
-For many concurrent calls, wrap an async HTTP library, such as httpx:
+For many concurrent calls, wrap an async HTTP library:
+[transports.py](../../_examples/python-frameworks/transports.py) has
+transports over aiohttp and httpx:
 
 ```python
-import httpx
-
-from example_api import AsyncTransport, HTTPRequest, HTTPResponse
-
-
-def httpx_async_transport(client: httpx.AsyncClient) -> AsyncTransport:
-    async def send(request: HTTPRequest) -> HTTPResponse:
-        response = await client.request(request.method, request.url, headers=request.headers, content=request.body)
-        return HTTPResponse(response.status_code, dict(response.headers), response.content)
-
-    return send
+async with aiohttp.ClientSession() as session:
+    client = AsyncExampleClient("https://api.example.com", aiohttp_transport(session))
 ```
 
 A server's `handle_async` is an `AsyncTransport`, for in-process tests.
@@ -234,7 +229,8 @@ so mypy and pyright reject it as either.
 - `handle(request)` serves one `HTTPRequest` and returns the
   `HTTPResponse`; `await handle_async(request)` is its async twin. It never raises: every failure is an error response.
   `request.url` is the percent-encoded path and query below the app's mount
-  point. A framework without WSGI mounting can call `handle` from one view.
+  point. A framework without WSGI mounting can call `handle` from one view
+  (see [Frameworks](#frameworks)).
 - `preflight(request)` is the error response for a request that fails
   before its body is read (unknown path, wrong method, bad `Content-Length`
   or `Content-Type`, a declared length over `max_body_size`), else `None`.
@@ -347,6 +343,24 @@ a framework that mounts WSGI apps.
   the app returns without answering.
 - Scopes other than `http` raise `RuntimeError`, which ASGI servers read
   as "lifespan not supported".
+
+### Frameworks
+
+The generated code imports no framework. A framework hosts a server in one
+of two ways, each in a tested example in
+[`_examples/python-frameworks`](../../_examples/python-frameworks):
+
+- **Mount** `wsgi_app` or `asgi_app` below a path, next to the
+  framework's own routes, outside its router:
+  [FastAPI](../../_examples/python-frameworks/fastapi_app.py)
+  (`app.mount("/api", asgi_app(server))`), and
+  [Flask](../../_examples/python-frameworks/flask_app.py) and
+  [Django](../../_examples/python-frameworks/django_app.py) with werkzeug's
+  `DispatcherMiddleware`.
+- **A view** that calls `server.handle` with an `HTTPRequest` built from
+  the framework's request, inside its router, so its middleware, sessions
+  and auth apply: Flask and Django, in the same files. The view passes the
+  path encoded again, as frameworks decode it.
 
 ## Names
 
