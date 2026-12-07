@@ -47,11 +47,12 @@ Regenerate, then update your code:
 - `ExampleServer(service)` is no longer a WSGI app. Serve `wsgi_app(ExampleServer(service))`, or `asgi_app(...)` for ASGI.
 - Service methods take a `RequestContext` first: `def get_user(self, ctx, user_id)`.
 - Fields and arguments are `snake_case` (`user.user_id` for `userId`), and dataclasses take keyword arguments only.
-- Inline arguments and outputs with `json` metadata are sent under their `json` name, as the Go generator does. v0.56.0 sent their schema name. A `json = -` argument is never in the JSON body but is still sent as a path or query param when its route has one, and a `json = -` output is never sent. Struct fields and everything else keep their wire names.
+- In the JSON body, inline arguments and outputs with `json` metadata use their `json` name, as the Go generator does, where v0.56.0 used their schema name; REST path and query params keep the argument's name. A `json = -` argument is never in the JSON body but is still sent as a path or query param when its route has one, and a `json = -` output is never sent. Struct fields and everything else keep their wire names.
 - `WebRPCError` is now `WebrpcError`. An error's first argument is its cause, as in `UserNotFound("no user 7")`, and its message is fixed.
 - Enums are `StrEnum`s.
+- A naive `datetime` is refused on output, where v0.56.0 sent it as UTC. Use timezone-aware values, such as `datetime.now(UTC)`.
 - `[]uint8` is `bytes`, sent as a base64 string, as Go sends it. v0.56.0 sent a list of integers. Old and new peers can't decode each other's `[]uint8` values, so upgrade both sides together.
-- A method with REST routes is served and called only on its routes. v0.56.0 ignored routes and used the default RPC path, `POST <basepath><Service>/<Method>`, for every method. So a v0.56.0 client gets a `404` from an upgraded server on a routed method, and an upgraded client fails against a v0.56.0 server. Upgrade clients and servers together, or keep old clients working with a route at the old RPC path, such as `+ POST /Items/GetItem` for `/rpc/Items/GetItem` with `basepath = /rpc`.
+- A method with REST routes is served and called only on its routes, where v0.56.0 used the default RPC path, `POST <basepath><Service>/<Method>`, for every method. If none of the method's routes is the old POST path, that path is no longer served (404, or 405 when a route uses the same path with another verb), and an upgraded client fails against a v0.56.0 server: upgrade clients and servers together. A route at the old path, such as `+ POST /Items/GetItem` for `/rpc/Items/GetItem` with `basepath = /rpc`, keeps an old client working only if the method's JSON keys did not change (see the `json` metadata bullet above).
 
 See [gen/python/README.md](gen/python/README.md) for the full API.
 
