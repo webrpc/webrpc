@@ -14,17 +14,17 @@ ONE = api.Simple(id=1, name="one")
 TWO = api.Simple(id=2, name="two")
 THREE = api.Simple(id=3, name="three")
 
-_JOHN = api.User(id=1, USERNAME="John-Doe", role="admin")
+_JOHN = api.User(id=1, username="John-Doe", role="admin")
 
 COMPLEX = api.Complex(
     meta={"1": "23", "2": 24},
-    metaNestedExample={"1": {"2": 1}},
-    namesList=["John", "Alice", "Jakob"],
-    numsList=[1, 2, 3, 4534643543],
-    doubleArray=[["testing"], ["api"]],
-    listOfMaps=[{"john": 1, "alice": 2, "Jakob": 251}],
-    listOfUsers=[_JOHN],
-    mapOfUsers={"admin": _JOHN},
+    meta_nested_example={"1": {"2": 1}},
+    names_list=["John", "Alice", "Jakob"],
+    nums_list=[1, 2, 3, 4534643543],
+    double_array=[["testing"], ["api"]],
+    list_of_maps=[{"john": 1, "alice": 2, "Jakob": 251}],
+    list_of_users=[_JOHN],
+    map_of_users={"admin": _JOHN},
     user=_JOHN,
     status=api.Status.AVAILABLE,
 )

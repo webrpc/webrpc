@@ -18,6 +18,10 @@ type UserAlias2: UserAlias
 
 type TextAlias: string
 
+type Blob: []byte
+
+type Octet: uint8
+
 enum Kind: uint32
   - Admin
     + json = ADMIN
@@ -57,6 +61,9 @@ service Wire
   - Things() => (things: Users, byId: map<string,User>)
   - Ratio() => (f: float64)
   - Anything() => (v: any)
+  - EchoBytes(bytes: Bytes) => (bytes: Bytes)
+  - EchoTree(tree: Tree) => (tree: Tree)
+  - EchoScalars(scalars: Scalars) => (scalars: Scalars)
 
 struct User
   - id: uint64
@@ -75,3 +82,33 @@ struct Big
 
 struct AliasHolder
   - user: UserAlias2
+
+# []byte, []uint8 and lists of an alias of either are bytes: base64 on the wire.
+struct Bytes
+  - raw: []byte
+  - u8s: []uint8
+  - octets: []Octet
+  - blob: Blob
+  - blobs: []Blob
+  - opt?: []byte
+  - byName: map<string,[]byte>
+
+# A self-reference: a required struct field may be null.
+struct Tree
+  - parent: Tree
+  - children: []Tree
+  - byName: map<string,Tree>
+
+struct Scalars
+  - i8: int8
+  - u8: uint8
+  - u64: uint64
+  - f32: float32
+  - f64: float64
+  - at: timestamp
+  - big: bigint
+  - country: Country
+  - kind: Kind
+  - byCountry: map<Country,uint32>
+  - byId: map<int64,string>
+  - anything: any

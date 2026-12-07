@@ -1,0 +1,22 @@
+# Configuration of the static gates over the generated Python (test.sh).
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+# isinstance() narrows Any to list[Any] for mypy but to list[Unknown] for
+# pyright, which then needs the cast that mypy calls redundant.
+warn_redundant_casts = false
+
+[tool.pyright]
+pythonVersion = "3.13"
+typeCheckingMode = "strict"
+# Every module carries all the private helpers; a schema need not use each one.
+reportUnusedFunction = false
+
+[tool.ruff]
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "UP"]
+# Generated lines are as long as the schema's names make them.
+ignore = ["E501"]

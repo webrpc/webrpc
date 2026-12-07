@@ -51,7 +51,7 @@ jobs:
   python:
     strategy:
       matrix:
-        python-version: ["3.11", "3.14"]
+        python-version: ["3.13", "3.15"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -67,7 +67,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install Python dependencies
-        run: pip install httpx
+        run: pip install -r tests/interop-python/requirements-dev.txt
       - name: Test
         run: make -C tests/interop-python test
 

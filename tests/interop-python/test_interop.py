@@ -18,7 +18,7 @@ def main(url):
 
     try:
         client.get_error()
-    except api.WebRPCError:
+    except api.WebrpcError:
         pass
     else:
         raise AssertionError("GetError: expected an error")
@@ -38,7 +38,7 @@ def main(url):
     for code, cls, cause in SCHEMA_ERRORS:
         try:
             client.get_schema_error(code)
-        except api.WebRPCError as err:
+        except api.WebrpcError as err:
             check(f"GetSchemaError({code}) class", cls, type(err))
             check(f"GetSchemaError({code}) code", code, err.code)
             check(f"GetSchemaError({code}) message", cls.message, err.message)

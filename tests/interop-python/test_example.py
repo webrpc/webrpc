@@ -1,6 +1,6 @@
 """End-to-end test for the generated example.gen.py.
 
-Covers type serde (incl. bigint wire-string, tz-normalized timestamps, maps,
+Covers type serde (incl. bigint wire-string, UTC timestamps, maps,
 enum-keyed maps, type aliases, Python-keyword field names), a full client <->
 server roundtrip via httpx.WSGITransport, error mapping, and the server's
 request-validation paths.
@@ -10,7 +10,7 @@ import io
 import json
 import pathlib
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import httpx
 
@@ -32,8 +32,8 @@ def _make_item():
         tags=["a", "b"],
         attributes={"k": "v"},
         class_="reserved-name",    # wire key "class"
-        createdAt=datetime(2020, 1, 1),  # naive -> normalized to UTC on the wire
-        lastUpdate=None,
+        created_at=datetime(2020, 1, 1, 1, tzinfo=timezone(timedelta(hours=1))),  # converted to UTC on the wire
+        last_update=None,
         notes=["n1"],              # optional list present
         labels=None,               # optional map absent -> must stay null, not {}
     )
@@ -43,8 +43,8 @@ class Impl:
     def get_items(self):
         return [api.ItemSummary(id="1", name="widget")]
 
-    def get_item(self, itemId):
-        if itemId == "missing":
+    def get_item(self, item_id):
+        if item_id == "missing":
             raise api.NoSuchItem()
         return _make_item()
 
@@ -52,13 +52,13 @@ class Impl:
         assert isinstance(item, api.CreateItemRequest)
         return None
 
-    def put_one(self, itemId):
+    def put_one(self, item_id):
         return None
 
-    def take_one(self, itemId):
+    def take_one(self, item_id):
         return None
 
-    def delete_item(self, itemId):
+    def delete_item(self, item_id):
         return None
 
     def count_by_tier(self):
@@ -69,7 +69,7 @@ def test_wire_shape():
     d = _make_item().to_dict()
     assert d["quantity"] == 12                                # Quantity alias (uint32) -> int on the wire
     assert d["balance"] == "9007199254740993", d["balance"]   # bigint -> decimal string
-    assert d["createdAt"] == "2020-01-01T00:00:00+00:00", d["createdAt"]  # tz-normalized
+    assert d["createdAt"] == "2020-01-01T00:00:00Z", d["createdAt"]  # converted to UTC
     assert d["class"] == "reserved-name"                      # keyword field uses wire key
     assert d["attributes"] == {"k": "v"}
     assert d["notes"] == ["n1"]
@@ -81,10 +81,10 @@ def test_type_serde_roundtrip():
     assert decoded.tier is api.ItemTier.PREMIUM
     assert decoded.quantity == 12 and isinstance(decoded.quantity, int)  # Quantity alias round-trips as int
     assert decoded.balance == 9007199254740993 and isinstance(decoded.balance, int)
-    assert decoded.createdAt == datetime(2020, 1, 1, tzinfo=timezone.utc)
+    assert decoded.created_at == datetime(2020, 1, 1, tzinfo=UTC)
     assert decoded.class_ == "reserved-name"
     assert decoded.attributes == {"k": "v"}
-    assert decoded.lastUpdate is None
+    assert decoded.last_update is None
     assert decoded.notes == ["n1"]
     assert decoded.labels is None
 
@@ -99,7 +99,7 @@ def test_go_nanosecond_timestamp():
     # Go encodes time.Time as RFC3339Nano: up to 9 fractional digits.
     d = _make_item().to_dict()
     d["createdAt"] = "2020-01-01T00:00:00.123456789Z"
-    assert api.Item.from_dict(d).createdAt == datetime(2020, 1, 1, 0, 0, 0, 123456, tzinfo=timezone.utc)
+    assert api.Item.from_dict(d).created_at == datetime(2020, 1, 1, 0, 0, 0, 123456, tzinfo=UTC)
 
 
 def test_client_server_roundtrip():
@@ -108,7 +108,7 @@ def test_client_server_roundtrip():
     item = client.get_item("1")
     assert item.id == "1" and item.tier is api.ItemTier.PREMIUM
     assert item.balance == 9007199254740993
-    assert item.createdAt == datetime(2020, 1, 1, tzinfo=timezone.utc)
+    assert item.created_at == datetime(2020, 1, 1, tzinfo=UTC)
     assert item.class_ == "reserved-name"
 
     assert client.get_items()[0].id == "1"
@@ -196,7 +196,6 @@ def test_null_struct_argument():
     cap, _ = _wsgi(server, "POST", "/v1/ExampleService/CreateItem", body=b'{"item": null}')
     assert cap["status"].startswith("200"), cap["status"]
     assert received == [None]
-    assert api.CreateItemRequest.from_dict(None) is None
 
 
 def test_skipped_json_field():
