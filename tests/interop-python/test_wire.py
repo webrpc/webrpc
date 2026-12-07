@@ -1,11 +1,16 @@
 """Wire-format tests of the generated wire.gen.py against the Go and TypeScript
 generators' contract."""
+import contextlib
 import importlib.util
 import inspect
 import io
 import json
+import logging
 import pathlib
+import socket
 import sys
+import threading
+from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 import httpx
 
@@ -16,20 +21,40 @@ sys.modules[_spec.name] = api
 _spec.loader.exec_module(api)
 
 
-def _call(impl, method, body, content_length=True):
-    """Posts a JSON body to the generated server and returns (status, JSON)."""
-    raw = json.dumps(body).encode()
+def _serve(impl, method, raw, content_length=True, environ=None):
+    """Posts raw bytes to the generated server and returns (status, response bytes)."""
     status = []
-    environ = {
+    env = {
         "REQUEST_METHOD": "POST",
         "PATH_INFO": f"/rpc/Wire/{method}",
         "CONTENT_TYPE": "application/json",
         "wsgi.input": io.BytesIO(raw),
     }
     if content_length:
-        environ["CONTENT_LENGTH"] = str(len(raw))
-    out = b"".join(api.WireServer(impl)(environ, lambda s, h: status.append(s)))
-    return status[0], json.loads(out)
+        env["CONTENT_LENGTH"] = str(len(raw))
+    env.update(environ or {})
+    out = b"".join(api.WireServer(impl)(env, lambda s, h: status.append(s)))
+    return status[0], out
+
+
+def _call(impl, method, body, content_length=True, environ=None):
+    """Posts a JSON body to the generated server and returns (status, JSON)."""
+    status, out = _serve(impl, method, json.dumps(body).encode(), content_length, environ)
+    return status, json.loads(out)
+
+
+@contextlib.contextmanager
+def _logs():
+    """Collects the records the generated module logs."""
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logger = logging.getLogger(api.__name__)
+    logger.addHandler(handler)
+    try:
+        yield records
+    finally:
+        logger.removeHandler(handler)
 
 
 def _client(respond):
@@ -220,18 +245,24 @@ def test_invalid_request_arguments_are_bad_requests():
         assert status == "400 Bad Request" and body["error"] == "WebrpcBadRequest" and body["cause"], (name, status, body)
 
 
-def test_handler_exceptions_are_endpoint_errors():
+def test_unexpected_handler_exceptions_are_logged_server_panics():
     class Impl:
         def respond(self):
-            raise RuntimeError("boom")
+            return {}["secret"]
 
         def error(self):
             raise api.WebrpcBadRoute(cause="kept")
 
-    status, body = _call(Impl(), "Respond", {})
-    assert (status, body["error"], body["code"], body["cause"]) == ("400 Bad Request", "WebrpcEndpoint", 0, "boom"), body
-    status, body = _call(Impl(), "Error", {})
+    with _logs() as records:
+        status, body = _call(Impl(), "Respond", {})
+    assert status == "500 Internal Server Error", status
+    assert body == {"error": "WebrpcServerPanic", "code": -6, "msg": "server panic", "status": 500}, body
+    assert [r.exc_info[0] for r in records] == [KeyError], records
+
+    with _logs() as records:
+        status, body = _call(Impl(), "Error", {})
     assert (status, body["error"], body["cause"]) == ("404 Not Found", "WebrpcBadRoute", "kept"), body
+    assert records == []
 
 
 def test_required_struct_fields_are_validated():
@@ -340,12 +371,142 @@ def test_status_lines_carry_reason_phrases():
     assert api._status_line(599) == "599 Unknown"
 
 
-def test_body_is_read_without_content_length():
+def test_body_is_read_by_content_length_only():
     class Impl:
         def from_(self, class_):
             return class_ == "c"
 
-    assert _call(Impl(), "From", {"class": "c"}, content_length=False) == ("200 OK", {"ok": True})
+    # Without Content-Length the body is read only from a terminated wsgi.input.
+    status, body = _call(Impl(), "From", {"class": "c"}, content_length=False)
+    assert (status, body["error"]) == ("400 Bad Request", "WebrpcBadRequest"), body
+    terminated = {"wsgi.input_terminated": True}
+    assert _call(Impl(), "From", {"class": "c"}, content_length=False, environ=terminated) == ("200 OK", {"ok": True})
+    for length in ("-1", "x"):
+        status, body = _call(Impl(), "From", {"class": "c"}, environ={"CONTENT_LENGTH": length})
+        assert (status, body["msg"]) == ("400 Bad Request", "invalid Content-Length"), (length, body)
+
+
+def test_wsgiref_answers_a_post_without_content_length():
+    class Impl:
+        def import_(self):
+            pass
+
+    class QuietHandler(WSGIRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    server = make_server("127.0.0.1", 0, api.WireServer(Impl()), handler_class=QuietHandler)
+    thread = threading.Thread(target=server.handle_request, daemon=True)
+    thread.start()
+    try:
+        # The connection stays open, so wsgi.input never ends: reading it to
+        # EOF would block until the client gives up.
+        with socket.create_connection(server.server_address, timeout=5) as sock:
+            sock.sendall(b"POST /rpc/Wire/Import HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n\r\n{}")
+            response = b""
+            while b"\r\n" not in response:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                response += chunk
+    finally:
+        thread.join(5)
+        server.server_close()
+    assert response.split(b"\r\n")[0].endswith(b" 200 OK"), response
+
+
+def test_null_or_missing_required_lists_and_maps_are_empty():
+    # Go's encoder writes a nil slice or map as null, and omitempty leaves it out.
+    for body in (b'{"things":null,"byId":null}', b"{}"):
+        assert _client(lambda request: httpx.Response(200, content=body)).things() == ([], {}), body
+    assert api.Team.from_dict({"users": None, "kind": "User"}) == api.Team(users=[], nested=[], kind=api.Kind.User)
+
+    class Impl:
+        def check(self, kind, at, code, tags, ok, f):
+            return tags == []
+
+    valid = {"kind": "ADMIN", "at": "2020-01-01T00:00:00Z", "code": 1, "ok": True, "f": 1.5}
+    assert _call(Impl(), "Check", {**valid, "tags": None}) == ("200 OK", {"ok": True})
+    assert _call(Impl(), "Check", valid) == ("200 OK", {"ok": True})
+
+
+def test_json_numbers_are_finite():
+    class Impl:
+        def __init__(self, value):
+            self.value = value
+
+        def ratio(self):
+            return self.value
+
+        def check(self, kind, at, code, tags, ok, f):
+            return True
+
+    for value in (float("nan"), float("inf")):
+        with _logs() as records:
+            status, out = _serve(Impl(value), "Ratio", b"{}")
+        assert status == "500 Internal Server Error", status
+        assert json.loads(out) == {"error": "WebrpcBadResponse", "code": -5, "msg": "bad response", "status": 500, "cause": "failed to marshal json response"}, out
+        assert [r.exc_info[0] for r in records] == [ValueError], records
+
+    valid = b'{"kind": "ADMIN", "at": "2020-01-01T00:00:00Z", "code": 1, "tags": [], "ok": true, "f": %s}'
+    assert _serve(Impl(None), "Check", valid % b"1.5")[0] == "200 OK"
+    for token in (b"NaN", b"Infinity", b"-Infinity", b"1e400"):
+        status, out = _serve(Impl(None), "Check", valid % token)
+        assert (status, json.loads(out)["msg"]) == ("400 Bad Request", "invalid JSON body"), (token, out)
+
+    for token in (b"NaN", b"1e400"):
+        try:
+            _client(lambda request: httpx.Response(200, content=b'{"f": %s}' % token)).ratio()
+        except api.WebrpcBadResponse:
+            continue
+        raise AssertionError(f"{token}: expected WebrpcBadResponse")
+
+    sent = []
+    try:
+        _client(lambda request: sent.append(request)).check(api.Kind.User, None, 1, [], True, float("nan"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expected NaN to be refused")
+    assert sent == []
+
+
+def test_result_too_deep_to_encode_is_a_bad_response():
+    class Impl:
+        def anything(self):
+            # A tuple is passed to json.dumps as is, so only the encoder recurses.
+            value = ()
+            for _ in range(100000):
+                value = (value,)
+            return value
+
+    with _logs() as records:
+        status, body = _call(Impl(), "Anything", {})
+    assert status == "500 Internal Server Error", status
+    assert (body["error"], body["cause"]) == ("WebrpcBadResponse", "failed to marshal json response"), body
+    assert [r.exc_info[0] for r in records] == [RecursionError], records
+
+
+def test_deeply_nested_json_is_a_bad_request_or_response():
+    deep = b"[" * 200000
+    status, out = _serve(None, "Import", deep)
+    assert (status, json.loads(out)["error"]) == ("400 Bad Request", "WebrpcBadRequest"), out
+    try:
+        _client(lambda request: httpx.Response(200, content=deep)).ratio()
+    except api.WebrpcBadResponse:
+        pass
+    else:
+        raise AssertionError("expected WebrpcBadResponse")
+
+
+def test_unknown_path_is_checked_before_the_verb():
+    for path, verb, want in [
+        ("/rpc/Wire/Nope", "GET", ("404 Not Found", "WebrpcBadRoute")),
+        ("/rpc/Wire/Nope", "POST", ("404 Not Found", "WebrpcBadRoute")),
+        ("/rpc/Wire/Import", "GET", ("405 Method Not Allowed", "WebrpcBadMethod")),
+    ]:
+        status, body = _call(None, "", {}, environ={"PATH_INFO": path, "REQUEST_METHOD": verb})
+        assert (status, body["error"]) == want, (path, verb, status, body)
 
 
 def test_empty_success_body_is_accepted_only_without_outputs():

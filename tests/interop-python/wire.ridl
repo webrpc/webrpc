@@ -54,6 +54,9 @@ service Wire
   - Maybe(x?: string, y: string) => (z?: string, w: string)
   - AliasStruct(user: UserAlias2) => (user: UserAlias2)
   - AliasText(text: TextAlias) => (text: TextAlias)
+  - Things() => (things: Users, byId: map<string,User>)
+  - Ratio() => (f: float64)
+  - Anything() => (v: any)
 
 struct User
   - id: uint64

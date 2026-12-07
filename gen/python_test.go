@@ -48,6 +48,21 @@ func TestPythonWebrpcHeader(t *testing.T) {
 	}
 }
 
+// pythonRoutedSchema is pythonTestSchema with a REST route on GetItem.
+var pythonRoutedSchema = strings.Replace(pythonTestSchema, "  - GetItem(id: uint64) => (item: Item)\n", "  - GetItem(id: uint64) => (item: Item)\n      + GET /items/{id}\n", 1)
+
+// Until the client and server support REST routes, only they refuse a routed
+// method: the types of the same schema still generate.
+func TestPythonRoutedSchemaTypesOnly(t *testing.T) {
+	out, err := Generate(parseCSharpTestSchema(t, pythonRoutedSchema), "python", &Config{TemplateOptions: map[string]interface{}{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.Code, "class Item:") || strings.Contains(out.Code, "ItemsClient") || strings.Contains(out.Code, "ItemsServer") {
+		t.Errorf("expected the types only, got:\n%s", out.Code)
+	}
+}
+
 // The templates exit the process on unsupported input, so the error cases run
 // in a subprocess of the test binary.
 func TestPythonErrors(t *testing.T) {
@@ -107,6 +122,18 @@ func TestPythonErrors(t *testing.T) {
 			name:   "byte method result",
 			schema: pythonTestSchema + "  - Fetch() => (data: []byte)\n",
 			err:    "python generator error: the []byte type is not supported (Items.Fetch)",
+		},
+		{
+			name:   "routed method with -client",
+			schema: pythonRoutedSchema,
+			opts:   map[string]interface{}{"client": ""},
+			err:    "python generator error: REST routes are not supported by -client yet (Items.GetItem); generate without -client and -server for the types only",
+		},
+		{
+			name:   "routed method with -server",
+			schema: pythonRoutedSchema,
+			opts:   map[string]interface{}{"server": ""},
+			err:    "python generator error: REST routes are not supported by -server yet (Items.GetItem); generate without -client and -server for the types only",
 		},
 		{
 			name: "unknown option",

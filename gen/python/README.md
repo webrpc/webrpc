@@ -32,7 +32,14 @@ webrpc-gen -schema=example.ridl -target=python -client -server -out=./example_ap
   values and raise the matching error on a non-2xx response.
 - **Server**: a `<Service>` `typing.Protocol` to implement, and a
   `<Service>Server` WSGI app that routes requests, deserializes inputs and
-  serializes outputs.
+  serializes outputs. A method's `WebRPCError` is sent as is; any other
+  exception is logged with the module's `logging` logger and answered with
+  `500 WebrpcServerPanic`, without its text. The body is read by
+  `Content-Length`, or to the end only when the WSGI server sets
+  `wsgi.input_terminated`.
+- **JSON**: `NaN` and infinities are refused both ways, as JSON has no such
+  numbers. A required list or map that is `null` or missing decodes as empty,
+  since Go sends `null` for a nil slice or map.
 
 Requires Python 3.11+. The client requires `httpx`.
 
@@ -40,8 +47,10 @@ Requires Python 3.11+. The client requires `httpx`.
 
 - Streaming methods, the `file` core type and `[]byte` are not supported: the
   generator fails when the schema uses them.
-- REST routes (`+ GET /path`) are ignored; every method is served and called
-  as `POST <basepath><Service>/<Method>`.
+- REST routes (`+ GET /path`) are not supported yet. With `-client` or
+  `-server` the generator fails on a routed method, since the generated code
+  would only call and serve `POST <basepath><Service>/<Method>`, which a
+  routed method doesn't answer on. Generating the types only still works.
 - Enums are serialized as their wire value, like the Go and TypeScript
   generators: the value of a string enum, the member name (or its `json`
   meta) of a numeric one.

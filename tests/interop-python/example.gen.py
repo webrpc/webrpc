@@ -5,7 +5,9 @@
 # webrpc-gen -schema=./example.ridl -target=python -client -server -out=./example.gen.py
 from __future__ import annotations
 
-import json
+import json as _json
+import logging as _logging
+import math as _math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -56,8 +58,8 @@ class Item:
             count=_check_int(_required(data, "count")),
             quantity=_check_int(_required(data, "quantity")),
             balance=_parse_bigint(_required(data, "balance")),
-            tags=[_check_str(_e0) for _e0 in _as_list(_required(data, "tags"))],
-            attributes={ _k0:_check_str(_v0) for _k0, _v0 in _as_dict(_required(data, "attributes")).items() },
+            tags=[_check_str(_e0) for _e0 in _as_list(data.get("tags"))],
+            attributes={ _k0:_check_str(_v0) for _k0, _v0 in _as_dict(data.get("attributes")).items() },
             class_=_check_str(_required(data, "class")),
             createdAt=_parse_datetime(_required(data, "createdAt")),
             lastUpdate=None if data.get("lastUpdate") is None else _parse_datetime(data.get("lastUpdate")),
@@ -321,6 +323,26 @@ def _to_value(v: Any) -> Any:
     return v
 
 
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not a valid JSON number")
+
+
+def _parse_float(text: str) -> float:
+    value = float(text)
+    if _math.isinf(value):
+        raise ValueError(f"{text} is out of range for a JSON number")
+    return value
+
+
+def _json_loads(raw: Any) -> Any:
+    # JSON has no NaN or Infinity: refuse the tokens and literals that overflow to inf.
+    return _json.loads(raw, parse_constant=_reject_constant, parse_float=_parse_float)
+
+
+def _json_dumps(value: Any) -> bytes:
+    return _json.dumps(value, allow_nan=False).encode("utf-8")
+
+
 def _as_list(v: Any) -> list:
     if v is None:
         return []
@@ -410,10 +432,10 @@ class ExampleServiceClient:
         }
         _resp = self._client.post(
             self._base + "GetItems",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
-        return self._handle_response(_resp, lambda _data: [ItemSummary.from_dict(_e0) for _e0 in _as_list(_required(_data, "items"))])
+        return self._handle_response(_resp, lambda _data: [ItemSummary.from_dict(_e0) for _e0 in _as_list(_data.get("items"))])
 
     def get_item(self, itemId: str) -> Item:
         _body: dict[str, Any] = {
@@ -421,7 +443,7 @@ class ExampleServiceClient:
         }
         _resp = self._client.post(
             self._base + "GetItem",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         return self._handle_response(_resp, lambda _data: Item.from_dict(_data.get("item")))
@@ -432,7 +454,7 @@ class ExampleServiceClient:
         }
         _resp = self._client.post(
             self._base + "CreateItem",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
@@ -443,7 +465,7 @@ class ExampleServiceClient:
         }
         _resp = self._client.post(
             self._base + "PutOne",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
@@ -454,7 +476,7 @@ class ExampleServiceClient:
         }
         _resp = self._client.post(
             self._base + "TakeOne",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
@@ -465,7 +487,7 @@ class ExampleServiceClient:
         }
         _resp = self._client.post(
             self._base + "DeleteItem",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
@@ -475,15 +497,15 @@ class ExampleServiceClient:
         }
         _resp = self._client.post(
             self._base + "CountByTier",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
-        return self._handle_response(_resp, lambda _data: { ItemTier.from_dict(_k0):_check_int(_v0) for _k0, _v0 in _as_dict(_required(_data, "counts")).items() })
+        return self._handle_response(_resp, lambda _data: { ItemTier.from_dict(_k0):_check_int(_v0) for _k0, _v0 in _as_dict(_data.get("counts")).items() })
 
     def _handle_response(self, resp: "httpx.Response", decode: Optional[Callable[[dict[str, Any]], Any]] = None) -> Any:
         try:
-            body = resp.json() if resp.content else None
-        except ValueError as err:
+            body = _json_loads(resp.content) if resp.content else None
+        except (ValueError, RecursionError) as err:
             raise WebrpcBadResponse(cause=f"failed to decode response body (status {resp.status_code}): {err}") from err
         if not 200 <= resp.status_code < 300:
             if not isinstance(body, dict):
@@ -504,6 +526,9 @@ class ExampleServiceClient:
             return decode(body)
         except (ValueError, TypeError, KeyError, AttributeError) as err:
             raise WebrpcBadResponse(cause=f"failed to decode response: {err}") from err
+
+
+_logger = _logging.getLogger(__name__)
 
 
 def _status_line(status: int) -> str:
@@ -546,37 +571,46 @@ class ExampleServiceServer:
         }
 
     def __call__(self, environ, start_response):
-        if environ.get("REQUEST_METHOD") != "POST":
-            return self._error(start_response, WebrpcBadMethod(), [("Allow", "POST")])
         handler = self._routes.get(environ.get("PATH_INFO", ""))
         if handler is None:
             return self._error(start_response, WebrpcBadRoute())
+        if environ.get("REQUEST_METHOD") != "POST":
+            return self._error(start_response, WebrpcBadMethod(), [("Allow", "POST")])
         content_type = environ.get("CONTENT_TYPE", "").split(";")[0].strip().lower()
         if content_type != "application/json":
             return self._error(start_response, WebrpcBadRequest(message="Content-Type must be application/json"))
+        # wsgi.input may not end at the body, so read only Content-Length bytes,
+        # or to the end when the server says the input is terminated (PEP 3333).
         length = environ.get("CONTENT_LENGTH")
         if length:
             try:
                 length = int(length)
             except (TypeError, ValueError):
+                length = -1
+            if length < 0:
                 return self._error(start_response, WebrpcBadRequest(message="invalid Content-Length"))
             raw = environ["wsgi.input"].read(length)
-        else:
+        elif environ.get("wsgi.input_terminated"):
             raw = environ["wsgi.input"].read()
+        else:
+            raw = b""
         try:
-            data = json.loads(raw) if raw else {}
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            data = _json_loads(raw) if raw else {}
+        except (ValueError, RecursionError):
             return self._error(start_response, WebrpcBadRequest(message="invalid JSON body"))
         if data is None:
             data = {}
         if not isinstance(data, dict):
             return self._error(start_response, WebrpcBadRequest(message="request body must be a JSON object"))
         try:
-            return self._respond(start_response, 200, handler(data))
+            payload = handler(data)
         except WebRPCError as err:
             return self._error(start_response, err)
-        except Exception as err:
-            return self._error(start_response, WebrpcEndpoint(cause=str(err)))
+        except Exception:
+            # A bug, not an error the method meant to send: log it, and keep its text off the wire.
+            _logger.error("webrpc: %s raised an unexpected exception", environ.get("PATH_INFO"), exc_info=True)
+            return self._error(start_response, WebrpcServerPanic())
+        return self._respond(start_response, 200, payload)
 
     def _headers(self, body: bytes):
         return [
@@ -586,12 +620,16 @@ class ExampleServiceServer:
         ]
 
     def _respond(self, start_response, status: int, payload: dict[str, Any]):
-        body = json.dumps(payload).encode("utf-8")
+        try:
+            body = _json_dumps(payload)
+        except (TypeError, ValueError, RecursionError):
+            _logger.error("webrpc: failed to marshal json response", exc_info=True)
+            return self._error(start_response, WebrpcBadResponse(cause="failed to marshal json response"))
         start_response(_status_line(status), self._headers(body))
         return [body]
 
     def _error(self, start_response, err: "WebRPCError", extra_headers=None):
-        body = json.dumps(err.to_dict()).encode("utf-8")
+        body = _json_dumps(err.to_dict())
         headers = self._headers(body)
         if extra_headers:
             headers.extend(extra_headers)

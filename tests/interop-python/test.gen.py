@@ -5,7 +5,9 @@
 # webrpc-gen -schema=./test.ridl -target=python -client -server -out=./test.gen.py
 from __future__ import annotations
 
-import json
+import json as _json
+import logging as _logging
+import math as _math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -113,7 +115,7 @@ class ListItemsRequest:
             return None
         return cls(
             q=None if data.get("q") is None else _check_str(data.get("q")),
-            tags=[_check_str(_e0) for _e0 in _as_list(_required(data, "tags"))],
+            tags=[_check_str(_e0) for _e0 in _as_list(data.get("tags"))],
             limit=_check_int(_required(data, "limit")),
         )
 
@@ -135,7 +137,7 @@ class ListItemsResponse:
         if data is None:
             return None
         return cls(
-            items=[Item.from_dict(_e0) for _e0 in _as_list(_required(data, "items"))],
+            items=[Item.from_dict(_e0) for _e0 in _as_list(data.get("items"))],
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -165,8 +167,8 @@ class OptFields:
             reqBool=_check_bool(_required(data, "reqBool")),
             reqInt=_check_int(_required(data, "reqInt")),
             reqString=_check_str(_required(data, "reqString")),
-            reqList=[_check_str(_e0) for _e0 in _as_list(_required(data, "reqList"))],
-            reqMap={ _k0:_check_int(_v0) for _k0, _v0 in _as_dict(_required(data, "reqMap")).items() },
+            reqList=[_check_str(_e0) for _e0 in _as_list(data.get("reqList"))],
+            reqMap={ _k0:_check_int(_v0) for _k0, _v0 in _as_dict(data.get("reqMap")).items() },
             optBool=None if data.get("optBool") is None else _check_bool(data.get("optBool")),
             optInt=None if data.get("optInt") is None else _check_int(data.get("optInt")),
             optString=None if data.get("optString") is None else _check_str(data.get("optString")),
@@ -293,14 +295,14 @@ class Complex:
         if data is None:
             return None
         return cls(
-            meta={ _k0:_v0 for _k0, _v0 in _as_dict(_required(data, "meta")).items() },
-            metaNestedExample={ _k0:{ _k1:_check_int(_v1) for _k1, _v1 in _as_dict(_v0).items() } for _k0, _v0 in _as_dict(_required(data, "metaNestedExample")).items() },
-            namesList=[_check_str(_e0) for _e0 in _as_list(_required(data, "namesList"))],
-            numsList=[_check_int(_e0) for _e0 in _as_list(_required(data, "numsList"))],
-            doubleArray=[[_check_str(_e1) for _e1 in _as_list(_e0)] for _e0 in _as_list(_required(data, "doubleArray"))],
-            listOfMaps=[{ _k1:_check_int(_v1) for _k1, _v1 in _as_dict(_e0).items() } for _e0 in _as_list(_required(data, "listOfMaps"))],
-            listOfUsers=[User.from_dict(_e0) for _e0 in _as_list(_required(data, "listOfUsers"))],
-            mapOfUsers={ _k0:User.from_dict(_v0) for _k0, _v0 in _as_dict(_required(data, "mapOfUsers")).items() },
+            meta={ _k0:_v0 for _k0, _v0 in _as_dict(data.get("meta")).items() },
+            metaNestedExample={ _k0:{ _k1:_check_int(_v1) for _k1, _v1 in _as_dict(_v0).items() } for _k0, _v0 in _as_dict(data.get("metaNestedExample")).items() },
+            namesList=[_check_str(_e0) for _e0 in _as_list(data.get("namesList"))],
+            numsList=[_check_int(_e0) for _e0 in _as_list(data.get("numsList"))],
+            doubleArray=[[_check_str(_e1) for _e1 in _as_list(_e0)] for _e0 in _as_list(data.get("doubleArray"))],
+            listOfMaps=[{ _k1:_check_int(_v1) for _k1, _v1 in _as_dict(_e0).items() } for _e0 in _as_list(data.get("listOfMaps"))],
+            listOfUsers=[User.from_dict(_e0) for _e0 in _as_list(data.get("listOfUsers"))],
+            mapOfUsers={ _k0:User.from_dict(_v0) for _k0, _v0 in _as_dict(data.get("mapOfUsers")).items() },
             user=User.from_dict(data.get("user")),
             status=Status.from_dict(_required(data, "status")),
         )
@@ -330,8 +332,8 @@ class EnumData:
         if data is None:
             return None
         return cls(
-            dict={ Access.from_dict(_k0):_check_int(_v0) for _k0, _v0 in _as_dict(_required(data, "dict")).items() },
-            list=[Status.from_dict(_e0) for _e0 in _as_list(_required(data, "list"))],
+            dict={ Access.from_dict(_k0):_check_int(_v0) for _k0, _v0 in _as_dict(data.get("dict")).items() },
+            list=[Status.from_dict(_e0) for _e0 in _as_list(data.get("list"))],
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -628,6 +630,26 @@ def _to_value(v: Any) -> Any:
     return v
 
 
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not a valid JSON number")
+
+
+def _parse_float(text: str) -> float:
+    value = float(text)
+    if _math.isinf(value):
+        raise ValueError(f"{text} is out of range for a JSON number")
+    return value
+
+
+def _json_loads(raw: Any) -> Any:
+    # JSON has no NaN or Infinity: refuse the tokens and literals that overflow to inf.
+    return _json.loads(raw, parse_constant=_reject_constant, parse_float=_parse_float)
+
+
+def _json_dumps(value: Any) -> bytes:
+    return _json.dumps(value, allow_nan=False).encode("utf-8")
+
+
 def _as_list(v: Any) -> list:
     if v is None:
         return []
@@ -717,7 +739,7 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "GetEmpty",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
@@ -727,7 +749,7 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "GetError",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
@@ -737,7 +759,7 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "GetOne",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         return self._handle_response(_resp, lambda _data: Simple.from_dict(_data.get("one")))
@@ -748,7 +770,7 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "SendOne",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
@@ -758,7 +780,7 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "GetMulti",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         return self._handle_response(_resp, lambda _data: (
@@ -775,7 +797,7 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "SendMulti",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
@@ -785,7 +807,7 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "GetComplex",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         return self._handle_response(_resp, lambda _data: Complex.from_dict(_data.get("complex")))
@@ -796,7 +818,7 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "SendComplex",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
@@ -806,20 +828,20 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "GetEnumList",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
-        return self._handle_response(_resp, lambda _data: [Status.from_dict(_e0) for _e0 in _as_list(_required(_data, "list"))])
+        return self._handle_response(_resp, lambda _data: [Status.from_dict(_e0) for _e0 in _as_list(_data.get("list"))])
 
     def get_enum_map(self) -> dict[Access, int]:
         _body: dict[str, Any] = {
         }
         _resp = self._client.post(
             self._base + "GetEnumMap",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
-        return self._handle_response(_resp, lambda _data: { Access.from_dict(_k0):_check_int(_v0) for _k0, _v0 in _as_dict(_required(_data, "map")).items() })
+        return self._handle_response(_resp, lambda _data: { Access.from_dict(_k0):_check_int(_v0) for _k0, _v0 in _as_dict(_data.get("map")).items() })
 
     def get_schema_error(self, code: int) -> None:
         _body: dict[str, Any] = {
@@ -827,15 +849,15 @@ class TestApiClient:
         }
         _resp = self._client.post(
             self._base + "GetSchemaError",
-            json=_body,
+            content=_json_dumps(_body),
             headers={"Content-Type": "application/json", "Accept": "application/json", "Webrpc": WEBRPC_HEADER_VALUE},
         )
         self._handle_response(_resp)
 
     def _handle_response(self, resp: "httpx.Response", decode: Optional[Callable[[dict[str, Any]], Any]] = None) -> Any:
         try:
-            body = resp.json() if resp.content else None
-        except ValueError as err:
+            body = _json_loads(resp.content) if resp.content else None
+        except (ValueError, RecursionError) as err:
             raise WebrpcBadResponse(cause=f"failed to decode response body (status {resp.status_code}): {err}") from err
         if not 200 <= resp.status_code < 300:
             if not isinstance(body, dict):
@@ -856,6 +878,9 @@ class TestApiClient:
             return decode(body)
         except (ValueError, TypeError, KeyError, AttributeError) as err:
             raise WebrpcBadResponse(cause=f"failed to decode response: {err}") from err
+
+
+_logger = _logging.getLogger(__name__)
 
 
 def _status_line(status: int) -> str:
@@ -910,37 +935,46 @@ class TestApiServer:
         }
 
     def __call__(self, environ, start_response):
-        if environ.get("REQUEST_METHOD") != "POST":
-            return self._error(start_response, WebrpcBadMethod(), [("Allow", "POST")])
         handler = self._routes.get(environ.get("PATH_INFO", ""))
         if handler is None:
             return self._error(start_response, WebrpcBadRoute())
+        if environ.get("REQUEST_METHOD") != "POST":
+            return self._error(start_response, WebrpcBadMethod(), [("Allow", "POST")])
         content_type = environ.get("CONTENT_TYPE", "").split(";")[0].strip().lower()
         if content_type != "application/json":
             return self._error(start_response, WebrpcBadRequest(message="Content-Type must be application/json"))
+        # wsgi.input may not end at the body, so read only Content-Length bytes,
+        # or to the end when the server says the input is terminated (PEP 3333).
         length = environ.get("CONTENT_LENGTH")
         if length:
             try:
                 length = int(length)
             except (TypeError, ValueError):
+                length = -1
+            if length < 0:
                 return self._error(start_response, WebrpcBadRequest(message="invalid Content-Length"))
             raw = environ["wsgi.input"].read(length)
-        else:
+        elif environ.get("wsgi.input_terminated"):
             raw = environ["wsgi.input"].read()
+        else:
+            raw = b""
         try:
-            data = json.loads(raw) if raw else {}
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            data = _json_loads(raw) if raw else {}
+        except (ValueError, RecursionError):
             return self._error(start_response, WebrpcBadRequest(message="invalid JSON body"))
         if data is None:
             data = {}
         if not isinstance(data, dict):
             return self._error(start_response, WebrpcBadRequest(message="request body must be a JSON object"))
         try:
-            return self._respond(start_response, 200, handler(data))
+            payload = handler(data)
         except WebRPCError as err:
             return self._error(start_response, err)
-        except Exception as err:
-            return self._error(start_response, WebrpcEndpoint(cause=str(err)))
+        except Exception:
+            # A bug, not an error the method meant to send: log it, and keep its text off the wire.
+            _logger.error("webrpc: %s raised an unexpected exception", environ.get("PATH_INFO"), exc_info=True)
+            return self._error(start_response, WebrpcServerPanic())
+        return self._respond(start_response, 200, payload)
 
     def _headers(self, body: bytes):
         return [
@@ -950,12 +984,16 @@ class TestApiServer:
         ]
 
     def _respond(self, start_response, status: int, payload: dict[str, Any]):
-        body = json.dumps(payload).encode("utf-8")
+        try:
+            body = _json_dumps(payload)
+        except (TypeError, ValueError, RecursionError):
+            _logger.error("webrpc: failed to marshal json response", exc_info=True)
+            return self._error(start_response, WebrpcBadResponse(cause="failed to marshal json response"))
         start_response(_status_line(status), self._headers(body))
         return [body]
 
     def _error(self, start_response, err: "WebRPCError", extra_headers=None):
-        body = json.dumps(err.to_dict()).encode("utf-8")
+        body = _json_dumps(err.to_dict())
         headers = self._headers(body)
         if extra_headers:
             headers.extend(extra_headers)

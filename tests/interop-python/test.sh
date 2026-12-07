@@ -64,6 +64,50 @@ assert module.Label.Escaped.value == "a\nb\tc", repr(module.Label.Escaped.value)
 assert module._status_line(200) == "200 OK"
 PY
 
+echo "service names that match stdlib modules don't shadow them"
+gen -schema=shadow.ridl -client -server -out="$TMP/shadow.py" >/dev/null
+"$PYTHON" - "$TMP/shadow.py" <<'PY'
+import importlib.util
+import io
+import json
+import logging
+import sys
+
+spec = importlib.util.spec_from_file_location("shadow_gen", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+logging.getLogger(spec.name).addHandler(logging.NullHandler())
+assert module.math.__name__ == "math" and module.json.__name__ == "json" and module.logging.__name__ == "logging"
+
+
+class Impl:
+    def ratio(self, f):
+        return f * 2
+
+    def fail(self):
+        raise KeyError("x")
+
+
+def call(path, body):
+    raw = json.dumps(body).encode()
+    environ = {
+        "REQUEST_METHOD": "POST",
+        "PATH_INFO": path,
+        "CONTENT_TYPE": "application/json",
+        "CONTENT_LENGTH": str(len(raw)),
+        "wsgi.input": io.BytesIO(raw),
+    }
+    status = []
+    out = b"".join(module.mathServer(Impl())(environ, lambda s, h: status.append(s)))
+    return status[0], json.loads(out)
+
+
+assert call("/rpc/math/Ratio", {"f": 1.5}) == ("200 OK", {"f": 3.0})
+status, body = call("/rpc/math/Fail", {})
+assert (status, body["error"]) == ("500 Internal Server Error", "WebrpcServerPanic"), (status, body)
+PY
+
 GO_SERVER_PORT=9994
 PY_SERVER_PORT=9995
 

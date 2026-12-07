@@ -1,11 +1,14 @@
 {{- define "server" -}}
 {{- $typeMap := .TypeMap -}}
 {{- $aliasMap := .AliasMap -}}
-{{- $nullableStructs := .NullableStructs -}}
+{{- $nullable := .Nullable -}}
 {{- $basepath := .BasePath -}}
 {{- $services := .Services -}}
 {{- $kw := list "False" "None" "True" "and" "as" "assert" "async" "await" "break" "class" "continue" "def" "del" "elif" "else" "except" "finally" "for" "from" "global" "if" "import" "in" "is" "lambda" "nonlocal" "not" "or" "pass" "raise" "return" "try" "while" "with" "yield" "self" -}}
 {{- if $services}}
+
+_logger = _logging.getLogger(__name__)
+
 
 def _status_line(status: int) -> str:
     try:
@@ -35,37 +38,46 @@ class {{$service.Name}}Server:
         }
 
     def __call__(self, environ, start_response):
-        if environ.get("REQUEST_METHOD") != "POST":
-            return self._error(start_response, WebrpcBadMethod(), [("Allow", "POST")])
         handler = self._routes.get(environ.get("PATH_INFO", ""))
         if handler is None:
             return self._error(start_response, WebrpcBadRoute())
+        if environ.get("REQUEST_METHOD") != "POST":
+            return self._error(start_response, WebrpcBadMethod(), [("Allow", "POST")])
         content_type = environ.get("CONTENT_TYPE", "").split(";")[0].strip().lower()
         if content_type != "application/json":
             return self._error(start_response, WebrpcBadRequest(message="Content-Type must be application/json"))
+        # wsgi.input may not end at the body, so read only Content-Length bytes,
+        # or to the end when the server says the input is terminated (PEP 3333).
         length = environ.get("CONTENT_LENGTH")
         if length:
             try:
                 length = int(length)
             except (TypeError, ValueError):
+                length = -1
+            if length < 0:
                 return self._error(start_response, WebrpcBadRequest(message="invalid Content-Length"))
             raw = environ["wsgi.input"].read(length)
-        else:
+        elif environ.get("wsgi.input_terminated"):
             raw = environ["wsgi.input"].read()
+        else:
+            raw = b""
         try:
-            data = json.loads(raw) if raw else {}
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            data = _json_loads(raw) if raw else {}
+        except (ValueError, RecursionError):
             return self._error(start_response, WebrpcBadRequest(message="invalid JSON body"))
         if data is None:
             data = {}
         if not isinstance(data, dict):
             return self._error(start_response, WebrpcBadRequest(message="request body must be a JSON object"))
         try:
-            return self._respond(start_response, 200, handler(data))
+            payload = handler(data)
         except WebRPCError as err:
             return self._error(start_response, err)
-        except Exception as err:
-            return self._error(start_response, WebrpcEndpoint(cause=str(err)))
+        except Exception:
+            # A bug, not an error the method meant to send: log it, and keep its text off the wire.
+            _logger.error("webrpc: %s raised an unexpected exception", environ.get("PATH_INFO"), exc_info=True)
+            return self._error(start_response, WebrpcServerPanic())
+        return self._respond(start_response, 200, payload)
 
     def _headers(self, body: bytes):
         return [
@@ -75,12 +87,16 @@ class {{$service.Name}}Server:
         ]
 
     def _respond(self, start_response, status: int, payload: dict[str, Any]):
-        body = json.dumps(payload).encode("utf-8")
+        try:
+            body = _json_dumps(payload)
+        except (TypeError, ValueError, RecursionError):
+            _logger.error("webrpc: failed to marshal json response", exc_info=True)
+            return self._error(start_response, WebrpcBadResponse(cause="failed to marshal json response"))
         start_response(_status_line(status), self._headers(body))
         return [body]
 
     def _error(self, start_response, err: "WebRPCError", extra_headers=None):
-        body = json.dumps(err.to_dict()).encode("utf-8")
+        body = _json_dumps(err.to_dict())
         headers = self._headers(body)
         if extra_headers:
             headers.extend(extra_headers)
@@ -98,7 +114,7 @@ class {{$service.Name}}Server:
 {{- else}}
 {{- range $_, $in := $method.Inputs}}
 {{- $ik := $in.Name -}}{{- $ip := $ik -}}{{- if has $ik $kw -}}{{- $ip = printf "%s_" $ik -}}{{- end}}
-                {{template "pyStr" $ip}}: {{if $in.Optional}}None if data.get({{template "pyStr" $ik}}) is None else {{end}}{{template "fromValue" dict "Type" $in.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or $in.Optional (hasKey $nullableStructs (printf "%v" $in.Type))) (printf "data.get(%q)" $ik) (printf "_required(data, %q)" $ik))}},
+                {{template "pyStr" $ip}}: {{if $in.Optional}}None if data.get({{template "pyStr" $ik}}) is None else {{end}}{{template "fromValue" dict "Type" $in.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or $in.Optional (hasKey $nullable (printf "%v" $in.Type)) (isListType $in.Type) (isMapType $in.Type)) (printf "data.get(%q)" $ik) (printf "_required(data, %q)" $ik))}},
 {{- end}}
 {{- end}}
             }

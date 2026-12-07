@@ -1,7 +1,7 @@
 {{- define "client" -}}
 {{- $typeMap := .TypeMap -}}
 {{- $aliasMap := .AliasMap -}}
-{{- $nullableStructs := .NullableStructs -}}
+{{- $nullable := .Nullable -}}
 {{- $basepath := .BasePath -}}
 {{- $services := .Services -}}
 {{- $webrpcHeader := .WebrpcHeader -}}
@@ -35,9 +35,9 @@ class {{$service.Name}}Client:
             self._base + {{template "pyStr" $method.Name}},
 {{- if $method.Succinct}}
 {{- $in := index $method.Inputs 0}}{{$ik := $in.Name}}{{$ip := $ik}}{{if has $ik $kw}}{{$ip = printf "%s_" $ik}}{{end}}
-            json={{template "toValue" dict "Type" $in.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" $ip}},
+            content=_json_dumps({{template "toValue" dict "Type" $in.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" $ip}}),
 {{- else}}
-            json=_body,
+            content=_json_dumps(_body),
 {{- end}}
             headers={"Content-Type": "application/json", "Accept": "application/json"{{if $webrpcHeader}}, "Webrpc": WEBRPC_HEADER_VALUE{{end}}},
         )
@@ -48,12 +48,12 @@ class {{$service.Name}}Client:
         return self._handle_response(_resp, lambda _data: {{template "fromValue" dict "Type" $out.Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" "_data"}})
 {{- else if eq (len $method.Outputs) 1}}
 {{- range $_, $out := $method.Outputs}}
-        return self._handle_response(_resp, lambda _data: {{if .Optional}}None if _data.get({{template "pyStr" $out.Name}}) is None else {{end}}{{template "fromValue" dict "Type" .Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or .Optional (hasKey $nullableStructs (printf "%v" .Type))) (printf "_data.get(%q)" $out.Name) (printf "_required(_data, %q)" $out.Name))}})
+        return self._handle_response(_resp, lambda _data: {{if .Optional}}None if _data.get({{template "pyStr" $out.Name}}) is None else {{end}}{{template "fromValue" dict "Type" .Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or .Optional (hasKey $nullable (printf "%v" .Type)) (isListType .Type) (isMapType .Type)) (printf "_data.get(%q)" $out.Name) (printf "_required(_data, %q)" $out.Name))}})
 {{- end}}
 {{- else}}
         return self._handle_response(_resp, lambda _data: (
 {{- range $_, $out := $method.Outputs}}
-            {{if .Optional}}None if _data.get({{template "pyStr" $out.Name}}) is None else {{end}}{{template "fromValue" dict "Type" .Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or .Optional (hasKey $nullableStructs (printf "%v" .Type))) (printf "_data.get(%q)" $out.Name) (printf "_required(_data, %q)" $out.Name))}},
+            {{if .Optional}}None if _data.get({{template "pyStr" $out.Name}}) is None else {{end}}{{template "fromValue" dict "Type" .Type "TypeMap" $typeMap "AliasMap" $aliasMap "Var" (ternary (or .Optional (hasKey $nullable (printf "%v" .Type)) (isListType .Type) (isMapType .Type)) (printf "_data.get(%q)" $out.Name) (printf "_required(_data, %q)" $out.Name))}},
 {{- end}}
         ))
 {{- end}}
@@ -61,8 +61,8 @@ class {{$service.Name}}Client:
 
     def _handle_response(self, resp: "httpx.Response", decode: Optional[Callable[[dict[str, Any]], Any]] = None) -> Any:
         try:
-            body = resp.json() if resp.content else None
-        except ValueError as err:
+            body = _json_loads(resp.content) if resp.content else None
+        except (ValueError, RecursionError) as err:
             raise WebrpcBadResponse(cause=f"failed to decode response body (status {resp.status_code}): {err}") from err
         if not 200 <= resp.status_code < 300:
             if not isinstance(body, dict):

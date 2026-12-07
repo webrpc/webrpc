@@ -23,6 +23,26 @@ def _to_value(v: Any) -> Any:
     return v
 
 
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not a valid JSON number")
+
+
+def _parse_float(text: str) -> float:
+    value = float(text)
+    if _math.isinf(value):
+        raise ValueError(f"{text} is out of range for a JSON number")
+    return value
+
+
+def _json_loads(raw: Any) -> Any:
+    # JSON has no NaN or Infinity: refuse the tokens and literals that overflow to inf.
+    return _json.loads(raw, parse_constant=_reject_constant, parse_float=_parse_float)
+
+
+def _json_dumps(value: Any) -> bytes:
+    return _json.dumps(value, allow_nan=False).encode("utf-8")
+
+
 def _as_list(v: Any) -> list:
     if v is None:
         return []

@@ -18,7 +18,8 @@ class TestApiImpl:
         return None
 
     def get_error(self):
-        raise RuntimeError("internal error")
+        # The Go reference server returns a plain error: a 400 WebrpcEndpoint.
+        raise api.WebrpcEndpoint(cause="internal error")
 
     def get_one(self):
         return ONE
