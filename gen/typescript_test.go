@@ -22,6 +22,57 @@ func parseTypeScriptTestSchema(t *testing.T, src string) *schema.WebRPCSchema {
 	return parseCSharpTestSchema(t, src)
 }
 
+func TestTypeScriptMethodInterfaceNameCollisions(t *testing.T) {
+	const header = "webrpc = v1\nname = names\nversion = v1\nbasepath = /rpc\n"
+	for _, tc := range []struct {
+		declaration, method, kind, name string
+		compat                          bool
+	}{
+		{"struct GetRequest", "Get()", "request", "struct GetRequest", false},
+		{"struct GetResponse", "Get() => stream (id: uint32)", "response", "struct GetResponse", false},
+		{"enum GetArgs: uint32\n  - First", "Get()", "request", "enum GetArgs", true},
+		{"type GetReturn: string", "Get()", "response", "alias GetReturn", true},
+		{"struct GetRequest", "Get() => (data: file)", "request", "struct GetRequest", false},
+	} {
+		s := parseTypeScriptTestSchema(t, header+tc.declaration+"\nservice Items\n  - "+tc.method+"\n")
+		for _, mode := range []string{"types", "client", "server"} {
+			t.Run(tc.name+"/"+tc.method+"/"+mode, func(t *testing.T) {
+				opts := map[string]any{}
+				if mode != "types" {
+					opts[mode] = ""
+				}
+				if tc.compat {
+					opts["compat"] = ""
+				}
+				_, err := Generate(s, "typescript", &Config{TemplateOptions: opts})
+				require.ErrorContains(t, err, "typescript generator error: the generated "+tc.kind+" interface for Items.Get collides with schema "+tc.name)
+			})
+		}
+	}
+
+	// These interfaces use the declared types directly or have different suffixes.
+	for _, tc := range []struct {
+		target, declarations, method string
+		compat                       bool
+	}{
+		{"typescript", "struct GetRequest\nstruct GetResponse", "Get(GetRequest) => (GetResponse)", false},
+		{"typescript", "struct GetResponse", "Get() => (data: file)", false},
+		{"typescript", "struct GetArgs\nstruct GetReturn", "Get()", false},
+		{"typescript", "struct GetRequest\nstruct GetResponse", "Get()", true},
+		{"typescript", "struct GetREQUEST", "Get()", false},
+		// JavaScript emits schema classes but no per-method request/response declarations.
+		{"javascript", "struct GetRequest\nstruct GetResponse", "Get()", false},
+	} {
+		s := parseTypeScriptTestSchema(t, header+tc.declarations+"\nservice Items\n  - "+tc.method+"\n")
+		opts := map[string]any{"client": "", "server": ""}
+		if tc.compat {
+			opts["compat"] = ""
+		}
+		_, err := Generate(s, tc.target, &Config{TemplateOptions: opts})
+		require.NoError(t, err)
+	}
+}
+
 func TestTypeScriptStreamGenerationErrors(t *testing.T) {
 	if rawOpts := os.Getenv("WEBRPC_TEST_TS_OPTS"); rawOpts != "" {
 		var opts map[string]any

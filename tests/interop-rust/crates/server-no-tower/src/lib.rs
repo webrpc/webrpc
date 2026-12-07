@@ -13,8 +13,7 @@ mod tests {
     use http_body_util::{BodyExt, Full};
 
     use crate::wire::{
-        EchoRequest, EchoResponse, Node, RequestContext, T, WebrpcError, Wire, WireServer,
-        WireTypes,
+        EchoInput, EchoOutput, Node, RequestContext, T, WebrpcError, Wire, WireServer, WireTypes,
     };
 
     struct WireSvc;
@@ -35,9 +34,9 @@ mod tests {
         async fn echo_succinct(
             &self,
             _ctx: &RequestContext,
-            req: EchoRequest,
-        ) -> Result<EchoResponse, WebrpcError> {
-            Ok(EchoResponse { wire: req.wire })
+            req: EchoInput,
+        ) -> Result<EchoOutput, WebrpcError> {
+            Ok(EchoOutput { wire: req.wire })
         }
 
         async fn fail(&self, _ctx: &RequestContext, _code: i64) -> Result<(), WebrpcError> {

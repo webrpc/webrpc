@@ -7,7 +7,7 @@ basepath = /v1
 service ExampleService
     - GetItems() => (items: []ItemSummary)
     - GetItem(itemId: string) => (item: Item)
-    - CreateItem(item: CreateItemRequest)
+    - CreateItem(item: NewItem)
     - PutOne(itemId: string)
     - TakeOne(itemId: string)
     - DeleteItem(itemId: string)
@@ -40,7 +40,7 @@ struct Item
     - notes?: []string
     - labels?: map<string,string>
 
-struct CreateItemRequest
+struct NewItem
     - name: ItemName
     - tier: ItemTier
 

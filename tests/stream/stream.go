@@ -53,13 +53,13 @@ func expectedShapeItem(i uint32) streamShapesItem {
 	}
 }
 
-func expectedShapeSuccinctItem(i uint32) *StreamShapesResponse {
+func expectedShapeSuccinctItem(i uint32) *StreamShapeItem {
 	it := expectedShapeItem(i)
 	tags := []string{}
 	if i%2 == 0 {
 		tags = []string{"t1", "t2"}
 	}
-	return &StreamShapesResponse{
+	return &StreamShapeItem{
 		Kind:    it.Kind,
 		State:   it.State,
 		Data:    it.Data,
@@ -129,7 +129,7 @@ func (s *Impl) StreamShapes(ctx context.Context, count uint32, stream StreamShap
 	return nil
 }
 
-func (s *Impl) StreamShapesSuccinct(ctx context.Context, req StreamShapesRequest, stream StreamShapesSuccinctStreamWriter) error {
+func (s *Impl) StreamShapesSuccinct(ctx context.Context, req StreamShapeQuery, stream StreamShapesSuccinctStreamWriter) error {
 	for i := uint32(0); i < req.Count; i++ {
 		if err := stream.Write(expectedShapeSuccinctItem(i)); err != nil {
 			return err
@@ -348,7 +348,7 @@ func RunTests(ctx context.Context, url string) error {
 
 	// StreamShapesSuccinct (succinct)
 	{
-		stream, err := client.StreamShapesSuccinct(ctx, StreamShapesRequest{Count: 2})
+		stream, err := client.StreamShapesSuccinct(ctx, StreamShapeQuery{Count: 2})
 		if err != nil {
 			return fmt.Errorf("StreamShapesSuccinct open: %w", err)
 		}

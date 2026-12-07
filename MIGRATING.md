@@ -4,6 +4,10 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## v0.58.0
 
+### TypeScript method interfaces and schema types must have distinct names
+
+`typescript generator error: the generated request interface for Items.Get collides with schema struct GetRequest` now stops generation. Rename the schema type and its references if its name matches a generated `<Method>Request` or `<Method>Response` (`Args` or `Return` with `-compat`). Previously, TypeScript silently merged identically named interfaces. Succinct methods use their declared types directly.
+
 ### TypeScript server: streaming methods take a `WebrpcStreamWriter`
 
 **Error**

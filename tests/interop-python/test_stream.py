@@ -51,7 +51,7 @@ def run_client_suite(client):
     expect("FailImmediately after its error", [], list(events))
     expect("NullList", [[], ["a", "b"]], list(client.null_list()))
     expect("StreamShapes", [shape_item(0), shape_item(1)], list(client.stream_shapes(2)))
-    succinct = list(client.stream_shapes_succinct(api.StreamShapesRequest(count=2)))
+    succinct = list(client.stream_shapes_succinct(api.StreamShapeQuery(count=2)))
     expect("StreamShapesSuccinct", [shape_succinct_item(0), shape_succinct_item(1)], succinct)
 
 
@@ -84,7 +84,7 @@ async def run_async_client_suite(client):
         raise AssertionError("FailImmediately: want ImmediateFail")
     expect("NullList", [[], ["a", "b"]], await items(client.null_list()))
     expect("StreamShapes", [shape_item(0), shape_item(1)], await items(client.stream_shapes(2)))
-    succinct = await items(client.stream_shapes_succinct(api.StreamShapesRequest(count=2)))
+    succinct = await items(client.stream_shapes_succinct(api.StreamShapeQuery(count=2)))
     expect("StreamShapesSuccinct", [shape_succinct_item(0), shape_succinct_item(1)], succinct)
 
 

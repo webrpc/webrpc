@@ -102,7 +102,7 @@ class ClientOverHandleTest(unittest.TestCase):
         client = api.ExampleServiceClient("http://test/", transport=api.ExampleServiceServer(service).handle)
         self.assertEqual(client.get_items(), [api.ItemSummary(id="1", name="one")])
         self.assertEqual(client.get_item("7"), _item("7"))
-        self.assertIsNone(client.create_item(api.CreateItemRequest(name="n", tier=api.ItemTier.REGULAR)))
+        self.assertIsNone(client.create_item(api.NewItem(name="n", tier=api.ItemTier.REGULAR)))
         self.assertEqual(client.count_by_tier(), {api.ItemTier.REGULAR: 1})
         with self.assertRaises(api.NoSuchItem) as caught:
             client.get_item("missing")

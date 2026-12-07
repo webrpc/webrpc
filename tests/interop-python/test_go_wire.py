@@ -93,11 +93,11 @@ def main():
     assert client.echo(want) == want
     assert client.echo(None) is None
 
-    response = client.echo_succinct(wire.EchoRequest(wire=want))
-    assert response == wire.EchoResponse(wire=want), response
+    response = client.echo_succinct(wire.EchoInput(wire=want))
+    assert response == wire.EchoOutput(wire=want), response
     nil = populated()
     nil.s = "nil"
-    assert client.echo_succinct(wire.EchoRequest(wire=nil)) is None  # Go returns a nil *EchoResponse
+    assert client.echo_succinct(wire.EchoInput(wire=nil)) is None  # Go returns a nil *EchoOutput
 
     assert client.new(wire.T(v="ok"), None) == (wire.T(v="ok"), None)
 
