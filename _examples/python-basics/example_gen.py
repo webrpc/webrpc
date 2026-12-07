@@ -19,8 +19,8 @@ import struct as _struct
 import urllib.error as _urllib_error
 import urllib.request as _urllib_request
 import warnings as _warnings
-from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator, Mapping
+from dataclasses import KW_ONLY, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus as _HTTPStatus
@@ -444,15 +444,28 @@ class HTTPRequest:
     url: str
     headers: Mapping[str, str] = field(default_factory=dict[str, str])
     body: bytes = b""
+    _: KW_ONLY
+    stream_response: bool = False
+    """Asks the transport for a live response: returned at the headers, with
+    the body in stream. The client sets it on stream methods; it is never sent."""
 
 
 @dataclass(frozen=True, slots=True)
 class HTTPResponse:
-    """One HTTP response, whatever its status."""
+    """One HTTP response, whatever its status. A live response has its body in
+    stream, an iterator of chunks (an async one from an AsyncTransport), and
+    body empty; whoever holds it closes it with the stream's close() or
+    aclose(), when it has one. Any other response has its body in body."""
 
     status: int
     headers: Mapping[str, str] = field(default_factory=dict[str, str])
     body: bytes = b""
+    _: KW_ONLY
+    stream: Iterator[bytes] | AsyncIterator[bytes] | None = None
+
+    def __post_init__(self) -> None:
+        if self.stream is not None and self.body:
+            raise ValueError("an HTTPResponse has a body or a stream, not both")
 
 
 @dataclass(frozen=True, slots=True)
@@ -1319,23 +1332,31 @@ class _Server:
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
         """The error response for an exception, after a sync on_error."""
+        return self._error_response(ctx, self._report(ctx, raised))
+
+    async def _failure_async(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
+        """_failure with on_error called as under handle_async."""
+        return self._error_response(ctx, await self._report_async(ctx, raised))
+
+    def _report(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
+        """The error to send for an exception, after a sync on_error."""
         err = self._error(ctx, raised)
         if self._on_error is not None:
             try:
                 _not_awaitable(self._on_error(ctx, err), "on_error")
             except Exception:
                 _logger.exception("webrpc: on_error raised an exception")
-        return self._error_response(ctx, err)
+        return err
 
-    async def _failure_async(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
-        """_failure with on_error called as under handle_async."""
+    async def _report_async(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
+        """_report with on_error called as under handle_async."""
         err = self._error(ctx, raised)
         if self._on_error is not None:
             try:
                 await _call_async(self._on_error, ctx, err)
             except Exception:
                 _logger.exception("webrpc: on_error raised an exception")
-        return self._error_response(ctx, err)
+        return err
 
     def _error(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
         """The error to send for an exception: a WebrpcError as it is, any other a

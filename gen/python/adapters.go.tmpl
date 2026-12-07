@@ -1,4 +1,5 @@
 {{- define "adapters"}}
+{{- $streams := .Streams}}
 
 
 def _raw_below(prefix: bytes, path: bytes, raw: object) -> str | None:
@@ -73,6 +74,12 @@ def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]]
                 body = environ["wsgi.input"].read(limit)
             response = server.handle(HTTPRequest(method, url, headers, body))
         start_response(_status_line(response.status), list(response.headers.items()))
+{{- if $streams}}
+        if isinstance(response.stream, Iterator):
+            # A stream method: the WSGI server sends each line as it is made,
+            # and closes the iterable when it ends or the client leaves.
+            return response.stream
+{{- end}}
         if not response.body and "Content-Length" not in response.headers:
             # A 204 or a HEAD: an iterable without len(), so the WSGI server
             # doesn't add the Content-Length the core left out (wsgiref would).
@@ -130,8 +137,51 @@ def asgi_app(*servers: _Server) -> Callable[[Mapping[str, Any], Callable[..., An
                 return
             response = await server.handle_async(HTTPRequest(method, url, headers, body))
         response_headers = [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in response.headers.items()]
+{{- if $streams}}
+        if isinstance(response.stream, AsyncIterator):
+            await _asgi_stream(response.stream, response.status, response_headers, receive, send)
+            return
+{{- end}}
         await send({"type": "http.response.start", "status": response.status, "headers": response_headers})
         await send({"type": "http.response.body", "body": response.body})
 
     return app
+{{- if $streams}}
+
+
+async def _asgi_stream(
+    stream: AsyncIterator[bytes],
+    status: int,
+    headers: list[tuple[bytes, bytes]],
+    receive: Callable[..., Any],
+    send: Callable[..., Any],
+) -> None:
+    """Sends a stream method's response, a body frame per line, until it ends
+    or the client leaves: http.disconnect cancels the method, even one that
+    is waiting, and the stream is closed either way."""
+
+    async def respond() -> None:
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        async for chunk in stream:
+            await send({"type": "http.response.body", "body": chunk, "more_body": True})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def disconnect() -> None:
+        while (await receive())["type"] != "http.disconnect":
+            pass
+
+    sending = _asyncio.ensure_future(respond())
+    watching = _asyncio.ensure_future(disconnect())
+    try:
+        await _asyncio.wait((sending, watching), return_when=_asyncio.FIRST_COMPLETED)
+    finally:
+        sending.cancel()
+        watching.cancel()
+        await _asyncio.wait((sending, watching))
+        aclose = getattr(stream, "aclose", None)
+        if aclose is not None:
+            await aclose()
+    if not sending.cancelled() and sending.exception() is not None and (watching.cancelled() or watching.exception() is not None):
+        raise cast(BaseException, sending.exception())
+{{- end}}
 {{- end -}}

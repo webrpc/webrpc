@@ -1,5 +1,6 @@
 {{- define "server" -}}
 {{- $ctx := .Ctx -}}
+{{- $streams := .Streams -}}
 {{- $services := .Services}}
 
 
@@ -18,6 +19,10 @@ class _Method:
     """Return value to response JSON; None for a method without outputs."""
     annotations: Mapping[str, str]
     """Read-only: the requests share it."""
+{{- if $streams}}
+    stream: bool = False
+    """An output stream: the method returns an iterator of results."""
+{{- end}}
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,11 +159,19 @@ class _Server:
         on_request: Callable[[RequestContext], object] | None = None,
         on_error: Callable[[RequestContext, WebrpcError], object] | None = None,
         max_body_size: int = 32 << 20,
+{{- if $streams}}
+        stream_keep_alive: float | None = 10.0,
+{{- end}}
     ) -> None:
         self._service = service
         self._on_request = on_request
         self._on_error = on_error
         self.max_body_size = max_body_size
+{{- if $streams}}
+        if stream_keep_alive is not None and not 0 < stream_keep_alive < _math.inf:
+            raise ValueError(f"stream_keep_alive must be a positive number of seconds or None, got {stream_keep_alive!r}")
+        self.stream_keep_alive = stream_keep_alive
+{{- end}}
 
     def matches(self, request: HTTPRequest) -> bool:
         """Whether a route of this service owns the request's path, whatever the verb."""
@@ -194,6 +207,10 @@ class _Server:
             if self._on_request is not None:
                 _not_awaitable(self._on_request(ctx), "on_request")
             args = self._arguments(route, request)
+{{- if $streams}}
+            if route.method.stream:
+                return self._stream_response(ctx, self._stream_body(ctx, route, args))
+{{- end}}
             result = getattr(self._service, route.method.name)(ctx, *args)
             _not_awaitable(result, f"{ctx.service}.{ctx.method}")
             return self._success(ctx, route, result)
@@ -209,6 +226,10 @@ class _Server:
             if self._on_request is not None:
                 await _call_async(self._on_request, ctx)
             args = self._arguments(route, request)
+{{- if $streams}}
+            if route.method.stream:
+                return self._stream_response(ctx, self._stream_body_async(ctx, route, args))
+{{- end}}
             result = await _call_async(getattr(self._service, route.method.name), ctx, *args)
             return self._success(ctx, route, result)
         except Exception as err:
@@ -299,23 +320,110 @@ class _Server:
 
     def _failure(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
         """The error response for an exception, after a sync on_error."""
+        return self._error_response(ctx, self._report(ctx, raised))
+
+    async def _failure_async(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
+        """_failure with on_error called as under handle_async."""
+        return self._error_response(ctx, await self._report_async(ctx, raised))
+
+    def _report(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
+        """The error to send for an exception, after a sync on_error."""
         err = self._error(ctx, raised)
         if self._on_error is not None:
             try:
                 _not_awaitable(self._on_error(ctx, err), "on_error")
             except Exception:
                 _logger.exception("webrpc: on_error raised an exception")
-        return self._error_response(ctx, err)
+        return err
 
-    async def _failure_async(self, ctx: RequestContext, raised: Exception) -> HTTPResponse:
-        """_failure with on_error called as under handle_async."""
+    async def _report_async(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
+        """_report with on_error called as under handle_async."""
         err = self._error(ctx, raised)
         if self._on_error is not None:
             try:
                 await _call_async(self._on_error, ctx, err)
             except Exception:
                 _logger.exception("webrpc: on_error raised an exception")
-        return self._error_response(ctx, err)
+        return err
+{{- if $streams}}
+
+    def _stream_response(self, ctx: RequestContext, body: Iterator[bytes] | AsyncIterator[bytes]) -> HTTPResponse:
+        """The response of a stream method: a 200 whose NDJSON body is produced
+        as the client reads it. The headers are final here, before the method runs."""
+        headers = {
+            WEBRPC_HEADER: WEBRPC_HEADER_VALUE,
+            "Content-Type": "application/x-ndjson",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        }
+        names = {name.lower() for name in headers}
+        for name, value in ctx.response_headers.items():
+            if name.lower() not in names:
+                headers[name] = value
+        return HTTPResponse(200, headers, stream=body)
+
+    def _stream_line(self, route: _Route, item: Any) -> bytes:
+        try:
+            return _json_dumps({} if route.method.output is None else route.method.output(item)) + b"\n"
+        except Exception as err:
+            raise WebrpcBadResponse("failed to marshal json response") from err
+
+    def _stream_body(self, ctx: RequestContext, route: _Route, args: tuple[Any, ...]) -> Iterator[bytes]:
+        """A stream method's body: a LF at once, then a line per result, each
+        pulled from the method when the client has taken the line before. An
+        error ends the stream with a {"webrpcError": ...} line. With
+        stream_keep_alive, the pulls run in a thread of their own, and a LF
+        goes out each time a pull takes that long."""
+        yield b"\n"
+        items = _StreamItems(lambda: _sync_items(getattr(self._service, route.method.name)(ctx, *args), ctx), self.stream_keep_alive is not None)
+        try:
+            while True:
+                if self.stream_keep_alive is None:
+                    item = items.next()
+                else:
+                    pull = items.submit()
+                    while not _futures.wait((pull,), timeout=self.stream_keep_alive).done:
+                        yield b"\n"
+                    item = pull.result()
+                if item is _END:
+                    return
+                yield self._stream_line(route, item)
+        except Exception as err:
+            yield _stream_error(self._report(ctx, err))
+        finally:
+            items.close()
+
+    async def _stream_body_async(self, ctx: RequestContext, route: _Route, args: tuple[Any, ...]) -> AsyncIterator[bytes]:
+        """_stream_body for handle_async: an async iterator is pulled on the
+        event loop, a sync one in a thread of its own."""
+        yield b"\n"
+        items: AsyncIterator[Any] | _StreamItems | None = None
+        pull: _asyncio.Future[Any] | None = None
+        try:
+            result = await _call_async(getattr(self._service, route.method.name), ctx, *args)
+            items = cast(AsyncIterator[Any], result) if isinstance(result, AsyncIterator) else _StreamItems(lambda: iter(result), True)
+            while True:
+                pull = _asyncio.ensure_future(anext(items, _END)) if isinstance(items, AsyncIterator) else _asyncio.wrap_future(items.submit())
+                while not (await _asyncio.wait((pull,), timeout=self.stream_keep_alive))[0]:
+                    yield b"\n"
+                item = pull.result()
+                pull = None
+                if item is _END:
+                    return
+                yield self._stream_line(route, item)
+        except Exception as err:
+            yield _stream_error(await self._report_async(ctx, err))
+        finally:
+            if isinstance(items, _StreamItems):
+                items.close()
+            elif items is not None:
+                if pull is not None:
+                    pull.cancel()
+                    await _asyncio.wait((pull,))
+                aclose = getattr(items, "aclose", None)
+                if aclose is not None:
+                    await aclose()
+{{- end}}
 
     def _error(self, ctx: RequestContext, raised: Exception) -> WebrpcError:
         """The error to send for an exception: a WebrpcError as it is, any other a
@@ -350,6 +458,63 @@ class _Server:
             if name.lower() not in names:
                 headers[name] = value
         return HTTPResponse(status, headers, b"" if body is None or head else body)
+
+
+{{- if $streams}}
+
+
+_END = object()
+"""What a pull returns at the end of a stream's results."""
+
+
+def _sync_items(result: Any, ctx: RequestContext) -> Iterator[Any]:
+    """The iterator a sync stream method returned."""
+    if isinstance(result, AsyncIterator):
+        raise TypeError(f"{ctx.service}.{ctx.method} is async: serve it with handle_async or asgi_app")
+    _not_awaitable(result, f"{ctx.service}.{ctx.method}")
+    return iter(cast(Iterable[Any], result))
+
+
+def _stream_error(err: WebrpcError) -> bytes:
+    """The last line of a stream that ends with an error."""
+    return _json_dumps({"webrpcError": err.to_dict()}) + b"\n"
+
+
+class _StreamItems:
+    """The results of one call of a sync stream method, pulled one at a time:
+    next() in the caller's thread, or with threaded, submit() in a thread of
+    their own, which carries the caller's context from pull to pull. The
+    first pull calls the method. close() closes the iterator after a pull
+    that is still running, without waiting for it."""
+
+    def __init__(self, open: Callable[[], Iterator[Any]], threaded: bool) -> None:
+        self._open = open
+        self._items: Iterator[Any] | None = None
+        self._executor = _futures.ThreadPoolExecutor(1) if threaded else None
+        self._context = _contextvars.copy_context()
+
+    def next(self) -> Any:
+        if self._items is None:
+            self._items = self._open()
+        return next(self._items, _END)
+
+    def submit(self) -> _futures.Future[Any]:
+        assert self._executor is not None
+        return self._executor.submit(self._context.run, self.next)
+
+    def close(self) -> None:
+        if self._executor is None:
+            self._close()
+            return
+        # The worker runs one job at a time: this one after the running pull.
+        self._executor.submit(self._context.run, self._close)
+        self._executor.shutdown(wait=False)
+
+    def _close(self) -> None:
+        close = getattr(self._items, "close", None)
+        if close is not None:
+            close()
+{{- end}}
 
 
 def _bind_params(route: _Route, url: str, data: dict[str, Any], hidden: dict[str, Any]) -> None:
@@ -391,7 +556,7 @@ class {{$service.Name}}(Protocol):
 {{- if $deprecated}}
     @_warnings.deprecated({{template "pyStr" (or $deprecated.Value (printf "%s.%s is deprecated" $service.Name $method.Name))}})
 {{- end}}
-    def {{$m.Py}}(self, ctx: RequestContext{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
+    def {{$m.Py}}(self, ctx: RequestContext{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> {{if $method.StreamOutput}}Iterator[{{template "methodReturn" dict "Method" $method "Ctx" $ctx}}]{{else}}{{template "methodReturn" dict "Method" $method "Ctx" $ctx}}{{end}}:
 {{- if $method.Comments}}
 {{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
 {{- end}}
@@ -407,12 +572,20 @@ class Async{{$service.Name}}(Protocol):
 {{if $deprecated}}
     @_warnings.deprecated({{template "pyStr" (or $deprecated.Value (printf "%s.%s is deprecated" $service.Name $method.Name))}})
 {{- end}}
+{{- if $method.StreamOutput}}
+    def {{$m.Py}}(self, ctx: RequestContext{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> AsyncIterator[{{template "methodReturn" dict "Method" $method "Ctx" $ctx}}]:
+{{- else}}
     async def {{$m.Py}}(self, ctx: RequestContext{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
+{{- end}}
 {{- if $method.Comments}}
 {{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
 {{- end}}
         ...
 {{- end}}
+
+
+{{- $serviceStreams := false}}
+{{- range $_, $method := $service.Methods}}{{if $method.StreamOutput}}{{$serviceStreams = true}}{{end}}{{end}}
 
 
 class {{$service.Name}}Server(_Server):
@@ -469,12 +642,19 @@ class {{$service.Name}}Server(_Server):
         on_request: Callable[[RequestContext], object] | None = None,
         on_error: Callable[[RequestContext, WebrpcError], object] | None = None,
         max_body_size: int = 32 << 20,
+{{- if $serviceStreams}}
+        stream_keep_alive: float | None = 10.0,
+{{- end}}
     ) -> None:
         """on_request runs before each method call, once the route is known: it
         can read and set ctx, and reject the request by raising a WebrpcError.
         on_error sees every error response. Under handle_async either may be
-        async. A request body larger than max_body_size bytes is refused."""
-        super().__init__(service, on_request=on_request, on_error=on_error, max_body_size=max_body_size)
+        async. A request body larger than max_body_size bytes is refused.
+{{- if $serviceStreams}}
+        A stream sends an empty line when its method takes stream_keep_alive
+        seconds to yield, so proxies keep the connection; None sends none.
+{{- end}}"""
+        super().__init__(service, on_request=on_request, on_error=on_error, max_body_size=max_body_size{{if $serviceStreams}}, stream_keep_alive=stream_keep_alive{{end}})
 {{- end}}
 {{- end -}}
 
@@ -492,6 +672,9 @@ _Route(
                 _{{$service.Name}}Codec.{{$m.Py}}_args,
                 {{if $m.Out}}_{{$service.Name}}Codec.{{$m.Py}}_output{{else}}None{{end}},
                 {{template "pyAnnotations" $method.Annotations}},
+{{- if $method.StreamOutput}}
+                stream=True,
+{{- end}}
             ),
 {{- if .Route}}
 {{- $params := RouteParams .Route}}

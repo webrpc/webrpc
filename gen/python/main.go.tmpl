@@ -22,13 +22,15 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* Streaming is not supported; fail loudly rather than emit broken unary code. */ -}}
+{{- /* Output streams are supported, input streams are not: fail loudly rather than emit broken unary code. */ -}}
+{{- $streams := false -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
-    {{- if or $method.StreamInput $method.StreamOutput -}}
-      {{- stderrPrintf "%s generator error: streaming methods are not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
+    {{- if $method.StreamInput -}}
+      {{- stderrPrintf "%s generator error: streaming inputs are not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
       {{- exit 1 -}}
     {{- end -}}
+    {{- if $method.StreamOutput -}}{{- $streams = true -}}{{- end -}}
   {{- end -}}
 {{- end -}}
 
@@ -66,8 +68,9 @@
 {{- $client := and $opts.client (gt (len .Services) 0) -}}
 {{- $server := and $opts.server (gt (len .Services) 0) -}}
 {{- $reserved := list "Any" "Callable" "Mapping" "Protocol" "Self" "StrEnum" "UTC" "AttributeError" "Exception" "KeyError" "OverflowError" "RecursionError" "TypeError" "ValueError" "WebrpcError" "WEBRPC_HEADER" "WEBRPC_HEADER_VALUE" "WEBRPC_VERSION" "WEBRPC_SCHEMA_VERSION" "WEBRPC_SCHEMA_HASH" -}}
-{{- if or $client $server -}}{{- $reserved = concat $reserved (list "AsyncTransport" "Awaitable" "HTTPRequest" "HTTPResponse" "Transport") -}}{{- end -}}
+{{- if or $client $server -}}{{- $reserved = concat $reserved (list "KW_ONLY" "AsyncIterator" "AsyncTransport" "Awaitable" "HTTPRequest" "HTTPResponse" "Iterator" "Transport") -}}{{- end -}}
 {{- if $client -}}{{- $reserved = append $reserved "UrllibTransport" -}}{{- end -}}
+{{- if and $client $streams -}}{{- $reserved = concat $reserved (list "AsyncStreamReader" "StreamReader") -}}{{- end -}}
 {{- if $server -}}{{- $reserved = concat $reserved (list "Iterable" "RequestContext") -}}{{- end -}}
 
 {{- /* Every module-level name the schema declares, to catch two declarations
@@ -238,6 +241,34 @@
 {{- end -}}
 
 
+{{- /* A stream item that is an object with a "webrpcError" key is the error
+       that ends the stream: no item may have that key. A succinct map or any
+       item may be such an object, so it is refused too. */ -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- if $method.StreamOutput -}}
+      {{- $m := get $methods (printf "%s.%s" $service.Name $method.Name) -}}
+      {{- range $_, $out := $m.Out -}}
+        {{- $keys := list $out.Key -}}
+        {{- if $method.Succinct -}}
+          {{- $tn := printf "%v" $out.A.Type -}}
+          {{- if hasKey $resolved $tn -}}{{- $tn = get $resolved $tn -}}{{- end -}}
+          {{- if or (eq $tn "any") (isMapType $tn) -}}
+            {{- stderrPrintf "%s generator error: the stream %s.%s has a succinct %s output, which can't be told apart from a stream error\n" $.WebrpcTarget $service.Name $method.Name $tn -}}
+            {{- exit 1 -}}
+          {{- end -}}
+          {{- $keys = list -}}
+          {{- if hasKey $fields $tn -}}{{- range $_, $f := get $fields $tn -}}{{- $keys = append $keys $f.Key -}}{{- end -}}{{- end -}}
+        {{- end -}}
+        {{- if has "webrpcError" $keys -}}
+          {{- stderrPrintf "%s generator error: the stream %s.%s has an output with the JSON key \"webrpcError\", which marks a stream error\n" $.WebrpcTarget $service.Name $method.Name -}}
+          {{- exit 1 -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- $ctx := dict "TypeMap" $typeMap "Structs" $structs "Enums" $enums "Resolved" $resolved "ByteNames" $byteNames "Suffixed" $suffixed "Fields" $fields "Methods" $methods -}}
 
 {{- $deprecated := false -}}
@@ -273,6 +304,14 @@ import re as _re
 {{- if $client}}
 import ssl as _ssl
 {{- end}}
+{{- if and $client $streams}}
+import threading as _threading
+from collections import deque as _deque
+{{- end}}
+{{- if and $server $streams}}
+import concurrent.futures as _futures
+import contextvars as _contextvars
+{{- end}}
 import struct as _struct
 {{- if $client}}
 import urllib.error as _urllib_error
@@ -281,16 +320,16 @@ import urllib.request as _urllib_request
 {{- if $deprecated}}
 import warnings as _warnings
 {{- end}}
-from collections.abc import {{if or $client $server}}Awaitable, {{end}}Callable{{if $server}}, Iterable{{end}}, Mapping
+from collections.abc import {{if or $client $server}}AsyncIterator, Awaitable, {{end}}Callable{{if $server}}, Iterable{{end}}{{if or $client $server}}, Iterator{{end}}, Mapping
 {{- if or $structs $client $server}}
-from dataclasses import dataclass{{if or $client $server}}, field{{end}}
+from dataclasses import {{if or $client $server}}KW_ONLY, {{end}}dataclass{{if or $client $server}}, field{{end}}
 {{- end}}
 from datetime import UTC, datetime
 from enum import StrEnum
 {{- if $server}}
 from http import HTTPStatus as _HTTPStatus
 {{- end}}
-from typing import Any, {{if $server}}Protocol, {{end}}{{if $structs}}Self, {{end}}cast
+from typing import Any, {{if $server}}Protocol, {{end}}{{if or $structs (and $client $streams)}}Self, {{end}}cast
 {{- if $server}}
 from types import MappingProxyType as _MappingProxyType
 {{- end}}
@@ -325,11 +364,11 @@ WEBRPC_SCHEMA_HASH = {{template "pyStr" .SchemaHash}}
 {{- template "codec" dict "Services" .Services "Ctx" $ctx "Client" $client "Server" $server}}
 {{- end}}
 {{- if $client}}
-{{- template "client" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "Errors" .Errors "Ctx" $ctx "WebrpcHeader" $opts.webrpcHeader}}
+{{- template "client" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "Errors" .Errors "Ctx" $ctx "WebrpcHeader" $opts.webrpcHeader "Streams" $streams}}
 {{- end}}
 {{- if $server}}
-{{- template "server" dict "Services" .Services "Ctx" $ctx}}
-{{- template "adapters" dict}}
+{{- template "server" dict "Services" .Services "Ctx" $ctx "Streams" $streams}}
+{{- template "adapters" dict "Streams" $streams}}
 {{- end}}
 {{- printf "\n"}}
 {{- end -}}

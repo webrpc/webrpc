@@ -1,0 +1,25 @@
+{
+  "webrpc": "v1",
+  "name": "stream-input",
+  "version": "v1.0.0",
+  "basepath": "/rpc",
+  "services": [
+    {
+      "name": "Uploads",
+      "methods": [
+        {
+          "name": "Send",
+          "streamInput": true,
+          "inputs": [
+            {
+              "name": "n",
+              "type": "uint32",
+              "optional": false
+            }
+          ],
+          "outputs": []
+        }
+      ]
+    }
+  ]
+}

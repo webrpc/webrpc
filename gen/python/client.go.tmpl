@@ -2,6 +2,7 @@
 {{- $ctx := .Ctx -}}
 {{- $services := .Services -}}
 {{- $webrpcHeader := .WebrpcHeader}}
+{{- $streams := .Streams}}
 
 
 class _NoRedirect(_urllib_request.HTTPRedirectHandler):
@@ -28,12 +29,84 @@ class UrllibTransport:
             response = self._opener.open(req, timeout=self.timeout)
         except _urllib_error.HTTPError as err:  # an error status is a response, not a failure
             response = err
+{{- if $streams}}
+        else:
+            if request.stream_response:  # handed over open: the caller reads and closes it
+                return HTTPResponse(response.status, dict(response.headers.items()), stream=_UrllibChunks(response))
+{{- end}}
         with response:
             try:
                 body: bytes = response.read()
             except Exception as err:
                 raise WebrpcBadResponse(f"failed to read response body: {err}") from err
             return HTTPResponse(response.status, dict(response.headers.items()), body)
+
+
+{{- if $streams}}
+
+
+class _UrllibChunks:
+    """The body of a live urllib response, in chunks as they arrive."""
+
+    def __init__(self, response: Any) -> None:
+        self._response = response
+
+    def __iter__(self) -> _UrllibChunks:
+        return self
+
+    def __next__(self) -> bytes:
+        chunk: bytes = self._response.read1(64 << 10)
+        if not chunk:
+            raise StopIteration
+        return chunk
+
+    def close(self) -> None:
+        self._response.close()
+
+
+class _ThreadChunks:
+    """A sync chunk iterator as an async one: each read, and the close, in a
+    worker thread. A close during a read waits for that read to end."""
+
+    def __init__(self, chunks: Iterator[bytes]) -> None:
+        self._chunks = chunks
+        self._lock = _threading.Lock()
+        self._reading = False
+        self._close_after_read = False
+
+    def __aiter__(self) -> _ThreadChunks:
+        return self
+
+    async def __anext__(self) -> bytes:
+        with self._lock:
+            self._reading = True
+        chunk = await _asyncio.to_thread(self._read)
+        if chunk is None:
+            raise StopAsyncIteration
+        return chunk
+
+    def _read(self) -> bytes | None:
+        try:
+            return next(self._chunks, None)
+        finally:
+            with self._lock:
+                self._reading = False
+                close = self._close_after_read
+            if close:
+                self._close()
+
+    async def aclose(self) -> None:
+        with self._lock:
+            if self._reading:  # a cancelled read still runs: it closes when it ends
+                self._close_after_read = True
+                return
+        await _asyncio.to_thread(self._close)
+
+    def _close(self) -> None:
+        close = getattr(self._chunks, "close", None)
+        if close is not None:
+            close()
+{{- end}}
 
 
 def _client_base(base_url: str) -> str:
@@ -80,9 +153,32 @@ def _in_thread(transport: Transport) -> AsyncTransport:
     """A sync transport run in a worker thread, as an AsyncTransport."""
 
     async def send(request: HTTPRequest) -> HTTPResponse:
+{{- if $streams}}
+        task = _asyncio.ensure_future(_asyncio.to_thread(transport, request))
+        try:
+            response = await _asyncio.shield(task)
+        except _asyncio.CancelledError:
+            # The call goes on in its thread: close the live response it may still return.
+            task.add_done_callback(_close_abandoned)
+            raise
+        if isinstance(response.stream, Iterator):
+            return HTTPResponse(response.status, response.headers, stream=_ThreadChunks(response.stream))
+        return response
+{{- else}}
         return await _asyncio.to_thread(transport, request)
+{{- end}}
 
     return send
+{{- if $streams}}
+
+
+def _close_abandoned(task: _asyncio.Future[HTTPResponse]) -> None:
+    if task.cancelled() or task.exception() is not None:
+        return
+    close = getattr(task.result().stream, "close", None)
+    if close is not None:
+        close()
+{{- end}}
 
 
 _errors_by_code: dict[int, type[WebrpcError]] = {
@@ -181,6 +277,9 @@ def _result[T](response: HTTPResponse, decode: Callable[[Any], T], empty: Callab
         return decode(_json_loads(response.body))
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
         raise WebrpcBadResponse(f"failed to decode response: {err}") from err
+{{- if $streams}}
+{{- template "stream" dict}}
+{{- end}}
 {{- range $_, $service := $services}}
 {{- template "clientClass" dict "Service" $service "Ctx" $ctx "Async" false}}
 {{- template "clientClass" dict "Service" $service "Ctx" $ctx "Async" true}}
@@ -223,6 +322,18 @@ class {{if $async}}Async{{end}}{{$service.Name}}Client:
 {{if $deprecated}}
     @_warnings.deprecated({{template "pyStr" (or $deprecated.Value (printf "%s.%s is deprecated" $service.Name $method.Name))}})
 {{- end}}
+{{- if $method.StreamOutput}}
+    def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{if $in.Default}} = None{{end}}{{end}}) -> {{if $async}}Async{{end}}StreamReader[{{template "methodReturn" dict "Method" $method "Ctx" $ctx}}]:
+{{- if $method.Comments}}
+{{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
+{{- end}}
+        _request = _{{$service.Name}}Codec.{{$m.Py}}_request(self._base, self._headers{{range $_, $in := $m.In}}, {{$in.Py}}{{end}})
+{{- if $async}}
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result)
+{{- else}}
+        return _read_stream(_send(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result)
+{{- end}}
+{{- else}}
     {{if $async}}async {{end}}def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{if $in.Default}} = None{{end}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
 {{- if $method.Comments}}
 {{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
@@ -235,6 +346,7 @@ class {{if $async}}Async{{end}}{{$service.Name}}Client:
 {{- if and $route (MethodHasEmptyResponse $method) (eq (len $method.Outputs) 1) (or (has 204 (RouteSuccessCodes $route)) (has 205 (RouteSuccessCodes $route)))}}, {{(index $method.Outputs 0).Type.Struct.Name}}{{end}})
 {{- else}}
         _check({{$send}}(self._transport, _request))
+{{- end}}
 {{- end}}
 {{- end}}
 {{- end -}}

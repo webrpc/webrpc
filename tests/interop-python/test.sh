@@ -3,7 +3,8 @@
 # checks of the generator's input validation, and the interoperability tests
 # against the Go reference implementation (webrpc-test): the generated client
 # against the Go server, and the Go client against the generated WSGI server,
-# for the RPC (TestApi) and the REST (TestApiRest) suites.
+# for the RPC (TestApi) and the REST (TestApiRest) suites; and the output
+# streams of ../interop-rust/stream.ridl against its Go fixture, both ways.
 # Requires go and Python 3.13+; the static checks need the tools of
 # requirements-dev.txt (see `make venv`). Set $PYTHON to pick the interpreter.
 set -eu
@@ -33,16 +34,20 @@ echo "client and server core"
 echo "async client, handle_async and asgi_app"
 "$PYTHON" test_async.py
 
+echo "output streams in process"
+"$PYTHON" test_stream.py
+
 echo "python-basics example"
 "$PYTHON" -m unittest discover -s ../../_examples/python-basics -t ../../_examples/python-basics
 
 expect_rejected() {
+    # $1: the schema; $2: a part of the expected error.
     if err=$(gen -schema="$1" -client -server -out="$TMP/rejected.py" 2>&1); then
         echo "FAIL: $1 was not rejected" >&2
         exit 1
     fi
     case "$err" in
-    *"not supported"*) ;;
+    *"$2"*) ;;
     *)
         echo "FAIL: $1 failed for another reason: $err" >&2
         exit 1
@@ -69,16 +74,17 @@ gen -schema=example.ridl -out="$STATIC/example_types.py" >/dev/null
 gen -schema=test.ridl -out="$STATIC/test_types.py" >/dev/null
 gen -schema=wire.ridl -out="$STATIC/wire_types.py" >/dev/null
 gen -schema=../interop-rust/wire.ridl -out="$STATIC/go_wire_types.py" >/dev/null
-for schema in example test wire rest-empty ../interop-rust/client-rest ../interop-rust/server-rest; do
+gen -schema=../interop-rust/stream.ridl -out="$STATIC/stream_types.py" >/dev/null
+for schema in example test wire rest-empty ../interop-rust/client-rest ../interop-rust/server-rest ../interop-rust/stream; do
     name=$(basename $schema | tr - _)
     gen -schema=$schema.ridl -client -server -out="$STATIC/${name}_full.py" >/dev/null
     gen -schema=$schema.ridl -client -out="$STATIC/${name}_client.py" >/dev/null
     gen -schema=$schema.ridl -server -out="$STATIC/${name}_server.py" >/dev/null
 done
-for schema in ../interop-rust/argmeta-rest hidden; do
+for schema in ../interop-rust/argmeta-rest ../interop-rust/dr2-stream-shapes hidden; do
     gen -schema=$schema.json -client -server -out="$STATIC/$(basename $schema | tr - _)_full.py" >/dev/null
 done
-cp typing_fixture.py typing_service.py typing_async_service.py "$STATIC/"
+cp typing_fixture.py typing_service.py typing_async_service.py typing_stream_service.py "$STATIC/"
 # The example is typed too: its modules have names no other file here uses.
 cp ../../_examples/python-basics/*.py "$STATIC/"
 # pyright resolves the fixture's imports from its project root: make that $STATIC.
@@ -112,9 +118,11 @@ expect_type_errors() {
 expect_type_errors mypy "$PYTHON" -m mypy --config-file pyproject.toml --no-error-summary "$NEGATIVE/typing_mixed_service.py"
 expect_type_errors pyright "$PYTHON" -m pyright --pythonpath "$PYEXE" --project "$NEGATIVE" "$NEGATIVE/typing_mixed_service.py"
 
-echo "streaming and file schemas are rejected"
-for schema in streaming.ridl file.ridl file-field.ridl; do
-    expect_rejected $schema
+echo "stream inputs, ambiguous stream outputs and file schemas are rejected"
+expect_rejected stream-input.json "streaming inputs are not supported"
+expect_rejected stream-map.json "can't be told apart from a stream error"
+for schema in file.ridl file-field.ridl; do
+    expect_rejected $schema "not supported"
 done
 
 echo "a basepath outside ASCII is percent-encoded"
@@ -216,6 +224,34 @@ wait_for_port $PY_ASGI_PORT
 "$TMP/webrpc-test" -client -url="http://127.0.0.1:$PY_ASGI_PORT" -skip=files
 "$TMP/webrpc-test" -client -rest -url="http://127.0.0.1:$PY_ASGI_PORT"
 echo "GO CLIENT -> ASGI OK"
+
+PY_STREAM_PORT=9986
+PY_STREAM_ASGI_PORT=9987
+
+echo "Python sync and async stream clients -> Go stream server"
+go build -o "$TMP/stream-go" ../interop-rust/go/stream
+"$TMP/stream-go" -port=0 -addr-file="$TMP/stream.addr" 2>/dev/null &
+PIDS="$PIDS $!"
+tries=0
+until [ -s "$TMP/stream.addr" ]; do
+    tries=$((tries + 1))
+    if [ $tries -gt 300 ]; then
+        echo "the Go stream server did not start" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+"$PYTHON" test_stream.py client "http://$(cat "$TMP/stream.addr")"
+
+echo "Go stream client -> Python WSGI and ASGI stream servers"
+"$PYTHON" test_stream.py serve $PY_STREAM_PORT &
+PIDS="$PIDS $!"
+"$PYTHON" test_stream.py serve $PY_STREAM_ASGI_PORT asgi &
+PIDS="$PIDS $!"
+wait_for_port $PY_STREAM_PORT
+wait_for_port $PY_STREAM_ASGI_PORT
+"$TMP/stream-go" -client -url="http://127.0.0.1:$PY_STREAM_PORT"
+"$TMP/stream-go" -client -url="http://127.0.0.1:$PY_STREAM_ASGI_PORT"
 
 GO_PATHCASE_PORT=9997
 PY_PATHCASE_PORT=9998

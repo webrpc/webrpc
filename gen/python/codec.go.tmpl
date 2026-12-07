@@ -23,7 +23,7 @@ class _{{$service.Name}}Codec:
 
     @staticmethod
     def {{$m.Py}}_request(_base: str, _headers: Mapping[str, str]{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> HTTPRequest:
-{{- if $method.Succinct}}
+{{- if and $method.Succinct $m.In}}
 {{- $in := index $m.In 0}}
         _body: Any = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
 {{- else}}
@@ -45,14 +45,24 @@ class _{{$service.Name}}Codec:
         return _rest_request(_base, _headers, {{template "pyStr" $route.Verb}}, {{template "pyPath" (RoutePath $route)}}, {{template "pyParams" dict "Route" $route "Method" $method "M" $m}}, _body
 {{- if $hidden}}, { {{- range $i, $in := $hidden}}{{if $i}}, {{end}}{{template "pyStr" $in.A.Name}}: {{if $in.A.Optional}}None if {{$in.Py}} is None else {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}{{else}}{{template "encodeArg" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}{{end}}{{end}}}{{end}})
 {{- else}}
-        return HTTPRequest("POST", _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body))
+        return HTTPRequest("POST", _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body){{if $method.StreamOutput}}, stream_response=True{{end}})
 {{- end}}
-{{- if $m.Out}}
+{{- if or $m.Out $method.StreamOutput}}
 
     @staticmethod
     def {{$m.Py}}_result(_data: Any) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
-{{- if $method.Succinct}}
-        return None if _data is None else {{template "fromValue" dict "Type" (index $m.Out 0).A.Type "Ctx" $ctx "Var" "_data"}}
+{{- if not $m.Out}}
+        _object(_data)  # each item of a stream without outputs is {}
+        return None
+{{- else if $method.Succinct}}
+{{- $out := (index $m.Out 0).A}}
+{{- $tn := printf "%v" $out.Type}}
+{{- if hasKey $ctx.Resolved $tn}}{{$tn = get $ctx.Resolved $tn}}{{end}}
+{{- if or $out.Optional (hasKey $ctx.Structs $tn)}}
+        return None if _data is None else {{template "fromValue" dict "Type" $out.Type "Ctx" $ctx "Var" "_data"}}
+{{- else}}
+        return {{template "zeroValue" dict "Type" $out.Type "Ctx" $ctx}} if _data is None else {{template "fromValue" dict "Type" $out.Type "Ctx" $ctx "Var" "_data"}}
+{{- end}}
 {{- else}}
         _out = _object(_data)
 {{- if eq (len $m.Out) 1}}

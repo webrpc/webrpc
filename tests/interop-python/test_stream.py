@@ -1,0 +1,502 @@
+"""Output streams (../interop-rust/stream.ridl): the generated clients and
+servers in process, and against the Go fixture (../interop-rust/go/stream).
+
+Usage:
+  python test_stream.py                     in-process tests
+  python test_stream.py client <url>        sync and async clients against a server
+  python test_stream.py serve <port> [asgi] serve StreamImpl over WSGI, or AsyncStreamImpl over ASGI
+"""
+import asyncio
+import json
+import sys
+import threading
+import time
+import unittest
+from socketserver import ThreadingMixIn
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
+
+from stream_service import AsyncStreamImpl, StreamImpl, api, countdown_item, shape_item, shape_succinct_item
+
+
+def expect(name, want, got):
+    if want != got:
+        raise AssertionError(f"{name}: want {want!r}, got {got!r}")
+
+
+def expect_error(name, cls, cause, pull):
+    try:
+        got = pull()
+    except cls as err:
+        expect(f"{name} cause", cause, err.cause)
+        return
+    raise AssertionError(f"{name}: want {cls.__name__}, got {got!r}")
+
+
+def run_client_suite(client):
+    """What the Go fixture's client checks, with the sync client."""
+    with client.countdown(3) as events:
+        expect("Countdown(3)", [countdown_item(n) for n in (3, 2, 1)], list(events))
+    expect("Countdown(0)", [], list(client.countdown(0)))
+    watch = list(client.watch(api.WatchRequest(key="alpha", count=2)))
+    expect("Watch", [api.WatchResponse(key="alpha", seq=1), api.WatchResponse(key="alpha", seq=2)], watch)
+    events = client.countdown_fail(5)
+    expect("CountdownFail first item", 5, next(events))
+    expect_error("CountdownFail", api.CountdownFailed, "failed after 5", lambda: next(events))
+    expect("CountdownFail after its error", [], list(events))
+    expect("Pulse", [None, None, None], list(client.pulse(3)))
+    events = client.fail_immediately()
+    expect_error("FailImmediately", api.ImmediateFail, "failed before first item", lambda: next(events))
+    expect("FailImmediately after its error", [], list(events))
+    expect("NullList", [[], ["a", "b"]], list(client.null_list()))
+    expect("StreamShapes", [shape_item(0), shape_item(1)], list(client.stream_shapes(2)))
+    succinct = list(client.stream_shapes_succinct(api.StreamShapesRequest(count=2)))
+    expect("StreamShapesSuccinct", [shape_succinct_item(0), shape_succinct_item(1)], succinct)
+
+
+async def run_async_client_suite(client):
+    """run_client_suite with the async client."""
+
+    async def items(reader):
+        return [item async for item in reader]
+
+    async with client.countdown(3) as events:
+        expect("Countdown(3)", [countdown_item(n) for n in (3, 2, 1)], await items(events))
+    expect("Countdown(0)", [], await items(client.countdown(0)))
+    watch = await items(client.watch(api.WatchRequest(key="alpha", count=2)))
+    expect("Watch", [api.WatchResponse(key="alpha", seq=1), api.WatchResponse(key="alpha", seq=2)], watch)
+    async with client.countdown_fail(5) as events:
+        expect("CountdownFail first item", 5, await anext(events))
+        try:
+            await anext(events)
+        except api.CountdownFailed as err:
+            expect("CountdownFail cause", "failed after 5", err.cause)
+        else:
+            raise AssertionError("CountdownFail: want CountdownFailed")
+        expect("CountdownFail after its error", [], await items(events))
+    expect("Pulse", [None, None, None], await items(client.pulse(3)))
+    try:
+        await items(client.fail_immediately())
+    except api.ImmediateFail as err:
+        expect("FailImmediately cause", "failed before first item", err.cause)
+    else:
+        raise AssertionError("FailImmediately: want ImmediateFail")
+    expect("NullList", [[], ["a", "b"]], await items(client.null_list()))
+    expect("StreamShapes", [shape_item(0), shape_item(1)], await items(client.stream_shapes(2)))
+    succinct = await items(client.stream_shapes_succinct(api.StreamShapesRequest(count=2)))
+    expect("StreamShapesSuccinct", [shape_succinct_item(0), shape_succinct_item(1)], succinct)
+
+
+class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
+    daemon_threads = True
+
+
+class QuietHandler(WSGIRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+
+def serve(port, asgi):
+    if asgi:
+        import uvicorn
+
+        app = api.asgi_app(api.StreamServer(AsyncStreamImpl()))
+        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", lifespan="off")
+    else:
+        app = api.wsgi_app(api.StreamServer(StreamImpl()))
+        make_server("127.0.0.1", port, app, server_class=ThreadingWSGIServer, handler_class=QuietHandler).serve_forever()
+
+
+BASE = "http://test"
+
+
+def request(method, body):
+    return api.HTTPRequest("POST", f"/rpc/Stream/{method}", {"content-type": "application/json"}, body)
+
+
+def chunks(response):
+    """The body of a live sync response, chunk by chunk, closed."""
+    try:
+        return list(response.stream)
+    finally:
+        response.stream.close()
+
+
+async def chunks_async(response):
+    try:
+        return [chunk async for chunk in response.stream]
+    finally:
+        await response.stream.aclose()
+
+
+def error_line(err):
+    return b'{"webrpcError":' + api._json_dumps(err.to_dict()) + b"}\n"
+
+
+class Scripted:
+    """A live response body of given chunks; an Exception among them is raised. Counts close()."""
+
+    def __init__(self, *chunks):
+        self._chunks = iter(chunks)
+        self.closed = 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        chunk = next(self._chunks)
+        if isinstance(chunk, Exception):
+            raise chunk
+        return chunk
+
+    def close(self):
+        self.closed += 1
+
+
+def scripted_client(*body, status=200):
+    stream = Scripted(*body)
+    client = api.StreamClient(BASE, lambda request: api.HTTPResponse(status, {}, stream=stream))
+    return client, stream
+
+
+class InProcessTest(unittest.TestCase):
+    def test_sync_client_and_server(self):
+        run_client_suite(api.StreamClient(BASE, api.StreamServer(StreamImpl()).handle))
+
+    def test_async_client_and_async_service(self):
+        asyncio.run(run_async_client_suite(api.AsyncStreamClient(BASE, api.StreamServer(AsyncStreamImpl()).handle_async)))
+
+    def test_async_client_and_sync_service(self):
+        asyncio.run(run_async_client_suite(api.AsyncStreamClient(BASE, api.StreamServer(StreamImpl()).handle_async)))
+
+    def test_async_client_over_a_sync_transport_in_a_thread(self):
+        transport = api._in_thread(api.StreamServer(StreamImpl()).handle)
+        asyncio.run(run_async_client_suite(api.AsyncStreamClient(BASE, transport)))
+
+    def test_wire(self):
+        server = api.StreamServer(StreamImpl(), stream_keep_alive=None)
+        response = server.handle(request("Countdown", b'{"from":2}'))
+        self.assertEqual(200, response.status)
+        self.assertEqual(b"", response.body)
+        self.assertEqual("application/x-ndjson", response.headers["Content-Type"])
+        self.assertEqual("no-store", response.headers["Cache-Control"])
+        self.assertEqual("nosniff", response.headers["X-Content-Type-Options"])
+        self.assertEqual(api.WEBRPC_HEADER_VALUE, response.headers[api.WEBRPC_HEADER])
+        self.assertNotIn("Content-Length", response.headers)
+        self.assertEqual(
+            [b"\n", b'{"n":2,"at":"2026-01-01T00:00:02Z"}\n', b'{"n":1,"at":"2026-01-01T00:00:01Z"}\n'],
+            chunks(response),
+        )
+        self.assertEqual([b"\n", b"{}\n", b"{}\n"], chunks(server.handle(request("Pulse", b'{"count":2}'))))
+        self.assertEqual(
+            [b"\n", b'{"n":5}\n', error_line(api.CountdownFailed("failed after 5"))],
+            chunks(server.handle(request("CountdownFail", b'{"from":5}'))),
+        )
+        # No inputs: an empty request; an error before the first item still follows the LF.
+        self.assertEqual(
+            [b"\n", error_line(api.ImmediateFail("failed before first item"))],
+            chunks(server.handle(request("FailImmediately", b""))),
+        )
+        self.assertEqual([b"\n", b'{"key":"k","seq":1}\n'], chunks(server.handle(request("Watch", b'{"key":"k","count":1}'))))
+
+    def test_wire_async(self):
+        for service in (StreamImpl(), AsyncStreamImpl()):
+            server = api.StreamServer(service, stream_keep_alive=None)
+            response = asyncio.run(server.handle_async(request("CountdownFail", b'{"from":5}')))
+            self.assertEqual("application/x-ndjson", response.headers["Content-Type"])
+            body = asyncio.run(chunks_async(response))
+            self.assertEqual([b"\n", b'{"n":5}\n', error_line(api.CountdownFailed("failed after 5"))], body)
+
+    def test_failures_before_the_stream_are_ordinary_responses(self):
+        def reject(ctx):
+            raise api.ImmediateFail("no")
+
+        server = api.StreamServer(StreamImpl())
+        response = server.handle(request("Countdown", b"{bad"))
+        self.assertEqual((400, None), (response.status, response.stream))
+        self.assertEqual("application/json", response.headers["Content-Type"])
+        response = api.StreamServer(StreamImpl(), on_request=reject).handle(request("Countdown", b'{"from":1}'))
+        self.assertEqual((400, None), (response.status, response.stream))
+        self.assertEqual("no", json.loads(response.body)["cause"])
+
+    def test_errors_on_the_stream(self):
+        reported = []
+
+        class Broken:
+            def countdown(self, ctx, from_):
+                yield countdown_item(1)
+                raise ValueError("secret")
+
+            def watch(self, ctx, req):
+                yield "not a WatchResponse"
+
+        server = api.StreamServer(Broken(), on_error=lambda ctx, err: reported.append(type(err)))
+        with self.assertLogs("stream_gen", "ERROR"):
+            body = chunks(server.handle(request("Countdown", b'{"from":1}')))
+        self.assertEqual(error_line(api.WebrpcServerPanic()), body[-1])
+        self.assertNotIn(b"secret", b"".join(body))
+        with self.assertLogs("stream_gen", "ERROR"):
+            body = chunks(server.handle(request("Watch", b'{"key":"k","count":1}')))
+        self.assertEqual(error_line(api.WebrpcBadResponse("failed to marshal json response")), body[-1])
+        self.assertEqual([api.WebrpcServerPanic, api.WebrpcBadResponse], reported)
+
+    def test_an_async_service_under_handle(self):
+        with self.assertLogs("stream_gen", "ERROR"):
+            body = chunks(api.StreamServer(AsyncStreamImpl()).handle(request("Pulse", b'{"count":1}')))
+        self.assertEqual([b"\n", error_line(api.WebrpcServerPanic())], body)
+
+    def test_keep_alive_validation(self):
+        for value in (0, -1.0, float("inf"), float("nan")):
+            with self.assertRaises(ValueError):
+                api.StreamServer(StreamImpl(), stream_keep_alive=value)
+
+    def test_keep_alive_and_backpressure(self):
+        """A pull that waits gets keep-alives, and the method is pulled only
+        for the line the client reads next."""
+        for keep_alive in (0.01, None):
+            release = threading.Event()
+            pulls = []
+            closed = threading.Event()
+
+            class Held:
+                def countdown(self, ctx, from_):
+                    try:
+                        for n in range(from_, 0, -1):
+                            pulls.append(n)
+                            if n == from_:
+                                release.wait(10)
+                            yield countdown_item(n)
+                    finally:
+                        closed.set()
+
+            body = api.StreamServer(Held(), stream_keep_alive=keep_alive).handle(request("Countdown", b'{"from":3}')).stream
+            self.assertEqual(b"\n", next(body))
+            if keep_alive is not None:
+                self.assertEqual(b"\n", next(body))  # a ping while the first pull is held
+            release.set()
+            self.assertEqual(b'{"n":3,"at":"2026-01-01T00:00:03Z"}\n', next(body))
+            self.assertEqual([3], pulls)
+            body.close()
+            self.assertTrue(closed.wait(5))
+            self.assertEqual([3], pulls)
+
+    def test_close_during_a_pull(self):
+        """Closing the body while a pull runs in the worker closes the method's iterator once that pull ends."""
+        release = threading.Event()
+        entered = threading.Event()
+        closed = threading.Event()
+
+        class Held:
+            def countdown(self, ctx, from_):
+                try:
+                    entered.set()
+                    release.wait(10)
+                    yield countdown_item(1)
+                finally:
+                    closed.set()
+
+        body = api.StreamServer(Held(), stream_keep_alive=0.01).handle(request("Countdown", b'{"from":1}')).stream
+        self.assertEqual(b"\n", next(body))
+        self.assertEqual(b"\n", next(body))  # a ping: the pull runs
+        self.assertTrue(entered.wait(5))
+        body.close()
+        self.assertFalse(closed.is_set())
+        release.set()
+        self.assertTrue(closed.wait(5))
+
+    def test_async_keep_alive_and_cancellation(self):
+        async def main():
+            release = asyncio.Event()
+            cancelled = asyncio.Event()
+
+            class Held:
+                async def countdown(self, ctx, from_):
+                    try:
+                        await release.wait()
+                        yield countdown_item(1)
+                        await asyncio.Event().wait()
+                    except asyncio.CancelledError:
+                        cancelled.set()
+                        raise
+
+            response = await api.StreamServer(Held(), stream_keep_alive=0.01).handle_async(request("Countdown", b'{"from":1}'))
+            body = response.stream
+            self.assertEqual(b"\n", await anext(body))
+            self.assertEqual(b"\n", await anext(body))
+            release.set()
+            self.assertEqual(b'{"n":1,"at":"2026-01-01T00:00:01Z"}\n', await anext(body))
+            pull = asyncio.ensure_future(anext(body))
+            await asyncio.sleep(0.05)
+            pull.cancel()  # the client left while the method waits
+            await asyncio.wait((pull,))
+            await body.aclose()
+            await asyncio.wait_for(cancelled.wait(), 5)
+
+        asyncio.run(main())
+
+    def test_asgi_disconnect_cancels_a_waiting_method(self):
+        for keep_alive in (0.01, None):
+            async def main():
+                started = asyncio.Event()
+                cancelled = asyncio.Event()
+                disconnect = asyncio.Event()
+                sent = []
+
+                class Waiting:
+                    async def pulse(self, ctx, count):
+                        started.set()
+                        try:
+                            await asyncio.Event().wait()
+                        except asyncio.CancelledError:
+                            cancelled.set()
+                            raise
+                        yield None
+
+                messages = [{"type": "http.request", "body": b'{"count":1}', "more_body": False}]
+
+                async def receive():
+                    if messages:
+                        return messages.pop(0)
+                    await disconnect.wait()
+                    return {"type": "http.disconnect"}
+
+                async def send(message):
+                    sent.append(message)
+
+                scope = {"type": "http", "method": "POST", "path": "/rpc/Stream/Pulse", "headers": [(b"content-type", b"application/json")]}
+                app = api.asgi_app(api.StreamServer(Waiting(), stream_keep_alive=keep_alive))
+                serving = asyncio.ensure_future(app(scope, receive, send))
+                await asyncio.wait_for(started.wait(), 5)
+                disconnect.set()
+                await asyncio.wait_for(serving, 5)
+                self.assertTrue(cancelled.is_set())
+                self.assertEqual("http.response.start", sent[0]["type"])
+                self.assertEqual(b"\n", sent[1]["body"])
+                self.assertTrue(sent[1]["more_body"])
+
+            asyncio.run(main())
+
+    def test_reader(self):
+        # Lines split across chunks, inside a UTF-8 character too, and several in one chunk.
+        line = '{"key":"é","seq":1}\n'.encode()
+        client, stream = scripted_client(b"\n\n", line[:9], line[9:] + b'\n{"key":"b","seq":2}\n', b'{"key":"c","seq":3,"webrpcError":null}\n')
+        want = [api.WatchResponse(key="é", seq=1), api.WatchResponse(key="b", seq=2), api.WatchResponse(key="c", seq=3)]
+        self.assertEqual(want, list(client.watch(api.WatchRequest(key="", count=0))))
+        self.assertEqual(1, stream.closed)
+
+        # A null item of a struct result is None.
+        client, _ = scripted_client(b"null\n")
+        self.assertEqual([None], list(client.watch(api.WatchRequest(key="", count=0))))
+
+        for body, cls in (
+            ((b'{"n":1}',), api.WebrpcStreamLost),  # no LF: truncated
+            ((b'{"n":1}\n', OSError("reset")), api.WebrpcStreamLost),
+            ((b'{"webrpcError":{"code":"x"}}\n',), api.WebrpcBadResponse),
+            ((b'{"webrpcError":5}\n',), api.WebrpcBadResponse),
+            ((b'{"n":"x"}\n',), api.WebrpcBadResponse),
+            ((b"\xff\n",), api.WebrpcBadResponse),
+            ((b" \n",), api.WebrpcBadResponse),
+            ((b'{"webrpcError":{"code":1000,"cause":"c"}}\n', b'{"n":2}\n'), api.CountdownFailed),
+        ):
+            client, stream = scripted_client(*body)
+            events = client.countdown_fail(1)
+            with self.assertRaises(cls, msg=body):
+                list(events)
+            self.assertEqual([], list(events), body)  # nothing after the error
+            self.assertEqual(1, stream.closed, body)
+
+    def test_reader_close(self):
+        client, stream = scripted_client(b'{"n":1}\n{"n":2}\n')
+        with client.countdown_fail(1) as events:
+            self.assertEqual(1, next(events))
+        self.assertEqual(1, stream.closed)
+        events.close()
+        self.assertEqual([], list(events))
+        self.assertEqual(1, stream.closed)
+
+    def test_errors_before_the_stream(self):
+        error = b'{"error":"ImmediateFail","code":1001,"msg":"immediate fail","cause":"c","status":400}'
+        client, stream = scripted_client(error, status=400)
+        with self.assertRaises(api.ImmediateFail):
+            client.countdown(1)  # the sync client raises at the call
+        self.assertEqual(1, stream.closed)
+
+        async def main():
+            for use in ("async with", "async for"):
+                stream = Scripted(error)
+
+                async def transport(request):
+                    return api.HTTPResponse(400, {}, stream=_aiter(stream))
+
+                reader = api.AsyncStreamClient(BASE, transport).countdown(1)  # nothing sent yet
+                with self.assertRaises(api.ImmediateFail, msg=use):
+                    if use == "async with":
+                        async with reader:
+                            raise AssertionError("not reached")
+                    else:
+                        async for _ in reader:
+                            raise AssertionError("not reached")
+                self.assertEqual(1, stream.closed, use)
+                self.assertEqual([], [item async for item in reader], use)
+
+        asyncio.run(main())
+
+    def test_early_exit_closes_the_connection(self):
+        """Leaving the context manager closes the urllib response and its
+        socket, and the server sees the client leave."""
+        server_closed = threading.Event()
+
+        class Endless:
+            def countdown(self, ctx, from_):
+                try:
+                    n = 0
+                    while True:
+                        n += 1
+                        yield countdown_item(n)
+                        time.sleep(0.01)
+                finally:
+                    server_closed.set()
+
+        app = api.wsgi_app(api.StreamServer(Endless(), stream_keep_alive=None))
+        httpd = make_server("127.0.0.1", 0, app, server_class=ThreadingWSGIServer, handler_class=QuietHandler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}"
+            with api.StreamClient(url).countdown(1) as events:
+                self.assertEqual(countdown_item(1), next(events))
+                response = events._stream._response
+            self.assertTrue(response.isclosed())
+            self.assertIsNone(response.fp)
+            self.assertTrue(server_closed.wait(5))
+
+            async def main():
+                async with api.AsyncStreamClient(url).countdown(1) as events:
+                    self.assertEqual(countdown_item(1), await anext(events))
+                    response = events._stream._chunks._response
+                return response
+
+            server_closed.clear()
+            response = asyncio.run(main())
+            self.assertTrue(response.isclosed())
+            self.assertTrue(server_closed.wait(5))
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+
+async def _aiter(chunks):
+    try:
+        for chunk in chunks:
+            yield chunk
+    finally:
+        chunks.close()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["client"]:
+        run_client_suite(api.StreamClient(sys.argv[2]))
+        asyncio.run(run_async_client_suite(api.AsyncStreamClient(sys.argv[2])))
+        print("PYTHON STREAM CLIENTS OK")
+    elif sys.argv[1:2] == ["serve"]:
+        serve(int(sys.argv[2]), sys.argv[3:] == ["asgi"])
+    else:
+        unittest.main()

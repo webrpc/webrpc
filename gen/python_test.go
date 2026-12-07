@@ -84,6 +84,43 @@ func TestPythonMethodSignatures(t *testing.T) {
 	}
 }
 
+// An output stream's results are an Iterator in the sync protocol, an
+// AsyncIterator in the async one, and a StreamReader from the clients; its
+// request asks the transport for a live response. A schema without streams
+// generates none of it.
+func TestPythonStreamSignatures(t *testing.T) {
+	schema := pythonTestSchema + "  - Watch(id: uint64) => stream (item: Item, n: uint32)\n  - Pulse() => stream ()\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"    def watch(self, ctx: RequestContext, id: int) -> Iterator[tuple[Item | None, int]]:\n",
+		"    def watch(self, ctx: RequestContext, id: int) -> AsyncIterator[tuple[Item | None, int]]:\n",
+		"    def watch(self, id: int) -> StreamReader[tuple[Item | None, int]]:\n",
+		"    def watch(self, id: int) -> AsyncStreamReader[tuple[Item | None, int]]:\n",
+		"    def pulse(self, ctx: RequestContext) -> Iterator[None]:\n",
+		"    def pulse(self) -> StreamReader[None]:\n",
+		"_json_dumps(_body), stream_response=True)",
+		"                stream=True,\n",
+		"        stream_keep_alive: float | None = 10.0,\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected %q in:\n%s", want, out.Code)
+		}
+	}
+
+	out, err = Generate(parseCSharpTestSchema(t, pythonTestSchema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, unwanted := range []string{"StreamReader", "stream_keep_alive", "stream=True", "stream_response=True", "_UrllibChunks"} {
+		if strings.Contains(out.Code, unwanted) {
+			t.Errorf("unexpected %q without streams", unwanted)
+		}
+	}
+}
+
 // Names are reserved only where the generated code defines or imports them.
 func TestPythonReservedByMode(t *testing.T) {
 	for _, tc := range []struct {
@@ -94,6 +131,9 @@ func TestPythonReservedByMode(t *testing.T) {
 		{pythonTestSchema + "\nstruct HTTPRequest\n  - id: uint64\n", map[string]interface{}{}},
 		{pythonTestSchema + "\nstruct RequestContext\n  - id: uint64\n", map[string]interface{}{"client": ""}},
 		{pythonTestSchema + "\nstruct UrllibTransport\n  - id: uint64\n", map[string]interface{}{"server": ""}},
+		// The stream readers exist only in a client of a schema with streams.
+		{pythonTestSchema + "\nstruct StreamReader\n  - id: uint64\n", map[string]interface{}{"client": ""}},
+		{pythonTestSchema + "  - Watch() => stream (n: uint32)\n\nstruct AsyncStreamReader\n  - id: uint64\n", map[string]interface{}{"server": ""}},
 	} {
 		if _, err := Generate(parseCSharpTestSchema(t, tc.schema), "python", &Config{TemplateOptions: tc.opts}); err != nil {
 			t.Errorf("%v: %v", tc.opts, err)
@@ -197,9 +237,25 @@ func TestPythonErrors(t *testing.T) {
 		err    string
 	}{
 		{
-			name:   "streaming",
+			name:   "stream input",
 			schema: strings.Replace(pythonTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - stream Send(id: uint64)", 1),
-			err:    "python generator error: streaming methods are not supported (Items.Send)",
+			err:    "python generator error: streaming inputs are not supported (Items.Send)",
+		},
+		{
+			name:   "stream output named webrpcError",
+			schema: pythonTestSchema + "  - Watch() => stream (webrpcError: string)\n",
+			err:    `python generator error: the stream Items.Watch has an output with the JSON key "webrpcError", which marks a stream error`,
+		},
+		{
+			name:   "succinct stream output with a webrpcError field",
+			schema: pythonTestSchema + "  - Watch(Item) => stream (Event)\n\nstruct Event\n  - err: string\n    + json = webrpcError\n",
+			err:    `python generator error: the stream Items.Watch has an output with the JSON key "webrpcError", which marks a stream error`,
+		},
+		{
+			name:   "StreamReader with -client and a stream",
+			schema: pythonTestSchema + "  - Watch() => stream (n: uint32)\n\nstruct StreamReader\n  - id: uint64\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    `python generator error: the struct StreamReader: the generated module uses the name "StreamReader"`,
 		},
 		{
 			name:   "file method",

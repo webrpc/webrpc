@@ -23,6 +23,7 @@ generate: build
 	webrpc-gen -schema=./test.ridl -target=python -client -server -out=./test.gen.py
 	webrpc-gen -schema=./wire.ridl -target=python -client -server -out=./wire.gen.py
 	webrpc-gen -schema=../schema/pathcase.ridl -target=python -client -server -out=./pathcase.gen.py
+	webrpc-gen -schema=../interop-rust/stream.ridl -target=python -client -server -out=./stream.gen.py
 	webrpc-gen -schema=./hidden.json -target=golang -pkg=main -server -client -out=./go/hidden/hidden.gen.go
 
 # Create ./.venv with the test dependencies (requirements-dev.txt).
