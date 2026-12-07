@@ -8,11 +8,11 @@ which imports no framework; the frameworks are for this folder only
 
 | File | Shows |
 | --- | --- |
-| [service.py](./service.py) | the Greeter service, sync and async |
+| [service.py](./service.py) | the Greeter service, sync and async, with the `Count` stream as a generator and the `Echo` file method |
 | [fastapi_app.py](./fastapi_app.py) | `asgi_app` mounted at `/api` with `app.mount` |
 | [flask_app.py](./flask_app.py) | `wsgi_app` mounted at `/api` with `DispatcherMiddleware`, and a view at `/rpc/` calling `server.handle` |
 | [django_app.py](./django_app.py) | the same two for Django, in one file with its settings |
-| [transports.py](./transports.py) | `Transport`s over httpx and requests, `AsyncTransport`s over httpx and aiohttp |
+| [transports.py](./transports.py) | `Transport`s over httpx and requests, `AsyncTransport`s over httpx and aiohttp, each returning a live body for streams |
 | [test_frameworks.py](./test_frameworks.py) | each app over HTTP, called by the generated clients |
 
 ```sh
@@ -33,7 +33,11 @@ Mount or view:
 - A **view** runs inside the router, so those apply. It builds an
   `HTTPRequest` from the framework's request, with the path encoded again,
   calls `preflight`, reads at most `max_body_size + 1` bytes, and returns
-  the `HTTPResponse` as the framework's response.
+  the `HTTPResponse` as the framework's response. For a stream method,
+  `response.stream` is set: Flask's `Response` and Django's
+  `StreamingHttpResponse` send it line by line and close it when the
+  client leaves. A mount needs nothing more: `wsgi_app` and `asgi_app`
+  stream on their own.
 - Django's view is `csrf_exempt`, as webrpc clients send no CSRF token.
   That is right only for a bearer token or an API key header; calls
   authenticated by the session cookie need CSRF protection.

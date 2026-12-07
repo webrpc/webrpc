@@ -2,6 +2,9 @@
 {{- $ctx := .Ctx -}}
 {{- $services := .Services -}}
 {{- $webrpcHeader := .WebrpcHeader}}
+{{- $streams := .Streams}}
+{{- $live := .Live}}
+{{- $fileMethods := .FileMethods}}
 
 
 class _NoRedirect(_urllib_request.HTTPRedirectHandler):
@@ -28,12 +31,89 @@ class UrllibTransport:
             response = self._opener.open(req, timeout=self.timeout)
         except _urllib_error.HTTPError as err:  # an error status is a response, not a failure
             response = err
+{{- if $live}}
+        if request.stream_response:  # handed over open: the caller reads and closes it
+            return HTTPResponse(response.status, dict(response.headers.items()), stream=_UrllibChunks(response))
+{{- end}}
         with response:
             try:
                 body: bytes = response.read()
             except Exception as err:
                 raise WebrpcBadResponse(f"failed to read response body: {err}") from err
             return HTTPResponse(response.status, dict(response.headers.items()), body)
+
+
+{{- if $live}}
+
+
+class _UrllibChunks:
+    """The body of a live urllib response, in chunks as they arrive."""
+
+    def __init__(self, response: Any) -> None:
+        self._response = response
+
+    def __iter__(self) -> _UrllibChunks:
+        return self
+
+    def __next__(self) -> bytes:
+        chunk: bytes = self._response.read1(64 << 10)
+        if not chunk:
+            # http.client's length: what a Content-Length still owes; None without one.
+            if getattr(self._response, "length", None):
+                raise WebrpcStreamLost("the connection closed before the end of the body")
+            raise StopIteration
+        return chunk
+
+    def close(self) -> None:
+        self._response.close()
+
+
+class _ThreadChunks:
+    """A sync chunk iterator as an async one: each read, and the close, in a
+    worker thread. A close during a read waits for that read to end; a read
+    that starts after the close reads nothing."""
+
+    def __init__(self, chunks: Iterator[bytes]) -> None:
+        self._chunks = chunks
+        self._lock = _threading.Lock()
+        self._reading = False
+        self._closed = False
+
+    def __aiter__(self) -> _ThreadChunks:
+        return self
+
+    async def __anext__(self) -> bytes:
+        chunk = await _asyncio.to_thread(self._read)
+        if chunk is None:
+            raise StopAsyncIteration
+        return chunk
+
+    def _read(self) -> bytes | None:
+        with self._lock:
+            if self._closed:
+                return None
+            self._reading = True
+        try:
+            return next(self._chunks, None)
+        finally:
+            with self._lock:
+                self._reading = False
+                close = self._closed
+            if close:
+                self._close()
+
+    async def aclose(self) -> None:
+        with self._lock:
+            self._closed = True
+            if self._reading:  # a cancelled read still runs: it closes when it ends
+                return
+        await _asyncio.to_thread(self._close)
+
+    def _close(self) -> None:
+        close = getattr(self._chunks, "close", None)
+        if close is not None:
+            close()
+{{- end}}
 
 
 def _client_base(base_url: str) -> str:
@@ -80,9 +160,32 @@ def _in_thread(transport: Transport) -> AsyncTransport:
     """A sync transport run in a worker thread, as an AsyncTransport."""
 
     async def send(request: HTTPRequest) -> HTTPResponse:
+{{- if $live}}
+        task = _asyncio.ensure_future(_asyncio.to_thread(transport, request))
+        try:
+            response = await _asyncio.shield(task)
+        except _asyncio.CancelledError:
+            # The call goes on in its thread: close the live response it may still return.
+            task.add_done_callback(_close_abandoned)
+            raise
+        if isinstance(response.stream, Iterator):
+            return HTTPResponse(response.status, response.headers, stream=_ThreadChunks(response.stream))
+        return response
+{{- else}}
         return await _asyncio.to_thread(transport, request)
+{{- end}}
 
     return send
+{{- if $live}}
+
+
+def _close_abandoned(task: _asyncio.Future[HTTPResponse]) -> None:
+    if task.cancelled() or task.exception() is not None:
+        return
+    close = getattr(task.result().stream, "close", None)
+    if close is not None:
+        close()
+{{- end}}
 
 
 _errors_by_code: dict[int, type[WebrpcError]] = {
@@ -181,10 +284,25 @@ def _result[T](response: HTTPResponse, decode: Callable[[Any], T], empty: Callab
         return decode(_json_loads(response.body))
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
         raise WebrpcBadResponse(f"failed to decode response: {err}") from err
+{{- if $live}}
+{{- template "live" dict}}
+{{- end}}
+{{- if $streams}}
+{{- template "stream" dict}}
+{{- end}}
+{{- if $fileMethods}}
+{{- template "fileClient" dict}}
+{{- end}}
 {{- range $_, $service := $services}}
 {{- template "clientClass" dict "Service" $service "Ctx" $ctx "Async" false}}
 {{- template "clientClass" dict "Service" $service "Ctx" $ctx "Async" true}}
 {{- end}}
+{{- end -}}
+
+{{- define "clientLimitDoc" -}}
+max_body_size caps what the client reads itself: each line of a stream, and
+        the whole response of a file method, whose upload it caps too. Other
+        responses are read whole by the transport.
 {{- end -}}
 
 {{- define "clientClass" -}}
@@ -192,6 +310,9 @@ def _result[T](response: HTTPResponse, decode: Callable[[Any], T], empty: Callab
 {{- $service := .Service -}}
 {{- $ctx := .Ctx -}}
 {{- $async := .Async}}
+{{- /* A live method: a stream or a file method, whose body the client reads itself, up to max_body_size. */}}
+{{- $live := false}}
+{{- range $_, $method := $service.Methods}}{{$mm := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}{{if or $method.StreamOutput $mm.Files $mm.Download}}{{$live = true}}{{end}}{{end}}
 
 
 class {{if $async}}Async{{end}}{{$service.Name}}Client:
@@ -199,22 +320,34 @@ class {{if $async}}Async{{end}}{{$service.Name}}Client:
 {{template "doc" dict "Comments" $service.Comments "Indent" "    "}}
 {{end}}
 {{- if $async}}
-    def __init__(self, base_url: str, transport: AsyncTransport | None = None, *, headers: Mapping[str, str] | None = None) -> None:
+    def __init__(self, base_url: str, transport: AsyncTransport | None = None, *, headers: Mapping[str, str] | None = None{{if $live}}, max_body_size: int = 32 << 20{{end}}) -> None:
         """base_url is the server's address, such as "https://example.com" (or the
         mount point of its app, "https://example.com/api"). transport sends the
         requests: UrllibTransport() in a worker thread unless given; pass an
-        httpx or aiohttp one for many concurrent calls. headers go on every request."""
+        httpx or aiohttp one for many concurrent calls. headers go on every request.
+{{- if $live}}
+        {{template "clientLimitDoc" dict}}
+{{- end}}"""
         self._base = _client_base(base_url)
         self._transport: AsyncTransport = transport if transport is not None else _in_thread(UrllibTransport())
         self._headers = _client_headers(headers)
+{{- if $live}}
+        self._webrpc_max_body_size = max_body_size
+{{- end}}
 {{- else}}
-    def __init__(self, base_url: str, transport: Transport | None = None, *, headers: Mapping[str, str] | None = None) -> None:
+    def __init__(self, base_url: str, transport: Transport | None = None, *, headers: Mapping[str, str] | None = None{{if $live}}, max_body_size: int = 32 << 20{{end}}) -> None:
         """base_url is the server's address, such as "https://example.com" (or the
         mount point of its app, "https://example.com/api"). transport sends the
-        requests: UrllibTransport() unless given. headers go on every request."""
+        requests: UrllibTransport() unless given. headers go on every request.
+{{- if $live}}
+        {{template "clientLimitDoc" dict}}
+{{- end}}"""
         self._base = _client_base(base_url)
         self._transport: Transport = transport if transport is not None else UrllibTransport()
         self._headers = _client_headers(headers)
+{{- if $live}}
+        self._webrpc_max_body_size = max_body_size
+{{- end}}
 {{- end}}
 {{- range $_, $method := $service.Methods}}
 {{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
@@ -223,18 +356,41 @@ class {{if $async}}Async{{end}}{{$service.Name}}Client:
 {{if $deprecated}}
     @_warnings.deprecated({{template "pyStr" (or $deprecated.Value (printf "%s.%s is deprecated" $service.Name $method.Name))}})
 {{- end}}
-    {{if $async}}async {{end}}def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{if $in.Default}} = None{{end}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
+{{- if $method.StreamOutput}}
+    def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{if $in.Default}} = None{{end}}{{end}}) -> {{if $async}}Async{{end}}StreamReader[{{template "methodReturn" dict "Method" $method "Ctx" $ctx}}]:
 {{- if $method.Comments}}
 {{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
 {{- end}}
         _request = _{{$service.Name}}Codec.{{$m.Py}}_request(self._base, self._headers{{range $_, $in := $m.In}}, {{$in.Py}}{{end}})
-{{- if $m.Out}}
+{{- if $async}}
+        return AsyncStreamReader(lambda: _send_async(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result, self._webrpc_max_body_size)
+{{- else}}
+        return _read_stream(_send(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result, self._webrpc_max_body_size)
+{{- end}}
+{{- else}}
+    {{if $async}}async {{end}}def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{if $in.Default}} = None{{end}}{{end}}) -> {{if $m.Download}}WebrpcFile{{else}}{{template "methodReturn" dict "Method" $method "Ctx" $ctx}}{{end}}:
+{{- if $method.Comments}}
+{{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
+{{- end}}
+        _request = _{{$service.Name}}Codec.{{$m.Py}}_request(self._base, self._headers{{if or $m.Files $m.Download}}, self._webrpc_max_body_size{{end}}{{range $_, $in := $m.In}}, {{$in.Py}}{{end}})
+{{- if or $m.Files $m.Download}}
+{{- /* A file method's response is live: read it whole, up to max_body_size. */}}
+{{- $buffered := ternary $async (printf "await _buffered_async(%s(self._transport, _request), self._webrpc_max_body_size)" $send) (printf "_buffered(%s(self._transport, _request), self._webrpc_max_body_size)" $send)}}
+{{- if $m.Download}}
+        return _file_of({{$buffered}})
+{{- else if $m.Out}}
+        return _result({{$buffered}}, _{{$service.Name}}Codec.{{$m.Py}}_result)
+{{- else}}
+        _check({{$buffered}})
+{{- end}}
+{{- else if $m.Out}}
         return _result({{$send}}(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result
 {{- /* An empty body is the empty struct only where the route may answer without one. */}}
 {{- $route := MethodCanonicalRoute $method}}
 {{- if and $route (MethodHasEmptyResponse $method) (eq (len $method.Outputs) 1) (or (has 204 (RouteSuccessCodes $route)) (has 205 (RouteSuccessCodes $route)))}}, {{(index $method.Outputs 0).Type.Struct.Name}}{{end}})
 {{- else}}
         _check({{$send}}(self._transport, _request))
+{{- end}}
 {{- end}}
 {{- end}}
 {{- end -}}

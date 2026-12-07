@@ -210,6 +210,72 @@ axum::serve(listener, app).await
 - Files: `WebrpcFile::from_bytes(data).with_name("a.png").with_content_type("image/png")`;
   read one with `file.body.bytes().await`.
 
+## Python server and client
+`webrpc-gen -schema=example.ridl -target=python -server -client -out=./example_gen.py`
+generates one module that imports only the standard library (Python 3.13+); without
+`-server` and `-client` it holds only the types. The snippets use the schema of
+`_examples/python-basics`. Full guide: `gen/python/README.md` in the webrpc repo.
+```python
+from wsgiref.simple_server import make_server
+
+from example_gen import ExampleServer, GetUserRequest, GetUserResponse, Intent, Kind, RequestContext, User, UserNotFound, wsgi_app
+
+
+class ExampleService:
+    def get_user_v2(self, ctx: RequestContext, get_user_request: GetUserRequest) -> GetUserResponse | None:
+        if get_user_request.user_id == 911:
+            raise UserNotFound(f"no user {get_user_request.user_id}")
+        user = User(id=get_user_request.user_id, username="alice", kind=Kind.User, intent=Intent.openSession)
+        return GetUserResponse(code=200, user=user)
+
+    # sketch: the protocol's other methods go here too.
+
+
+make_server("127.0.0.1", 4242, wsgi_app(ExampleServer(ExampleService()))).serve_forever()
+```
+- A service implements the generated `<Service>` protocol: `RequestContext` first, then
+  the schema's arguments in `snake_case`; several outputs return a tuple, and a struct
+  output is `T | None`. Copy signatures from the protocol; mypy or pyright checks the rest.
+- Raise schema errors (`UserNotFound("no user 7")`, the cause) to send that code and HTTP
+  status. Any other exception is sent as a `500 WebrpcServerPanic` without its text, and logged.
+- `ExampleServer(service, on_request=..., on_error=..., max_body_size=...)`. `wsgi_app` runs
+  under any WSGI server; `asgi_app` runs `async def` methods (the `Async<Service>` protocol)
+  under uvicorn or a framework's mount, such as FastAPI's `app.mount("/api", asgi_app(server))`.
+- Client:
+  ```python
+  from example_gen import ExampleClient, GetUserRequest, UserNotFound
+
+  client = ExampleClient("http://localhost:4242", headers={"X-Access-Key": "example-key"})
+  try:
+      response = client.get_user_v2(GetUserRequest(user_id=1))
+  except UserNotFound as err:
+      print(err.status, err.cause)
+  ```
+  `AsyncExampleClient` has the same methods as `async def`. The default transport is
+  `urllib`; pass a `Transport`, a callable from `HTTPRequest` to `HTTPResponse`, to use
+  httpx or requests.
+- Unit-test a method without a server, with `RequestContext()` for the request:
+  `ExampleService().get_user_v2(RequestContext(), GetUserRequest(user_id=911))` raises
+  `UserNotFound`. `ExampleClient("http://test", server.handle)` runs a client against a
+  server in process.
+- Streams: the service method yields each result, and the client method returns a reader.
+  ```python
+  # sketch: python-basics has no streams. For `service Stream` with
+  # `- Countdown(from: uint32) => stream (n: uint32, at: timestamp)`:
+  def countdown(self, ctx: RequestContext, from_: int) -> Iterator[tuple[int, datetime]]:
+      for n in range(from_, 0, -1):
+          yield n, datetime.now(UTC)
+
+  # Client: leaving the with block closes the connection.
+  with client.countdown(3) as items:
+      for n, at in items:
+          print(n, at)
+  ```
+- Files: `file` arguments and outputs are `WebrpcFile(data, name=None, content_type=None)`,
+  whole in memory (`data: bytes`). Send `WebrpcFile(pdf, name="a.pdf", content_type="application/pdf")`;
+  a download method returns a `WebrpcFile` (awaited on the async client). Both sides take
+  `max_body_size=` (bytes) to cap uploads and file responses.
+
 ## Rules
 - Edit `.ridl` sources, never `*.gen.*` output — rerun codegen instead.
 - Identifiers are case-sensitive. Run `ridlfmt` after edits. No circular imports.
@@ -347,7 +413,8 @@ service Users
   one with `context.WithValue(ctx, HTTPResponseWriterCtxKey, httptest.NewRecorder())`.
 - Routed endpoints ignore unknown fields in the JSON body. A strict-decode opt-in is
   proposed in [#530](https://github.com/webrpc/webrpc/issues/530).
-- Only the golang, typescript and rust targets support routes. Other targets exit with an error.
+- The golang, typescript, rust and python targets support routes, and so does the csharp
+  client. Other targets exit with an error.
 
 ## Field metadata
 ```

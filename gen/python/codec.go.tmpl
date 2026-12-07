@@ -22,8 +22,8 @@ class _{{$service.Name}}Codec:
 {{- if $client}}
 
     @staticmethod
-    def {{$m.Py}}_request(_base: str, _headers: Mapping[str, str]{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> HTTPRequest:
-{{- if $method.Succinct}}
+    def {{$m.Py}}_request(_base: str, _headers: Mapping[str, str]{{if or $m.Files $m.Download}}, _limit: int{{end}}{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> HTTPRequest:
+{{- if and $method.Succinct $m.In}}
 {{- $in := index $m.In 0}}
         _body: Any = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
 {{- else}}
@@ -31,9 +31,11 @@ class _{{$service.Name}}Codec:
         _body: dict[str, Any] = {
 {{- range $_, $in := $m.In}}{{if and (not $in.A.Optional) (ne $in.Key "-")}}
             {{template "pyStr" $in.Key}}: {{template "encodeArg" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}},
+{{- else if and (eq (printf "%v" $in.A.Type) "[]file") (ne $in.Key "-")}}
+            {{template "pyStr" $in.Key}}: [None for _ in {{$in.Py}} or ()],  # [] for None: a Go server needs the list
 {{- end}}{{end}}
         }
-{{- range $_, $in := $m.In}}{{if and $in.A.Optional (ne $in.Key "-")}}
+{{- range $_, $in := $m.In}}{{if and $in.A.Optional (ne $in.Key "-") (ne (printf "%v" $in.A.Type) "[]file")}}
         if {{$in.Py}} is not None:
             _body[{{template "pyStr" $in.Key}}] = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
 {{- end}}{{end}}
@@ -44,15 +46,40 @@ class _{{$service.Name}}Codec:
 {{- if not $method.Succinct}}{{range $_, $p := RouteParams $route}}{{range $_, $in := $m.In}}{{if and (eq $in.Key "-") (eq $in.A.Name $p.Name)}}{{$hidden = append $hidden $in}}{{end}}{{end}}{{end}}{{end}}
         return _rest_request(_base, _headers, {{template "pyStr" $route.Verb}}, {{template "pyPath" (RoutePath $route)}}, {{template "pyParams" dict "Route" $route "Method" $method "M" $m}}, _body
 {{- if $hidden}}, { {{- range $i, $in := $hidden}}{{if $i}}, {{end}}{{template "pyStr" $in.A.Name}}: {{if $in.A.Optional}}None if {{$in.Py}} is None else {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}{{else}}{{template "encodeArg" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}{{end}}{{end}}}{{end}})
-{{- else}}
-        return HTTPRequest("POST", _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body))
+{{- else if $m.Files}}
+        return _upload_request(
+            _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE),
+            _headers,
+            _json_dumps(_body),
+            (
+{{- range $_, $s := $m.Files}}
+{{- $a := $s.Arg.Py}}
+                ({{template "pyStr" $s.Part}}, {{if not $s.Field}}{{if $s.Repeated}}{{$a}} or (){{else}}({{$a}},){{end}}{{else}}{{if not $method.Succinct}}() if {{$a}} is None else {{end}}{{if $s.Repeated}}{{$a}}.{{$s.Field.Py}} or (){{else}}({{$a}}.{{$s.Field.Py}},){{end}}{{end}}),
 {{- end}}
-{{- if $m.Out}}
+            ),
+            _limit,
+        )
+{{- else if $m.Download}}
+        return _file_request(_base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body), _limit)
+{{- else}}
+        return HTTPRequest("POST", _base + _quote({{template "pyStr" (MethodRPCPath $method)}}, safe=_PATH_SAFE), _headers, _json_dumps(_body){{if $method.StreamOutput}}, stream_response=True{{end}})
+{{- end}}
+{{- if and (or $m.Out $method.StreamOutput) (not $m.Download)}}
 
     @staticmethod
     def {{$m.Py}}_result(_data: Any) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
-{{- if $method.Succinct}}
-        return None if _data is None else {{template "fromValue" dict "Type" (index $m.Out 0).A.Type "Ctx" $ctx "Var" "_data"}}
+{{- if not $m.Out}}
+        _object(_data)  # each item of a stream without outputs is {}
+        return None
+{{- else if $method.Succinct}}
+{{- $out := (index $m.Out 0).A}}
+{{- $tn := printf "%v" $out.Type}}
+{{- if hasKey $ctx.Resolved $tn}}{{$tn = get $ctx.Resolved $tn}}{{end}}
+{{- if or $out.Optional (hasKey $ctx.Structs $tn)}}
+        return None if _data is None else {{template "fromValue" dict "Type" $out.Type "Ctx" $ctx "Var" "_data"}}
+{{- else}}
+        return {{template "zeroValue" dict "Type" $out.Type "Ctx" $ctx}} if _data is None else {{template "fromValue" dict "Type" $out.Type "Ctx" $ctx "Var" "_data"}}
+{{- end}}
 {{- else}}
         _out = _object(_data)
 {{- if eq (len $m.Out) 1}}
@@ -88,7 +115,43 @@ class _{{$service.Name}}Codec:
 {{- end}}
         )
 {{- end}}
-{{- if $m.Out}}
+{{- if $m.Files}}
+
+    @staticmethod
+    def {{$m.Py}}_files(_args: tuple[Any, ...], _upload: _Upload) -> tuple[Any, ...]:
+        """The arguments with the upload's files in place of their placeholders."""
+        _a = list(_args)
+{{- range $i, $in := $m.In}}
+{{- $own := list}}{{range $_, $s := $m.Files}}{{if eq $s.Index $i}}{{$own = append $own $s}}{{end}}{{end}}
+{{- if $own}}
+{{- if not (index $own 0).Field}}
+{{- $s := index $own 0}}
+        _a[{{$i}}] = {{template "bindFile" dict "Slot" $s "Var" (printf "_a[%d]" $i)}}
+{{- else}}
+{{- if not $method.Succinct}}
+{{- $tn := printf "%v" $in.A.Type}}
+{{- $declared := ""}}{{range $_, $s := $own}}{{if and $s.Repeated (not $s.Optional) (not $declared)}}{{$declared = $s.Part}}{{end}}{{end}}
+        if _a[{{$i}}] is None:
+{{- if $declared}}
+            raise _undeclared({{template "pyStr" $declared}})  # a null {{$in.Key}} object declares no files
+{{- else}}
+            # No {{$in.Key}} object: its files bind as those of an empty one, as in Go.
+            _a[{{$i}}] = {{$tn}}(
+{{- range $_, $f := get $ctx.Fields $tn}}
+                {{$f.Py}}={{if eq (printf "%v" $f.F.Type) "file"}}{{if $f.F.Optional}}None{{else}}_NO_FILE{{end}}{{else if $f.F.Optional}}None{{else}}{{template "zeroValue" dict "Type" $f.F.Type "Ctx" $ctx}}{{end}},
+{{- end}}
+            )
+{{- end}}
+{{- end}}
+{{- range $_, $s := $own}}
+        _a[{{$i}}].{{$s.Field.Py}} = {{template "bindFile" dict "Slot" $s "Var" (printf "_a[%d].%s" $i $s.Field.Py)}}
+{{- end}}
+{{- end}}
+{{- end}}
+{{- end}}
+        return tuple(_a)
+{{- end}}
+{{- if and $m.Out (not $m.Download)}}
 
     @staticmethod
     def {{$m.Py}}_output(_result: {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}) -> Any:
@@ -130,6 +193,11 @@ class _{{$service.Name}}Codec:
 {{- else -}}
 {{template "argType" dict "Type" .Arg.A.Type "Optional" .Arg.A.Optional "Ctx" .Ctx}}
 {{- end -}}
+{{- end -}}
+
+{{- define "bindFile" -}}
+{{- /* The upload's file or files for .Slot, whose placeholder is .Var. */ -}}
+_upload.{{if .Slot.Optional}}optional_{{end}}{{if .Slot.Repeated}}files{{else}}file{{end}}({{template "pyStr" .Slot.Part}}, {{.Slot.Pos}}{{if .Slot.Repeated}}, {{.Var}}{{end}})
 {{- end -}}
 
 {{- define "decodeOut" -}}

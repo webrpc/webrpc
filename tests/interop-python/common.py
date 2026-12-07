@@ -57,6 +57,13 @@ SCHEMA_ERRORS = [
 ]
 
 
+# The file fixtures of tests/server/server.go and tests/client/client.go: the
+# content has bytes outside UTF-8, to catch an encoding of a file's bytes.
+FILE_NAME = "test.bin"
+FILE_CONTENT = b"webrpc interop test file\x00\x01\x02\xff\xfe binary content"
+FILES_CONTENT = [b"first file", b"second file\x00\xff"]
+
+
 def asynced(impl):
     """impl with each public method as an async def, run on the event loop."""
 

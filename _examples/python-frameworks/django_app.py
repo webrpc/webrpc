@@ -15,11 +15,12 @@ Run: python django_app.py (serves application on 127.0.0.1:8000)
 Call: GreeterClient("http://127.0.0.1:8000/api") or GreeterClient("http://127.0.0.1:8000")
 """
 
+from collections.abc import Iterator
 from dataclasses import replace
 
 from django.conf import settings
 from django.core.wsgi import get_wsgi_application
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, StreamingHttpResponse
 from django.urls import re_path
 from django.views.decorators.csrf import csrf_exempt
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
@@ -44,6 +45,10 @@ def webrpc(request: HttpRequest) -> HttpResponse:
     response = server.preflight(head)
     if response is None:
         response = server.handle(replace(head, body=request.read(server.max_body_size + 1)))
+    if isinstance(response.stream, Iterator):
+        # A stream method: Django sends each line as it is made, and closes
+        # the stream when it ends or the client leaves.
+        return StreamingHttpResponse(response.stream, status=response.status, headers=response.headers)
     return HttpResponse(response.body, status=response.status, headers=response.headers)
 
 

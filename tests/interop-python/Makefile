@@ -12,17 +12,13 @@ all:
 build:
 	make -C ../../ build
 
-# test.ridl is the TestApi schema without the file methods, which the Python
-# generator doesn't support.
-TEST_SCHEMA = ../schema/test.ridl
-FILTER_TEST_SCHEMA = awk 'BEGIN { print "\# Code generated from $(TEST_SCHEMA) without its file methods. DO NOT EDIT.\n" } !/^  - (UploadFile|UploadFiles|DownloadFile|EchoFile)\(/'
-
 generate: build
 	webrpc-gen -schema=./example.ridl -target=python -client -server -out=./example.gen.py
-	$(FILTER_TEST_SCHEMA) $(TEST_SCHEMA) > ./test.ridl
-	webrpc-gen -schema=./test.ridl -target=python -client -server -out=./test.gen.py
+	webrpc-gen -schema=../schema/test.ridl -target=python -client -server -out=./test.gen.py
 	webrpc-gen -schema=./wire.ridl -target=python -client -server -out=./wire.gen.py
 	webrpc-gen -schema=../schema/pathcase.ridl -target=python -client -server -out=./pathcase.gen.py
+	webrpc-gen -schema=../schema/stream.ridl -target=python -client -server -out=./stream.gen.py
+	webrpc-gen -schema=../interop-rust/files.ridl -target=python -client -server -out=./files.gen.py
 	webrpc-gen -schema=./hidden.json -target=golang -pkg=main -server -client -out=./go/hidden/hidden.gen.go
 
 # Create ./.venv with the test dependencies (requirements-dev.txt).

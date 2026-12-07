@@ -84,6 +84,112 @@ func TestPythonMethodSignatures(t *testing.T) {
 	}
 }
 
+// An output stream's results are an Iterator in the sync protocol, an
+// AsyncIterator in the async one, and a StreamReader from the clients; its
+// request asks the transport for a live response. A schema without streams
+// generates none of it.
+func TestPythonStreamSignatures(t *testing.T) {
+	schema := pythonTestSchema + "  - Watch(id: uint64) => stream (item: Item, n: uint32)\n  - Pulse() => stream ()\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"    def watch(self, ctx: RequestContext, id: int) -> Iterator[tuple[Item | None, int]]:\n",
+		"    def watch(self, ctx: RequestContext, id: int) -> AsyncIterator[tuple[Item | None, int]]:\n",
+		"    def watch(self, id: int) -> StreamReader[tuple[Item | None, int]]:\n",
+		"    def watch(self, id: int) -> AsyncStreamReader[tuple[Item | None, int]]:\n",
+		"    def pulse(self, ctx: RequestContext) -> Iterator[None]:\n",
+		"    def pulse(self) -> StreamReader[None]:\n",
+		"_json_dumps(_body), stream_response=True)",
+		"                stream=True,\n",
+		"        stream_keep_alive: float | None = 10.0,\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected %q in:\n%s", want, out.Code)
+		}
+	}
+
+	out, err = Generate(parseCSharpTestSchema(t, pythonTestSchema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, unwanted := range []string{"StreamReader", "stream_keep_alive", "stream=True", "stream_response=True", "_UrllibChunks"} {
+		if strings.Contains(out.Code, unwanted) {
+			t.Errorf("unexpected %q without streams", unwanted)
+		}
+	}
+}
+
+// File methods: an upload takes WebrpcFile arguments and sends a multipart
+// body; a download returns a WebrpcFile, on the client even when its output
+// is optional. The client has max_body_size only with streams or file methods.
+func TestPythonFileSignatures(t *testing.T) {
+	schema := pythonTestSchema + "  - Upload(name: string, data: file, extra?: file, more: []file) => (size: uint64)\n  - Download(id: uint64) => (data?: file)\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"class WebrpcFile:\n",
+		"    def upload(self, ctx: RequestContext, name: str, data: WebrpcFile, extra: WebrpcFile | None, more: list[WebrpcFile]) -> int:\n",
+		"    def upload(self, name: str, data: WebrpcFile, extra: WebrpcFile | None, more: list[WebrpcFile]) -> int:\n",
+		"    def download(self, ctx: RequestContext, id: int) -> WebrpcFile | None:\n",
+		"    def download(self, id: int) -> WebrpcFile:\n",
+		"    async def download(self, id: int) -> WebrpcFile:\n",
+		", max_body_size: int = 32 << 20) -> None:\n",
+		"        _a[1] = _upload.file(\"data\", 0)\n",
+		"        _a[2] = _upload.optional_file(\"extra\", 1)\n",
+		"        _a[3] = _upload.files(\"more\", 2, _a[3])\n",
+		"                parts=(\"data\", \"extra\", \"more\"),\n",
+		"                download=True,\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected %q in:\n%s", want, out.Code)
+		}
+	}
+
+	out, err = Generate(parseCSharpTestSchema(t, pythonTestSchema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, unwanted := range []string{"WebrpcFile", "max_body_size caps what the client", "_Upload", "_upload_request", "_live"} {
+		if strings.Contains(out.Code, unwanted) {
+			t.Errorf("unexpected %q without files", unwanted)
+		}
+	}
+}
+
+// A types-only module of a schema whose only declared type is WebrpcFile
+// imports dataclass for it.
+func TestPythonFileTypesOnly(t *testing.T) {
+	schema := "webrpc = v1\n\nname = files\nversion = v1.0.0\nbasepath = /rpc\n\nservice Files\n  - Get(id: uint64) => (data: file)\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"from dataclasses import dataclass\n", "@dataclass(frozen=True, slots=True)\nclass WebrpcFile:\n"} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected %q in:\n%s", want, out.Code)
+		}
+	}
+}
+
+// A method named MaxBodySize is not shadowed by the client's limit.
+func TestPythonMaxBodySizeMethod(t *testing.T) {
+	schema := pythonTestSchema + "  - MaxBodySize() => (n: uint64)\n  - Download(id: uint64) => (data: file)\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.Code, "self.max_body_size") {
+		t.Errorf("the client's limit shadows max_body_size():\n%s", out.Code)
+	}
+	if !strings.Contains(out.Code, "    def max_body_size(self) -> int:\n") {
+		t.Errorf("expected the max_body_size method in:\n%s", out.Code)
+	}
+}
+
 // Names are reserved only where the generated code defines or imports them.
 func TestPythonReservedByMode(t *testing.T) {
 	for _, tc := range []struct {
@@ -94,6 +200,11 @@ func TestPythonReservedByMode(t *testing.T) {
 		{pythonTestSchema + "\nstruct HTTPRequest\n  - id: uint64\n", map[string]interface{}{}},
 		{pythonTestSchema + "\nstruct RequestContext\n  - id: uint64\n", map[string]interface{}{"client": ""}},
 		{pythonTestSchema + "\nstruct UrllibTransport\n  - id: uint64\n", map[string]interface{}{"server": ""}},
+		// The stream readers exist only in a client of a schema with streams.
+		{pythonTestSchema + "\nstruct StreamReader\n  - id: uint64\n", map[string]interface{}{"client": ""}},
+		{pythonTestSchema + "  - Watch() => stream (n: uint32)\n\nstruct AsyncStreamReader\n  - id: uint64\n", map[string]interface{}{"server": ""}},
+		// WebrpcFile exists only in a schema with the file type.
+		{pythonTestSchema + "\nstruct WebrpcFile\n  - id: uint64\n", map[string]interface{}{"client": "", "server": ""}},
 	} {
 		if _, err := Generate(parseCSharpTestSchema(t, tc.schema), "python", &Config{TemplateOptions: tc.opts}); err != nil {
 			t.Errorf("%v: %v", tc.opts, err)
@@ -197,19 +308,36 @@ func TestPythonErrors(t *testing.T) {
 		err    string
 	}{
 		{
-			name:   "streaming",
+			name:   "stream input",
 			schema: strings.Replace(pythonTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - stream Send(id: uint64)", 1),
-			err:    "python generator error: streaming methods are not supported (Items.Send)",
+			err:    "python generator error: streaming inputs are not supported (Items.Send)",
 		},
 		{
-			name:   "file method",
-			schema: pythonTestSchema + "  - Upload(data: file) => (size: uint64)\n",
-			err:    "python generator error: the file type is not supported (Items.Upload)",
+			name:   "stream output named webrpcError",
+			schema: pythonTestSchema + "  - Watch() => stream (webrpcError: string)\n",
+			err:    `python generator error: the stream Items.Watch has an output with the JSON key "webrpcError", which marks a stream error`,
 		},
 		{
-			name:   "file field",
-			schema: pythonTestSchema + "\nstruct Blob\n  - data: file\n",
-			err:    "python generator error: the file type is not supported (Blob.data)",
+			name:   "succinct stream output with a webrpcError field",
+			schema: pythonTestSchema + "  - Watch(Item) => stream (Event)\n\nstruct Event\n  - err: string\n    + json = webrpcError\n",
+			err:    `python generator error: the stream Items.Watch has an output with the JSON key "webrpcError", which marks a stream error`,
+		},
+		{
+			name:   "StreamReader with -client and a stream",
+			schema: pythonTestSchema + "  - Watch() => stream (n: uint32)\n\nstruct StreamReader\n  - id: uint64\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    `python generator error: the struct StreamReader: the generated module uses the name "StreamReader"`,
+		},
+		{
+			name:   "WebrpcFile with a file method",
+			schema: pythonTestSchema + "  - Upload(data: file) => (size: uint64)\n\nstruct WebrpcFile\n  - id: uint64\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    `python generator error: the struct WebrpcFile: the generated module uses the name "WebrpcFile"`,
+		},
+		{
+			name:   "WebrpcFile with a file field",
+			schema: pythonTestSchema + "\nstruct Blob\n  - data: file\n\nstruct WebrpcFile\n  - id: uint64\n",
+			err:    `python generator error: the struct WebrpcFile: the generated module uses the name "WebrpcFile"`,
 		},
 		{
 			name:   "Awaitable with -server",

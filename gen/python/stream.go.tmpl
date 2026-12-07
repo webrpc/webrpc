@@ -1,0 +1,235 @@
+{{- define "stream"}}
+
+
+class _StreamDecoder[T]:
+    """The items of an NDJSON stream body, fed chunk by chunk: one JSON value
+    per line. An empty line is a keep-alive, and an object with a non-null
+    "webrpcError" is the error that ends the stream."""
+
+    def __init__(self, decode: Callable[[Any], T], limit: int) -> None:
+        self._decode = decode
+        self._limit = limit
+        self._lines: _deque[bytes] = _deque()
+        self._partial = bytearray()
+        self._error: WebrpcBadResponse | None = None
+
+    def feed(self, chunk: bytes) -> None:
+        """Takes a chunk of the body. A line over limit bytes, however many
+        chunks it spans, ends the stream with WebrpcBadResponse once the lines
+        before it are taken: the stream as a whole is never capped."""
+        if self._error is not None:
+            return
+        *complete, rest = chunk.split(b"\n")
+        for part in complete:
+            self._partial += part
+            if len(self._partial) > self._limit:
+                break
+            self._lines.append(bytes(self._partial))
+            self._partial.clear()
+        else:
+            self._partial += rest
+        if len(self._partial) > self._limit:
+            self._error = WebrpcBadResponse(f"stream item larger than max_body_size ({self._limit} bytes)")
+            self._partial.clear()
+
+    def line(self) -> bytes | None:
+        """The next complete line that is not a keep-alive, if one has arrived.
+        After the lines before an oversized one, its error is raised."""
+        while self._lines:
+            line = self._lines.popleft()
+            if line:
+                return line
+        if self._error is not None:
+            raise self._error
+        return None
+
+    def item(self, line: bytes) -> T:
+        try:
+            data = _json_loads(line)
+        except (ValueError, RecursionError) as err:
+            raise WebrpcBadResponse(f"failed to decode stream item: {err}") from err
+        if isinstance(data, dict):
+            error: Any = cast(dict[str, Any], data).get("webrpcError")
+            if error is not None:
+                body: Mapping[str, Any] = cast(dict[str, Any], error) if isinstance(error, dict) else {}
+                code = body.get("code")
+                if not isinstance(code, int) or isinstance(code, bool):
+                    raise WebrpcBadResponse("failed to decode stream item: malformed webrpcError")
+                raise _error_from_json(body)
+        try:
+            return self._decode(data)
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
+            raise WebrpcBadResponse(f"failed to decode stream item: {err}") from err
+
+    def end(self) -> None:
+        """At the end of the body: a line without its LF is a truncated stream."""
+        if self._partial:
+            raise WebrpcStreamLost("the stream ended in the middle of an item")
+
+    def clear(self) -> None:
+        self._lines.clear()
+        self._partial.clear()
+
+
+class StreamReader[T]:
+    """The items of a stream method as they arrive. Iterate it; use it as a
+    context manager, or call close(), to leave a stream early. Keep-alives
+    never surface. The pull that reaches the stream's error raises it, and a
+    connection lost mid-stream raises WebrpcStreamLost."""
+
+    def __init__(self, response: HTTPResponse, decode: Callable[[Any], T], limit: int = 32 << 20) -> None:
+        stream = response.stream
+        if stream is not None and not isinstance(stream, Iterator):
+            raise TypeError("a sync client needs a sync stream from its transport")
+        self._stream = stream
+        self._chunks: Iterator[bytes] = stream if stream is not None else iter((response.body,))
+        self._decoder = _StreamDecoder(decode, limit)
+        self._closed = False
+
+    def __iter__(self) -> Self:
+        return self
+
+    def __next__(self) -> T:
+        while not self._closed:
+            try:
+                line = self._decoder.line()
+                if line is not None:
+                    return self._decoder.item(line)
+            except BaseException:
+                self.close()
+                raise
+            try:
+                chunk = next(self._chunks, None)
+            except BaseException as err:
+                self.close()
+                if not isinstance(err, Exception) or isinstance(err, WebrpcError):
+                    raise
+                raise WebrpcStreamLost(f"failed to read the stream: {err}") from err
+            if chunk is None:
+                try:
+                    self._decoder.end()
+                finally:
+                    self.close()
+            else:
+                self._decoder.feed(chunk)
+        raise StopIteration
+
+    def close(self) -> None:
+        """Ends the stream and releases the connection. It is safe to call twice."""
+        if self._closed:
+            return
+        self._closed = True
+        self._decoder.clear()
+        close = getattr(self._stream, "close", None)
+        if close is not None:
+            close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+def _read_stream[T](response: HTTPResponse, decode: Callable[[Any], T], limit: int) -> StreamReader[T]:
+    """The reader of a stream method's response, or the error of a response that is not a 2xx."""
+    if not _is_success(response):
+        _check(_buffered(response, limit))
+    return StreamReader(response, decode, limit)
+
+
+async def _one_chunk(body: bytes) -> AsyncIterator[bytes]:
+    yield body
+
+
+class AsyncStreamReader[T]:
+    """The items of a stream method as they arrive, for an async client. The
+    request is sent on "async with" or on the first pull, which raise the error
+    of a response that is not a 2xx. Use it as an async context manager, or
+    call aclose(), to leave a stream early. Keep-alives never surface. The pull
+    that reaches the stream's error raises it, and a connection lost mid-stream
+    raises WebrpcStreamLost."""
+
+    def __init__(self, send: Callable[[], Awaitable[HTTPResponse]], decode: Callable[[Any], T], limit: int = 32 << 20) -> None:
+        self._send: Callable[[], Awaitable[HTTPResponse]] | None = send
+        self._stream: AsyncIterator[bytes] | Iterator[bytes] | None = None
+        self._chunks: AsyncIterator[bytes] | None = None
+        self._limit = limit
+        self._decoder = _StreamDecoder(decode, limit)
+        self._closed = False
+
+    async def _open(self) -> AsyncIterator[bytes]:
+        if self._chunks is not None:
+            return self._chunks
+        send, self._send = self._send, None
+        if send is None:
+            raise RuntimeError("the stream failed to open")
+        try:
+            response = await send()
+            self._stream = response.stream
+            if not _is_success(response):
+                self._stream = None
+                _check(await _buffered_async(response, self._limit))
+            if response.stream is None:
+                self._chunks = _one_chunk(response.body)
+            elif isinstance(response.stream, AsyncIterator):
+                self._chunks = response.stream
+            else:
+                raise TypeError("an async client needs an async stream from its transport")
+        except BaseException:
+            await self.aclose()
+            raise
+        return self._chunks
+
+    async def __aenter__(self) -> Self:
+        await self._open()
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.aclose()
+
+    def __aiter__(self) -> Self:
+        return self
+
+    async def __anext__(self) -> T:
+        chunks = await self._open() if not self._closed else None
+        while chunks is not None and not self._closed:
+            try:
+                line = self._decoder.line()
+                if line is not None:
+                    return self._decoder.item(line)
+            except BaseException:
+                await self.aclose()
+                raise
+            try:
+                chunk = await anext(chunks, None)
+            except BaseException as err:
+                await self.aclose()
+                if not isinstance(err, Exception) or isinstance(err, WebrpcError):
+                    raise
+                raise WebrpcStreamLost(f"failed to read the stream: {err}") from err
+            if chunk is None:
+                try:
+                    self._decoder.end()
+                finally:
+                    await self.aclose()
+            else:
+                try:
+                    self._decoder.feed(chunk)
+                    # A chunk that was ready at once is no suspension: let the loop run, so cancellation can land.
+                    await _asyncio.sleep(0)
+                except BaseException:
+                    await self.aclose()
+                    raise
+        raise StopAsyncIteration
+
+    async def aclose(self) -> None:
+        """Ends the stream and releases the connection. It is safe to call twice."""
+        if self._closed:
+            return
+        self._closed = True
+        self._send = None
+        self._decoder.clear()
+        stream, self._stream = self._stream, None
+        await _aclose(stream)
+{{- end -}}

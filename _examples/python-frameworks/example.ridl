@@ -8,4 +8,10 @@ service Greeter
   # Greet returns a greeting for name.
   - Greet(name: string) => (greeting: string)
 
+  # Count streams the numbers from 1 to n.
+  - Count(n: uint32) => stream (number: uint32)
+
+  # Echo returns the uploaded file as it came, with its name and media type.
+  - Echo(data: file) => (data: file)
+
 error 1000 EmptyName "name is empty" HTTP 400

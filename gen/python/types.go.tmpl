@@ -1,6 +1,9 @@
 {{- define "types" -}}
 {{- $ctx := .Ctx -}}
 {{- $types := .Types -}}
+{{- if .Files}}
+{{- template "fileType" dict}}
+{{- end}}
 {{- range $_, $type := $types}}
 {{- if isEnumType $type}}
 
@@ -50,9 +53,11 @@ class {{$type.Name}}:
         out: dict[str, Any] = {
 {{- range $_, $f := $fields}}{{if not $f.F.Optional}}
             {{template "pyStr" $f.Key}}: {{template "encodeArg" dict "Type" $f.F.Type "Var" (printf "self.%s" $f.Py) "Ctx" $ctx}},
+{{- else if eq (printf "%v" $f.F.Type) "[]file"}}
+            {{template "pyStr" $f.Key}}: [None for _ in self.{{$f.Py}} or ()],  # [] for None: a Go server needs the list
 {{- end}}{{end}}
         }
-{{- range $_, $f := $fields}}{{if $f.F.Optional}}
+{{- range $_, $f := $fields}}{{if and $f.F.Optional (ne (printf "%v" $f.F.Type) "[]file")}}
         if self.{{$f.Py}} is not None:
             out[{{template "pyStr" $f.Key}}] = {{template "toValue" dict "Type" $f.F.Type "Var" (printf "self.%s" $f.Py) "Ctx" $ctx}}
 {{- end}}{{end}}

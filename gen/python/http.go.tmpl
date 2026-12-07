@@ -10,15 +10,29 @@ class HTTPRequest:
     url: str
     headers: Mapping[str, str] = field(default_factory=dict[str, str])
     body: bytes = b""
+    _: KW_ONLY
+    stream_response: bool = False
+    """Asks the transport for a live response: returned at the headers, with
+    the body in stream. The client sets it on stream and file methods, whose
+    bodies it reads itself, up to its max_body_size; it is never sent."""
 
 
 @dataclass(frozen=True, slots=True)
 class HTTPResponse:
-    """One HTTP response, whatever its status."""
+    """One HTTP response, whatever its status. A live response has its body in
+    stream, an iterator of chunks (an async one from an AsyncTransport), and
+    body empty; whoever holds it closes it with the stream's close() or
+    aclose(), when it has one. Any other response has its body in body."""
 
     status: int
     headers: Mapping[str, str] = field(default_factory=dict[str, str])
     body: bytes = b""
+    _: KW_ONLY
+    stream: Iterator[bytes] | AsyncIterator[bytes] | None = None
+
+    def __post_init__(self) -> None:
+        if self.stream is not None and self.body:
+            raise ValueError("an HTTPResponse has a body or a stream, not both")
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,26 @@
+{
+  "webrpc": "v1",
+  "name": "stream-map",
+  "version": "v1.0.0",
+  "basepath": "/rpc",
+  "services": [
+    {
+      "name": "Maps",
+      "methods": [
+        {
+          "name": "Watch",
+          "succinct": true,
+          "streamOutput": true,
+          "inputs": [],
+          "outputs": [
+            {
+              "name": "m",
+              "type": "map<string,any>",
+              "optional": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
