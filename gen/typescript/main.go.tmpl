@@ -42,8 +42,36 @@
 {{- set $opts "" false -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
-    {{ if eq $method.StreamOutput true -}}
+    {{- if eq $method.StreamOutput true -}}
       {{- set $opts "streaming" true -}}
+      {{- if $method.Succinct -}}
+        {{- if or (ne (len $method.Inputs) 1) (ne (len $method.Outputs) 1) (not (isStructType (index $method.Inputs 0).Type)) (not (isStructType (index $method.Outputs 0).Type)) -}}
+          {{- stderrPrintf "%s generator error: the succinct stream method %s.%s must have one struct input and one struct output\n" $.WebrpcTarget $service.Name $method.Name -}}
+          {{- exit 1 -}}
+        {{- end -}}
+        {{- $outStruct := (index $method.Outputs 0).Type.Struct -}}
+        {{- range $_, $field := $outStruct.Type.Fields -}}
+          {{- $wireName := $field.Name -}}
+          {{- range $_, $meta := $field.Meta -}}
+            {{- if exists $meta "json" -}}
+              {{- $wireName = get $meta "json" | split "," | first -}}
+            {{- end -}}
+          {{- end -}}
+          {{- if eq $wireName "webrpcError" -}}
+            {{- stderrPrintf "%s generator error: the field %s.%s of the stream output of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $.WebrpcTarget $outStruct.Name $field.Name $service.Name $method.Name -}}
+            {{- exit 1 -}}
+          {{- end -}}
+        {{- end -}}
+      {{- else -}}
+        {{- range $_, $arg := $method.Outputs -}}
+          {{- if eq $arg.Name "webrpcError" -}}
+            {{- stderrPrintf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $.WebrpcTarget $arg.Name $service.Name $method.Name -}}
+            {{- exit 1 -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- else -}}
+      {{- set $opts "unary" true -}}
     {{- end -}}
     {{ if MethodHasFileUpload $method -}}
       {{- set $opts "fileUpload" true -}}

@@ -2,6 +2,31 @@
 
 Breaking changes per release, newest first. Each entry starts with the error you see after regenerating with the new `webrpc-gen`, so you can search this page for it.
 
+## Unreleased
+
+### TypeScript server: streaming methods take a `WebrpcStreamWriter`
+
+**Error**
+
+```
+error TS2322: Type '(_ctx: null, req: WatchRequest) => Promise<WatchResponse>' is not assignable to type '(ctx: null, req: WatchRequest, stream: WebrpcStreamWriter<WatchResponse>) => Promise<void>'.
+  Type 'Promise<WatchResponse>' is not assignable to type 'Promise<void>'.
+```
+
+**Fix**
+
+Previously, the TypeScript server generated a unary signature for `=> stream (...)` methods, which no stream client could read. Update streaming method implementations to write messages through the third `stream` argument and return `Promise<void>`:
+
+```ts
+// Before: one JSON response, which no stream client could read.
+async watch(ctx, req) { return { key: req.key, seq: 1 } }
+
+// After
+async watch(ctx, req, stream) { await stream.write({ key: req.key, seq: 1 }) }
+```
+
+In addition, a schema with a stream output (or a succinct stream output struct field) whose wire name is `webrpcError` no longer generates for TypeScript: `webrpcError` is reserved for stream error frames, and the client previously read every message carrying it as an error. Rename the output or its `+ json` meta.
+
 ## v0.57.0
 
 ### Service names must start with an ASCII A-Z letter

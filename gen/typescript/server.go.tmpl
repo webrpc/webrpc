@@ -21,15 +21,22 @@
 //
 {{range $_, $service := $services }}
 {{- $serviceHasRoutes := false -}}
+{{- $serviceHasStreaming := false -}}
+{{- $serviceHasUnary := false -}}
 {{- range $_, $method := $service.Methods -}}
 {{- if MethodHasRoute $method -}}
 {{- $serviceHasRoutes = true -}}
+{{- end -}}
+{{- if $method.StreamOutput -}}
+{{- $serviceHasStreaming = true -}}
+{{- else -}}
+{{- $serviceHasUnary = true -}}
 {{- end -}}
 {{- end }}
 // serve{{$service.Name}}Rpc dispatches a web-standard Request to the {{$service.Name}} service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
-export const serve{{$service.Name}}Rpc = async <Context>(service: {{$service.Name}}Server<Context>, ctx: Context, request: Request): Promise<Response | null> => {
+export const serve{{$service.Name}}Rpc = async <Context>(service: {{$service.Name}}Server<Context>, ctx: Context, request: Request{{if $serviceHasStreaming}}, options?: WebrpcServerOptions{{end}}): Promise<Response | null> => {
   {{- if $serviceHasRoutes }}
   const pathname = new URL(request.url).pathname
   const method = pathname.startsWith('{{$basepath}}{{ServiceRPCName $service}}/') ? pathname.slice('{{$basepath}}{{ServiceRPCName $service}}/'.length) : ''
@@ -41,7 +48,7 @@ export const serve{{$service.Name}}Rpc = async <Context>(service: {{$service.Nam
     if (rest) {
       try {
         const data = await webrpcRestData(rest.route, rest.pathParams, request)
-        const response = await dispatch{{$service.Name}}Request(service, ctx, rest.route.name, request, data, rest.route.success)
+        const response = await dispatch{{$service.Name}}Request(service, ctx, rest.route.name, request, data{{if $serviceHasUnary}}, rest.route.success{{end}}{{if $serviceHasStreaming}}, options{{end}})
         return request.method === 'HEAD' ? webrpcHeadResponse(response) : response
       } catch (err) {
         return webrpcErrorResponse(err)
@@ -61,7 +68,7 @@ export const serve{{$service.Name}}Rpc = async <Context>(service: {{$service.Nam
   }
 
   try {
-    return await dispatch{{$service.Name}}Request(service, ctx, method, request)
+    return await dispatch{{$service.Name}}Request(service, ctx, method, request{{if $serviceHasStreaming}}, {{if $serviceHasRoutes}}undefined, {{end}}{{if $serviceHasUnary}}200, {{end}}options{{end}})
   } catch (err) {
     return webrpcErrorResponse(err)
   }
@@ -79,7 +86,7 @@ const {{firstLetterToLower $service.Name}}RestRoutes: WebrpcRestRoute[] = [
 ]
 {{- end }}
 
-const dispatch{{$service.Name}}Request = async <Context>(service: {{$service.Name}}Server<Context>, ctx: Context, method: string, request: Request{{if $serviceHasRoutes}}, data?: { [key: string]: any }{{end}}, status = 200): Promise<Response> => {
+const dispatch{{$service.Name}}Request = async <Context>(service: {{$service.Name}}Server<Context>, ctx: Context, method: string, request: Request{{if $serviceHasRoutes}}, data?: { [key: string]: any }{{end}}{{if $serviceHasUnary}}, status = 200{{end}}{{if $serviceHasStreaming}}, options?: WebrpcServerOptions{{end}}): Promise<Response> => {
   switch (method) {
   {{- range $_, $method := $service.Methods}}
   {{- $methodReqName := "" -}}
@@ -125,12 +132,16 @@ const dispatch{{$service.Name}}Request = async <Context>(service: {{$service.Nam
       }
       {{- end}}
       {{- end}}
+      {{- if $method.StreamOutput }}
+      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, payload || {}, stream))
+      {{- else }}
       const result = await service.{{firstLetterToLower $method.Name}}(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       {{- if MethodHasFileDownload $method }}
       return webrpcFileResponse(tagged ? tagged.result : result)
       {{- else }}
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
+      {{- end }}
       {{- end }}
     }
   {{end}}
@@ -189,6 +200,8 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
 }
 {{- end }}
 
+{{- if $opts.unary }}
+
 const webrpcJsonResponse = (data: any, status = 200): Response => {
   return new Response(JsonEncode(data), {
     status,
@@ -206,6 +219,7 @@ const webrpcSuccessResponse = (data: any, status = 200): Response => {
   }
   return webrpcJsonResponse(data, status)
 }
+{{- end }}
 
 // webrpcStatusKey tags a withStatus wrapper; being module-local, it can never
 // collide with a real payload field.
@@ -218,6 +232,7 @@ const webrpcStatusKey = Symbol('webrpcStatus')
 // not validated against the route's declared set.
 export const withStatus = <T>(status: number, result?: T): T =>
   ({ [webrpcStatusKey]: status, result }) as unknown as T
+{{- if $opts.unary }}
 
 // webrpcTaggedStatus splits a withStatus wrapper; null when the result is
 // untagged and the route's declared default status applies.
@@ -225,6 +240,7 @@ const webrpcTaggedStatus = (result: any): { status: number, result: any } | null
   result !== null && typeof result === 'object' && webrpcStatusKey in result
     ? { status: result[webrpcStatusKey] as number, result: result.result }
     : null
+{{- end }}
 
 const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }): Response => {
   const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof Error ? err.message : String(err) })
@@ -237,6 +253,139 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
     headers: { ...headers, [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
   })
 }
+{{- if $opts.streaming }}
+
+// WebrpcStreamWriter sends the messages of a streaming method.
+export interface WebrpcStreamWriter<T> {
+  // write sends one message as one line of JSON and resolves once the response
+  // body has taken it. Await each write: a write made while another is waiting
+  // rejects. After the method has settled or the client has gone away, write
+  // rejects with WebrpcStreamFinishedError.
+  write(message: T): Promise<void>
+  // signal aborts when the client goes away, and when the method settles.
+  readonly signal: AbortSignal
+}
+
+export interface WebrpcServerOptions {
+  // Stream ping period in milliseconds. Defaults to
+  // DefaultStreamKeepAliveInterval when 0 or unset. Negative disables keep-alive.
+  streamKeepAliveInterval?: number
+}
+
+export const DefaultStreamKeepAliveInterval = 10_000
+
+const webrpcStreamErrorLine = (err: unknown): string => {
+  try {
+    const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof Error ? err.message : String(err) })
+    const body: { [key: string]: any } = { error: rpcErr.name, code: rpcErr.code, msg: rpcErr.message }
+    // As the Go server: an empty cause is left out.
+    const cause = rpcErr.cause == null ? '' : String(rpcErr.cause)
+    if (cause !== '') body['cause'] = cause
+    body['status'] = rpcErr.status
+    return JSON.stringify({ webrpcError: body }) + '\n'
+  } catch {
+    // The thrown value could not be printed. The stream still ends with an error.
+    return '{"webrpcError":{"error":"WebrpcEndpoint","code":0,"msg":"endpoint error","status":400}}\n'
+  }
+}
+
+const webrpcStreamResponse = <T>(request: Request, options: WebrpcServerOptions | undefined, handler: (stream: WebrpcStreamWriter<T>) => Promise<void>): Response => {
+  const encoder = new TextEncoder()
+  const abort = new AbortController()
+  const interval = options?.streamKeepAliveInterval || DefaultStreamKeepAliveInterval
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  let timer: ReturnType<typeof setInterval> | undefined
+  let started = false
+  let closed = false // The writer is closed: the method has settled or the client has gone.
+  let gone = false // The client has gone: nothing more is sent.
+  let wanted = false // The body has asked for a line that it has not been given yet.
+  let writing = false // A write is waiting for the body.
+  let wake = () => {}
+
+  // wanting resolves when the body asks for a line, or when stop() turns true.
+  const wanting = async (stop: () => boolean): Promise<void> => {
+    while (!wanted && !stop()) await new Promise<void>((resolve) => { wake = resolve })
+  }
+  const enqueue = (line: string) => { wanted = false; controller.enqueue(encoder.encode(line)) }
+  const close = (reason?: unknown) => { closed = true; clearInterval(timer); abort.abort(reason); wake() }
+  // Hosts that abort the request when the client goes away.
+  const onAbort = () => {
+    lost(request.signal.reason)
+    controller.error(request.signal.reason)
+  }
+  const end = () => { gone = true; request.signal.removeEventListener('abort', onAbort) }
+  const lost = (reason?: unknown) => { end(); close(reason) }
+  const finished = () => new WebrpcStreamFinishedError({ cause: 'the stream has ended' })
+
+  const stream: WebrpcStreamWriter<T> = {
+    signal: abort.signal,
+    write: async (message) => {
+      if (closed) throw finished()
+      if (writing) throw new Error('webrpc: write called while another write is waiting; await each write')
+      writing = true
+      try {
+        const line = JsonEncode(message ?? {}) + '\n'
+        await wanting(() => closed)
+        if (closed) throw finished()
+        enqueue(line)
+      } finally {
+        writing = false
+      }
+    },
+  }
+
+  const run = async () => {
+    let errorLine: string | undefined
+    try {
+      await handler(stream)
+    } catch (err) {
+      errorLine = webrpcStreamErrorLine(err)
+    }
+    if (gone) return
+    close()
+    if (errorLine !== undefined) {
+      await wanting(() => gone)
+      if (gone) return
+      enqueue(errorLine)
+    }
+    end()
+    controller.close()
+  }
+
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c
+      // The request may have been aborted before the stream began.
+      if (request.signal.aborted) onAbort()
+      else request.signal.addEventListener('abort', onAbort)
+    },
+    pull() {
+      if (started) {
+        wanted = true
+        wake()
+        return
+      }
+      // The first line is a ping, so the client sees the stream open.
+      started = true
+      enqueue('\n')
+      if (interval > 0) timer = setInterval(() => { if (wanted) enqueue('\n') }, interval)
+      void run()
+    },
+    // The client went away, or the host dropped the response.
+    cancel(reason) { lost(reason) },
+  }, { highWaterMark: 0 })
+
+  return new Response(body, {
+    status: 200,
+    headers: {
+      [WebrpcHeader]: WebrpcHeaderValue,
+      'Cache-Control': 'no-store',
+      'Content-Type': 'application/x-ndjson',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  })
+}
+{{- end }}
 
 {{- if $opts.restRoutes}}
 {{"\n"}}

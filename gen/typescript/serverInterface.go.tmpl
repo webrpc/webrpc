@@ -12,7 +12,15 @@
 {{- "\n" -}}{{ range $_, $service := $services }}
 export interface {{$service.Name}}Server<Context = unknown> {
   {{- range $_, $method := $service.Methods}}
-  {{- if and $method.Succinct (not (MethodHasFileDownload $method)) }}
+  {{- if $method.StreamOutput }}
+  {{- $reqType := printf "%s%s" $method.Name (ternary $opts.compat "Args" "Request") -}}
+  {{- $respType := printf "%s%s" $method.Name (ternary $opts.compat "Return" "Response") -}}
+  {{- if $method.Succinct -}}
+    {{- $reqType = printf "%s" (index $method.Inputs 0).Type -}}
+    {{- $respType = printf "%s" (index $method.Outputs 0).Type -}}
+  {{- end }}
+  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{$reqType}}, stream: WebrpcStreamWriter<{{$respType}}>): Promise<void>
+  {{- else if and $method.Succinct (not (MethodHasFileDownload $method)) }}
   {{firstLetterToLower $method.Name}}(ctx: Context, req: {{(index $method.Inputs 0).Type}}): Promise<{{(index $method.Outputs 0).Type}}>
   {{- else if MethodHasFileDownload $method }}
   {{firstLetterToLower $method.Name}}(ctx: Context, req: {{if $method.Succinct}}{{(index $method.Inputs 0).Type}}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}): Promise<Blob | File>
