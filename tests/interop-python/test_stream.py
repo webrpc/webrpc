@@ -643,6 +643,62 @@ class InProcessTest(unittest.TestCase):
         with self.assertLogs("stream_gen", "ERROR"):
             asyncio.run(main())
 
+    def test_asgi_sync_close_before_the_error_line(self):
+        """A sync iterator's close() is done before the error line goes out."""
+        closed = []
+
+        class Items:
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                raise ValueError("broken")
+
+            def close(self):
+                time.sleep(0.05)
+                closed.append(True)
+
+        class Service:
+            def countdown(self, ctx, from_):
+                return Items()
+
+        async def main():
+            server = api.StreamServer(Service(), stream_keep_alive=None)
+            response = await server.handle_async(request("Countdown", b'{"from":1}'))
+            self.assertEqual(b"\n", await anext(response.stream))
+            self.assertEqual(error_line(api.WebrpcServerPanic()), await anext(response.stream))
+            self.assertEqual([True], closed)
+            await response.stream.aclose()
+
+        with self.assertLogs("stream_gen", "ERROR"):
+            asyncio.run(main())
+
+    def test_asgi_failing_close_keeps_the_error_line(self):
+        """__anext__ raises, then aclose() raises: the close error is logged, and the client still gets the error line."""
+
+        class Items:
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                raise ValueError("broken")
+
+            async def aclose(self):
+                raise RuntimeError("close failed")
+
+        class Service:
+            def countdown(self, ctx, from_):
+                return Items()
+
+        async def main():
+            server = api.StreamServer(Service(), stream_keep_alive=None)
+            return await chunks_async(await server.handle_async(request("Countdown", b'{"from":1}')))
+
+        with self.assertLogs("stream_gen", "ERROR") as logs:
+            lines = asyncio.run(main())
+        self.assertEqual([b"\n", error_line(api.WebrpcServerPanic())], lines)
+        self.assertTrue(any("failed to close the stream" in line for line in logs.output))
+
     def test_asgi_missing_method_is_a_panic_line(self):
         """A service without the stream method: a WebrpcServerPanic line, not an exception."""
 
