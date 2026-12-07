@@ -26,4 +26,4 @@ run-server:
 	go run ./server
 
 run-client:
-	cd webapp && pnpm run dev
+	cd webapp && pnpm start
