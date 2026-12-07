@@ -8,7 +8,7 @@ build:
 	make -C ../../ build
 
 generate: build
-	webrpc-gen -schema=api.ridl -target=golang -pkg=proto -server -client -out=./proto/api.gen.go
+	webrpc-gen -schema=./proto/api.ridl -target=golang -pkg=proto -server -client -out=./proto/api.gen.go
 
 run:
 	go run .

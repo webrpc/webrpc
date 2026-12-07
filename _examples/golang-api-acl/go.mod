@@ -1,4 +1,4 @@
-module github.com/webrpc/webrpc/_examples/golang-acl
+module github.com/webrpc/webrpc/_examples/golang-api-acl
 
 go 1.24.0
 

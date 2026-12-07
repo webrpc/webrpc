@@ -1,4 +1,4 @@
-package main
+package rpc
 
 import (
 	"bytes"
@@ -10,39 +10,40 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/jwtauth/v5"
-
-	"github.com/webrpc/webrpc/_examples/golang-acl/proto"
+	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
 )
 
-func TestACLCompleteness(t *testing.T) {
-	if err := ValidateACL(); err != nil {
-		t.Fatalf("ValidateACL() failed: %v", err)
+const testSecret = "test-jwt-secret"
+
+func TestACLVerify(t *testing.T) {
+	if err := rpcMethodACL.Verify(proto.WebRPCServices); err != nil {
+		t.Fatalf("rpcMethodACL.Verify() failed: %v", err)
 	}
 }
 
 func TestACLMatrix(t *testing.T) {
-	tokenAuth := jwtauth.New("HS256", []byte(devJWTSecret), nil)
-	wrongAuth := jwtauth.New("HS256", []byte("wrong-secret"), nil)
-
-	userToken, err := MintToken(tokenAuth, "user-1", "alice@example.com", "user", time.Hour)
+	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", "user", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adminToken, err := MintToken(tokenAuth, "admin-1", "admin@example.com", "admin", time.Hour)
+	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", "admin", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expiredToken, err := MintToken(tokenAuth, "user-1", "alice@example.com", "user", -time.Minute)
+	expiredToken, err := MintToken(testSecret, "user-1", "alice@example.com", "user", -time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	badSigToken, err := MintToken(wrongAuth, "user-1", "alice@example.com", "user", time.Hour)
+	badSigToken, err := MintToken("wrong-secret", "user-1", "alice@example.com", "user", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	srv := httptest.NewServer(NewRouter(tokenAuth, NewState()))
+	handler, err := New(testSecret, NewState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler)
 	defer srv.Close()
 
 	type caller struct {
@@ -64,8 +65,6 @@ func TestACLMatrix(t *testing.T) {
 		expect map[string]int
 	}
 
-	// Every method in Store and Admin × {no_token, user, admin, expired, bad_signature, empty_bearer}.
-	// Any present Authorization header that does not yield a valid token is rejected with 401.
 	methods := []methodCase{
 		{
 			path: "/v1/Store/Ping",
@@ -153,7 +152,6 @@ func TestACLMatrix(t *testing.T) {
 		},
 	}
 
-	// Ensure the test table itself covers every method in proto.WebrpcMethods().
 	covered := map[string]bool{}
 	for _, mc := range methods {
 		covered[mc.path] = true
@@ -199,8 +197,11 @@ func TestACLMatrix(t *testing.T) {
 						t.Fatalf("decode error body: %v", err)
 					}
 					wantCode := proto.ErrUnauthorized.Code
-					if wantStatus == http.StatusForbidden {
+					switch {
+					case wantStatus == http.StatusForbidden:
 						wantCode = proto.ErrPermissionDenied.Code
+					case c.name == "expired":
+						wantCode = proto.ErrSessionExpired.Code
 					}
 					if rpcErr.Code != wantCode {
 						t.Fatalf("error code = %d (%s), want %d", rpcErr.Code, rpcErr.Name, wantCode)
@@ -212,17 +213,20 @@ func TestACLMatrix(t *testing.T) {
 }
 
 func TestFineGrainedListOrders(t *testing.T) {
-	tokenAuth := jwtauth.New("HS256", []byte(devJWTSecret), nil)
-	userToken, err := MintToken(tokenAuth, "user-1", "alice@example.com", "user", time.Hour)
+	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", "user", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adminToken, err := MintToken(tokenAuth, "admin-1", "admin@example.com", "admin", time.Hour)
+	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", "admin", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	srv := httptest.NewServer(NewRouter(tokenAuth, NewState()))
+	handler, err := New(testSecret, NewState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler)
 	defer srv.Close()
 
 	storeClient := proto.NewStoreClient(srv.URL, srv.Client())
@@ -243,7 +247,7 @@ func TestFineGrainedListOrders(t *testing.T) {
 		t.Fatalf("unexpected own orders: %+v", orders)
 	}
 
-	// User cannot read another user's orders (fine-grained handler check -> 403 PermissionDenied).
+	// User cannot read another user's orders (fine-grained handler check -> 403).
 	_, err = storeClient.ListOrders(userCtx, "user-2")
 	if !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("user listing other user's orders: got %v, want ErrPermissionDenied", err)
@@ -266,17 +270,20 @@ func TestFineGrainedListOrders(t *testing.T) {
 }
 
 func TestBannedUserTokenRejected(t *testing.T) {
-	tokenAuth := jwtauth.New("HS256", []byte(devJWTSecret), nil)
-	userToken, err := MintToken(tokenAuth, "user-1", "alice@example.com", "user", time.Hour)
+	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", "user", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adminToken, err := MintToken(tokenAuth, "admin-1", "admin@example.com", "admin", time.Hour)
+	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", "admin", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	srv := httptest.NewServer(NewRouter(tokenAuth, NewState()))
+	handler, err := New(testSecret, NewState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler)
 	defer srv.Close()
 
 	storeClient := proto.NewStoreClient(srv.URL, srv.Client())
@@ -295,12 +302,10 @@ func TestBannedUserTokenRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Token works before the user is banned.
 	if _, err := storeClient.GetProfile(userCtx); err != nil {
 		t.Fatalf("GetProfile before ban: %v", err)
 	}
 
-	// Admin bans user-1.
 	banned, err := adminClient.BanUser(adminCtx, "user-1")
 	if err != nil {
 		t.Fatalf("BanUser: %v", err)
@@ -309,7 +314,7 @@ func TestBannedUserTokenRejected(t *testing.T) {
 		t.Fatalf("expected user-1 to be banned")
 	}
 
-	// The pre-existing, still-unexpired JWT is now rejected immediately.
+	// Pre-existing valid token is rejected immediately via the user-store lookup.
 	if _, err := storeClient.GetProfile(userCtx); !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("GetProfile after ban: got %v, want ErrPermissionDenied", err)
 	}

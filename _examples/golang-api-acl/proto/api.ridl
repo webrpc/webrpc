@@ -4,9 +4,16 @@ name = store
 version = v0.1.0
 basepath = /v1
 
-error 1000 Unauthorized "unauthorized" HTTP 401
-error 1001 PermissionDenied "permission denied" HTTP 403
-error 1002 NotFound "not found" HTTP 404
+# SECURITY NOTE: enum order is the privilege hierarchy (Public < User < Admin).
+enum SessionType: uint8
+  - Public # anonymous access (no credentials)
+  - User   # authenticated user JWT
+  - Admin  # authenticated admin JWT
+
+error 1000 Unauthorized     "Unauthorized access" HTTP 401
+error 1001 PermissionDenied "Permission denied"   HTTP 403
+error 1002 SessionExpired   "Session expired"     HTTP 401
+error 1003 NotFound         "Not found"           HTTP 404
 
 struct Product
   - id: string

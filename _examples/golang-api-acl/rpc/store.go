@@ -1,14 +1,14 @@
-package main
+package rpc
 
 import (
 	"context"
 	"fmt"
 	"sync"
 
-	"github.com/webrpc/webrpc/_examples/golang-acl/proto"
+	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
 )
 
-// State holds in-memory sample data for the example services.
+// State holds in-memory sample data and implements UserStore.
 type State struct {
 	mu       sync.RWMutex
 	products []*proto.Product
@@ -34,28 +34,24 @@ func NewState() *State {
 	}
 }
 
-// LookupUser returns a copy of the user record, if it exists.
-func (st *State) LookupUser(userID string) (*proto.User, bool) {
+// GetUser implements UserStore for Session middleware.
+func (st *State) GetUser(_ context.Context, userID string) (*proto.User, error) {
 	st.mu.RLock()
 	defer st.mu.RUnlock()
 
 	u, ok := st.users[userID]
 	if !ok {
-		return nil, false
+		return nil, nil
 	}
 	cp := *u
-	return &cp, true
+	return &cp, nil
 }
 
-type StoreRPC struct {
-	state *State
-}
-
-func (s *StoreRPC) Ping(ctx context.Context) error {
+func (s *RPC) Ping(_ context.Context) error {
 	return nil
 }
 
-func (s *StoreRPC) ListProducts(ctx context.Context) ([]*proto.Product, error) {
+func (s *RPC) ListProducts(_ context.Context) ([]*proto.Product, error) {
 	s.state.mu.RLock()
 	defer s.state.mu.RUnlock()
 
@@ -64,22 +60,20 @@ func (s *StoreRPC) ListProducts(ctx context.Context) ([]*proto.Product, error) {
 	return out, nil
 }
 
-func (s *StoreRPC) GetProfile(ctx context.Context) (*proto.User, error) {
-	sess := SessionFromContext(ctx)
-
-	s.state.mu.RLock()
-	defer s.state.mu.RUnlock()
-
-	u, ok := s.state.users[sess.UserID]
+func (s *RPC) GetProfile(ctx context.Context) (*proto.User, error) {
+	u, ok := GetUser(ctx)
 	if !ok {
-		return nil, proto.ErrNotFound.WithCausef("user %q not found", sess.UserID)
+		return nil, proto.ErrUnauthorized
 	}
 	cp := *u
 	return &cp, nil
 }
 
-func (s *StoreRPC) PlaceOrder(ctx context.Context, productID string, quantity uint32) (*proto.Order, error) {
-	sess := SessionFromContext(ctx)
+func (s *RPC) PlaceOrder(ctx context.Context, productID string, quantity uint32) (*proto.Order, error) {
+	u, ok := GetUser(ctx)
+	if !ok {
+		return nil, proto.ErrUnauthorized
+	}
 
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
@@ -97,7 +91,7 @@ func (s *StoreRPC) PlaceOrder(ctx context.Context, productID string, quantity ui
 
 	ord := &proto.Order{
 		Id:        fmt.Sprintf("ord-%d", len(s.state.orders)+1),
-		UserId:    sess.UserID,
+		UserId:    u.Id,
 		ProductId: productID,
 		Quantity:  quantity,
 	}
@@ -106,11 +100,12 @@ func (s *StoreRPC) PlaceOrder(ctx context.Context, productID string, quantity ui
 	return &cp, nil
 }
 
-// ListOrders enforces a fine-grained check using the session from ctx:
+// ListOrders enforces a fine-grained ownership check using the session from ctx:
 // regular users may only read their own orders, while admins may read anyone's.
-func (s *StoreRPC) ListOrders(ctx context.Context, userID string) ([]*proto.Order, error) {
-	sess := SessionFromContext(ctx)
-	if sess.Type != SessionAdmin && sess.UserID != userID {
+func (s *RPC) ListOrders(ctx context.Context, userID string) ([]*proto.Order, error) {
+	sessionType, _ := GetSessionType(ctx)
+	u, _ := GetUser(ctx)
+	if sessionType != SessionType_Admin && (u == nil || u.Id != userID) {
 		return nil, proto.ErrPermissionDenied.WithCausef("cannot list orders for user %q", userID)
 	}
 
@@ -125,33 +120,4 @@ func (s *StoreRPC) ListOrders(ctx context.Context, userID string) ([]*proto.Orde
 		}
 	}
 	return out, nil
-}
-
-type AdminRPC struct {
-	state *State
-}
-
-func (a *AdminRPC) ListUsers(ctx context.Context) ([]*proto.User, error) {
-	a.state.mu.RLock()
-	defer a.state.mu.RUnlock()
-
-	out := make([]*proto.User, 0, len(a.state.users))
-	for _, u := range a.state.users {
-		cp := *u
-		out = append(out, &cp)
-	}
-	return out, nil
-}
-
-func (a *AdminRPC) BanUser(ctx context.Context, userID string) (*proto.User, error) {
-	a.state.mu.Lock()
-	defer a.state.mu.Unlock()
-
-	u, ok := a.state.users[userID]
-	if !ok {
-		return nil, proto.ErrNotFound.WithCausef("user %q not found", userID)
-	}
-	u.Banned = true
-	cp := *u
-	return &cp, nil
 }
