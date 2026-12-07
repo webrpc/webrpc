@@ -165,3 +165,30 @@ service Items
 		t.Fatalf("generated packages failed to build: %v\n%s", err, output)
 	}
 }
+
+func TestGoSuccinctRouteJSONTagOptions(t *testing.T) {
+	const source = `webrpc = v1
+version = v1.0.0
+basepath = /rpc
+struct Lookup
+  - number: bigint
+    + go.tag.json = id,omitempty
+    + go.field.name = ItemID
+service Items
+  - Get(Lookup) => (Lookup)
+    + GET /items/{id}
+`
+	s, err := ridl.NewParser(fstest.MapFS{"schema.ridl": {Data: []byte(source)}}, "/", "schema.ridl").Parse()
+	require.NoError(t, err)
+	for side, want := range map[string]string{
+		"client": `ub.setPath("id", restFormatBigInt(lookup.ItemID))`,
+		"server": `restPath(p, "id", "bigint", &req.ItemID, restBigInt)`,
+	} {
+		t.Run(side, func(t *testing.T) {
+			out, err := Generate(s, "golang", &Config{TemplateOptions: map[string]any{side: ""}, Format: true})
+			require.NoError(t, err)
+			require.NoError(t, out.FormatErr)
+			require.Contains(t, out.Code, want)
+		})
+	}
+}

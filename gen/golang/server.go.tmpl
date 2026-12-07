@@ -148,16 +148,13 @@ func New{{firstLetterToUpper $service.Name}}Server(svc {{$typePrefix}}{{.Name}}S
 			{{- $matchCustom := ""}}
 			{{- if $method.Succinct}}
 				{{- range $_, $f := (index $method.Inputs 0).Type.Struct.Type.Fields}}
-					{{- $jn := $f.Name}}
 					{{- $gn := firstLetterToUpper $f.Name}}
 					{{- $custom := ""}}
 					{{- range $_, $meta := $f.Meta}}
-						{{- if exists $meta "json"}}{{$jn = get $meta "json"}}{{end}}
-						{{- if exists $meta "go.tag.json"}}{{$jn = get $meta "go.tag.json"}}{{end}}
 						{{- if exists $meta "go.field.name"}}{{$gn = get $meta "go.field.name"}}{{end}}
 						{{- if exists $meta "go.field.type"}}{{$custom = get $meta "go.field.type"}}{{end}}
 					{{- end}}
-					{{- if eq $jn $param.Name}}{{$expr = $gn}}{{$matchCustom = $custom}}{{end}}
+					{{- if eq $f.JSONName $param.Name}}{{$expr = $gn}}{{$matchCustom = $custom}}{{end}}
 				{{- end}}
 			{{- else}}
 				{{- range $i, $in := $method.Inputs}}

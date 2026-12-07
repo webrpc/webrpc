@@ -62,7 +62,7 @@ func MethodFileParts(m *Method) []*FilePart {
 					continue
 				}
 				parts = append(parts, &FilePart{
-					PartName:   fieldJSONName(field),
+					PartName:   field.JSONName(),
 					ArgIndex:   i,
 					ArgName:    in.Name,
 					FieldName:  fieldGoName(field),
@@ -90,9 +90,9 @@ func fileArgShape(vt *VarType) (repeated bool, ok bool) {
 	return false, false
 }
 
-// fieldJSONName returns the field's name on the wire, honoring the `json`
+// JSONName returns the field's name on the wire, honoring the `json`
 // and `go.tag.json` field meta, mirroring the Go generator's field template.
-func fieldJSONName(field *TypeField) string {
+func (field *TypeField) JSONName() string {
 	name := field.Name
 	for _, meta := range field.Meta {
 		if v, ok := meta["json"].(string); ok {
