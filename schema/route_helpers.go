@@ -548,11 +548,11 @@ type RestFeatures struct {
 	QueryOpt   bool            // restQueryOpt: optional scalar query param
 	QueryMaybe bool            // restQueryMaybe: optional query param, non-pointer field
 	QueryList  bool            // restQueryList: []scalar query param
-	Parsers    map[string]bool // string, bool, uint, int, float, text, json, jsonString
+	Parsers    map[string]bool // string, bool, uint, int, bigint, bigintString, float, text, json, jsonString
 
 	ClientPath  bool            // restURL.setPath: canonical route has path params
 	ClientQuery bool            // restURL.addQuery: canonical route has query params
-	ClientKinds map[string]bool // string, bool, uint, int, float, text, custom, customString
+	ClientKinds map[string]bool // string, bool, uint, int, bigint, float, text, custom, customString
 }
 
 // RestFeaturesOf scans the services' routes for the helpers they call.
@@ -579,10 +579,10 @@ func RestFeaturesOf(services []*Service) *RestFeatures {
 						switch {
 						case p.Repeated:
 							f.QueryList = true
-						case p.Optional && custom != "":
-							f.QueryMaybe = true
-						case p.Optional:
+						case p.GoOptionalPointer(custom):
 							f.QueryOpt = true
+						case p.Optional:
+							f.QueryMaybe = true
 						default:
 							f.Query = true
 						}
@@ -602,6 +602,8 @@ func RestFeaturesOf(services []*Service) *RestFeatures {
 					switch kind := restParamParser(p, custom); kind {
 					case "json":
 						f.ClientKinds["custom"] = true
+					case "bigintString":
+						f.ClientKinds["string"] = true
 					case "jsonString":
 						f.ClientKinds["customString"] = true
 					default:
@@ -611,7 +613,7 @@ func RestFeaturesOf(services []*Service) *RestFeatures {
 			}
 		}
 	}
-	// restJSONString wraps restJSON, so the base parser must be emitted too.
+	// restJSONString delegates to restJSON.
 	if f.Parsers["jsonString"] {
 		f.Parsers["json"] = true
 	}
@@ -652,11 +654,32 @@ func restParamParser(p *RouteParam, custom string) string {
 		if p.TypeExpr == "string" {
 			return "jsonString"
 		}
+		if p.TypeExpr == "bigint" {
+			element := custom
+			if p.Repeated {
+				if !strings.HasPrefix(element, "[]") {
+					return ""
+				}
+				element = strings.TrimPrefix(element, "[]")
+			} else if p.Optional {
+				element = strings.TrimPrefix(element, "*")
+			}
+			switch element {
+			case "string":
+				return "bigintString"
+			case "BigInt":
+				return "bigint"
+			default:
+				return ""
+			}
+		}
 		return "json"
 	case p.TypeExpr == "string":
 		return "string"
 	case p.TypeExpr == "bool":
 		return "bool"
+	case p.TypeExpr == "bigint":
+		return "bigint"
 	case strings.HasPrefix(p.TypeExpr, "uint"):
 		return "uint"
 	case strings.HasPrefix(p.TypeExpr, "int"):
@@ -666,6 +689,38 @@ func restParamParser(p *RouteParam, custom string) string {
 	default:
 		return "text"
 	}
+}
+
+// GoOptionalPointer reports whether the Go query binder uses a pointer to
+// distinguish an optional scalar from its zero value.
+func (p *RouteParam) GoOptionalPointer(custom string) bool {
+	return p.Optional && !p.Repeated && (custom == "" || (p.TypeExpr == "bigint" && strings.HasPrefix(custom, "*")))
+}
+
+// GoParser selects the Go REST parser for a URL parameter. The generator cannot
+// verify a user-defined Go type's decimal wire representation from its name.
+func (p *RouteParam) GoParser(custom string) (string, error) {
+	switch kind := restParamParser(p, custom); kind {
+	case "bigint":
+		return "BigInt", nil
+	case "bigintString":
+		return "BigIntString", nil
+	case "json":
+		return "JSON", nil
+	case "jsonString":
+		return "JSONString", nil
+	case "":
+		// Diagnose the unsupported override below.
+	default:
+		return strings.ToUpper(kind[:1]) + kind[1:], nil
+	}
+	allowed := "string or BigInt"
+	if p.Repeated {
+		allowed = "[]string or []BigInt"
+	} else if p.Optional {
+		allowed = "string, BigInt, *string or *BigInt"
+	}
+	return "", fmt.Errorf("golang generator error: bigint route parameter %q has unsupported go.field.type %q; use %s", p.Name, custom, allowed)
 }
 
 // restAllowValue joins a path's verbs into an Allow header value, sorted, with

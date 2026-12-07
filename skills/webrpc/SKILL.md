@@ -319,8 +319,8 @@ service Users
 - `pathcase` changes default RPC paths only. Routes are served exactly as written, so an alias route
   must spell the old path verbatim (e.g. `+ POST /Users/GetUser` for `literal`, or `+ POST /users/getUser`
   for `camelCase`).
-- `{id}` binds to a required scalar request field. `GET`/`DELETE` send other fields as query
-  params; `POST`/`PUT`/`PATCH`/`QUERY` send them in the JSON body.
+- `{id}` binds to a required scalar request field (`bigint` included, sent as decimal digits).
+  `GET`/`DELETE` send other fields as query params; `POST`/`PUT`/`PATCH`/`QUERY` send them in the JSON body.
 - An empty body is a zero-value request and needs no `Content-Type` — empty means zero
   bytes: a whitespace-only body is a payload and still requires `application/json`, then
   decodes as the zero-value request. A route with zero body fields drops the check

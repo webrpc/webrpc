@@ -437,6 +437,28 @@ func restUint[T ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](s string) (T, erro
 	return T(v), err
 }
 {{- end}}
+{{- if or $rest.Parsers.bigint $rest.Parsers.bigintString}}
+
+// restBigIntString checks the decimal wire form and preserves its spelling.
+func restBigIntString(s string) (string, error) {
+	digits := strings.TrimPrefix(s, "-")
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		return "", errors.New("not a decimal integer")
+	}
+	return s, nil
+}
+{{- end}}
+{{- if $rest.Parsers.bigint}}
+
+func restBigInt(s string) (BigInt, error) {
+	if _, err := restBigIntString(s); err != nil {
+		return BigInt{}, err
+	}
+	var v big.Int
+	v.SetString(s, 10)
+	return BigInt(v), nil
+}
+{{- end}}
 {{- if $rest.Parsers.float}}
 
 // restFloat parses at T's bit size and rejects NaN and infinities.

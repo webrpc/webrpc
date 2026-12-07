@@ -385,6 +385,20 @@ async fn run_rest(url: &str) -> Result<(), String> {
         return Err(format!("FindItems: unexpected {found:?}"));
     }
 
+    // GET /rpc/items/big/{id}?n=...: bigint params past 64 bits, and negative ones
+    let max_u256: api::BigInt =
+        "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+            .parse()
+            .map_err(|e| format!("BigInt: {e}"))?;
+    let neg = api::BigInt::from(-42i64);
+    for (id, n) in [(max_u256.clone(), neg.clone()), (neg, max_u256)] {
+        let got = client
+            .echo_big_int(&id, &n)
+            .await
+            .map_err(|e| format!("EchoBigInt: {e}"))?;
+        check("EchoBigInt", &(id, n), &got)?;
+    }
+
     // PUT /rpc/items (200|201)
     let upserted = client
         .upsert_item(&api::Item {
