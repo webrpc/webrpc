@@ -2,7 +2,7 @@
 
 Covers type serde (incl. bigint wire-string, UTC timestamps, maps,
 enum-keyed maps, type aliases, Python-keyword field names), a full client <->
-server roundtrip via httpx.WSGITransport, error mapping, and the server's
+server roundtrip over server.handle, error mapping, and the server's
 request-validation paths.
 """
 import importlib.util
@@ -11,8 +11,6 @@ import json
 import pathlib
 import sys
 from datetime import UTC, datetime, timedelta, timezone
-
-import httpx
 
 _path = pathlib.Path(__file__).parent / "example.gen.py"
 _spec = importlib.util.spec_from_file_location("example_gen", _path)
@@ -40,28 +38,28 @@ def _make_item():
 
 
 class Impl:
-    def get_items(self):
+    def get_items(self, ctx):
         return [api.ItemSummary(id="1", name="widget")]
 
-    def get_item(self, item_id):
+    def get_item(self, ctx, item_id):
         if item_id == "missing":
             raise api.NoSuchItem()
         return _make_item()
 
-    def create_item(self, item):
+    def create_item(self, ctx, item):
         assert isinstance(item, api.CreateItemRequest)
         return None
 
-    def put_one(self, item_id):
+    def put_one(self, ctx, item_id):
         return None
 
-    def take_one(self, item_id):
+    def take_one(self, ctx, item_id):
         return None
 
-    def delete_item(self, item_id):
+    def delete_item(self, ctx, item_id):
         return None
 
-    def count_by_tier(self):
+    def count_by_tier(self, ctx):
         return {api.ItemTier.PREMIUM: 2, api.ItemTier.REGULAR: 1}
 
 
@@ -91,8 +89,7 @@ def test_type_serde_roundtrip():
 
 def _client():
     server = api.ExampleServiceServer(Impl())
-    transport = httpx.WSGITransport(app=server)
-    return api.ExampleServiceClient("http://testserver", client=httpx.Client(transport=transport)), server
+    return api.ExampleServiceClient("http://testserver", transport=server.handle), api.wsgi_app(server)
 
 
 def test_go_nanosecond_timestamp():
@@ -189,10 +186,10 @@ def test_null_struct_argument():
     received = []
 
     class Recording(Impl):
-        def create_item(self, item):
+        def create_item(self, ctx, item):
             received.append(item)
 
-    server = api.ExampleServiceServer(Recording())
+    server = api.wsgi_app(api.ExampleServiceServer(Recording()))
     cap, _ = _wsgi(server, "POST", "/v1/ExampleService/CreateItem", body=b'{"item": null}')
     assert cap["status"].startswith("200"), cap["status"]
     assert received == [None]

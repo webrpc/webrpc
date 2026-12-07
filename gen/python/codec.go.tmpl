@@ -1,0 +1,111 @@
+{{- define "codec" -}}
+{{- /* Per service, a class of static functions that turn the Python values of
+       each method into its wire JSON and back. The client builds requests and
+       decodes results; the server decodes arguments and encodes results. */ -}}
+{{- $ctx := .Ctx -}}
+{{- $client := .Client -}}
+{{- $server := .Server -}}
+{{- range $_, $service := .Services}}
+
+
+class _{{$service.Name}}Codec:
+    """Request and result codecs of the {{$service.Name}} methods."""
+{{- range $_, $method := $service.Methods}}
+{{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
+{{- if $client}}
+
+    @staticmethod
+    def {{$m.Py}}_request(_base: str, _headers: Mapping[str, str]{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{end}}) -> HTTPRequest:
+{{- if $method.Succinct}}
+{{- $in := index $m.In 0}}
+        _body: Any = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
+{{- else}}
+        _body: dict[str, Any] = {
+{{- range $_, $in := $m.In}}{{if not $in.A.Optional}}
+            {{template "pyStr" $in.Key}}: {{template "encodeArg" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}},
+{{- end}}{{end}}
+        }
+{{- range $_, $in := $m.In}}{{if $in.A.Optional}}
+        if {{$in.Py}} is not None:
+            _body[{{template "pyStr" $in.Key}}] = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
+{{- end}}{{end}}
+{{- end}}
+        return HTTPRequest("POST", _base + {{template "pyStr" $m.Path}}, _headers, _json_dumps(_body))
+{{- if $m.Out}}
+
+    @staticmethod
+    def {{$m.Py}}_result(_data: Any) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
+{{- if $method.Succinct}}
+        return None if _data is None else {{template "fromValue" dict "Type" (index $m.Out 0).A.Type "Ctx" $ctx "Var" "_data"}}
+{{- else}}
+        _out = _object(_data)
+{{- if eq (len $m.Out) 1}}
+{{- $out := index $m.Out 0}}
+        return {{template "decodeArg" dict "Type" $out.A.Type "Optional" $out.A.Optional "Key" $out.Key "Data" "_out" "Ctx" $ctx}}
+{{- else}}
+        return (
+{{- range $_, $out := $m.Out}}
+            {{template "decodeArg" dict "Type" $out.A.Type "Optional" $out.A.Optional "Key" $out.Key "Data" "_out" "Ctx" $ctx}},
+{{- end}}
+        )
+{{- end}}
+{{- end}}
+{{- end}}
+{{- end}}
+{{- if $server}}
+
+    @staticmethod
+    def {{$m.Py}}_args(_data: Mapping[str, Any]) -> tuple[Any, ...]:
+{{- if not $m.In}}
+        return ()
+{{- else if $method.Succinct}}
+{{- $in := index $m.In 0}}
+        return ({{template "fromValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" "_data"}},)
+{{- else}}
+        return (
+{{- range $_, $in := $m.In}}
+            {{template "decodeArg" dict "Type" $in.A.Type "Optional" $in.A.Optional "Key" $in.Key "Data" "_data" "Ctx" $ctx}},
+{{- end}}
+        )
+{{- end}}
+{{- if $m.Out}}
+
+    @staticmethod
+    def {{$m.Py}}_output(_result: {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}) -> Any:
+{{- if $method.Succinct}}
+        return {{template "encodeArg" dict "Type" (index $m.Out 0).A.Type "Ctx" $ctx "Var" "_result"}}
+{{- else if eq (len $m.Out) 1}}
+{{- $out := index $m.Out 0}}
+{{- if $out.A.Optional}}
+        if _result is None:
+            return {}
+        return { {{- template "pyStr" $out.Key}}: {{template "toValue" dict "Type" $out.A.Type "Ctx" $ctx "Var" "_result"}}}
+{{- else}}
+        return { {{- template "pyStr" $out.Key}}: {{template "encodeArg" dict "Type" $out.A.Type "Ctx" $ctx "Var" "_result"}}}
+{{- end}}
+{{- else}}
+        _out: dict[str, Any] = {
+{{- range $i, $out := $m.Out}}{{if not $out.A.Optional}}
+            {{template "pyStr" $out.Key}}: {{template "encodeArg" dict "Type" $out.A.Type "Ctx" $ctx "Var" (printf "_result[%d]" $i)}},
+{{- end}}{{end}}
+        }
+{{- range $i, $out := $m.Out}}{{if $out.A.Optional}}
+        if _result[{{$i}}] is not None:
+            _out[{{template "pyStr" $out.Key}}] = {{template "toValue" dict "Type" $out.A.Type "Ctx" $ctx "Var" (printf "_result[%d]" $i)}}
+{{- end}}{{end}}
+        return _out
+{{- end}}
+{{- end}}
+{{- end}}
+{{- end}}
+{{- end}}
+{{- end -}}
+
+{{- define "inputType" -}}
+{{- /* Annotation of a method input: a succinct method takes its struct as is. */ -}}
+{{- if .Method.Succinct -}}
+{{template "type" dict "Type" .Arg.A.Type "Ctx" .Ctx}}
+{{- else -}}
+{{template "argType" dict "Type" .Arg.A.Type "Optional" .Arg.A.Optional "Ctx" .Ctx}}
+{{- end -}}
+{{- end -}}

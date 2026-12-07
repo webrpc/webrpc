@@ -1,0 +1,55 @@
+{{- define "http"}}
+
+
+@dataclass(frozen=True, slots=True)
+class HTTPRequest:
+    """One HTTP request. url is percent-encoded: the absolute URL on the client,
+    the path and query on the server ("/rpc/Example/GetUser?x=1")."""
+
+    method: str
+    url: str
+    headers: Mapping[str, str] = field(default_factory=dict[str, str])
+    body: bytes = b""
+
+
+@dataclass(frozen=True, slots=True)
+class HTTPResponse:
+    """One HTTP response, whatever its status."""
+
+    status: int
+    headers: Mapping[str, str] = field(default_factory=dict[str, str])
+    body: bytes = b""
+
+
+# Sends a request and returns the response, whatever its status. It raises
+# only when there is no usable response (connection refused, timeout, ...).
+type Transport = Callable[[HTTPRequest], HTTPResponse]
+{{- if .Server}}
+
+
+def _empty_request() -> HTTPRequest:
+    return HTTPRequest("GET", "/")
+
+
+@dataclass(slots=True)
+class RequestContext:
+    """What a service method and the hooks know about the request, and what they
+    may set on the response. RequestContext() is the context of an empty GET /,
+    for calling a method in a test without a server."""
+
+    request: HTTPRequest = field(default_factory=_empty_request)
+    headers: Mapping[str, str] = field(default_factory=dict[str, str])
+    """The request headers, with lower-case names."""
+    service: str = ""
+    """The schema names of the service and the method, set once the route is known."""
+    method: str = ""
+    annotations: Mapping[str, str] = field(default_factory=dict[str, str])
+    """The method's annotations: "+ @auth = admin" in the schema is {"auth": "admin"}."""
+    state: dict[str, Any] = field(default_factory=dict[str, Any])
+    """Free for the hooks and the methods, to hand values to each other."""
+    status: int | None = None
+    """The success status of a REST route with several codes (ignored on RPC paths)."""
+    response_headers: dict[str, str] = field(default_factory=dict[str, str])
+    """Headers to add to the response, success or error, unless the server sets that name."""
+{{- end}}
+{{- end -}}

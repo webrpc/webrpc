@@ -3,9 +3,11 @@
 The templates used by `webrpc-gen` to code-generate webrpc Python clients and
 servers.
 
-It emits stdlib `@dataclass` models (no runtime dependency for the types), an
-[`httpx`](https://www.python-httpx.org/) client, and a framework-agnostic WSGI
-server.
+The generated module needs only the Python 3.13+ standard library: `@dataclass`
+models, a client that sends with `urllib.request` unless you give it another
+transport, and a server core that a WSGI server, or any framework, can call.
+[`_examples/python-basics`](../../_examples/python-basics) is a complete
+server and client.
 
 ## Usage
 
@@ -17,8 +19,8 @@ webrpc-gen -schema=example.ridl -target=python -client -server -out=./example_ap
 
 | webrpc-gen option | Description | Default |
 | --- | --- | --- |
-| `-client` | generate the `httpx` client | unset |
-| `-server` | generate the WSGI server and the service `Protocol` | unset |
+| `-client` | generate the clients | unset |
+| `-server` | generate the servers, the service `Protocol`s and `wsgi_app` | unset |
 | `-schemaHash=false` | omit the schema version and hash constants | `true` |
 | `-webrpcHeader=false` | don't send the `Webrpc` version header on requests | `true` |
 
@@ -32,21 +34,191 @@ webrpc-gen -schema=example.ridl -target=python -client -server -out=./example_ap
   message and HTTP status are fixed per class. The client rebuilds the
   subclass from the code it receives, or a plain `WebrpcError` that keeps
   what the server sent for an unknown code.
-- **Client**: one `<Service>Client`. Methods are `snake_case`, return typed
-  values and raise the matching error on a non-2xx response.
-- **Server**: a `<Service>` `typing.Protocol` to implement, and a
-  `<Service>Server` WSGI app that routes requests, deserializes inputs and
-  serializes outputs. A method's `WebRPCError` is sent as is; any other
-  exception is logged with the module's `logging` logger and answered with
-  `500 WebrpcServerPanic`, without its text. The body is read by
-  `Content-Length`, or to the end only when the WSGI server sets
-  `wsgi.input_terminated`.
+- **HTTP**: `HTTPRequest` and `HTTPResponse`, the frozen dataclasses that
+  clients, transports and servers exchange, and `RequestContext`.
+- **Client**: a `<Service>Client` per service. Methods are `snake_case`,
+  return typed values and raise the matching error on a non-2xx response.
+- **Server**: a `<Service>` `typing.Protocol` to implement, a
+  `<Service>Server` that serves one `HTTPRequest`, and `wsgi_app`.
 - **JSON**: `NaN` and infinities are refused both ways, as JSON has no such
   numbers.
 
-Requires Python 3.13+. The types need only the standard library; the client
-requires `httpx`. The types-only module (generated without `-client` and
-`-server`) passes `mypy --strict` and pyright in strict mode.
+ruff, `mypy --strict` and pyright in strict mode pass on the module, with or
+without `-client` and `-server`.
+
+## Client
+
+```python
+from example_api import ExampleClient, UserNotFound
+
+# GetUser(userId: uint64) => (user: User)
+client = ExampleClient("https://api.example.com", headers={"Authorization": "Bearer ..."})
+try:
+    user = client.get_user(7)
+except UserNotFound as err:
+    print(err.status, err.cause)
+```
+
+`<Service>Client(base_url, transport=None, *, headers=None)`:
+
+- `base_url` is the server's address, with the path of the app's mount point
+  if any (`https://example.com/api`). It must be an `http` or `https` URL
+  with a host; a trailing `/` is dropped.
+- `headers` go on every request, after `Accept`, `Content-Type` and `Webrpc`.
+- Optional arguments default to `None` when every argument after them is
+  optional too.
+
+A call fails with:
+
+| Failure | Raised |
+| --- | --- |
+| the transport raises: connection refused, timeout, TLS, ... | `WebrpcRequestFailed`, with the original as `__cause__` |
+| non-2xx with a webrpc error body | the error's class, or `WebrpcError` for an unknown code |
+| non-2xx with any other body | `WebrpcBadResponse("unexpected response (status N)")` |
+| 2xx with an empty or undecodable body, for a method with outputs | `WebrpcBadResponse` |
+
+A method without outputs ignores the body of a 2xx.
+
+### Transports
+
+A transport is any callable that sends an `HTTPRequest` and returns the
+`HTTPResponse`, whatever its status:
+
+```python
+type Transport = Callable[[HTTPRequest], HTTPResponse]
+```
+
+The default, `UrllibTransport(timeout=30.0, context=None)`, opens one
+connection per call with `urllib.request`; `context` is an
+`ssl.SSLContext`. A server's `handle` is a transport too, which runs a
+client against a server in-process, without sockets:
+
+```python
+client = ExampleClient("http://test", ExampleServer(MyService()).handle)
+```
+
+To reuse connections, add retries or use a proxy, wrap the HTTP library you
+already use. A transport raises only when it has no response; it returns
+error statuses as responses.
+
+[httpx](https://www.python-httpx.org/), or its fork
+[httpx2](https://github.com/pydantic/httpx2) with `import httpx2 as httpx`:
+
+```python
+import httpx
+
+from example_api import HTTPRequest, HTTPResponse, Transport
+
+
+def httpx_transport(client: httpx.Client) -> Transport:
+    def send(request: HTTPRequest) -> HTTPResponse:
+        response = client.request(request.method, request.url, headers=request.headers, content=request.body)
+        return HTTPResponse(response.status_code, dict(response.headers), response.content)
+
+    return send
+
+
+client = ExampleClient("https://api.example.com", httpx_transport(httpx.Client(timeout=10)))
+```
+
+[requests](https://requests.readthedocs.io/):
+
+```python
+import requests
+
+from example_api import HTTPRequest, HTTPResponse, Transport
+
+
+def requests_transport(session: requests.Session, timeout: float = 30.0) -> Transport:
+    def send(request: HTTPRequest) -> HTTPResponse:
+        response = session.request(request.method, request.url, headers=request.headers, data=request.body, timeout=timeout)
+        return HTTPResponse(response.status_code, dict(response.headers), response.content)
+
+    return send
+
+
+client = ExampleClient("https://api.example.com", requests_transport(requests.Session()))
+```
+
+## Server
+
+```python
+from wsgiref.simple_server import make_server
+
+from example_api import ExampleServer, RequestContext, User, wsgi_app
+
+
+class MyService:
+    def get_user(self, ctx: RequestContext, user_id: int) -> User | None:
+        ...
+
+
+app = wsgi_app(ExampleServer(MyService()))
+make_server("127.0.0.1", 4242, app).serve_forever()
+```
+
+A service implements the `<Service>` protocol: each method takes the
+`RequestContext` first, then the schema's arguments, and returns the outputs
+(a tuple when there are several). Methods are called synchronously; an
+`async def` method is answered with `500`.
+
+`<Service>Server(service, *, on_request=None, on_error=None, max_body_size=32 << 20)`:
+
+- `handle(request)` serves one `HTTPRequest` and returns the
+  `HTTPResponse`. It never raises: every failure is an error response.
+  `request.url` is the percent-encoded path and query below the app's mount
+  point. A framework without WSGI mounting can call `handle` from one view.
+- `on_request(ctx)` runs once the route is known, before the request body is
+  decoded. It can read `ctx.headers` and `ctx.annotations`, fill
+  `ctx.state` for the method, and reject the request by raising a
+  `WebrpcError`.
+- `on_error(ctx, err)` sees every error response, for logging or metrics.
+  For an unexpected exception, `err` is the `WebrpcServerPanic` sent, with
+  the exception as `__cause__`. An exception raised by `on_error` is logged
+  and ignored.
+- A request body over `max_body_size` bytes is refused with `400`.
+
+`RequestContext` holds `request`, `headers` (lower-case names),
+`service` and `method` (schema names), `annotations` (`+ @auth = admin`
+is `{"auth": "admin"}`), `state` and `response_headers`, which go on the
+response, success or error, unless the server sets that header itself.
+`RequestContext()` stands in for a request when a test calls a method
+directly.
+
+A request is answered with:
+
+| Request | Response |
+| --- | --- |
+| no method at the path | `404 WebrpcBadRoute` |
+| a method other than `POST` | `405 WebrpcBadMethod`, with `Allow: POST` |
+| a body over `max_body_size` | `400 WebrpcBadRequest` |
+| a `Content-Type` other than `application/json` | `400 WebrpcBadRequest` |
+| a body that is not a JSON object, or arguments that don't decode | `400 WebrpcBadRequest`; an empty body or `null` is `{}` |
+| the method raises a `WebrpcError` | that error and its status |
+| the method raises any other exception | `500 WebrpcServerPanic`, without its text; it is logged with the module's `logging` logger |
+| the result doesn't encode | `500 WebrpcBadResponse`, logged |
+| success | `200` with the outputs, `{}` for none |
+
+Every response has `Content-Length`. A `HEAD` request is answered like a
+`GET` (so `405` on an RPC path), with the error body's `Content-Length`
+and no body. Headers have one value per name: set repeated
+response headers, such as two `Set-Cookie`, in middleware.
+
+### WSGI
+
+`wsgi_app(*servers)` serves one or more servers of the module, such as
+the services of one schema on one port: a request goes to the first server
+with a route for its path, else to the first server, which answers `404`.
+Any WSGI server runs it (gunicorn, uWSGI, waitress, `wsgiref`), and so does
+a framework that mounts WSGI apps.
+
+- The app serves the paths below its mount point (`SCRIPT_NAME`). The raw
+  request path (`RAW_URI` or `REQUEST_URI`) is used when the server gives
+  one that agrees with `SCRIPT_NAME` and `PATH_INFO`; otherwise
+  `PATH_INFO` is encoded again, and an encoded `/` is then a `/`.
+- The body is read by `Content-Length`, at most `max_body_size + 1` bytes.
+  Without a valid `Content-Length` it is read only when the WSGI server sets
+  `wsgi.input_terminated`, as `wsgi.input` may not end where the body does.
 
 ## Names
 
@@ -61,7 +233,7 @@ collide: two fields, arguments or methods with the same `snake_case`, two
 declarations with the same name (a struct and an error, a struct named
 `ItemsClient` and the client of the service `Items`), or a type, error or
 service named like a name the module imports or defines (`Any`, `Protocol`,
-`UTC`, `WebrpcError`, `ValueError`, ...).
+`UTC`, `WebrpcError`, `ValueError`, `HTTPRequest`, `RequestContext`, ...).
 
 ## Types
 
@@ -83,7 +255,7 @@ A missing or `null` value of any other required type is an error: the
 server answers `400 WebrpcBadRequest` and the client raises
 `WebrpcBadResponse`, each with the reason as the cause.
 
-## Known gaps
+## Known gaps and limits
 
 - Streaming methods and the `file` core type are not supported: the
   generator fails when the schema uses them.
@@ -91,20 +263,27 @@ server answers `400 WebrpcBadRequest` and the client raises
   `-server` the generator fails on a routed method, since the generated code
   would only call and serve `POST <basepath><Service>/<Method>`, which a
   routed method doesn't answer on. Generating the types only still works.
+- No async client or service, and no ASGI app yet.
 - Timestamps keep microsecond precision: the nanoseconds of a Go timestamp are
   truncated on decode.
 - Decoding is stricter than Go's, which reads a missing value as its zero
   value: a missing required scalar, string, timestamp or enum, or an unknown
   enum value, is an error.
-- Optional method arguments have no default value: pass `None` explicitly.
+- A `float32` is decoded as a `float` (binary64), then rounded to float32. A
+  decimal very close to halfway between two float32 values can round to the
+  other neighbour than Go, which rounds the decimal once.
+- A `bigint` over 4,300 digits is refused, Python's default limit on
+  converting strings to `int` (`sys.set_int_max_str_digits` changes it).
 
 ## Tests
 
 `tests/interop-python` runs the generated code against the Go reference
 implementation (`webrpc-test`): a generated Python client against the Go
-server, and the Go client against a generated Python WSGI server. The
-interop schema is `tests/schema/test.ridl` without its `file` methods and
-REST service. A Python client also runs against the Go wire peer
-(`tests/interop-rust/go/wire`), which echoes every type. `test_wire.py`
-covers the decoding rules above, and `test.sh` runs ruff, mypy and pyright
-(`requirements-dev.txt`) over the generated modules.
+server, and the Go client against a generated Python server under
+`wsgiref`. The interop schema is `tests/schema/test.ridl` without its
+`file` methods and REST service. A Python client also runs against the Go
+wire peer (`tests/interop-rust/go/wire`), which echoes every type.
+`test_wire.py` covers the decoding rules above, `test_core.py` the client
+and server behaviour, and `test.sh` runs them with ruff, mypy and pyright
+(`requirements-dev.txt`) over the generated modules, typing fixtures and
+`_examples/python-basics`.

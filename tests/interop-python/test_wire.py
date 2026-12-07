@@ -17,8 +17,6 @@ import typing
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
-import httpx
-
 _path = pathlib.Path(__file__).parent / "wire.gen.py"
 _spec = importlib.util.spec_from_file_location("wire_gen", _path)
 api = importlib.util.module_from_spec(_spec)
@@ -38,7 +36,7 @@ def _serve(impl, method, raw, content_length=True, environ=None):
     if content_length:
         env["CONTENT_LENGTH"] = str(len(raw))
     env.update(environ or {})
-    out = b"".join(api.WireServer(impl)(env, lambda s, h: status.append(s)))
+    out = b"".join(api.wsgi_app(api.WireServer(impl))(env, lambda s, h: status.append(s)))
     return status[0], out
 
 
@@ -48,10 +46,19 @@ def _call(impl, method, body, content_length=True, environ=None):
     return status, json.loads(out)
 
 
+_NO_JSON = object()
+
+
+def _http(status, json_body=_NO_JSON, content=b""):
+    """A response for a client's transport to return."""
+    if json_body is not _NO_JSON:
+        content = json.dumps(json_body).encode()
+    return api.HTTPResponse(status, {}, content)
+
+
 def _client(respond):
     """A generated client whose requests are answered by respond(request)."""
-    http = httpx.Client(transport=httpx.MockTransport(respond))
-    return api.WireClient("http://x", client=http)
+    return api.WireClient("http://x", transport=respond)
 
 
 def _replying(body, seen=None):
@@ -59,8 +66,8 @@ def _replying(body, seen=None):
 
     def respond(request):
         if seen is not None:
-            seen.append(json.loads(request.content))
-        return httpx.Response(200, content=json.dumps(body).encode())
+            seen.append(json.loads(request.body))
+        return _http(200, body)
 
     return _client(respond)
 
@@ -141,7 +148,7 @@ def test_required_structs_accept_null_both_ways():
     assert seen == [{"user": None}]
 
     class Impl:
-        def alias_struct(self, user):
+        def alias_struct(self, ctx, user):
             assert user is None
             return None
 
@@ -173,7 +180,7 @@ def test_unset_optionals_are_omitted():
     assert seen == [{"y": "y"}]
 
     class Impl:
-        def maybe(self, x, y):
+        def maybe(self, ctx, x, y):
             assert x is None
             return None, "w"
 
@@ -261,7 +268,7 @@ def test_floats():
         assert _rejects(lambda: api.Scalars.from_dict(_scalars(**change))), change
 
     class Impl:
-        def echo_scalars(self, scalars):
+        def echo_scalars(self, ctx, scalars):
             return scalars
 
     base = json.dumps({"scalars": _scalars()})
@@ -271,10 +278,11 @@ def test_floats():
             raw = base.replace(old, new)
             assert raw != base
             status, out = _serve(Impl(), "EchoScalars", raw.encode())
-            assert (status, json.loads(out)["cause"]) == ("400 Bad Request", "invalid JSON body"), (token, new, out)
+            cause = json.loads(out)["cause"]
+            assert status == "400 Bad Request" and cause.startswith("failed to unmarshal request data: "), (token, new, out)
         for raw in (b'{"f": %s}' % token.encode(),):
             try:
-                _client(lambda request, raw=raw: httpx.Response(200, content=raw)).ratio()
+                _client(lambda request, raw=raw: _http(200, content=raw)).ratio()
             except api.WebrpcBadResponse:
                 continue
             raise AssertionError(f"{token}: expected WebrpcBadResponse")
@@ -326,7 +334,7 @@ def test_bytes():
         assert _rejects(lambda: api.Bytes.from_dict({"raw": bad})), bad
 
     class Impl:
-        def echo_bytes(self, bytes_):
+        def echo_bytes(self, ctx, bytes_):
             return bytes_
 
     assert _call(Impl(), "EchoBytes", {"bytes": wire}) == ("200 OK", {"bytes": wire})
@@ -342,7 +350,7 @@ def test_null_or_missing_required_lists_and_maps_are_empty():
     assert api.Team.from_dict({"users": None, "kind": "User"}) == api.Team(users=[], nested=[], kind=api.Kind.User)
 
     class Impl:
-        def check(self, kind, at, code, tags, ok, f):
+        def check(self, ctx, kind, at, code, tags, ok, f):
             return tags == []
 
     valid = {"kind": "ADMIN", "at": "2020-01-01T00:00:00Z", "code": 1, "ok": True, "f": 1.5}
@@ -363,10 +371,10 @@ def test_any():
 # Strictness: a missing or null required scalar, string, timestamp or enum is an error.
 def test_required_scalars_are_validated():
     class Impl:
-        def check(self, kind, at, code, tags, ok, f):
+        def check(self, ctx, kind, at, code, tags, ok, f):
             return True
 
-        def alias_text(self, text):
+        def alias_text(self, ctx, text):
             return text
 
     valid = {"kind": "ADMIN", "at": "2020-01-01T00:00:00Z", "code": 1, "tags": ["a"], "ok": True, "f": 1.5}
@@ -394,10 +402,10 @@ def test_snake_case_names_and_wire_names():
     assert seen == [{"a": "in"}, {"a": "in"}]
 
     class Impl:
-        def flatten(self, flatten_request):
+        def flatten(self, ctx, flatten_request):
             return api.FlattenResponse(b=flatten_request.a + "!")
 
-        def go(self, import_):
+        def go(self, ctx, import_):
             return api.FlattenResponse(b=import_.a + "!")
 
     assert _call(Impl(), "Flatten", {"a": "in"}) == ("200 OK", {"b": "in!"})
@@ -406,16 +414,16 @@ def test_snake_case_names_and_wire_names():
 
 # 4.4 required struct output of a succinct method: a null body is None (Go sends a nil pointer as null).
 def test_succinct_null_output():
-    assert _client(lambda request: httpx.Response(200, content=b"null")).flatten(api.FlattenRequest(a="")) is None
+    assert _client(lambda request: _http(200, content=b"null")).flatten(api.FlattenRequest(a="")) is None
     try:
-        _client(lambda request: httpx.Response(200)).flatten(api.FlattenRequest(a=""))
+        _client(lambda request: _http(200)).flatten(api.FlattenRequest(a=""))
     except api.WebrpcBadResponse:
         pass
     else:
         raise AssertionError("expected WebrpcBadResponse for an empty body")
 
     class Impl:
-        def flatten(self, flatten_request):
+        def flatten(self, ctx, flatten_request):
             return None
 
     assert _serve(Impl(), "Flatten", b'{"a": "in"}') == ("200 OK", b"null")
@@ -431,13 +439,13 @@ def test_reserved_names_in_methods_and_arguments():
     assert seen == [{"class": "c"}, {}, {"self": "s"}]
 
     class Impl:
-        def from_(self, class_):
+        def from_(self, ctx, class_):
             return class_ == "c"
 
-        def import_(self):
+        def import_(self, ctx):
             pass
 
-        def get(self, self_):
+        def get(self, ctx, self_):
             return self_ == "s"
 
     assert _call(Impl(), "From", {"class": "c"}) == ("200 OK", {"ok": True})
@@ -447,13 +455,13 @@ def test_reserved_names_in_methods_and_arguments():
 
 def test_methods_named_like_server_internals():
     class Impl:
-        def respond(self):
+        def respond(self, ctx):
             return "r"
 
-        def error(self):
+        def error(self, ctx):
             return "e"
 
-        def headers(self):
+        def headers(self, ctx):
             return "h"
 
     for method in ("Respond", "Error", "Headers"):
@@ -472,7 +480,7 @@ def test_errors():
 def test_unknown_error_code_keeps_what_the_server_sent():
     body = {"error": "Custom", "code": 777, "msg": "m", "cause": "c", "status": 422}
     try:
-        _client(lambda request: httpx.Response(422, json=body)).get("s")
+        _client(lambda request: _http(422, json_body=body)).get("s")
     except api.WebrpcError as err:
         got = (type(err), err.name, err.code, err.message, err.cause, err.status)
     else:
@@ -483,7 +491,7 @@ def test_unknown_error_code_keeps_what_the_server_sent():
 def test_error_body_without_a_code_keeps_its_message():
     body = {"error": "Custom", "msg": "m", "cause": "c", "status": 500}
     try:
-        _client(lambda request: httpx.Response(500, json=body)).get("s")
+        _client(lambda request: _http(500, json_body=body)).get("s")
     except api.WebrpcError as err:
         got = (type(err), err.name, err.code, err.message, err.cause, err.status)
     else:
@@ -493,14 +501,14 @@ def test_error_body_without_a_code_keeps_its_message():
 
 def test_unusable_responses_are_bad_responses():
     cases = {
-        "redirect without body": httpx.Response(302),
-        "error status with a JSON array": httpx.Response(500, json=["x"]),
-        "error status with HTML": httpx.Response(502, content=b"<html>bad gateway</html>"),
-        "error status with a boolean code": httpx.Response(500, json={"code": True, "msg": "x"}),
-        "error status with a string code": httpx.Response(500, json={"code": "1", "msg": "x"}),
-        "success with a JSON array": httpx.Response(200, json=[1]),
-        "success with HTML": httpx.Response(200, content=b"<html>"),
-        "success with an undecodable value": httpx.Response(200, json={"kind": "NOPE"}),
+        "redirect without body": _http(302),
+        "error status with a JSON array": _http(500, json_body=["x"]),
+        "error status with HTML": _http(502, content=b"<html>bad gateway</html>"),
+        "error status with a boolean code": _http(500, json_body={"code": True, "msg": "x"}),
+        "error status with a string code": _http(500, json_body={"code": "1", "msg": "x"}),
+        "success with a JSON array": _http(200, json_body=[1]),
+        "success with HTML": _http(200, content=b"<html>"),
+        "success with an undecodable value": _http(200, json_body={"kind": "NOPE"}),
     }
     for name, response in cases.items():
         try:
@@ -513,10 +521,10 @@ def test_unusable_responses_are_bad_responses():
 
 def test_unexpected_handler_exceptions_are_logged_server_panics():
     class Impl:
-        def respond(self):
+        def respond(self, ctx):
             return {}["secret"]
 
-        def error(self):
+        def error(self, ctx):
             raise api.WebrpcBadRoute("kept")
 
     with _logs() as records:
@@ -536,10 +544,10 @@ def test_results_that_do_not_encode_are_bad_responses():
         def __init__(self, value):
             self.value = value
 
-        def ratio(self):
+        def ratio(self, ctx):
             return self.value
 
-        def anything(self):
+        def anything(self, ctx):
             return self.value
 
     class TooDeep(dict):
@@ -594,7 +602,7 @@ def test_deeply_nested_json_is_a_bad_request_or_response():
             status, out = _serve(None, "Import", deep)
             assert (status, json.loads(out)["error"]) == ("400 Bad Request", "WebrpcBadRequest"), out
             try:
-                _client(lambda request: httpx.Response(200, content=deep)).ratio()
+                _client(lambda request: _http(200, content=deep)).ratio()
             except api.WebrpcBadResponse:
                 pass
             else:
@@ -613,10 +621,10 @@ def test_unknown_path_is_checked_before_the_verb():
 
 def test_status_lines_carry_reason_phrases():
     class Impl:
-        def import_(self):
+        def import_(self, ctx):
             pass
 
-        def from_(self, class_):
+        def from_(self, ctx, class_):
             return class_ == "c"
 
     assert _call(Impl(), "Import", {})[0] == "200 OK"
@@ -627,7 +635,7 @@ def test_status_lines_carry_reason_phrases():
 
 def test_body_is_read_by_content_length_only():
     class Impl:
-        def from_(self, class_):
+        def from_(self, ctx, class_):
             return class_ == "c"
 
     # Without Content-Length the body is read only from a terminated wsgi.input.
@@ -635,21 +643,28 @@ def test_body_is_read_by_content_length_only():
     assert (status, body["error"]) == ("400 Bad Request", "WebrpcBadRequest"), body
     terminated = {"wsgi.input_terminated": True}
     assert _call(Impl(), "From", {"class": "c"}, content_length=False, environ=terminated) == ("200 OK", {"ok": True})
-    for length in ("-1", "x"):
+    # An invalid Content-Length counts as none.
+    for length in ("-1", "x", " 9"):
         status, body = _call(Impl(), "From", {"class": "c"}, environ={"CONTENT_LENGTH": length})
-        assert (status, body["cause"]) == ("400 Bad Request", "invalid Content-Length"), (length, body)
+        assert (status, body["cause"]) == ("400 Bad Request", "failed to unmarshal request data: missing required value: class"), (length, body)
+        status, body = _call(Impl(), "From", {"class": "c"}, environ={"CONTENT_LENGTH": length, **terminated})
+        assert (status, body) == ("200 OK", {"ok": True}), (length, body)
+    # Only Content-Length bytes are read, even when more follow.
+    raw = b'{"class": "c"}'
+    status, out = _serve(Impl(), "From", raw + b"trailing garbage", environ={"CONTENT_LENGTH": str(len(raw))})
+    assert (status, json.loads(out)) == ("200 OK", {"ok": True}), out
 
 
 def test_wsgiref_answers_a_post_without_content_length():
     class Impl:
-        def import_(self):
+        def import_(self, ctx):
             pass
 
     class QuietHandler(WSGIRequestHandler):
         def log_message(self, *args):
             pass
 
-    server = make_server("127.0.0.1", 0, api.WireServer(Impl()), handler_class=QuietHandler)
+    server = make_server("127.0.0.1", 0, api.wsgi_app(api.WireServer(Impl())), handler_class=QuietHandler)
     thread = threading.Thread(target=server.handle_request, daemon=True)
     thread.start()
     try:
@@ -670,7 +685,7 @@ def test_wsgiref_answers_a_post_without_content_length():
 
 
 def test_empty_success_body_is_accepted_only_without_outputs():
-    empty = lambda request: httpx.Response(200)  # noqa: E731
+    empty = lambda request: _http(200)  # noqa: E731
     assert _client(empty).import_() is None
     for name, call in {
         "get": lambda c: c.get("x"),
@@ -693,10 +708,9 @@ def test_optional_method_input_annotations():
 
 
 # Real lookup of every annotation (4.4 names): a generated name that shadowed an
-# import or another declaration would fail here, not at import. httpx is
-# imported only for type checkers, so it is supplied here.
+# import or another declaration would fail here, not at import.
 def test_every_annotation_resolves_and_every_error_is_catchable():
-    hints = {"httpx": httpx}
+    hints = {}
     for name, value in vars(api).items():
         if isinstance(value, typing.TypeAliasType):
             value.__value__
