@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.8.1",
+    "express": "^4.22.3",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3"
   }
