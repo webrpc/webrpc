@@ -238,7 +238,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
       if (!("s" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `s`" })
       }
-      if ("s" in payload && !validateType(payload["s"], "SearchFilter")) {
+      if (!validateType(payload["s"], "SearchFilter")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: s" })
       }
       const result = await service.findUser(ctx, payload || {})
@@ -258,7 +258,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
       }
-      if ("userId" in payload && !validateType(payload["userId"], "number")) {
+      if (!validateType(payload["userId"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: userId" })
       }
       const result = await service.countIntents(ctx, payload || {})
@@ -478,11 +478,17 @@ const validateCountry = (value: any): boolean => {
   return value === 'United States' || value === 'Canada'
 }
 
-const validateEmpty = (_value: any) => {
+const validateEmpty = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   return true
 }
 
 const validateUser = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("id" in value) || !validateType(value["id"], "number")) {
     return false
   }
@@ -502,6 +508,9 @@ const validateUser = (value: any) => {
 }
 
 const validateSearchFilter = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("q" in value) || !validateType(value["q"], "string")) {
     return false
   }
@@ -509,6 +518,9 @@ const validateSearchFilter = (value: any) => {
 }
 
 const validateVersion = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("webrpcVersion" in value) || !validateType(value["webrpcVersion"], "string")) {
     return false
   }
@@ -522,6 +534,9 @@ const validateVersion = (value: any) => {
 }
 
 const validateComplexType = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("meta" in value) || !validateType(value["meta"], "object")) {
     return false
   }
@@ -553,6 +568,9 @@ const validateComplexType = (value: any) => {
 }
 
 const validateGetUserRequest = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("userId" in value) || !validateType(value["userId"], "number")) {
     return false
   }
@@ -563,6 +581,9 @@ const validateGetUserRequest = (value: any) => {
 }
 
 const validateGetUserResponse = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("code" in value) || !validateType(value["code"], "number")) {
     return false
   }
@@ -576,6 +597,9 @@ const validateGetUserResponse = (value: any) => {
 }
 
 const validateUploadAvatarRequest = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("userId" in value) || !validateType(value["userId"], "number")) {
     return false
   }
@@ -586,6 +610,9 @@ const validateUploadAvatarRequest = (value: any) => {
 }
 
 const validateUploadAvatarResponse = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("size" in value) || !validateType(value["size"], "number")) {
     return false
   }
@@ -593,6 +620,9 @@ const validateUploadAvatarResponse = (value: any) => {
 }
 
 const validateDownloadAvatarRequest = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("userId" in value) || !validateType(value["userId"], "number")) {
     return false
   }
@@ -631,6 +661,9 @@ const validateType = (value: any, type: string): boolean => {
     return Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
   }
   if (JS_TYPES.indexOf(type) > -1) {
+    if (type === "object") {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
     return typeof value === type;
   }
   const validator = TYPE_VALIDATORS[type];

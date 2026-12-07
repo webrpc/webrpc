@@ -171,34 +171,38 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!Object.hasOwn(payload, "constructor")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `constructor`" })
       }
-      if (Object.hasOwn(payload, "constructor") && !validateType(payload["constructor"], "string")) {
+      if (!validateType(payload["constructor"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: constructor" })
       }
-      if (Object.hasOwn(payload, "toString") && !validateType(payload["toString"], "string")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: toString" })
+      if (Object.hasOwn(payload, "toString")) {
+        if (payload["toString"] == null) {
+          delete payload["toString"]
+        } else if (!validateType(payload["toString"], "string")) {
+          throw new WebrpcBadRequestError({ cause: "invalid argument: toString" })
+        }
       }
       if (!Object.hasOwn(payload, "i8")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `i8`" })
       }
-      if (Object.hasOwn(payload, "i8") && !validateType(payload["i8"], "number")) {
+      if (!validateType(payload["i8"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: i8" })
       }
       if (!Object.hasOwn(payload, "u8")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `u8`" })
       }
-      if (Object.hasOwn(payload, "u8") && !validateType(payload["u8"], "number")) {
+      if (!validateType(payload["u8"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: u8" })
       }
       if (!Object.hasOwn(payload, "i32")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `i32`" })
       }
-      if (Object.hasOwn(payload, "i32") && !validateType(payload["i32"], "number")) {
+      if (!validateType(payload["i32"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: i32" })
       }
       if (!Object.hasOwn(payload, "flag")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `flag`" })
       }
-      if (Object.hasOwn(payload, "flag") && !validateType(payload["flag"], "boolean")) {
+      if (!validateType(payload["flag"], "boolean")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: flag" })
       }
       const result = await service.probe(ctx, payload || {})
@@ -211,7 +215,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!Object.hasOwn(payload, "constructor")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `constructor`" })
       }
-      if (Object.hasOwn(payload, "constructor") && !validateType(payload["constructor"], "string")) {
+      if (!validateType(payload["constructor"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: constructor" })
       }
       const result = await service.make(ctx, payload || {})
@@ -224,7 +228,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!Object.hasOwn(payload, "name")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `name`" })
       }
-      if (Object.hasOwn(payload, "name") && !validateType(payload["name"], "string")) {
+      if (!validateType(payload["name"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: name" })
       }
       const result = await service.tag(ctx, payload || {})
@@ -237,19 +241,19 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!Object.hasOwn(payload, "f32")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `f32`" })
       }
-      if (Object.hasOwn(payload, "f32") && !validateType(payload["f32"], "number")) {
+      if (!validateType(payload["f32"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: f32" })
       }
       if (!Object.hasOwn(payload, "f64")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `f64`" })
       }
-      if (Object.hasOwn(payload, "f64") && !validateType(payload["f64"], "number")) {
+      if (!validateType(payload["f64"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: f64" })
       }
       if (!Object.hasOwn(payload, "ts")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `ts`" })
       }
-      if (Object.hasOwn(payload, "ts") && !validateType(payload["ts"], "string")) {
+      if (!validateType(payload["ts"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: ts" })
       }
       const result = await service.numbers(ctx, payload || {})
@@ -272,7 +276,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!Object.hasOwn(payload, "name")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `name`" })
       }
-      if (Object.hasOwn(payload, "name") && !validateType(payload["name"], "string")) {
+      if (!validateType(payload["name"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: name" })
       }
       const result = await service.legacy(ctx, payload || {})
@@ -285,13 +289,13 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!Object.hasOwn(payload, "q")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `q`" })
       }
-      if (Object.hasOwn(payload, "q") && !validateType(payload["q"], "string")) {
+      if (!validateType(payload["q"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: q" })
       }
       if (!Object.hasOwn(payload, "n")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `n`" })
       }
-      if (Object.hasOwn(payload, "n") && !validateType(payload["n"], "number")) {
+      if (!validateType(payload["n"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: n" })
       }
       const result = await service.both(ctx, payload || {})
@@ -304,7 +308,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!Object.hasOwn(payload, "x")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `x`" })
       }
-      if (Object.hasOwn(payload, "x") && !validateType(payload["x"], "string")) {
+      if (!validateType(payload["x"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: x" })
       }
       const result = await service.wild(ctx, payload || {})
@@ -581,16 +585,26 @@ const JS_TYPES = [
 ]
 
 const validateSearchRequest = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("term" in value) || !validateType(value["term"], "string")) {
     return false
   }
-  if ("dashed_term" in value && !validateType(value["dashed_term"], "string")) {
-    return false
+  if ("dashed_term" in value) {
+    if (value["dashed_term"] == null) {
+      delete value["dashed_term"]
+    } else if (!validateType(value["dashed_term"], "string")) {
+      return false
+    }
   }
   return true
 }
 
 const validateSearchResponse = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("echo" in value) || !validateType(value["echo"], "string")) {
     return false
   }
@@ -611,6 +625,9 @@ const validateType = (value: any, type: string): boolean => {
     return Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
   }
   if (JS_TYPES.indexOf(type) > -1) {
+    if (type === "object") {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
     return typeof value === type;
   }
   const validator = TYPE_VALIDATORS[type];

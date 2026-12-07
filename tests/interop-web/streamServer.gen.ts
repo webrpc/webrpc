@@ -165,7 +165,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
       if (!("from" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `from`" })
       }
-      if ("from" in payload && !validateType(payload["from"], "number")) {
+      if (!validateType(payload["from"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: from" })
       }
       return webrpcStreamResponse(request, options, (stream) => service.countdown(ctx, payload || {}, stream))
@@ -184,7 +184,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
       if (!("from" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `from`" })
       }
-      if ("from" in payload && !validateType(payload["from"], "number")) {
+      if (!validateType(payload["from"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: from" })
       }
       return webrpcStreamResponse(request, options, (stream) => service.countdownFail(ctx, payload || {}, stream))
@@ -195,7 +195,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
       if (!("count" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `count`" })
       }
-      if ("count" in payload && !validateType(payload["count"], "number")) {
+      if (!validateType(payload["count"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: count" })
       }
       return webrpcStreamResponse(request, options, (stream) => service.pulse(ctx, payload || {}, stream))
@@ -216,7 +216,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
       if (!("count" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `count`" })
       }
-      if ("count" in payload && !validateType(payload["count"], "number")) {
+      if (!validateType(payload["count"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: count" })
       }
       return webrpcStreamResponse(request, options, (stream) => service.streamShapes(ctx, payload || {}, stream))
@@ -468,6 +468,9 @@ const validateStreamState = (value: any): boolean => {
 }
 
 const validateWatchRequest = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("key" in value) || !validateType(value["key"], "string")) {
     return false
   }
@@ -478,6 +481,9 @@ const validateWatchRequest = (value: any) => {
 }
 
 const validateWatchResponse = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("key" in value) || !validateType(value["key"], "string")) {
     return false
   }
@@ -488,19 +494,29 @@ const validateWatchResponse = (value: any) => {
 }
 
 const validateStreamNode = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("id" in value) || !validateType(value["id"], "number")) {
     return false
   }
   if (!("parent" in value) || !validateType(value["parent"], "StreamNode")) {
     return false
   }
-  if ("next" in value && !validateType(value["next"], "StreamNode")) {
-    return false
+  if ("next" in value) {
+    if (value["next"] == null) {
+      delete value["next"]
+    } else if (!validateType(value["next"], "StreamNode")) {
+      return false
+    }
   }
   return true
 }
 
 const validateStreamShapeQuery = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("count" in value) || !validateType(value["count"], "number")) {
     return false
   }
@@ -508,29 +524,48 @@ const validateStreamShapeQuery = (value: any) => {
 }
 
 const validateStreamShapeItem = (value: any) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
   if (!("kind" in value) || !validateType(value["kind"], "StreamKind")) {
     return false
   }
-  if ("state" in value && !validateType(value["state"], "StreamState")) {
-    return false
+  if ("state" in value) {
+    if (value["state"] == null) {
+      delete value["state"]
+    } else if (!validateType(value["state"], "StreamState")) {
+      return false
+    }
   }
   if (!("data" in value) || !validateType(value["data"], "string")) {
     return false
   }
-  if ("optData" in value && !validateType(value["optData"], "string")) {
-    return false
+  if ("optData" in value) {
+    if (value["optData"] == null) {
+      delete value["optData"]
+    } else if (!validateType(value["optData"], "string")) {
+      return false
+    }
   }
   if (!("node" in value) || !validateType(value["node"], "StreamNode")) {
     return false
   }
-  if ("optNode" in value && !validateType(value["optNode"], "StreamNode")) {
-    return false
+  if ("optNode" in value) {
+    if (value["optNode"] == null) {
+      delete value["optNode"]
+    } else if (!validateType(value["optNode"], "StreamNode")) {
+      return false
+    }
   }
   if (!("tags" in value) || !validateType(value["tags"], "string[]")) {
     return false
   }
-  if ("note" in value && !validateType(value["note"], "string")) {
-    return false
+  if ("note" in value) {
+    if (value["note"] == null) {
+      delete value["note"]
+    } else if (!validateType(value["note"], "string")) {
+      return false
+    }
   }
   return true
 }
@@ -554,6 +589,9 @@ const validateType = (value: any, type: string): boolean => {
     return Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
   }
   if (JS_TYPES.indexOf(type) > -1) {
+    if (type === "object") {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
     return typeof value === type;
   }
   const validator = TYPE_VALIDATORS[type];

@@ -59,9 +59,10 @@ import express from 'express'
                                     if (!("id" in req.body)) {
                                         throw new WebRPCError("Missing Argument `id`")
                                     }
-                                if (typeof req.body["id"] !== "number") {
-                                    throw new WebRPCError("Invalid arg: id, got type " + typeof req.body["id"] + " expected " + "number", 400);
-                                }
+
+                                    if (req.body["id"] === null || typeof req.body["id"] !== "number") {
+                                        throw new WebRPCError("Invalid arg: id, got type " + typeof req.body["id"] + " expected " + "number", 400);
+                                    }
                             
 
                             const response = await serviceImplementation["GetUser"](req.body);

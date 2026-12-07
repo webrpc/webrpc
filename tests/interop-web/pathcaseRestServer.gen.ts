@@ -103,7 +103,7 @@ const dispatchPathCaseRestRequest = async <Context>(service: PathCaseRestServer<
       if (!Object.hasOwn(payload, "id")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
-      if (Object.hasOwn(payload, "id") && !validateType(payload["id"], "number")) {
+      if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
       const result = await service.getUser(ctx, payload || {})
@@ -405,6 +405,9 @@ const validateType = (value: any, type: string): boolean => {
     return Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
   }
   if (JS_TYPES.indexOf(type) > -1) {
+    if (type === "object") {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
     return typeof value === type;
   }
   const validator = TYPE_VALIDATORS[type];

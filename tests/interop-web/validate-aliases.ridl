@@ -1,0 +1,12 @@
+webrpc = v1
+
+name = validate-aliases
+version = v1.0.0
+basepath = /rpc
+
+service ValidateAliases
+  - WithAmount(amount: Amount) => (ok: bool)
+  - WithNothing(nothing: Nothing) => (ok: bool)
+
+type Amount: bigint
+type Nothing: null
