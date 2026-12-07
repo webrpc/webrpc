@@ -428,14 +428,16 @@ On the wire:
   worker thread per stream for it; with `None` it pulls in the request's
   thread.
 - When the client leaves, the server closes the iterator, so a generator's
-  `finally` runs. Under `asgi_app` a pull still waiting is cancelled
-  first, and a sync method still running is left to return, then its
-  iterator closed; under `wsgi_app` the iterator is closed once the WSGI
-  server's write fails, after the running pull.
+  `finally` runs. Under `asgi_app` an async method or pull is cancelled
+  at once; a sync call or pull, which runs in a worker thread of the
+  stream, finishes there first, then what the method returned is closed,
+  even when it returns after the client left. Under `wsgi_app` the
+  iterator is closed once the WSGI server's write fails, after the running
+  pull.
 - A `Content-Length` in `ctx.response_headers` is dropped from a stream's
   response, which has none.
 - Under `asgi_app`, the call, the pulls and the close of an async iterator
-  run in one context, so the `ContextVar`s an async generator sets hold
+  run in one task, so the `ContextVar`s an async generator sets hold
   from pull to pull and in its `finally`.
 
 A transport streams when `request.stream_response` is set: it returns at
@@ -448,7 +450,10 @@ transport that ignores the flag returns the whole body, which the reader
 then reads: a finite stream arrives at its end, an endless one never.
 Under the async client's default transport each read is a blocking urllib
 read in a worker thread: a cancelled reader closes the connection once the
-read returns, within one keep-alive.
+read returns, within one keep-alive. `UrllibTransport` reports a body that
+ends before its `Content-Length` as `WebrpcStreamLost`. A transport of
+your own must raise from its chunk iterator on such an early end too, or
+the reader takes it for a clean end after a whole item.
 
 A framework view returns `response.stream` as its streaming response
 (Flask's `Response`, Django's `StreamingHttpResponse`), as in
