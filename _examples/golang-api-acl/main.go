@@ -48,11 +48,15 @@ func main() {
 	secret := loadJWTSecret(*addr, *mintUser != "")
 
 	if *mintUser != "" {
-		email := ""
-		if u, _ := rpc.NewState().GetUser(context.Background(), *mintUser); u != nil {
-			email = u.Email
+		u, err := rpc.NewState().GetUser(context.Background(), *mintUser)
+		if err != nil {
+			log.Fatal(err)
 		}
-		tok, err := rpc.MintToken(secret, *mintUser, email, time.Hour)
+		if u == nil {
+			fmt.Fprintf(os.Stderr, "unknown user %q\n", *mintUser)
+			os.Exit(1)
+		}
+		tok, err := rpc.MintToken(secret, u.Id, u.Email, time.Hour)
 		if err != nil {
 			log.Fatal(err)
 		}
