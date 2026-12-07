@@ -1,9 +1,69 @@
 {{- define "client" -}}
 {{- $ctx := .Ctx -}}
-{{- $basepath := .BasePath -}}
 {{- $services := .Services -}}
-{{- $webrpcHeader := .WebrpcHeader -}}
-{{- if $services}}
+{{- $webrpcHeader := .WebrpcHeader}}
+
+
+class _NoRedirect(_urllib_request.HTTPRedirectHandler):
+    """Answers a redirect as a response: following it would send the request,
+    and its credentials, to another URL."""
+
+    def redirect_request(self, req: Any, fp: Any, code: Any, msg: Any, headers: Any, newurl: Any) -> None:
+        return None
+
+
+class UrllibTransport:
+    """The default transport: urllib.request from the standard library, one
+    connection per call. It does not follow redirects: a 3xx is the response.
+    Pass another Transport to a client to reuse connections or add retries."""
+
+    def __init__(self, timeout: float | None = 30.0, context: _ssl.SSLContext | None = None) -> None:
+        self.timeout = timeout
+        self._opener = _urllib_request.build_opener(_NoRedirect(), _urllib_request.HTTPSHandler(context=context))
+
+    def __call__(self, request: HTTPRequest) -> HTTPResponse:
+        req = _urllib_request.Request(request.url, data=request.body or None, headers=dict(request.headers), method=request.method)
+        response: Any
+        try:
+            response = self._opener.open(req, timeout=self.timeout)
+        except _urllib_error.HTTPError as err:  # an error status is a response, not a failure
+            response = err
+        with response:
+            try:
+                body: bytes = response.read()
+            except Exception as err:
+                raise WebrpcBadResponse(f"failed to read response body: {err}") from err
+            return HTTPResponse(response.status, dict(response.headers.items()), body)
+
+
+def _client_base(base_url: str) -> str:
+    parts = _urlsplit(base_url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError(f"base_url must be an http or https URL with a host, got {base_url!r}")
+    if parts.query or parts.fragment or base_url.endswith(("?", "#")):
+        raise ValueError(f"base_url must not have a query or fragment, got {base_url!r}")
+    # Percent-encoded as UTF-8 like the method paths: a mount path may be "/café".
+    return parts._replace(path=_quote(parts.path, safe=_PATH_SAFE)).geturl().rstrip("/")
+
+
+def _client_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
+    out = {"Accept": "application/json", "Content-Type": "application/json"{{if $webrpcHeader}}, WEBRPC_HEADER: WEBRPC_HEADER_VALUE{{end}}}
+    if headers:
+        # Header names are case-insensitive: a given header replaces a default of any case.
+        given = {name.lower() for name in headers}
+        out = {name: value for name, value in out.items() if name.lower() not in given}
+        out.update(headers)
+    return out
+
+
+def _send(transport: Transport, request: HTTPRequest) -> HTTPResponse:
+    """Sends request. A transport failure, with no response, is WebrpcRequestFailed."""
+    try:
+        return transport(request)
+    except WebrpcError:
+        raise
+    except Exception as err:
+        raise WebrpcRequestFailed(str(err)) from err
 
 
 _errors_by_code: dict[int, type[WebrpcError]] = {
@@ -25,7 +85,34 @@ def _error_from_json(body: Mapping[str, Any]) -> WebrpcError:
             if isinstance(value, kind) and not isinstance(value, bool):
                 setattr(err, attr, value)
     return err
-{{- end}}
+
+
+def _check(response: HTTPResponse) -> None:
+    """Raises the error of a response that is not a 2xx."""
+    if 200 <= response.status <= 299:
+        return
+    try:
+        body = _json_loads(response.body) if response.body else None
+    except (ValueError, RecursionError):
+        body = None
+    if not isinstance(body, dict):
+        raise WebrpcBadResponse(f"unexpected response (status {response.status})")
+    error = cast(dict[str, Any], body)
+    code = error.get("code", 0)
+    if not isinstance(code, int) or isinstance(code, bool):
+        raise WebrpcBadResponse(f"unexpected response (status {response.status})")
+    raise _error_from_json(error)
+
+
+def _result[T](response: HTTPResponse, decode: Callable[[Any], T]) -> T:
+    """The decoded result of a response, or the error it carries."""
+    _check(response)
+    if not response.body:
+        raise WebrpcBadResponse(f"empty response body (status {response.status})")
+    try:
+        return decode(_json_loads(response.body))
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
+        raise WebrpcBadResponse(f"failed to decode response: {err}") from err
 {{- range $_, $service := $services}}
 
 
@@ -33,83 +120,29 @@ class {{$service.Name}}Client:
 {{- if $service.Comments}}
 {{template "doc" dict "Comments" $service.Comments "Indent" "    "}}
 {{end}}
-    def __init__(self, base_url: str, client: httpx.Client | None = None) -> None:
-        if client is None:
-            import httpx
-
-            client = httpx.Client()
-        self._base = base_url.rstrip("/") + {{template "pyStr" (printf "%s%s/" $basepath (ServiceRPCName $service))}}
-        self._client = client
+    def __init__(self, base_url: str, transport: Transport | None = None, *, headers: Mapping[str, str] | None = None) -> None:
+        """base_url is the server's address, such as "https://example.com" (or the
+        mount point of its app, "https://example.com/api"). transport sends the
+        requests: UrllibTransport() unless given. headers go on every request."""
+        self._base = _client_base(base_url)
+        self._transport: Transport = transport if transport is not None else UrllibTransport()
+        self._headers = _client_headers(headers)
 {{- range $_, $method := $service.Methods}}
 {{- $m := get $ctx.Methods (printf "%s.%s" $service.Name $method.Name)}}
 {{- $deprecated := index $method.Annotations "deprecated"}}
 {{if $deprecated}}
     @_warnings.deprecated({{template "pyStr" (or $deprecated.Value (printf "%s.%s is deprecated" $service.Name $method.Name))}})
 {{- end}}
-    def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{if $method.Succinct}}{{template "type" dict "Type" $in.A.Type "Ctx" $ctx}}{{else}}{{template "argType" dict "Type" $in.A.Type "Optional" $in.A.Optional "Ctx" $ctx}}{{end}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
+    def {{$m.Py}}(self{{range $_, $in := $m.In}}, {{$in.Py}}: {{template "inputType" dict "Arg" $in "Method" $method "Ctx" $ctx}}{{if $in.Default}} = None{{end}}{{end}}) -> {{template "methodReturn" dict "Method" $method "Ctx" $ctx}}:
 {{- if $method.Comments}}
 {{template "doc" dict "Comments" $method.Comments "Indent" "        "}}
 {{- end}}
-{{- if $method.Succinct}}
-{{- $in := index $m.In 0}}
-        _body: Any = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
+        _request = _{{$service.Name}}Codec.{{$m.Py}}_request(self._base, self._headers{{range $_, $in := $m.In}}, {{$in.Py}}{{end}})
+{{- if $m.Out}}
+        return _result(_send(self._transport, _request), _{{$service.Name}}Codec.{{$m.Py}}_result)
 {{- else}}
-        _body: dict[str, Any] = {
-{{- range $_, $in := $m.In}}{{if not $in.A.Optional}}
-            {{template "pyStr" $in.Key}}: {{template "encodeArg" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}},
-{{- end}}{{end}}
-        }
-{{- range $_, $in := $m.In}}{{if $in.A.Optional}}
-        if {{$in.Py}} is not None:
-            _body[{{template "pyStr" $in.Key}}] = {{template "toValue" dict "Type" $in.A.Type "Ctx" $ctx "Var" $in.Py}}
-{{- end}}{{end}}
-{{- end}}
-        _resp = self._client.post(
-            self._base + {{template "pyStr" (MethodRPCName $method)}},
-            content=_json_dumps(_body),
-            headers={"Content-Type": "application/json", "Accept": "application/json"{{if $webrpcHeader}}, "Webrpc": WEBRPC_HEADER_VALUE{{end}}},
-        )
-{{- if eq (len $m.Out) 0}}
-        self._handle_response(_resp)
-{{- else if $method.Succinct}}
-        return self._handle_response(_resp, lambda _data: {{template "fromValue" dict "Type" (index $m.Out 0).A.Type "Ctx" $ctx "Var" "_data"}}, nullable=True)
-{{- else if eq (len $m.Out) 1}}
-{{- $out := index $m.Out 0}}
-        return self._handle_response(_resp, lambda _data: {{template "decodeArg" dict "Type" $out.A.Type "Optional" $out.A.Optional "Key" $out.Key "Data" "_data" "Ctx" $ctx}})
-{{- else}}
-        return self._handle_response(_resp, lambda _data: (
-{{- range $_, $out := $m.Out}}
-            {{template "decodeArg" dict "Type" $out.A.Type "Optional" $out.A.Optional "Key" $out.Key "Data" "_data" "Ctx" $ctx}},
-{{- end}}
-        ))
+        _check(_send(self._transport, _request))
 {{- end}}
 {{- end}}
-
-    def _handle_response(self, resp: httpx.Response, decode: Callable[[Mapping[str, Any]], Any] | None = None, nullable: bool = False) -> Any:
-        try:
-            body = _json_loads(resp.content) if resp.content else None
-        except (ValueError, RecursionError) as err:
-            raise WebrpcBadResponse(f"failed to decode response body (status {resp.status_code}): {err}") from err
-        if not 200 <= resp.status_code < 300:
-            if not isinstance(body, dict):
-                raise WebrpcBadResponse(f"unexpected response (status {resp.status_code})")
-            body = cast(dict[str, Any], body)
-            if "code" in body and (not isinstance(body["code"], int) or isinstance(body["code"], bool)):
-                raise WebrpcBadResponse(f"unexpected response (status {resp.status_code})")
-            raise _error_from_json(body)
-        if body is None:
-            if nullable and resp.content:
-                return None  # a null struct, as from a succinct Go method
-            if decode is not None:
-                raise WebrpcBadResponse(f"empty response body (status {resp.status_code})")
-            body = {}
-        if not isinstance(body, dict):
-            raise WebrpcBadResponse("response body must be a JSON object")
-        if decode is None:
-            return None
-        try:
-            return decode(cast(dict[str, Any], body))
-        except (ValueError, TypeError, KeyError, AttributeError) as err:
-            raise WebrpcBadResponse(f"failed to decode response: {err}") from err
 {{- end}}
 {{- end -}}

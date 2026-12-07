@@ -1,0 +1,67 @@
+webrpc = v1 # version of webrpc schema format (RIDL or JSON)
+
+name = example   # name of your backend app
+version = v1.0.0 # version of your schema
+basepath = /v1   # basepath for the API
+
+service Example
+  - Ping()
+
+  - Status() => (status: bool)
+
+  - Version() => (version: Version)
+
+  - GetUser(GetUserRequest) => (GetUserResponse)
+    + @deprecated = "Use GetUserV2 instead."
+
+  - GetUserV2(GetUserRequest) => (GetUserResponse)
+    + @auth = X-Access-Key
+
+  # FindUsers returns the users whose name contains q, at most limit of them.
+  - FindUsers(q: string, limit?: uint32) => (users: []User)
+
+  - GetIntents() => (intents: []Intent)
+
+  - CountIntents(userId: uint64) => (count: map<Intent,uint32>)
+
+service Admin
+  - Auth() => (jwt: string, role: string)
+    + @auth = X-Access-Key
+
+  - Status() => (status: bool)
+
+
+enum Kind: uint32
+  - User
+    + json = USER
+  - Admin
+    + json = ADMIN
+
+enum Intent: string
+  - openSession
+  - closeSession
+  - validateSession
+
+struct User
+  - id: uint64
+  - username: string
+    + json = USERNAME
+  - kind: Kind
+  - intent: Intent
+  - createdAt?: timestamp
+
+struct Version
+  - webrpcVersion: string
+  - schemaVersion: string
+  - schemaHash: string
+
+struct GetUserRequest
+  - userId: uint64
+
+struct GetUserResponse
+  - code: uint32
+  - user: User
+  - profile?: string
+
+error 1000 UserNotFound "User not found"      HTTP 404
+error 2000 Unauthorized "Unauthorized access" HTTP 401

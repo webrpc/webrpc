@@ -3,7 +3,8 @@
 # checks of the generator's input validation, and the interoperability tests
 # against the Go reference implementation (webrpc-test): the generated client
 # against the Go server, and the Go client against the generated WSGI server.
-# Requires go and Python 3.13+ with requirements-dev.txt (see `make venv`), or set $PYTHON.
+# Requires go and Python 3.13+; the static checks need the tools of
+# requirements-dev.txt (see `make venv`). Set $PYTHON to pick the interpreter.
 set -eu
 
 cd "$(dirname "$0")"
@@ -25,6 +26,12 @@ gen() {
 echo "example roundtrip"
 "$PYTHON" test_example.py
 
+echo "client and server core"
+"$PYTHON" test_core.py
+
+echo "python-basics example"
+"$PYTHON" -m unittest discover -s ../../_examples/python-basics -t ../../_examples/python-basics
+
 expect_rejected() {
     if err=$(gen -schema="$1" -client -server -out="$TMP/rejected.py" 2>&1); then
         echo "FAIL: $1 was not rejected" >&2
@@ -43,14 +50,21 @@ echo "wire format"
 "$PYTHON" test_wire.py
 
 # Requires the pinned tools of requirements-dev.txt (see `make venv`).
-echo "static checks: ruff over the generated modules, mypy and pyright (strict) over types-only modules and the typing fixture"
+echo "static checks: ruff over the generated modules, mypy and pyright (strict) over generated modules and the typing fixtures"
 STATIC="$TMP/static"
 mkdir -p "$STATIC"
 gen -schema=example.ridl -out="$STATIC/example_types.py" >/dev/null
 gen -schema=test.ridl -out="$STATIC/test_types.py" >/dev/null
 gen -schema=wire.ridl -out="$STATIC/wire_types.py" >/dev/null
 gen -schema=../interop-rust/wire.ridl -out="$STATIC/go_wire_types.py" >/dev/null
-cp typing_fixture.py "$STATIC/"
+for schema in example test wire; do
+    gen -schema=$schema.ridl -client -server -out="$STATIC/${schema}_full.py" >/dev/null
+    gen -schema=$schema.ridl -client -out="$STATIC/${schema}_client.py" >/dev/null
+    gen -schema=$schema.ridl -server -out="$STATIC/${schema}_server.py" >/dev/null
+done
+cp typing_fixture.py typing_service.py "$STATIC/"
+# The example is typed too: its modules have names no other file here uses.
+cp ../../_examples/python-basics/*.py "$STATIC/"
 # pyright resolves the fixture's imports from its project root: make that $STATIC.
 printf '{"extends": "%s/pyproject.toml"}\n' "$PWD" >"$STATIC/pyrightconfig.json"
 "$PYTHON" -m ruff check --quiet --config pyproject.toml ./*.gen.py "$STATIC"
@@ -61,6 +75,10 @@ echo "streaming and file schemas are rejected"
 for schema in streaming.ridl file.ridl file-field.ridl; do
     expect_rejected $schema
 done
+
+echo "a basepath outside ASCII is percent-encoded"
+gen -schema=basepath.ridl -client -server -out="$TMP/basepath.py" >/dev/null
+"$PYTHON" test_basepath.py "$TMP/basepath.py"
 
 echo "keyword identifiers generate valid Python"
 gen -schema=keywords.ridl -client -server -out="$TMP/keywords.py" >/dev/null
@@ -157,14 +175,14 @@ spec.loader.exec_module(mod)
 
 
 class Impl:
-    def get_user(self, id: int) -> str:
+    def get_user(self, ctx: mod.RequestContext, id: int) -> str:
         return f"user-{id}"
 
-    def ping(self) -> None:
+    def ping(self, ctx: mod.RequestContext) -> None:
         return None
 
 
-make_server("127.0.0.1", int(sys.argv[1]), mod.PathCaseServer(Impl())).serve_forever()
+make_server("127.0.0.1", int(sys.argv[1]), mod.wsgi_app(mod.PathCaseServer(Impl()))).serve_forever()
 PY
 PIDS="$PIDS $!"
 wait_for_port $PY_PATHCASE_PORT

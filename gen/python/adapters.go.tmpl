@@ -1,0 +1,55 @@
+{{- define "adapters"}}
+
+
+def _wsgi_path(environ: Mapping[str, Any]) -> str:
+    """The percent-encoded path below the app's mount point (SCRIPT_NAME): the
+    raw request path when the server gives one that agrees with SCRIPT_NAME and
+    PATH_INFO, else PATH_INFO encoded again (an encoded "/" is then a "/")."""
+    prefix = str(environ.get("SCRIPT_NAME", "")).encode("latin-1")
+    path = str(environ.get("PATH_INFO", "")).encode("latin-1")
+    raw = environ.get("RAW_URI") or environ.get("REQUEST_URI")
+    if isinstance(raw, str) and raw.startswith("/"):
+        segments = raw.split("?", 1)[0].split("/")
+        mount = prefix.count(b"/") + 1
+        if _unquote_to_bytes("/".join(segments[:mount])) == prefix and _unquote_to_bytes("/".join(segments)) == prefix + path:
+            return "/" + "/".join(segments[mount:]) if len(segments) > mount else ""
+    return _quote(path, safe="/")
+
+
+def wsgi_app(*servers: _Server) -> Callable[[dict[str, Any], Callable[..., Any]], Iterable[bytes]]:
+    """A WSGI application serving servers. A request goes to the first server
+    with a route for its path, else to the first server, which answers 404, so
+    several services of one schema can share an app."""
+    if not servers:
+        raise ValueError("wsgi_app needs at least one server")
+
+    def app(environ: dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
+        query = environ.get("QUERY_STRING", "")
+        url = _wsgi_path(environ) + ("?" + query if query else "")
+        method = environ.get("REQUEST_METHOD", "GET")
+        headers = {key[5:].replace("_", "-").lower(): value for key, value in environ.items() if key.startswith("HTTP_")}
+        for key in ("CONTENT_TYPE", "CONTENT_LENGTH"):
+            if environ.get(key):
+                headers[key.replace("_", "-").lower()] = environ[key]
+        head = HTTPRequest(method, url, headers)
+        server = next((s for s in servers if s.matches(head)), servers[0])
+        # A request that fails on its path or headers is answered unread. Else
+        # read Content-Length bytes, which preflight checked, as wsgi.input may
+        # not end where the body does (PEP 3333); without it, read to the end
+        # only when the server says the input is terminated.
+        response = server.preflight(head)
+        if response is None:
+            limit = server.max_body_size + 1
+            body = b""
+            if "content-length" in headers:
+                # preflight checked it: past its leading zeros, a few digits.
+                length = int(headers["content-length"].lstrip("0") or "0")
+                body = environ["wsgi.input"].read(min(length, limit))
+            elif environ.get("wsgi.input_terminated"):
+                body = environ["wsgi.input"].read(limit)
+            response = server.handle(HTTPRequest(method, url, headers, body))
+        start_response(_status_line(response.status), list(response.headers.items()))
+        return [response.body]
+
+    return app
+{{- end -}}

@@ -23,7 +23,8 @@ service Items
   - GetItem(id: uint64) => (item: Item)
 `
 
-const pythonHeader = `"Webrpc": WEBRPC_HEADER_VALUE`
+// The client's default headers; the server sends the header whatever the option.
+const pythonHeader = `"Content-Type": "application/json", WEBRPC_HEADER: WEBRPC_HEADER_VALUE}`
 
 func TestPythonWebrpcHeader(t *testing.T) {
 	tt := []struct {
@@ -59,6 +60,43 @@ func TestPythonSuffixedNames(t *testing.T) {
 	for _, want := range []string{"    to_dict_: str\n", "    self_: str\n", "    int_: int\n", "    class_: str\n", `"to_dict": self.to_dict_,`, `"class": self.class_,`} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated code to contain %q", want)
+		}
+	}
+}
+
+// Optional arguments default to None in the client only when every argument
+// after them is optional too; the server's protocol takes them all. A method
+// comment is the protocol method's docstring, before its "..." body.
+func TestPythonMethodSignatures(t *testing.T) {
+	schema := pythonTestSchema + "  - Maybe(a?: string, b: string, c?: string, d?: uint32)\n  # Find finds.\n  - Find(q: string) => (n: uint32)\n"
+	out, err := Generate(parseCSharpTestSchema(t, schema), "python", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"    def maybe(self, a: str | None, b: str, c: str | None = None, d: int | None = None) -> None:\n",
+		"    def maybe(self, ctx: RequestContext, a: str | None, b: str, c: str | None, d: int | None) -> None:\n",
+		"    def find(self, ctx: RequestContext, q: str) -> int:\n        \"\"\"Find finds.\"\"\"\n        ...\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated code to contain %q", want)
+		}
+	}
+}
+
+// Names are reserved only where the generated code defines or imports them.
+func TestPythonReservedByMode(t *testing.T) {
+	for _, tc := range []struct {
+		schema string
+		opts   map[string]interface{}
+	}{
+		{pythonTestSchema + "\ntype Awaitable: string\ntype AsyncTransport: string\n", map[string]interface{}{"client": "", "server": ""}},
+		{pythonTestSchema + "\nstruct HTTPRequest\n  - id: uint64\n", map[string]interface{}{}},
+		{pythonTestSchema + "\nstruct RequestContext\n  - id: uint64\n", map[string]interface{}{"client": ""}},
+		{pythonTestSchema + "\nstruct UrllibTransport\n  - id: uint64\n", map[string]interface{}{"server": ""}},
+	} {
+		if _, err := Generate(parseCSharpTestSchema(t, tc.schema), "python", &Config{TemplateOptions: tc.opts}); err != nil {
+			t.Errorf("%v: %v", tc.opts, err)
 		}
 	}
 }
@@ -190,6 +228,12 @@ func TestPythonErrors(t *testing.T) {
 			schema: pythonTestSchema + "\nstruct ItemsClient\n  - id: uint64\n",
 			opts:   map[string]interface{}{"client": ""},
 			err:    `python generator error: the struct ItemsClient and the client of the service Items both define the Python name "ItemsClient"`,
+		},
+		{
+			name:   "struct named like a generated class",
+			schema: pythonTestSchema + "\nstruct RequestContext\n  - id: uint64\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    `python generator error: the struct RequestContext: the generated module uses the name "RequestContext"`,
 		},
 		{
 			name:   "struct named like the server",

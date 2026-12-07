@@ -79,7 +79,12 @@
 {{- /* Names the module imports or uses unqualified. A type, error or service
        with one of these names would shadow it, so generation fails. Lower-case
        names cannot collide: schema type, error and service names start upper case. */ -}}
-{{- $reserved := list "Any" "Callable" "Mapping" "Protocol" "Self" "StrEnum" "TYPE_CHECKING" "UTC" "AttributeError" "Exception" "KeyError" "OverflowError" "RecursionError" "TypeError" "ValueError" "WebrpcError" "WEBRPC_HEADER" "WEBRPC_HEADER_VALUE" "WEBRPC_VERSION" "WEBRPC_SCHEMA_VERSION" "WEBRPC_SCHEMA_HASH" -}}
+{{- $client := and $opts.client (gt (len .Services) 0) -}}
+{{- $server := and $opts.server (gt (len .Services) 0) -}}
+{{- $reserved := list "Any" "Callable" "Mapping" "Protocol" "Self" "StrEnum" "UTC" "AttributeError" "Exception" "KeyError" "OverflowError" "RecursionError" "TypeError" "ValueError" "WebrpcError" "WEBRPC_HEADER" "WEBRPC_HEADER_VALUE" "WEBRPC_VERSION" "WEBRPC_SCHEMA_VERSION" "WEBRPC_SCHEMA_HASH" -}}
+{{- if or $client $server -}}{{- $reserved = concat $reserved (list "HTTPRequest" "HTTPResponse" "Transport") -}}{{- end -}}
+{{- if $client -}}{{- $reserved = append $reserved "UrllibTransport" -}}{{- end -}}
+{{- if $server -}}{{- $reserved = concat $reserved (list "Iterable" "RequestContext") -}}{{- end -}}
 
 {{- /* Every module-level name the schema declares, to catch two declarations
        of one name (a struct and an error, a service and its client, ...). */ -}}
@@ -120,8 +125,9 @@
        name, with a "_" suffix when it is in $suffixed. Wire names are the json
        meta, or the schema name. A field with json = - is not generated.
        $fields: struct name => list of (F, Key, Py). $methods: "Service.Method"
-       => (Py, In, Out), In and Out lists of (A, Key, Py). Names within a struct,
-       a service and a method must stay distinct. */ -}}
+       => (Py, In, Out), In and Out lists of (A, Key, Py), each input with
+       Default when it and every input after it are optional. Names within a
+       struct, a service and a method must stay distinct. */ -}}
 {{- $fields := dict -}}
 {{- range $_, $type := .Types -}}
   {{- if isStructType $type -}}
@@ -174,6 +180,9 @@
     {{- $in := list -}}
     {{- $out := list -}}
     {{- $seen := dict -}}
+    {{- /* Optional inputs after the last required one default to None in the client. */ -}}
+    {{- $lastRequired := -1 -}}
+    {{- range $i, $arg := $method.Inputs -}}{{- if not $arg.Optional -}}{{- $lastRequired = $i -}}{{- end -}}{{- end -}}
     {{- range $_, $arg := concat $method.Inputs $method.Outputs -}}
       {{- $key := $arg.Name -}}
       {{- range $meta := $arg.Meta -}}{{- if exists $meta "json" -}}{{- $key = get $meta "json" | split "," | first -}}{{- end -}}{{- end -}}
@@ -185,7 +194,7 @@
           {{- exit 1 -}}
         {{- end -}}
         {{- set $seen $py $arg.Name -}}
-        {{- $in = append $in (dict "A" $arg "Key" $key "Py" $py) -}}
+        {{- $in = append $in (dict "A" $arg "Key" $key "Py" $py "Default" (gt (len $in) $lastRequired)) -}}
       {{- else -}}
         {{- $out = append $out (dict "A" $arg "Key" $key "Py" $py) -}}
       {{- end -}}
@@ -238,8 +247,6 @@
   {{- if in $target "byte" "uint8" -}}{{- set $byteNames $name true -}}{{- end -}}
 {{- end -}}
 
-{{- $client := and $opts.client (gt (len .Services) 0) -}}
-{{- $server := and $opts.server (gt (len .Services) 0) -}}
 
 {{- $ctx := dict "TypeMap" $typeMap "Structs" $structs "Enums" $enums "Resolved" $resolved "ByteNames" $byteNames "Suffixed" $suffixed "Fields" $fields "Methods" $methods -}}
 
@@ -262,30 +269,48 @@
 from __future__ import annotations
 
 import base64 as _base64
+{{- if $server}}
+import inspect as _inspect
+{{- end}}
 import json as _json
 {{- if $server}}
 import logging as _logging
 {{- end}}
 import math as _math
 import re as _re
+{{- if $client}}
+import ssl as _ssl
+{{- end}}
 import struct as _struct
+{{- if $client}}
+import urllib.error as _urllib_error
+import urllib.request as _urllib_request
+{{- end}}
 {{- if $deprecated}}
 import warnings as _warnings
 {{- end}}
-from collections.abc import Callable, Mapping
-{{- if $structs}}
-from dataclasses import dataclass
+from collections.abc import Callable{{if $server}}, Iterable{{end}}, Mapping
+{{- if or $structs $client $server}}
+from dataclasses import dataclass{{if or $client $server}}, field{{end}}
 {{- end}}
 from datetime import UTC, datetime
 from enum import StrEnum
 {{- if $server}}
 from http import HTTPStatus as _HTTPStatus
 {{- end}}
-from typing import {{if $client}}TYPE_CHECKING, {{end}}Any, {{if $server}}Protocol, {{end}}{{if $structs}}Self, {{end}}cast
-{{- if $client}}
-
-if TYPE_CHECKING:
-    import httpx
+from typing import Any, {{if $server}}Protocol, {{end}}{{if $structs}}Self, {{end}}cast
+{{- if $server}}
+from types import MappingProxyType as _MappingProxyType
+{{- end}}
+{{- if or $client $server}}
+from urllib.parse import quote as _quote
+{{- end}}
+{{- if $server}}
+from urllib.parse import unquote as _unquote
+from urllib.parse import unquote_to_bytes as _unquote_to_bytes
+{{- end}}
+{{- if or $client $server}}
+from urllib.parse import urlsplit as _urlsplit
 {{- end}}
 
 WEBRPC_HEADER = "Webrpc"
@@ -299,11 +324,16 @@ WEBRPC_SCHEMA_HASH = {{template "pyStr" .SchemaHash}}
 {{- template "types" dict "Types" .Types "Ctx" $ctx}}
 {{- template "errors" dict "WebrpcErrors" .WebrpcErrors "Errors" .Errors}}
 {{- template "helpers" dict}}
-{{- if $opts.client}}
-{{- template "client" dict "BasePath" .BasePath "Services" .Services "WebrpcErrors" .WebrpcErrors "Errors" .Errors "Ctx" $ctx "WebrpcHeader" $opts.webrpcHeader}}
+{{- if or $client $server}}
+{{- template "http" dict "Server" $server}}
+{{- template "codec" dict "Services" .Services "Ctx" $ctx "Client" $client "Server" $server}}
 {{- end}}
-{{- if $opts.server}}
-{{- template "server" dict "BasePath" .BasePath "Services" .Services "Ctx" $ctx}}
+{{- if $client}}
+{{- template "client" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "Errors" .Errors "Ctx" $ctx "WebrpcHeader" $opts.webrpcHeader}}
+{{- end}}
+{{- if $server}}
+{{- template "server" dict "Services" .Services "Ctx" $ctx}}
+{{- template "adapters" dict}}
 {{- end}}
 {{- printf "\n"}}
 {{- end -}}

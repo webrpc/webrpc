@@ -11,7 +11,12 @@ service ExampleService
     - PutOne(itemId: string)
     - TakeOne(itemId: string)
     - DeleteItem(itemId: string)
+        + @auth = admin
     - CountByTier() => (counts: map<ItemTier,uint32>)
+
+# A second service, served with ExampleService by one wsgi_app.
+service ExampleAdmin
+    - Ping() => (ok: bool)
 
 type ItemName: string
 type Quantity: uint32

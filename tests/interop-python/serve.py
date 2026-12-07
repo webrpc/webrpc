@@ -14,40 +14,40 @@ def _expect(name, want, got):
 
 
 class TestApiImpl:
-    def get_empty(self):
+    def get_empty(self, ctx):
         return None
 
-    def get_error(self):
+    def get_error(self, ctx):
         # The Go reference server returns a plain error: a 400 WebrpcEndpoint.
         raise api.WebrpcEndpoint(cause="internal error")
 
-    def get_one(self):
+    def get_one(self, ctx):
         return ONE
 
-    def send_one(self, one):
+    def send_one(self, ctx, one):
         _expect("one", ONE, one)
 
-    def get_multi(self):
+    def get_multi(self, ctx):
         return ONE, TWO, THREE
 
-    def send_multi(self, one, two, three):
+    def send_multi(self, ctx, one, two, three):
         _expect("one", ONE, one)
         _expect("two", TWO, two)
         _expect("three", THREE, three)
 
-    def get_complex(self):
+    def get_complex(self, ctx):
         return COMPLEX
 
-    def send_complex(self, complex):
+    def send_complex(self, ctx, complex):
         _expect("complex", COMPLEX, complex)
 
-    def get_enum_list(self):
+    def get_enum_list(self, ctx):
         return ENUM_LIST
 
-    def get_enum_map(self):
+    def get_enum_map(self, ctx):
         return ENUM_MAP
 
-    def get_schema_error(self, code):
+    def get_schema_error(self, ctx, code):
         for want, cls, cause in SCHEMA_ERRORS:
             if want == code:
                 raise cls(cause=cause)
@@ -59,5 +59,5 @@ class QuietHandler(WSGIRequestHandler):
 
 
 if __name__ == "__main__":
-    server = make_server("127.0.0.1", int(sys.argv[1]), api.TestApiServer(TestApiImpl()), handler_class=QuietHandler)
+    server = make_server("127.0.0.1", int(sys.argv[1]), api.wsgi_app(api.TestApiServer(TestApiImpl())), handler_class=QuietHandler)
     server.serve_forever()
