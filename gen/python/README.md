@@ -352,7 +352,8 @@ of two ways, each in a tested example in
 
 A method with stream outputs (`=> stream (...)`) sends its results as they
 are made, on one response, compatible with the Go server and client in
-both directions. Stream inputs are not supported.
+both directions. Stream inputs are not supported. Streams need webrpc-gen
+v0.58.0 or later; v0.57.0 rejects stream methods.
 
 ```ridl
 service Feed
