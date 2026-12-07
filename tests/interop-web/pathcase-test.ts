@@ -10,6 +10,8 @@ import { PathCase as TsPathCaseClient } from './pathcaseClient.gen'
 import { servePathCaseRpc, type PathCaseServer } from './pathcaseServer.gen'
 // @ts-expect-error generated JS client has no declaration file
 import { PathCase as JsPathCaseClient } from './pathcaseClient.gen.mjs'
+// @ts-expect-error generated JS server has no declaration file
+import { createPathCaseApp } from './pathcaseServer.gen.mjs'
 import { servePathCaseRestRpc, type PathCaseRestServer } from './pathcaseRestServer.gen'
 
 const freePort = async (): Promise<number> => {
@@ -188,6 +190,39 @@ const main = async () => {
 
     console.log('==> Go client -> TypeScript server (pathcase)')
     await runWebrpcTest(['-client', '-pathcase', `-url=http://127.0.0.1:${tsAddr.port}`])
+    console.log('    OK')
+
+    console.log('==> Go client -> JavaScript server (pathcase)')
+    const jsApp = createPathCaseApp({
+      GetUser: async (req: { id: number }) => ({ name: `user-${req.id}` }),
+      Ping: async () => ({}),
+    })
+    const jsServer = http.createServer(jsApp)
+    jsServer.listen(0, '127.0.0.1')
+    await once(jsServer, 'listening')
+    const jsAddr = jsServer.address() as import('node:net').AddressInfo
+    try {
+      const jsBase = `http://127.0.0.1:${jsAddr.port}`
+      await runWebrpcTest(['-client', '-pathcase', `-url=${jsBase}`])
+
+      // Raw body checks: null is accepted as {} for zero-arg methods, other primitives are 400.
+      const nullRes = await fetch(`${jsBase}/v1/pathCase/ping`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: 'null',
+      })
+      assert.equal(nullRes.status, 200)
+      assert.deepEqual(await nullRes.json(), {})
+
+      const numRes = await fetch(`${jsBase}/v1/pathCase/ping`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '5',
+      })
+      assert.equal(numRes.status, 400)
+    } finally {
+      jsServer.close()
+    }
     console.log('    OK')
   } finally {
     tsServer.close()
