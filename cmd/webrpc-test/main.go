@@ -14,6 +14,7 @@ import (
 	"github.com/webrpc/webrpc/tests/client"
 	"github.com/webrpc/webrpc/tests/pathcase"
 	"github.com/webrpc/webrpc/tests/server"
+	"github.com/webrpc/webrpc/tests/stream"
 )
 
 var (
@@ -31,6 +32,7 @@ var (
 	clientUrlFlag      = clientFlags.String("url", "http://localhost:9988", "run client against given server URL")
 	clientRestFlag     = clientFlags.Bool("rest", false, "run the REST routes suite (TestApiRest) instead")
 	clientPathcaseFlag = clientFlags.Bool("pathcase", false, "run the pathcase suite (PathCase) instead")
+	clientStreamFlag   = clientFlags.Bool("stream", false, "run the streaming suite (Stream) instead")
 	clientSkipFlag     = clientFlags.String("skip", "", "comma-separated case names to skip: \"files\" for the RPC suite, e.g. PatchItem(nil) for the REST suite")
 
 	// webrpc-test -server -port=9988 -timeout=1m
@@ -39,11 +41,13 @@ var (
 	serverTimeoutFlag  = serverFlags.Duration("timeout", time.Minute, "exit after given timeout")
 	serverRestFlag     = serverFlags.Bool("rest", false, "serve the REST routes suite (TestApiRest) instead")
 	serverPathcaseFlag = serverFlags.Bool("pathcase", false, "serve the pathcase suite (PathCase) instead")
+	serverStreamFlag   = serverFlags.Bool("stream", false, "serve the streaming suite (Stream) instead")
 
 	// webrpc-test -waitForServer -url=http://localhost:9988 -timeout=1m
 	waitFlags       = flag.NewFlagSet("webrpc-test -waitForServer", flag.ExitOnError)
 	waitUrlFlag     = waitFlags.String("url", "http://localhost:9988", "run client against given server URL")
 	waitTimeoutFlag = waitFlags.Duration("timeout", time.Minute, "exit after given timeout")
+	waitStreamFlag  = waitFlags.Bool("stream", false, "wait for the streaming suite server (Stream) instead")
 )
 
 func main() {
@@ -74,6 +78,8 @@ func main() {
 		switch {
 		case *clientPathcaseFlag:
 			run = pathcase.RunTests
+		case *clientStreamFlag:
+			run = stream.RunTests
 		case *clientRestFlag:
 			run = func(ctx context.Context, url string) error { return client.RunRESTTests(ctx, url, skip...) }
 		}
@@ -95,6 +101,8 @@ func main() {
 		switch {
 		case *serverPathcaseFlag:
 			srv, err = pathcase.RunTestServer(addr, *serverTimeoutFlag)
+		case *serverStreamFlag:
+			srv, err = stream.RunTestServer(addr, *serverTimeoutFlag)
 		case *serverRestFlag:
 			srv, err = server.RunRESTTestServer(addr, *serverTimeoutFlag)
 		default:
@@ -117,7 +125,11 @@ func main() {
 		}
 
 		start := time.Now()
-		if err := client.Wait(*waitUrlFlag, *waitTimeoutFlag); err != nil {
+		wait := client.Wait
+		if *waitStreamFlag {
+			wait = stream.Wait
+		}
+		if err := wait(*waitUrlFlag, *waitTimeoutFlag); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

@@ -165,6 +165,50 @@ func TestLastIndex(t *testing.T) {
 	}
 }
 
+func TestSnakeCase(t *testing.T) {
+	tt := []struct {
+		in, out string
+	}{
+		// Acronym runs: the last capital starts the next word when a
+		// lower-case letter follows.
+		{"HTTPStatusV2", "http_status_v2"},
+		{"HTTPStatus", "http_status"},
+		{"getHTTPResponse", "get_http_response"},
+		{"ID", "id"},
+		{"userID", "user_id"},
+		{"someTEXT", "some_text"},
+		{"JSONToXML", "json_to_xml"},
+		{"ABc", "a_bc"},
+		// Digits stay in the word before them, and a capital after a digit
+		// doesn't start a new word.
+		{"V2", "v2"},
+		{"item2", "item2"},
+		{"Get2FACode", "get2fa_code"},
+		{"base64Url", "base64url"},
+		{"Status2Code", "status2code"},
+		// Cases that already worked.
+		{"", ""},
+		{"a", "a"},
+		{"A", "a"},
+		{"id", "id"},
+		{"GetUser", "get_user"},
+		{"getUser", "get_user"},
+		{"childId", "child_id"},
+		{"already_snake", "already_snake"},
+		{"SCREAMING_SNAKE", "screaming_snake"},
+		{"kebab-case", "kebab_case"},
+		{"Hello World!", "hello_world"},
+		{"  __leading and trailing__  ", "leading_and_trailing"},
+		{"a__b", "a_b"},
+		{"ÜberCool", "über_cool"},
+	}
+	for _, tc := range tt {
+		if got := snakeCase(tc.in); got != tc.out {
+			t.Errorf("snakeCase(%q) = %q, want %q", tc.in, got, tc.out)
+		}
+	}
+}
+
 func TestTemplateFuncMap(t *testing.T) {
 	funcMap := templateFuncMap(map[string]interface{}{})
 

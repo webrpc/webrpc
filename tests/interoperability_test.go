@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,7 @@ import (
 	"github.com/webrpc/webrpc/tests/pathcase"
 	pathcaserest "github.com/webrpc/webrpc/tests/pathcase/rest"
 	"github.com/webrpc/webrpc/tests/server"
+	"github.com/webrpc/webrpc/tests/stream"
 )
 
 func TestInteroperability(t *testing.T) {
@@ -42,6 +44,23 @@ func TestPathCaseInteroperability(t *testing.T) {
 
 	err := pathcase.RunTests(context.Background(), srv.URL)
 	assert.NoError(t, err)
+}
+
+func TestStreamInteroperability(t *testing.T) {
+	srv := httptest.NewServer(stream.NewStreamServer(&stream.Impl{}))
+	defer srv.Close()
+
+	require.NoError(t, stream.Wait(srv.URL, 5*time.Second))
+	err := stream.RunTests(context.Background(), srv.URL)
+	assert.NoError(t, err)
+}
+
+// An empty 2xx response, as a proxy may give, must not count as a ready server.
+func TestStreamWaitRejectsEmptyResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+
+	require.Error(t, stream.Wait(srv.URL, 300*time.Millisecond))
 }
 
 func TestPathCaseRestInteroperability(t *testing.T) {
