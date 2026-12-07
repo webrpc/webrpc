@@ -79,7 +79,7 @@
 {{- /* Names the module imports or uses unqualified. A type, error or service
        with one of these names would shadow it, so generation fails. Lower-case
        names cannot collide: schema type, error and service names start upper case. */ -}}
-{{- $reserved := list "Any" "Callable" "Mapping" "Protocol" "Self" "StrEnum" "TYPE_CHECKING" "UTC" "AttributeError" "Exception" "KeyError" "OverflowError" "RecursionError" "TypeError" "ValueError" "WebrpcError" "WEBRPC_HEADER" "WEBRPC_HEADER_VALUE" "WEBRPC_VERSION" "WEBRPC_SCHEMA_VERSION" "WEBRPC_SCHEMA_HASH" "cast" "dataclass" "datetime" "httpx" -}}
+{{- $reserved := list "Any" "Callable" "Mapping" "Protocol" "Self" "StrEnum" "TYPE_CHECKING" "UTC" "AttributeError" "Exception" "KeyError" "OverflowError" "RecursionError" "TypeError" "ValueError" "WebrpcError" "WEBRPC_HEADER" "WEBRPC_HEADER_VALUE" "WEBRPC_VERSION" "WEBRPC_SCHEMA_VERSION" "WEBRPC_SCHEMA_HASH" -}}
 
 {{- /* Every module-level name the schema declares, to catch two declarations
        of one name (a struct and an error, a service and its client, ...). */ -}}

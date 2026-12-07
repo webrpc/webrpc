@@ -224,8 +224,8 @@ func TestPythonErrors(t *testing.T) {
 		},
 		{
 			name:   "service named like an import",
-			schema: strings.Replace(pythonTestSchema, "service Items", "service datetime", 1),
-			err:    `python generator error: the service datetime: the generated module uses the name "datetime"`,
+			schema: strings.Replace(pythonTestSchema, "service Items", "service Callable", 1),
+			err:    `python generator error: the service Callable: the generated module uses the name "Callable"`,
 		},
 	}
 
