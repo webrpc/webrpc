@@ -1,4 +1,5 @@
-{{- define "swiftLowerCamel" -}}
+{{- /* swiftName sets "v" in .Out to the lower camel case Swift name of .Name. */ -}}
+{{- define "swiftName" -}}
 {{- $name := .Name -}}
 
 {{- /* Normalize common initialisms before camel-casing. */ -}}
@@ -28,5 +29,39 @@
     {{- $name = replace (get $replacement "from") (get $replacement "to") $name -}}
 {{- end -}}
 
-{{- camelCase $name -}}
+{{- set .Out "v" (camelCase $name) -}}
+{{- end -}}
+
+{{- /* swiftLowerCamel prints the Swift name of .Name, in backticks when it is a keyword. */ -}}
+{{- define "swiftLowerCamel" -}}
+{{- $out := dict -}}
+{{- template "swiftName" dict "Name" .Name "Out" $out -}}
+{{- $name := get $out "v" -}}
+{{- if in $name
+    "actor" "any" "as" "associatedtype" "async" "await" "borrowing" "break" "case" "catch" "class" "consuming"
+    "continue" "convenience" "default" "defer" "deinit" "didSet" "distributed" "do" "dynamic" "each" "else"
+    "enum" "extension" "fallthrough" "false" "fileprivate" "for" "func" "get" "guard" "if" "import" "in"
+    "infix" "init" "inout" "internal" "is" "isolated" "lazy" "left" "let" "mutating" "nil" "none"
+    "nonisolated" "open" "operator" "optional" "override" "package" "postfix" "precedencegroup" "prefix"
+    "private" "protocol" "public" "repeat" "required" "rethrows" "return" "right" "self" "set" "some"
+    "static" "struct" "subscript" "super" "switch" "throw" "throws" "true" "try" "typealias" "unowned"
+    "var" "weak" "where" "while" "willSet" "yield"
+ -}}
+    {{- printf "`%s`" $name -}}
+{{- else -}}
+    {{- $name -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* swiftUnique fails when two schema names generate one Swift name. .Seen
+       maps the Swift names seen so far to the schema names behind them, and
+       .What names this one in the error. */ -}}
+{{- define "swiftUnique" -}}
+{{- $out := dict -}}
+{{- template "swiftName" dict "Name" .Name "Out" $out -}}
+{{- $name := get $out "v" -}}
+{{- if exists .Seen $name -}}
+    {{- fail (printf "swift generator error: %s and %s both generate the Swift name %s" (get .Seen $name) .What $name) -}}
+{{- end -}}
+{{- set .Seen $name .What -}}
 {{- end -}}

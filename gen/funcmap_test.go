@@ -179,6 +179,13 @@ func TestSnakeCase(t *testing.T) {
 		{"someTEXT", "some_text"},
 		{"JSONToXML", "json_to_xml"},
 		{"ABc", "a_bc"},
+		// A lone "s" that ends the word after a run of capitals is a plural.
+		{"URLs", "urls"},
+		{"userIDs", "user_ids"},
+		{"URLsList", "urls_list"},
+		{"URLs_list", "urls_list"},
+		{"HTTPServer", "http_server"}, // "s" starts a word here
+		{"URLs2", "ur_ls2"},           // "s" doesn't end the word here
 		// Digits stay in the word before them, and a capital after a digit
 		// doesn't start a new word.
 		{"V2", "v2"},
@@ -205,6 +212,62 @@ func TestSnakeCase(t *testing.T) {
 	for _, tc := range tt {
 		if got := snakeCase(tc.in); got != tc.out {
 			t.Errorf("snakeCase(%q) = %q, want %q", tc.in, got, tc.out)
+		}
+	}
+}
+
+// The four case functions share one word splitter, so each name is checked
+// in all four forms.
+func TestCaseFunctions(t *testing.T) {
+	tt := []struct {
+		in, camel, pascal, snake, kebab string
+	}{
+		// Acronym runs.
+		{"HTTPStatusV2", "httpStatusV2", "HttpStatusV2", "http_status_v2", "http-status-v2"},
+		{"HTTPServer", "httpServer", "HttpServer", "http_server", "http-server"},
+		{"getHTTPResponse", "getHttpResponse", "GetHttpResponse", "get_http_response", "get-http-response"},
+		{"APIKey", "apiKey", "ApiKey", "api_key", "api-key"},
+		{"JSONToXML", "jsonToXml", "JsonToXml", "json_to_xml", "json-to-xml"},
+		{"userID", "userId", "UserId", "user_id", "user-id"},
+		{"ID", "id", "Id", "id", "id"},
+		{"V2", "v2", "V2", "v2", "v2"},
+		{"CSharp", "cSharp", "CSharp", "c_sharp", "c-sharp"},
+		// Plural acronyms.
+		{"URLs", "urls", "Urls", "urls", "urls"},
+		{"IDs", "ids", "Ids", "ids", "ids"},
+		{"APIs", "apis", "Apis", "apis", "apis"},
+		{"NFTs", "nfts", "Nfts", "nfts", "nfts"},
+		{"userIDs", "userIds", "UserIds", "user_ids", "user-ids"},
+		{"URLsList", "urlsList", "UrlsList", "urls_list", "urls-list"},
+		// Digits stay in the word before them.
+		{"Get2FACode", "get2faCode", "Get2faCode", "get2fa_code", "get2fa-code"},
+		{"base64Url", "base64url", "Base64url", "base64url", "base64url"},
+		// Names without acronyms, separators, and non-ASCII letters.
+		{"", "", "", "", ""},
+		{"a", "a", "A", "a", "a"},
+		{"GetUser", "getUser", "GetUser", "get_user", "get-user"},
+		{"getUser", "getUser", "GetUser", "get_user", "get-user"},
+		{"user_id", "userId", "UserId", "user_id", "user-id"},
+		{"SCREAMING_SNAKE", "screamingSnake", "ScreamingSnake", "screaming_snake", "screaming-snake"},
+		{"kebab-case", "kebabCase", "KebabCase", "kebab_case", "kebab-case"},
+		{"Hello World!", "helloWorld", "HelloWorld", "hello_world", "hello-world"},
+		{"  __leading and trailing__  ", "leadingAndTrailing", "LeadingAndTrailing", "leading_and_trailing", "leading-and-trailing"},
+		{"ÜberCool", "überCool", "ÜberCool", "über_cool", "über-cool"},
+	}
+	for _, tc := range tt {
+		for _, f := range []struct {
+			name string
+			fn   func(string) string
+			want string
+		}{
+			{"camelCase", camelCase, tc.camel},
+			{"pascalCase", pascalCase, tc.pascal},
+			{"snakeCase", snakeCase, tc.snake},
+			{"kebabCase", kebabCase, tc.kebab},
+		} {
+			if got := f.fn(tc.in); got != f.want {
+				t.Errorf("%s(%q) = %q, want %q", f.name, tc.in, got, f.want)
+			}
 		}
 	}
 }

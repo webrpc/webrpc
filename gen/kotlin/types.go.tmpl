@@ -90,6 +90,7 @@ typealias {{$type.Name}} = {{template "type" dict "Type" $type.Type "TypeMap" $t
         {{- set $structHasExportableFields "value" true -}}
     {{- end -}}
 {{- end }}
+{{- $properties := dict }}
 @Serializable
 {{ if get $structHasExportableFields "value" }}data class {{$type.Name}}(
     {{- range $_, $field := $type.Fields}}
@@ -104,6 +105,7 @@ typealias {{$type.Name}} = {{template "type" dict "Type" $type.Type "TypeMap" $t
     {{- end }}
 
     {{- if $isExportable }}
+    {{- template "checkProperty" dict "Field" $field "Seen" $properties "What" (printf "field %s.%s" $type.Name $field.Name) }}
     @SerialName("{{template "codingKey" dict "Field" .}}")
     val {{template "fieldName" dict "Field" .}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if .Optional}}? = null{{end}},
     {{- end -}}

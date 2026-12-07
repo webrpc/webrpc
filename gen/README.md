@@ -322,10 +322,10 @@ Build default RPC paths with these helpers. A template that joins the basepath, 
 | `toUpper STRING`                               | Converts input to `"UPPER CASE"` | v0.7.0 |
 | `firstLetterToLower STRING`                    | Converts first letter to lower case | v0.7.0 |
 | `firstLetterToUpper STRING`                    | Converts first letter to UPPER CASE | v0.7.0 |
-| `camelCase STRING`                             | Converts input to `"camelCase"` | v0.7.0 |
-| `pascalCase STRING`                            | Converts input to `"PascalCase"` | v0.7.0 |
-| `snakeCase STRING`                             | Converts input to `"snake_case"` | v0.7.0 |
-| `kebabCase STRING`                             | Converts input to `"kebab-case"` | v0.7.0 |
+| `camelCase STRING`                             | Converts input to `"camelCase"`: `HTTPStatusV2` becomes `httpStatusV2` | v0.7.0 |
+| `pascalCase STRING`                            | Converts input to `"PascalCase"`: `HTTPStatusV2` becomes `HttpStatusV2` | v0.7.0 |
+| `snakeCase STRING`                             | Converts input to `"snake_case"`: `HTTPStatusV2` becomes `http_status_v2` | v0.7.0 |
+| `kebabCase STRING`                             | Converts input to `"kebab-case"`: `HTTPStatusV2` becomes `http-status-v2` | v0.7.0 |
 
 | Generic utils                                  | Description                    | webrpc-gen |
 |------------------------------------------------|-------------------------------------------------|-------------|

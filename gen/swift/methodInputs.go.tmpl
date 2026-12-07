@@ -1,10 +1,21 @@
-{{- define "methodInputs" -}}
+{{- /* swiftParams sets "v" in .Out to the parameter list of the client method. */ -}}
+{{- define "swiftParams" -}}
 
 {{- $method := .Method -}}
-{{- $serviceAPIName := .ServiceAPIName -}}
-{{- $methodAPIName := .MethodAPIName -}}
 
-{{- if gt (len $method.Inputs) 0 -}}
-_ request: {{- if $method.Succinct -}}{{template "type" dict "Type" (index $method.Inputs 0).Type "TypeMap" .TypeMap}}{{- else -}}{{$serviceAPIName}}.{{$methodAPIName}}.Request{{- end -}}
+{{- if eq (len $method.Inputs) 0 -}}
+    {{- set .Out "v" "" -}}
+{{- else if $method.Succinct -}}
+    {{- $type := dict -}}
+    {{- template "swiftType" dict "Type" (index $method.Inputs 0).Type "TypeMap" .TypeMap "WebrpcTarget" .WebrpcTarget "Out" $type -}}
+    {{- set .Out "v" (printf "_ request:%s" (get $type "v")) -}}
+{{- else -}}
+    {{- set .Out "v" (printf "_ request:%s.%s.Request" .ServiceAPIName .MethodAPIName) -}}
 {{- end -}}
+{{- end -}}
+
+{{- define "methodInputs" -}}
+{{- $out := dict -}}
+{{- template "swiftParams" dict "Method" .Method "ServiceAPIName" .ServiceAPIName "MethodAPIName" .MethodAPIName "TypeMap" .TypeMap "WebrpcTarget" .WebrpcTarget "Out" $out -}}
+{{- get $out "v" -}}
 {{- end -}}
