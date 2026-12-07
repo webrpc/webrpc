@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -41,30 +42,17 @@ func loadJWTSecret(addr string, mintOnly bool) string {
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:4242", "HTTP listen address")
-	mintRole := flag.String("token", "", "mint a dev JWT for the given role (user or admin) and exit")
-	mintUser := flag.String("user", "", "subject user ID when using -token (defaults to user-1 or admin-1)")
+	mintUser := flag.String("token", "", "mint a dev JWT for the given user ID (e.g. user-1 or admin-1) and exit")
 	flag.Parse()
 
-	secret := loadJWTSecret(*addr, *mintRole != "")
+	secret := loadJWTSecret(*addr, *mintUser != "")
 
-	if *mintRole != "" {
-		userID := *mintUser
-		email := "alice@example.com"
-		switch *mintRole {
-		case "user":
-			if userID == "" {
-				userID = "user-1"
-			}
-		case "admin":
-			if userID == "" {
-				userID = "admin-1"
-			}
-			email = "admin@example.com"
-		default:
-			fmt.Fprintf(os.Stderr, "unsupported -token role %q (expected user or admin)\n", *mintRole)
-			os.Exit(1)
+	if *mintUser != "" {
+		email := ""
+		if u, _ := rpc.NewState().GetUser(context.Background(), *mintUser); u != nil {
+			email = u.Email
 		}
-		tok, err := rpc.MintToken(secret, userID, email, time.Hour)
+		tok, err := rpc.MintToken(secret, *mintUser, email, time.Hour)
 		if err != nil {
 			log.Fatal(err)
 		}

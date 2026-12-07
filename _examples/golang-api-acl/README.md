@@ -20,7 +20,7 @@ Because a generated Go webrpc server is a standard `http.Handler`, authenticatio
 - `rpc/rpc.go` — chi router wiring the middleware group, `OnError` hook, and generated webrpc handlers.
 - `rpc/store.go`, `rpc/admin.go` — `Store` and `Admin` method implementations, including the fine-grained `ListOrders` ownership check.
 - `rpc/acl_test.go` — `TestACLVerify`, full session × method matrix, ban check, and fine-grained ownership tests.
-- `main.go` — CLI entrypoint (`-addr` defaults to `127.0.0.1:4242`, `-token` mints dev JWTs, `JWT_SECRET` env var).
+- `main.go` — CLI entrypoint (`-addr` defaults to `127.0.0.1:4242`, `-token=<user-id>` mints a dev JWT, `JWT_SECRET` env var).
 
 ## Running the example
 
@@ -31,12 +31,12 @@ cd _examples/golang-api-acl
 make run
 ```
 
-In another terminal, mint dev JWTs with `-token` (uses `JWT_SECRET` if set):
+In another terminal, mint dev JWTs with `-token=<user-id>` (roles come from the user store; uses `JWT_SECRET` if set):
 
 ```bash
 cd _examples/golang-api-acl
-USER_TOKEN=$(go run . -token=user)
-ADMIN_TOKEN=$(go run . -token=admin)
+USER_TOKEN=$(go run . -token=user-1)
+ADMIN_TOKEN=$(go run . -token=admin-1)
 ```
 
 Call public, user, and admin endpoints with `curl`:
