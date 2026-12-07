@@ -63,7 +63,7 @@ except UserNotFound as err:
 
 - `base_url` is the server's address, with the path of the app's mount point
   if any (`https://example.com/api`). It must be an `http` or `https` URL
-  with a host; a trailing `/` is dropped.
+  with a host and no query or fragment; a trailing `/` is dropped.
 - `headers` go on every request, after `Accept`, `Content-Type` and `Webrpc`.
 - Optional arguments default to `None` when every argument after them is
   optional too.
@@ -90,7 +90,8 @@ type Transport = Callable[[HTTPRequest], HTTPResponse]
 
 The default, `UrllibTransport(timeout=30.0, context=None)`, opens one
 connection per call with `urllib.request`; `context` is an
-`ssl.SSLContext`. A server's `handle` is a transport too, which runs a
+`ssl.SSLContext`. It does not follow redirects: a `3xx` is the response,
+and the client raises `WebrpcBadResponse` for it. A server's `handle` is a transport too, which runs a
 client against a server in-process, without sockets:
 
 ```python
@@ -168,6 +169,10 @@ A service implements the `<Service>` protocol: each method takes the
   `HTTPResponse`. It never raises: every failure is an error response.
   `request.url` is the percent-encoded path and query below the app's mount
   point. A framework without WSGI mounting can call `handle` from one view.
+- `preflight(request)` is the error response for a request that fails
+  before its body is read (unknown path, wrong method, bad `Content-Length`
+  or `Content-Type`, a declared length over `max_body_size`), else `None`.
+  An adapter calls it with the headers only, then reads the body.
 - `on_request(ctx)` runs once the route is known, before the request body is
   decoded. It can read `ctx.headers` and `ctx.annotations`, fill
   `ctx.state` for the method, and reject the request by raising a
@@ -216,6 +221,8 @@ a framework that mounts WSGI apps.
   request path (`RAW_URI` or `REQUEST_URI`) is used when the server gives
   one that agrees with `SCRIPT_NAME` and `PATH_INFO`; otherwise
   `PATH_INFO` is encoded again, and an encoded `/` is then a `/`.
+- A request that `preflight` refuses is answered without reading its body.
+  An invalid `Content-Length` is a `400`.
 - The body is read by `Content-Length`, at most `max_body_size + 1` bytes.
   Without a valid `Content-Length` it is read only when the WSGI server sets
   `wsgi.input_terminated`, as `wsgi.input` may not end where the body does.
