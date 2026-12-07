@@ -24,6 +24,15 @@ The `snakeCase` template function split a run of capitals after its last letter,
 
 **Fix**
 
+If generation reports a collision, first rename one of the schema declarations. For example, Python and Rust now generate `http_status` for both `HTTPStatus` and `http_status`. To keep the existing JSON wire key when renaming a field, set its `json` metadata:
+
+```ridl
+struct Result
+  - responseStatus: uint32
+    + json = HTTPStatus
+  - http_status: uint32
+```
+
 Regenerate, then rename what your code uses:
 
 - Python: field attributes, method names and argument names, such as `get_https_tatus_v2(httpc_ode=...)` to `get_http_status_v2(http_code=...)`.
@@ -31,7 +40,7 @@ Regenerate, then rename what your code uses:
 - Kotlin: error enum constants, such as `INVALID_HTTPR_EQUEST` to `INVALID_HTTP_REQUEST`.
 - External generators that use `snakeCase` change the same way.
 
-Wire names do not change: JSON keys, RPC paths, REST routes, and error names and codes stay the same, so old and new clients and servers still work together.
+For an unchanged schema, JSON keys, RPC paths, REST routes, and error names and codes stay the same.
 
 ## v0.57.0
 
