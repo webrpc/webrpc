@@ -9,6 +9,10 @@ and then run `webrpc-gen` to generate the networking source code for your server
 so, it's able to generate fully functioning and typed client libraries to communicate with your server. Enjoy
 strongly-typed Web services and never having to write an API client library again.
 
+webrpc is native to the Web, with **zero dependencies in the browser**. The generated TypeScript or
+JavaScript client is one file that uses the browser's own `fetch`: no runtime library, no Protobuf
+and no proxy. Drop it into your web app and call it.
+
 Under the hood, webrpc is a Web service meta-protocol, schema and code-generator tool for
 simplifying the development of backend services for modern Web applications.
 
@@ -150,7 +154,9 @@ like a REST API or gRPC service.
   2. Compatible with the Web. A webrpc server is just a HTTP/HTTPS server that speaks JSON, and thus
      all existing browsers, http clients, load balancers, proxies, caches, and tools work
      out of the box (versus gRPC). cURL "just works".
-  3. Be more productive, write more correct systems.
+  3. **Zero dependencies in the browser.** The web client is one generated file that uses `fetch`.
+     No runtime library, no Protobuf and no grpc-web proxy, so nothing extra in your bundle.
+  4. Be more productive, write more correct systems.
 
 ---
 
