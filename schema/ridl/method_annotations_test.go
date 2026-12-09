@@ -6,17 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/webrpc/webrpc/schema"
 )
-
-func parseStringWithWarnings(src string) (*schema.WebRPCSchema, []string, error) {
-	fsys := fstest.MapFS{
-		"main.ridl": {Data: []byte(src)},
-	}
-	p := NewParser(fsys, "/", "main.ridl")
-	s, err := p.Parse()
-	return s, p.Warnings(), err
-}
 
 const annotationsRIDLHeader = `webrpc = v1
 name = example
@@ -31,7 +21,7 @@ struct PingResponse
 `
 
 func TestRIDLMethodAnnotationsNewSyntax(t *testing.T) {
-	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	s, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @internal
@@ -41,7 +31,6 @@ service Example
     + GET /ping
 `)
 	require.NoError(t, err)
-	assert.Empty(t, warnings)
 
 	ping := s.Services[0].Methods[0]
 	require.Contains(t, ping.Annotations, "internal")
@@ -59,7 +48,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationsBareValue(t *testing.T) {
-	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	s, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @ratelimit = 12rpm
@@ -67,7 +56,6 @@ service Example
     + @public
 `)
 	require.NoError(t, err)
-	assert.Empty(t, warnings)
 
 	ping := s.Services[0].Methods[0]
 	assert.Equal(t, "12rpm", ping.Annotations["ratelimit"].Value)
@@ -77,7 +65,7 @@ service Example
 
 // The documented below-method form, comments included.
 func TestRIDLMethodAnnotationsTargetSyntax(t *testing.T) {
-	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	s, err := parseString(annotationsRIDLHeader + `
 service ExampleService
   - Ping()
     + @deprecated # comment
@@ -85,7 +73,6 @@ service ExampleService
     + @string2 = "Very Long Here" # comment
 `)
 	require.NoError(t, err)
-	assert.Empty(t, warnings)
 
 	ping := s.Services[0].Methods[0]
 	assert.Empty(t, ping.Annotations["deprecated"].Value)
@@ -94,7 +81,7 @@ service ExampleService
 }
 
 func TestRIDLMethodAnnotationsQuotedValueEscapeHatch(t *testing.T) {
-	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	s, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @deprecated = "Use GetUserV2 instead."
@@ -102,7 +89,6 @@ service Example
     + @hashTag = "value with # comment look"
 `)
 	require.NoError(t, err)
-	assert.Empty(t, warnings)
 
 	ping := s.Services[0].Methods[0]
 	assert.Equal(t, "Use GetUserV2 instead.", ping.Annotations["deprecated"].Value)
@@ -111,7 +97,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationsCommentPlacement(t *testing.T) {
-	s, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	s, err := parseString(annotationsRIDLHeader + `
 service Example
   # ping does ping things
   - Ping(PingRequest) => (PingResponse)
@@ -125,7 +111,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationWithoutMethodError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   + @internal
   - Ping(PingRequest) => (PingResponse)
@@ -135,7 +121,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationDuplicateNewSyntaxError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @internal
@@ -146,7 +132,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationsOnePerLineError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @public @cache = 60
@@ -161,7 +147,7 @@ func TestRIDLMethodAnnotationColonSeparatorError(t *testing.T) {
 		"+ @auth:admin",
 	} {
 		t.Run(line, func(t *testing.T) {
-			_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+			_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     ` + line + `
@@ -173,7 +159,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationsBareValueKeepsBackslashes(t *testing.T) {
-	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	s, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @path = C:\temp
@@ -181,7 +167,6 @@ service Example
     + @trailing = C:\
 `)
 	require.NoError(t, err)
-	assert.Empty(t, warnings)
 
 	ping := s.Services[0].Methods[0]
 	assert.Equal(t, `C:\temp`, ping.Annotations["path"].Value)
@@ -190,7 +175,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationEqualsThenNewlineError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @auth =
@@ -202,7 +187,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationEqualsThenCommentError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @path = # C:\temp
@@ -213,7 +198,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationsBareMultiWordValueError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @label = Very Long Here
@@ -223,7 +208,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationTrailingComment(t *testing.T) {
-	s, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	s, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @auth = admin # only admins
@@ -272,11 +257,10 @@ func TestRIDLSuccessBeforeBetweenAfterRoutes(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
+			s, err := parseString(annotationsRIDLHeader + `
 service Example
 ` + tc.ridl)
 			require.NoError(t, err)
-			assert.Empty(t, warnings)
 
 			ping := s.Services[0].Methods[0]
 			require.Len(t, ping.Routes, 2)
@@ -287,7 +271,7 @@ service Example
 }
 
 func TestRIDLSuccessWithoutRoutesError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + success 200
@@ -297,7 +281,7 @@ service Example
 }
 
 func TestRIDLSuccessDuplicateMethodLevelError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + GET /ping
@@ -309,20 +293,19 @@ service Example
 }
 
 func TestRIDLMethodAnnotationOnProxyMethod(t *testing.T) {
-	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	s, err := parseString(annotationsRIDLHeader + `
 service Example
   - proxy ContactsService.GetContact
     + @internal
 `)
 	require.NoError(t, err)
-	assert.Empty(t, warnings)
 
 	method := s.Services[0].Methods[0]
 	require.Contains(t, method.Annotations, "internal")
 }
 
 func TestRIDLMethodAnnotationMissingNameError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   - proxy ContactsService.GetContact
     + @
@@ -332,7 +315,7 @@ service Example
 }
 
 func TestRIDLMethodAnnotationLastMethodBeforeNextService(t *testing.T) {
-	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	s, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @internal
@@ -341,7 +324,6 @@ service Second
   - Pong(PingRequest) => (PingResponse)
 `)
 	require.NoError(t, err)
-	assert.Empty(t, warnings)
 
 	require.Len(t, s.Services, 2)
 	require.Contains(t, s.Services[0].Methods[0].Annotations, "internal")
@@ -349,7 +331,7 @@ service Second
 }
 
 func TestRIDLMethodAnnotationMissingSeparatorError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+	_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @auth admin
@@ -360,7 +342,7 @@ service Example
 
 func TestRIDLMethodAnnotationEmptyValueAtEOFError(t *testing.T) {
 	t.Run("new syntax", func(t *testing.T) {
-		_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
+		_, err := parseString(annotationsRIDLHeader + `
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @auth =`)
@@ -378,10 +360,10 @@ func TestRIDLAboveMethodAnnotationsError(t *testing.T) {
 		"@success:201",
 	} {
 		t.Run(line, func(t *testing.T) {
-			_, _, err := parseStringWithWarnings(annotationsRIDLHeader + "\nservice Example\n  " + line + "\n  - Ping(PingRequest) => (PingResponse)\n")
+			_, err := parseString(annotationsRIDLHeader + "\nservice Example\n  " + line + "\n  - Ping(PingRequest) => (PingResponse)\n")
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "annotations above a method are no longer supported")
-			assert.Contains(t, err.Error(), "ridlfmt -w main.ridl")
+			assert.Contains(t, err.Error(), "ridlfmt -w <file>")
 			assert.Contains(t, err.Error(), "https://github.com/webrpc/ridlfmt/releases")
 		})
 	}
@@ -413,4 +395,5 @@ service TypesService
 	_, err := NewParser(fsys, "/", "main.ridl").Parse()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "annotations above a method are no longer supported")
+	assert.Contains(t, err.Error(), "types.ridl")
 }

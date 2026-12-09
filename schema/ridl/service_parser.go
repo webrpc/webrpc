@@ -8,7 +8,6 @@ import (
 	"github.com/webrpc/webrpc/schema"
 )
 
-// Where users get the formatter that migrates above-method annotations.
 const ridlfmtReleasesURL = "https://github.com/webrpc/ridlfmt/releases"
 
 func parseStateServiceMethodDefinition(sn *ServiceNode) parserState {
@@ -116,7 +115,7 @@ func parserStateServiceMethod(s *ServiceNode) parserState {
 			p.next()
 
 		case tokenAt:
-			return p.stateError(fmt.Errorf("annotations above a method are no longer supported: run 'ridlfmt -w %s' to migrate, get ridlfmt at %s", p.file, ridlfmtReleasesURL))
+			return p.stateError(fmt.Errorf("annotations above a method are no longer supported: run 'ridlfmt -w <file>' to migrate, get ridlfmt at %s", ridlfmtReleasesURL))
 
 		case tokenHash:
 			err := p.continueUntilEOL()
