@@ -432,10 +432,9 @@ func (rn *RouteNode) Success() []*TokenNode {
 type ServiceNode struct {
 	node
 
-	name              *TokenNode
-	methods           []*MethodNode
-	methodAnnotations []*AnnotationNode
-	comment           string
+	name    *TokenNode
+	methods []*MethodNode
+	comment string
 }
 
 func (sn ServiceNode) Type() NodeType {

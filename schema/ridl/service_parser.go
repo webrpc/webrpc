@@ -4,29 +4,17 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/webrpc/webrpc/schema"
 )
+
+// Where users get the formatter that migrates above-method annotations.
+const ridlfmtReleasesURL = "https://github.com/webrpc/ridlfmt/releases"
 
 func parseStateServiceMethodDefinition(sn *ServiceNode) parserState {
 	return func(p *parser) parserState {
 		var streamInput, proxy bool
 
-		defer func() {
-			// clear annotation buffer
-			sn.methodAnnotations = []*AnnotationNode{}
-		}()
-
-		// check for annotation duplicates
-		annotations := make(map[string]struct{})
-		for _, ann := range sn.methodAnnotations {
-			if _, ok := annotations[ann.AnnotationType().String()]; ok {
-				return p.stateError(fmt.Errorf("duplicate annotation type: %v", ann.AnnotationType()))
-			}
-
-			annotations[ann.AnnotationType().String()] = struct{}{}
-		}
 		// - <name>([arguments]) [=> [([ return values ])]]
 		matches, err := p.match(tokenDash, tokenWhitespace, tokenWord)
 		if err != nil {
@@ -57,38 +45,10 @@ func parseStateServiceMethodDefinition(sn *ServiceNode) parserState {
 			methodName = matches[1]
 		}
 
-		commentLine := matches[0].line
-		// we have to start parsing comments from the line of last annotation
-		if len(sn.methodAnnotations) > 0 {
-			commentLine = sn.methodAnnotations[len(sn.methodAnnotations)-1].AnnotationType().tok.line
-		}
-
-		// Emit deprecation warnings for above-method annotations now that we
-		// know the method they belong to.
-		for _, ann := range sn.methodAnnotations {
-			name := ann.AnnotationType().String()
-			if name == wordSuccess {
-				// '@success' is not an annotation anymore, so the generic hint
-				// would name a form that is itself a hard error.
-				p.warn(fmt.Sprintf("%s:%d: warning: deprecated annotation syntax: '@success' is no longer supported: move it below the '- %s' method line as '+ success <codes>' (above-method annotations are deprecated and will be removed in a future release)", p.file, ann.AnnotationType().tok.line, methodName.val))
-				continue
-			}
-			annStr := "+ @" + name
-			if ann.value != nil {
-				// Quote unless the bare to-EOL form would re-read the value exactly.
-				v := ann.value.String()
-				if !bareAnnotationValueReproducible(v) {
-					v = strconv.Quote(v)
-				}
-				annStr += " = " + v
-			}
-			p.warn(fmt.Sprintf("%s:%d: warning: deprecated annotation syntax: move '%s' below the '- %s' method line (above-method annotations are deprecated and will be removed in a future release)", p.file, ann.AnnotationType().tok.line, annStr, methodName.val))
-		}
-
 		mn := &MethodNode{
 			name:    newTokenNode(methodName),
 			proxy:   proxy,
-			comment: parseComments(p.comments, commentLine),
+			comment: parseComments(p.comments, matches[0].line),
 			inputs: argumentList{
 				stream:    streamInput,
 				arguments: []*ArgumentNode{},
@@ -96,7 +56,7 @@ func parseStateServiceMethodDefinition(sn *ServiceNode) parserState {
 			outputs: argumentList{
 				arguments: []*ArgumentNode{},
 			},
-			annotations: sn.methodAnnotations,
+			annotations: []*AnnotationNode{},
 		}
 
 		if proxy {
@@ -156,11 +116,7 @@ func parserStateServiceMethod(s *ServiceNode) parserState {
 			p.next()
 
 		case tokenAt:
-			anns, err := parseAnnotations(p, false)
-			if err != nil {
-				return p.stateError(err)
-			}
-			s.methodAnnotations = append(s.methodAnnotations, anns...)
+			return p.stateError(fmt.Errorf("annotations above a method are no longer supported: run 'ridlfmt -w %s' to migrate, get ridlfmt at %s", p.file, ridlfmtReleasesURL))
 
 		case tokenHash:
 			err := p.continueUntilEOL()
@@ -188,17 +144,11 @@ func parserStateServiceMethod(s *ServiceNode) parserState {
 
 			default:
 				// any other word ends the service block
-				if err := pendingAnnotationsError(s); err != nil {
-					return p.stateError(err)
-				}
 				p.emit(s)
 				return parserDefaultState
 			}
 
 		default:
-			if err := pendingAnnotationsError(s); err != nil {
-				return p.stateError(err)
-			}
 			p.emit(s)
 			return parserDefaultState
 
@@ -206,16 +156,6 @@ func parserStateServiceMethod(s *ServiceNode) parserState {
 
 		return parserStateServiceMethod(s)
 	}
-}
-
-// pendingAnnotationsError reports annotations buffered after the last method;
-// they would otherwise be silently dropped when the service block ends.
-func pendingAnnotationsError(s *ServiceNode) error {
-	if len(s.methodAnnotations) == 0 {
-		return nil
-	}
-	ann := s.methodAnnotations[0]
-	return fmt.Errorf("annotation '@%s' must be placed directly above a '- Method' line", ann.AnnotationType().String())
 }
 
 // parseMethodRoute parses a route meta line, e.g. `+ GET /users/{userId}`,
@@ -229,11 +169,6 @@ func parseMethodRoute(p *parser, s *ServiceNode) error {
 	}
 
 	if p.cursor().tt == tokenAt {
-		// A '+ @...' line is a method-level meta line, so a pending method
-		// annotation above it can no longer attach to the method below.
-		if err := pendingAnnotationsError(s); err != nil {
-			return err
-		}
 		if next := p.peek(); next.tt == tokenWord && next.val == wordSuccess {
 			return fmt.Errorf("'+ @success' is no longer supported: write '+ success <codes>' without '@', e.g. '+ success 201'")
 		}
@@ -242,9 +177,6 @@ func parseMethodRoute(p *parser, s *ServiceNode) error {
 
 	tok := p.cursor()
 	if tok.tt == tokenWord && (tok.val == wordSuccess || tok.val == wordError) {
-		if err := pendingAnnotationsError(s); err != nil {
-			return err
-		}
 		if tok.val == wordSuccess {
 			return parseRouteSuccess(p, s)
 		}
@@ -253,9 +185,6 @@ func parseMethodRoute(p *parser, s *ServiceNode) error {
 
 	if len(s.methods) == 0 {
 		return fmt.Errorf("route must be declared under a service method")
-	}
-	if len(s.methodAnnotations) > 0 {
-		return fmt.Errorf("route must directly follow its method: declare annotations as '+ @name' under a method, not above it")
 	}
 	mn := s.methods[len(s.methods)-1]
 
@@ -287,21 +216,6 @@ func parseMethodRoute(p *parser, s *ServiceNode) error {
 	return nil
 }
 
-// bareAnnotationValueReproducible reports whether the below-method `=` syntax
-// would re-read v exactly from a bare value. A bare value ends at the first
-// whitespace and a '#' starts a comment, so anything else needs quotes.
-func bareAnnotationValueReproducible(v string) bool {
-	if v == "" || strings.HasPrefix(v, `"`) || strings.Contains(v, "#") {
-		return false
-	}
-	for _, r := range v {
-		if unicode.IsSpace(r) {
-			return false
-		}
-	}
-	return true
-}
-
 // parseMethodAnnotations parses a single `+ @name[ = value]` annotation (one
 // annotation per line) and attaches it to the method defined just above it.
 func parseMethodAnnotations(p *parser, s *ServiceNode) error {
@@ -310,17 +224,10 @@ func parseMethodAnnotations(p *parser, s *ServiceNode) error {
 	}
 	mn := s.methods[len(s.methods)-1]
 
-	anns, err := parseAnnotations(p, true)
+	ann, err := parseAnnotation(p)
 	if err != nil {
 		return err
 	}
-	if len(anns) == 0 {
-		return fmt.Errorf("expecting annotation name after '@', e.g. '+ @internal'")
-	}
-	if len(anns) > 1 {
-		return fmt.Errorf("unexpected '@': one annotation per line")
-	}
-	ann := anns[0]
 	for _, existing := range mn.annotations {
 		if existing.AnnotationType().String() == ann.AnnotationType().String() {
 			return fmt.Errorf("duplicate annotation type: %s", ann.AnnotationType().String())
@@ -450,110 +357,47 @@ func parserStateService(p *parser) parserState {
 	})
 }
 
-// parseAnnotations parses annotation groups. When toEOL is false (the
-// deprecated above-method form) it reads `@name[:value]` pairs and loops over
-// several of them on one line; when true it parses exactly one below-method
-// `+ @name[ = value]` annotation, with struct-tag value rules.
-func parseAnnotations(p *parser, toEOL bool) ([]*AnnotationNode, error) {
-	annotations := []*AnnotationNode{}
-	annotationsMap := map[string]struct{}{}
+// parseAnnotation parses one `+ @name[ = value]` annotation. A bare value ends at
+// the first whitespace or '#' and keeps backslashes literal; a quoted value keeps
+// its spaces and escapes.
+func parseAnnotation(p *parser) (*AnnotationNode, error) {
+	nameMatches, err := p.match(tokenAt, tokenWord)
+	if err != nil {
+		return nil, fmt.Errorf("expecting annotation name after '@', e.g. '+ @internal'")
+	}
+	ann := &AnnotationNode{annotationType: newTokenNode(nameMatches[1])}
+	name := ann.annotationType.String()
 
-	// @acl:admin
-	// @auth:"cookies,authorization,query" @internal
-	matcher := []tokenType{tokenAt, tokenWord}
-
-	for {
-		annotationMatches, err := p.match(matcher...)
-		if err != nil {
-			if len(annotations) == 0 {
-				if !toEOL && p.peek().tt == tokenWhitespace {
-					return nil, fmt.Errorf("expecting annotation name immediately after '@', e.g. '+ @internal' (routes start with '+', e.g. '+ GET /path')")
-				}
-				return nil, fmt.Errorf("expecting annotation name after '@', e.g. '+ @internal'")
-			}
-			break
-		}
-
-		annotation := &AnnotationNode{
-			annotationType: newTokenNode(annotationMatches[1]),
-		}
-
-		if _, ok := annotationsMap[annotation.annotationType.String()]; ok {
-			return nil, fmt.Errorf("duplicate annotation type: %s", annotation.annotationType.String())
-		}
-		// annotationsMap is reset per call; the caller checks duplicates across lines.
-
-		annotationsMap[annotation.annotationType.String()] = struct{}{}
-
-		if toEOL {
-			for p.cursor().tt == tokenWhitespace {
-				p.next()
-			}
-			// + @name = value — a quoted value keeps its spaces and escapes, a
-			// bare value ends at the first whitespace or '#' and keeps
-			// backslashes literal.
-			if p.cursor().tt == tokenEqual {
-				p.next()
-				for p.cursor().tt == tokenWhitespace {
-					p.next()
-				}
-				switch p.cursor().tt {
-				case tokenHash, tokenNewLine, tokenEOF:
-					return nil, fmt.Errorf("expecting value after '=' in annotation '@%s'", annotation.annotationType.String())
-				}
-				annotationValue, err := p.expectAnnotationValue()
-				if err != nil {
-					return nil, fmt.Errorf("expecting value after '=' in annotation '@%s': %w", annotation.annotationType.String(), err)
-				}
-				annotation.value = newTokenNode(annotationValue)
-				for p.cursor().tt == tokenWhitespace {
-					p.next()
-				}
-				if tok := p.cursor(); tok.tt != tokenAt && tok != eofToken && tok.tt != tokenNewLine && tok.tt != tokenHash {
-					return nil, fmt.Errorf("unexpected %q after the value of annotation '@%s': quote values containing spaces, e.g. '+ @%s = \"two words\"'", tok.val, annotation.annotationType.String(), annotation.annotationType.String())
-				}
-			} else if p.cursor().tt == tokenColon {
-				return nil, fmt.Errorf("expecting '=' before the annotation value, e.g. '+ @%s = value'", annotation.annotationType.String())
-			}
-
-			annotations = append(annotations, annotation)
-
-			for p.cursor().tt == tokenWhitespace {
-				p.next()
-			}
-			if p.cursor().tt == tokenAt {
-				return nil, fmt.Errorf("unexpected '@': one annotation per line")
-			}
-			break
-		}
-
-		if p.cursor().tt != tokenColon {
-			annotations = append(annotations, annotation)
-		} else {
+	for p.cursor().tt == tokenWhitespace {
+		p.next()
+	}
+	switch p.cursor().tt {
+	case tokenEqual:
+		p.next()
+		for p.cursor().tt == tokenWhitespace {
 			p.next()
-			switch tok := p.cursor(); tok.tt {
-			// @acl:admin
-			case tokenWord:
-				annotation.value = newTokenNode(tok)
-				p.next()
-
-			// @auth:"cookies,authorization,query"
-			case tokenQuote:
-				// expectStringValue advances the cursor past the closing quote.
-				annotationValue, err := p.expectStringValue()
-				if err != nil {
-					return nil, fmt.Errorf("parse string value: %w", err)
-				}
-
-				annotation.value = newTokenNode(annotationValue)
-
-			default:
-				return nil, fmt.Errorf("expecting value after ':' in annotation '@%s'", annotation.annotationType.String())
-			}
-
-			annotations = append(annotations, annotation)
 		}
+		switch p.cursor().tt {
+		case tokenHash, tokenNewLine, tokenEOF:
+			return nil, fmt.Errorf("expecting value after '=' in annotation '@%s'", name)
+		}
+		value, err := p.expectAnnotationValue()
+		if err != nil {
+			return nil, fmt.Errorf("expecting value after '=' in annotation '@%s': %w", name, err)
+		}
+		ann.value = newTokenNode(value)
+		for p.cursor().tt == tokenWhitespace {
+			p.next()
+		}
+		if tok := p.cursor(); tok.tt != tokenAt && tok != eofToken && tok.tt != tokenNewLine && tok.tt != tokenHash {
+			return nil, fmt.Errorf("unexpected %q after the value of annotation '@%s': quote values containing spaces, e.g. '+ @%s = \"two words\"'", tok.val, name, name)
+		}
+	case tokenColon:
+		return nil, fmt.Errorf("expecting '=' before the annotation value, e.g. '+ @%s = value'", name)
 	}
 
-	return annotations, nil
+	if p.cursor().tt == tokenAt {
+		return nil, fmt.Errorf("unexpected '@': one annotation per line")
+	}
+	return ann, nil
 }

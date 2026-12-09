@@ -1,9 +1,6 @@
 package ridl
 
 import (
-	"io"
-	"os"
-	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -11,24 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/webrpc/webrpc/schema"
 )
-
-// captureStderr collects everything written to os.Stderr while fn runs.
-func captureStderr(t *testing.T, fn func()) string {
-	t.Helper()
-
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	orig := os.Stderr
-	os.Stderr = w
-	defer func() { os.Stderr = orig }()
-
-	fn()
-
-	require.NoError(t, w.Close())
-	out, err := io.ReadAll(r)
-	require.NoError(t, err)
-	return string(out)
-}
 
 func parseStringWithWarnings(src string) (*schema.WebRPCSchema, []string, error) {
 	fsys := fstest.MapFS{
@@ -131,43 +110,6 @@ service Example
 	assert.Equal(t, "value with # comment look", ping.Annotations["hashTag"].Value)
 }
 
-func TestRIDLMethodAnnotationsMixedOldAndNewSyntax(t *testing.T) {
-	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
-service Example
-  @auth:admin
-  - Ping(PingRequest) => (PingResponse)
-    + @internal
-    + GET /ping
-`)
-	require.NoError(t, err)
-	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "warning: deprecated annotation syntax")
-	assert.Contains(t, warnings[0], "main.ridl:13")
-
-	ping := s.Services[0].Methods[0]
-	require.Contains(t, ping.Annotations, "auth")
-	require.Contains(t, ping.Annotations, "internal")
-	assert.Equal(t, "admin", ping.Annotations["auth"].Value)
-}
-
-func TestRIDLMethodAnnotationsOldSyntaxStillParsesWithWarning(t *testing.T) {
-	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
-service Example
-  @internal
-  @deprecated:"Use PingV2 instead."
-  - Ping(PingRequest) => (PingResponse)
-`)
-	require.NoError(t, err)
-	require.Len(t, warnings, 2)
-	assert.Contains(t, warnings[0], "main.ridl:13: warning: deprecated annotation syntax")
-	assert.Contains(t, warnings[1], "main.ridl:14: warning: deprecated annotation syntax")
-
-	ping := s.Services[0].Methods[0]
-	require.Contains(t, ping.Annotations, "internal")
-	require.Contains(t, ping.Annotations, "deprecated")
-	assert.Equal(t, "Use PingV2 instead.", ping.Annotations["deprecated"].Value)
-}
-
 func TestRIDLMethodAnnotationsCommentPlacement(t *testing.T) {
 	s, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
 service Example
@@ -197,17 +139,6 @@ func TestRIDLMethodAnnotationDuplicateNewSyntaxError(t *testing.T) {
 service Example
   - Ping(PingRequest) => (PingResponse)
     + @internal
-    + @internal
-`)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "duplicate annotation type: internal")
-}
-
-func TestRIDLMethodAnnotationDuplicateMixedFormsError(t *testing.T) {
-	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
-service Example
-  @internal
-  - Ping(PingRequest) => (PingResponse)
     + @internal
 `)
 	require.Error(t, err)
@@ -281,11 +212,6 @@ service Example
 	assert.NotContains(t, err.Error(), "quote values containing spaces")
 }
 
-func TestRIDLMethodAnnotationsBareValueKeepsBackslashesReproducible(t *testing.T) {
-	assert.True(t, bareAnnotationValueReproducible(`C:\temp`))
-	assert.True(t, bareAnnotationValueReproducible(`foo\bar`))
-}
-
 func TestRIDLMethodAnnotationsBareMultiWordValueError(t *testing.T) {
 	_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
 service Example
@@ -310,41 +236,6 @@ service Example
 	assert.Equal(t, "admin", ping.Annotations["auth"].Value)
 	assert.Equal(t, "https://a.com/#frag", ping.Annotations["see"].Value)
 	assert.Equal(t, "hello é and more", ping.Annotations["label"].Value)
-}
-
-func TestRIDLDeprecationWarningQuotesUnrepresentableValues(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		line string
-		want string
-	}{
-		{"bare word", `@plain:simple`, "+ @plain = simple"},
-		{"fragment", `@see:"https://a.com/#frag"`, `+ @see = "https://a.com/#frag"`},
-		{"single space", `@msg:"hello world"`, `+ @msg = "hello world"`},
-		{"double space run", `@msg:"hello  world"`, `+ @msg = "hello  world"`},
-		{"padded", `@pad:" padded "`, `+ @pad = " padded "`},
-		{"tab", `@tab:"a\tb"`, `+ @tab = "a\tb"`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			_, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + "\nservice Example\n  " + tc.line + "\n  - Ping(PingRequest) => (PingResponse)\n")
-			require.NoError(t, err)
-			require.Len(t, warnings, 1)
-			assert.Contains(t, warnings[0], tc.want)
-		})
-	}
-
-	// A value starting with '"' would trigger the new syntax's escape hatch.
-	// The lexer cannot produce one from a quoted annotation, so assert on the
-	// predicate directly alongside the other unrepresentable cases.
-	assert.True(t, bareAnnotationValueReproducible("foo-bar"))
-	assert.True(t, bareAnnotationValueReproducible("12rpm"))
-	assert.False(t, bareAnnotationValueReproducible(""))
-	assert.False(t, bareAnnotationValueReproducible(`"hi"`))
-	assert.False(t, bareAnnotationValueReproducible("hello world"))
-	assert.False(t, bareAnnotationValueReproducible("hello  world"))
-	assert.False(t, bareAnnotationValueReproducible(" padded"))
-	assert.False(t, bareAnnotationValueReproducible("https://a.com/#frag"))
-	assert.False(t, bareAnnotationValueReproducible("a\tb"))
 }
 
 func TestRIDLSuccessBeforeBetweenAfterRoutes(t *testing.T) {
@@ -417,47 +308,6 @@ service Example
 	assert.Contains(t, err.Error(), "method 'Ping' already declares '+ success'")
 }
 
-// An imported file's warnings must reach both Warnings() and stderr, and stderr
-// exactly once.
-func TestRIDLImportedFileWarnings(t *testing.T) {
-	fsys := fstest.MapFS{
-		"main.ridl": {Data: []byte(`webrpc = v1
-name = example
-version = v0.0.1
-basepath = /rpc
-
-import
-- types.ridl
-
-service Example
-  - Ping() => (ok: bool)
-`)},
-		"types.ridl": {Data: []byte(`webrpc = v1
-name = types
-version = v0.0.1
-
-service TypesService
-  @internal
-  - Ping() => (ok: bool)
-`)},
-	}
-
-	var (
-		warnings []string
-		parseErr error
-	)
-	stderr := captureStderr(t, func() {
-		p := NewParser(fsys, "/", "main.ridl")
-		_, parseErr = p.Parse()
-		warnings = p.Warnings()
-	})
-
-	require.NoError(t, parseErr)
-	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "types.ridl:6: warning: deprecated annotation syntax")
-	assert.Equal(t, 1, strings.Count(stderr, "deprecated annotation syntax"))
-}
-
 func TestRIDLMethodAnnotationOnProxyMethod(t *testing.T) {
 	s, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
 service Example
@@ -517,26 +367,50 @@ service Example
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "expecting value after '=' in annotation '@auth'")
 	})
-
-	t.Run("old syntax", func(t *testing.T) {
-		_, _, err := parseStringWithWarnings(annotationsRIDLHeader + `
-service Example
-  @auth:`)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "expecting value after ':' in annotation '@auth'")
-	})
 }
 
-func TestRIDLMethodAnnotationsOldSuccessWarnsWithNewSyntax(t *testing.T) {
-	_, warnings, err := parseStringWithWarnings(annotationsRIDLHeader + `
+// Above-method annotations were removed; each old form is a hard error that points to ridlfmt.
+func TestRIDLAboveMethodAnnotationsError(t *testing.T) {
+	for _, line := range []string{
+		"@internal",
+		"@auth:admin",
+		`@deprecated:"Use PingV2 instead."`,
+		"@success:201",
+	} {
+		t.Run(line, func(t *testing.T) {
+			_, _, err := parseStringWithWarnings(annotationsRIDLHeader + "\nservice Example\n  " + line + "\n  - Ping(PingRequest) => (PingResponse)\n")
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "annotations above a method are no longer supported")
+			assert.Contains(t, err.Error(), "ridlfmt -w main.ridl")
+			assert.Contains(t, err.Error(), "https://github.com/webrpc/ridlfmt/releases")
+		})
+	}
+}
+
+func TestRIDLAboveMethodAnnotationImportedFileError(t *testing.T) {
+	fsys := fstest.MapFS{
+		"main.ridl": {Data: []byte(`webrpc = v1
+name = example
+version = v0.0.1
+basepath = /rpc
+
+import
+- types.ridl
+
 service Example
-  @success:201
-  - Ping(PingRequest) => (PingResponse)
-`)
-	require.NoError(t, err)
-	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "main.ridl:13: warning: deprecated annotation syntax")
-	assert.Contains(t, warnings[0], "'@success' is no longer supported")
-	assert.Contains(t, warnings[0], "as '+ success <codes>'")
-	assert.NotContains(t, warnings[0], "+ @success")
+  - Ping() => (ok: bool)
+`)},
+		"types.ridl": {Data: []byte(`webrpc = v1
+name = types
+version = v0.0.1
+
+service TypesService
+  @internal
+  - Ping() => (ok: bool)
+`)},
+	}
+
+	_, err := NewParser(fsys, "/", "main.ridl").Parse()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "annotations above a method are no longer supported")
 }
