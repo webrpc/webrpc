@@ -53,6 +53,7 @@ simplifying the development of backend services for modern Web applications.
   - [Writing your own generator](#writing-your-own-generator)
   - [Interop tests](#interop-tests)
   - [Format RIDL](#format-ridl)
+- [Design and architecture](#design-and-architecture)
 - [Authors](#authors)
 - [License](#license)
 
@@ -323,52 +324,6 @@ Read more: [vs gRPC](https://webrpc.io/docs/compare/vs-grpc), [vs Twirp](https:/
 
 Pick gRPC when every hop is service to service and you need bidirectional streams or binary throughput.
 
-<details>
-<summary>Design and architecture</summary>
-
-webrpc services speak JSON, as our goals are to build services that communicate with webapps.
-We optimize for developer experience, ease of use and productivity when building backends
-for modern webapps. However, webrpc also works great for service<->service communication,
-but it won't be as fast as gRPC in that scenario, but I'd be surprised to hear if for the majority
-of cases that this would be a bottleneck or costly tradeoff.
-
-webrpc is heavily inspired by gRPC and Twirp. It is architecturally the same and has a similar
-workflow, but simpler. In fact, the webrpc schema is similar in design to protobuf, as
-in we have messages (structs) and RPC methods, but the type system is arguably more flexible and
-code-gen tooling is simpler. The [webrpc schema](./schema/README.md) is a documentation-like
-language for describing a server's api interface and the type system within is inspired by Go,
-Typescript and WASM.
-
-We've been thinking about webrpc's design for years, and were happy to see gRPC and Twirp
-come onto the scene and pave the way with some great patterns. Over the years and after writing
-dozens of backends for Javascript-based Webapps and native mobile apps, and even built prior
-libraries like [chi](https://github.com/go-chi/chi), a HTTP router for Go -- we asked ourselves: 
-
-Why have "Rails" and "Django" been such productive frameworks for writing webapps? And the answer
-we came to is that its productive because the server and client are the same program,
-running in the same process on the same computer. Rails/Django/others like it, when rendering
-client-state can just call a function in the same program, the client and the server
-are within the same domain and same state -- everything is a function-call away. Compare this to
-modern app development such as writing a React.js SPA or a native iOS mobile app, where the app
-speaks to an external API server with now the huge added effort to bridge data/runtime from
-one namespace (the app) to an entirely other namespace (the server). It's too much work and
-takes too much time, and is too brittle. There is a better way! instead of writing the code..
-just generate it. If we generate all of the code to native objects in both app/server,
-suddenly, we can make a remote service once again feel like calling a method on the same
-program running on the same computer/process. Remote-Procedure-Call works!
-
-Finally, we'd like to compare generated RPC services (gRPC/Twirp/webrpc/other) to the most
-common pattern to writing services by "making a RESTful API", where the machinery is similar
-to RPC services. Picture the flow of data when a client calls out to a server -- from a client
-runtime proxy-object, we encode that object, send it over the wire, the server decodes it into
-a server runtime proxy-object, the server handler queries the db, returns a proxy object,
-encodes it, and sends the function return data over the wire again. That is a ton of work,
-especially if you have to write it by hand and then maintain robust code in both the client and
-the server. Ahh, I just want to call a function on my server from my app! Save yourself the work
-and time, and code-generate it instead - Enter gRPC / Twirp .. and now, webrpc :) 
-
-</details>
-
 ### Benchmarks
 
 Every test in the [benchmarks](https://github.com/webrpc/benchmarks) suite makes the same call, `GetTimeline`. It sends 1.2 KB of JSON and gets back a social feed of 20 posts: 13.9 KB of JSON.
@@ -435,6 +390,54 @@ Every webrpc generator implements the reference `TestApi` schema. Run `webrpc-te
 - Use [ridlfmt](https://github.com/webrpc/ridlfmt)
 - Supports same arguments as `gofmt` 
 - See: [Example](https://github.com/webrpc/webrpc/blob/master/_examples/golang-basics/Makefile#L4)
+
+## Design and architecture
+
+<details>
+<summary>Read the original design notes</summary>
+
+webrpc services speak JSON, as our goals are to build services that communicate with webapps.
+We optimize for developer experience, ease of use and productivity when building backends
+for modern webapps. However, webrpc also works great for service<->service communication,
+but it won't be as fast as gRPC in that scenario, but I'd be surprised to hear if for the majority
+of cases that this would be a bottleneck or costly tradeoff.
+
+webrpc is heavily inspired by gRPC and Twirp. It is architecturally the same and has a similar
+workflow, but simpler. In fact, the webrpc schema is similar in design to protobuf, as
+in we have messages (structs) and RPC methods, but the type system is arguably more flexible and
+code-gen tooling is simpler. The [webrpc schema](./schema/README.md) is a documentation-like
+language for describing a server's api interface and the type system within is inspired by Go,
+Typescript and WASM.
+
+We've been thinking about webrpc's design for years, and were happy to see gRPC and Twirp
+come onto the scene and pave the way with some great patterns. Over the years and after writing
+dozens of backends for Javascript-based Webapps and native mobile apps, and even built prior
+libraries like [chi](https://github.com/go-chi/chi), a HTTP router for Go -- we asked ourselves: 
+
+Why have "Rails" and "Django" been such productive frameworks for writing webapps? And the answer
+we came to is that its productive because the server and client are the same program,
+running in the same process on the same computer. Rails/Django/others like it, when rendering
+client-state can just call a function in the same program, the client and the server
+are within the same domain and same state -- everything is a function-call away. Compare this to
+modern app development such as writing a React.js SPA or a native iOS mobile app, where the app
+speaks to an external API server with now the huge added effort to bridge data/runtime from
+one namespace (the app) to an entirely other namespace (the server). It's too much work and
+takes too much time, and is too brittle. There is a better way! instead of writing the code..
+just generate it. If we generate all of the code to native objects in both app/server,
+suddenly, we can make a remote service once again feel like calling a method on the same
+program running on the same computer/process. Remote-Procedure-Call works!
+
+Finally, we'd like to compare generated RPC services (gRPC/Twirp/webrpc/other) to the most
+common pattern to writing services by "making a RESTful API", where the machinery is similar
+to RPC services. Picture the flow of data when a client calls out to a server -- from a client
+runtime proxy-object, we encode that object, send it over the wire, the server decodes it into
+a server runtime proxy-object, the server handler queries the db, returns a proxy object,
+encodes it, and sends the function return data over the wire again. That is a ton of work,
+especially if you have to write it by hand and then maintain robust code in both the client and
+the server. Ahh, I just want to call a function on my server from my app! Save yourself the work
+and time, and code-generate it instead - Enter gRPC / Twirp .. and now, webrpc :) 
+
+</details>
 
 ## Authors
 
