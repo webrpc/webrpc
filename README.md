@@ -373,15 +373,26 @@ and time, and code-generate it instead - Enter gRPC / Twirp .. and now, webrpc :
 
 Every test in the [benchmarks](https://github.com/webrpc/benchmarks) suite makes the same call, `GetTimeline`. It sends 1.2 KB of JSON and gets back a social feed of 20 posts: 13.9 KB of JSON.
 
+webrpc runs against gRPC-Web (Envoy), grpc-gateway, Connect and Twirp, from Go and Chromium clients, over HTTP/1.1 and HTTP/2 with TLS. In the 2026-12-09 run (webrpc v0.58.0, Apple M4 Pro):
+
+- **Browser:** webrpc served the most requests per second of every stack tested, over both HTTP/1.1 and HTTP/2.
+- **Server CPU:** webrpc used the least CPU per request of the JSON stacks, about a third less than Connect (json) and half of Twirp (json).
+- **Cross-language:** a matrix runs every client against every server, across Go, Rust, Node.js, Python and the browser.
+
+Charts and the latest results: [webrpc.io/#benchmarks](https://webrpc.io/#benchmarks). Method and raw data: [webrpc/benchmarks](https://github.com/webrpc/benchmarks).
+
 ## Examples
 
 | Example                                        | Description                                   |
 |------------------------------------------------|-----------------------------------------------|
-| [hello-webrpc](./_examples/hello-webrpc)       | Go server <=> Javascript webapp               |
-| [hello-webrpc-ts](./_examples/hello-webrpc-ts) | Go server <=> Typescript webapp               |
-| [golang-basics](./_examples/golang-basics)     | Go server <=> Go client                       |
-| [golang-nodejs](./_examples/golang-nodejs)     | Go server <=> Node.js (Javascript ES6) client |
-| [node-ts](./_examples/node-ts)                 | Node.js server <=> Typescript webapp client   |
+| [hello-webrpc](./_examples/hello-webrpc)           | Go server <=> TypeScript webapp                    |
+| [golang-basics](./_examples/golang-basics)         | Go server <=> Go client                            |
+| [golang-api-acl](./_examples/golang-api-acl)       | Go server with JWT auth and per-method ACL         |
+| [golang-imports](./_examples/golang-imports)       | Go server, schema split across RIDL files          |
+| [node-ts](./_examples/node-ts)                     | Node.js server <=> TypeScript webapp client        |
+| [python-basics](./_examples/python-basics)         | Python server <=> Python client, stdlib only       |
+| [python-frameworks](./_examples/python-frameworks) | Python server hosted by web frameworks, async client |
+| [rust-basics](./_examples/rust-basics)             | Rust server <=> Rust client                        |
 
 More walkthroughs are on the [examples](https://webrpc.io/docs/getting-started/examples) page.
 
