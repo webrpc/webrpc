@@ -218,7 +218,7 @@ service PetStore
   - WatchPets(WatchPetsRequest) => stream (PetEvent)
 ```
 
-Docs: [Streaming](https://webrpc.io/docs/schema/streaming)
+Docs: [Streaming](https://webrpc.io/docs/schema/streaming) · Example: [webrpc-streaming](./_examples/webrpc-streaming)
 
 ### REST routes
 
@@ -393,6 +393,7 @@ Charts and the latest results: [webrpc.io/#benchmarks](https://webrpc.io/#benchm
 | [python-basics](./_examples/python-basics)         | Python server <=> Python client, stdlib only       |
 | [python-frameworks](./_examples/python-frameworks) | Python server hosted by web frameworks, async client |
 | [rust-basics](./_examples/rust-basics)             | Rust server <=> Rust client                        |
+| [webrpc-streaming](./_examples/webrpc-streaming)   | Go chat server <=> TypeScript webapp, streaming    |
 
 More walkthroughs are on the [examples](https://webrpc.io/docs/getting-started/examples) page.
 
