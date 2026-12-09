@@ -55,48 +55,31 @@ release:
   # Overwrite notes typed in the GitHub UI, so header/footer always apply.
   mode: replace
   header: |
-    ## Go mod tool
-    ```
+    ## Install
+    ```sh
+    # Go tool (pinned in go.mod), run with: go tool webrpc-gen
     go get -tool github.com/webrpc/webrpc/cmd/webrpc-gen@v{{.Version}}
-    ```
-  footer: |
-    ## Install script (macOS, Linux)
-    ```
-    curl -fsSL https://webrpc.io/install.sh | WEBRPC_VERSION=v{{.Version}} sh
-    ```
 
-    ## Nix
-    ```
-    nix run github:webrpc/webrpc/v{{.Version}} -- -version
-    ```
+    # Go install
+    go install -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=v{{.Version}}" github.com/webrpc/webrpc/cmd/webrpc-gen@v{{.Version}}
 
-    ## Docker
-    ```
-    docker pull ghcr.io/webrpc/webrpc-gen:v{{.Version}}
-    ```
-
-    Example: `docker run -v $PWD:$PWD ghcr.io/webrpc/webrpc-gen:v{{.Version}} -schema=$PWD/api.ridl -target=golang`
-
-    ## Homebrew
-    ```
+    # Homebrew
     brew install webrpc/tap/webrpc-gen
-    ```
 
-    ## Build from source
-    ```
-    CGO_ENABLED=0 go install -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=v{{.Version}}" github.com/webrpc/webrpc/cmd/webrpc-gen@v{{.Version}}
-    ```
+    # Install script (macOS, Linux)
+    curl -fsSL https://webrpc.io/install.sh | WEBRPC_VERSION=v{{.Version}} sh
 
-    ## Agent skill
-    ```
-    webrpc-gen -skill
+    # Nix
+    nix run github:webrpc/webrpc/v{{.Version}} -- -version
+
+    # Docker
+    docker run -v $PWD:$PWD ghcr.io/webrpc/webrpc-gen:v{{.Version}} -schema=$PWD/api.ridl -target=golang
+
+    # Agent skill
     npx skills add webrpc/webrpc
     ```
 
-    ## Download binaries
-    macOS: [amd64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.darwin-amd64), [arm64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.darwin-arm64) (Apple Silicon)
-    Linux: [amd64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.linux-amd64), [arm64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.linux-arm64)
-    Windows: [amd64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.windows-amd64.exe), [arm64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.windows-arm64.exe)
+    Binaries: macOS [arm64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.darwin-arm64), [amd64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.darwin-amd64) · Linux [amd64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.linux-amd64), [arm64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.linux-arm64) · Windows [amd64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.windows-amd64.exe), [arm64](https://github.com/webrpc/webrpc/releases/download/v{{.Version}}/webrpc-gen.windows-arm64.exe)
 
 changelog:
   use: github-native
