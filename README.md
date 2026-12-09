@@ -53,7 +53,7 @@ simplifying the development of backend services for modern Web applications.
   - [Writing your own generator](#writing-your-own-generator)
   - [Interop tests](#interop-tests)
   - [Format RIDL](#format-ridl)
-- [Authors and credits](#authors-and-credits)
+- [Authors](#authors)
 - [License](#license)
 
 ## Why webrpc
@@ -435,21 +435,12 @@ Every webrpc generator implements the reference `TestApi` schema. Run `webrpc-te
 - Supports same arguments as `gofmt` 
 - See: [Example](https://github.com/webrpc/webrpc/blob/master/_examples/golang-basics/Makefile#L4)
 
-## Authors and credits
-
-**Authors**
+## Authors
 
 * [Peter Kieltyka](https://github.com/pkieltyka)
 * [José Carlos Nieto](https://github.com/xiam)
 * [Vojtech Vitek](https://github.com/VojtechVitek)
 * ..and full list of [contributors](https://github.com/webrpc/webrpc/graphs/contributors)!
-
-**Credits**
-
-* [Twirp authors](https://github.com/twitchtv/twirp) for making twirp. Much of the webrpc-go
-library comes from the twirp project.
-* [gRPC authors](https://grpc.io), for coming up with the overall architecture and patterns
-for code-generating the bindings between client and server from a common IDL.
 
 ## License
 
