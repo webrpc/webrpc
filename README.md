@@ -442,8 +442,8 @@ and time, and code-generate it instead - Enter gRPC / Twirp .. and now, webrpc :
 ## Authors
 
 * [Peter Kieltyka](https://github.com/pkieltyka)
-* [José Carlos Nieto](https://github.com/xiam)
 * [Vojtech Vitek](https://github.com/VojtechVitek)
+* [José Carlos Nieto](https://github.com/xiam)
 * ..and full list of [contributors](https://github.com/webrpc/webrpc/graphs/contributors)!
 
 ## License
