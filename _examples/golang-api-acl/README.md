@@ -2,6 +2,10 @@
 
 Authentication and per-method access control (ACL) for a Go webrpc API using `chi` and `go-chi/jwtauth`.
 
+webrpc doesn't decide how you do auth. A generated server is just handlers and endpoints over plain HTTP, so authentication and access control are yours to design: JWTs, sessions, cookies, API keys, your own middleware or your framework's. webrpc gives you the hooks and stays out of the way.
+
+This example shows one pattern that we use in practice and that works well: JWT sessions, roles from your user store, and one ACL table that every call is checked against. Take it as a starting point, not a rule. The [Auth and ACL guide](https://webrpc.io/docs/guides/auth-and-acl) walks through it step by step.
+
 ## How it works
 
 Because a generated Go webrpc server is a standard `http.Handler`, authentication and access control live in HTTP middleware in front of it rather than as `token: string` parameters on every RIDL method:
