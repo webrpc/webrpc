@@ -507,7 +507,8 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
         )
       }
       const code = (typeof data.code === 'number') ? data.code : 0
-      throw (webrpcErrorByCode[code] || WebrpcError).new(data)
+      // An error object without a status of its own takes the HTTP status of the response.
+      throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })
     }
     // A method with named outputs responds with a JSON object of them.
     if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {

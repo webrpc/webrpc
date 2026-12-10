@@ -498,3 +498,12 @@ service Users
 	assert.Contains(t, out.Code, "const reqHeaders = webrpcHeaders(headers, {})")
 	assert.Contains(t, out.Code, "const own: { [name: string]: string } = {}")
 }
+
+// An error object without a status of its own takes the HTTP status of the
+// response, not the error class's default (#687).
+func TestTypeScriptClientErrorStatus(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, "webrpc = v1\nname = t\nversion = v1\nbasepath = /rpc\nservice Svc\n  - Ping()\n")
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })")
+}
