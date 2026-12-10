@@ -107,27 +107,38 @@
     {{- set $declared (printf "%sError" $error.Name) (printf "the class of schema error %s" $error.Name) -}}
   {{- end -}}
 {{- end -}}
-{{- /* Without exports the output is a classic script, where an enum's
-       top-level var is a property of the global object: an enum named like a
-       global the generated code reads through globalThis replaces it. */ -}}
-{{- $globals := dict -}}
+{{- /* Without exports (-exports=false) the output is a classic script, whose
+       top-level bindings are globals: an enum's var replaces the platform
+       global of the same name, for the generated code and for every other
+       script on the page. So any enum named like a standard ECMAScript or web
+       global is rejected then, whichever code is emitted; over-rejecting is
+       fine. With exports, the output is a module and its bindings are local. */ -}}
 {{- if not $opts.exports -}}
-  {{- if $opts.client -}}
-    {{- range $_, $name := (array "Blob" "File" "FormData" "JSON" "Number" "Promise") -}}
-      {{- set $globals $name "a global the generated client uses (an enum replaces it with -exports=false)" -}}
-    {{- end -}}
-  {{- end -}}
-  {{- if $opts.server -}}
-    {{- range $_, $name := (array "Array" "BigInt" "Blob" "Error" "File" "Headers" "JSON" "Number" "Object" "Response" "Set" "String" "Symbol" "TextDecoder" "URL" "Uint8Array") -}}
-      {{- set $globals $name "a global the generated server uses (an enum replaces it with -exports=false)" -}}
+  {{- $platformGlobals := array
+    "AggregateError" "Array" "ArrayBuffer" "Atomics" "BigInt" "BigInt64Array" "BigUint64Array"
+    "Boolean" "DataView" "Date" "Error" "EvalError" "FinalizationRegistry" "Float16Array"
+    "Float32Array" "Float64Array" "Function" "Int8Array" "Int16Array" "Int32Array" "Intl"
+    "Iterator" "JSON" "Map" "Math" "Number" "Object" "Promise" "Proxy" "RangeError"
+    "ReferenceError" "Reflect" "RegExp" "Set" "SharedArrayBuffer" "String" "Symbol"
+    "SyntaxError" "TypeError" "URIError" "Uint8Array" "Uint8ClampedArray" "Uint16Array"
+    "Uint32Array" "WeakMap" "WeakRef" "WeakSet" "globalThis" "AbortController" "AbortSignal"
+    "Blob" "BroadcastChannel" "ByteLengthQueuingStrategy" "CompressionStream"
+    "CountQueuingStrategy" "Crypto" "CustomEvent" "DOMException" "DecompressionStream"
+    "Document" "Element" "Event" "EventSource" "EventTarget" "File" "FileReader" "FormData"
+    "Headers" "History" "Image" "Location" "MessageChannel" "MessageEvent" "MessagePort"
+    "Navigator" "Node" "Performance" "ReadableStream" "Request" "Response" "Storage"
+    "TextDecoder" "TextEncoder" "TransformStream" "URL" "URLSearchParams" "WebAssembly"
+    "WebSocket" "Window" "Worker" "WritableStream" "XMLHttpRequest" "console" "crypto" "fetch"
+    "navigator" "performance" "queueMicrotask" "setInterval" "setTimeout" "structuredClone"
+    "window" -}}
+  {{- range $_, $type := .Types -}}
+    {{- if and (isEnumType $type) (has $type.Name $platformGlobals) -}}
+      {{- stderrPrintf "%s generator error: schema enum %s would replace the platform global %s in a classic script (-exports=false); rename the type\n" $.WebrpcTarget $type.Name $type.Name -}}
+      {{- exit 1 -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
 {{- range $_, $type := .Types -}}
-  {{- if and (isEnumType $type) (exists $globals $type.Name) -}}
-    {{- stderrPrintf "%s generator error: schema enum %s collides with %s; rename the type\n" $.WebrpcTarget $type.Name (get $globals $type.Name) -}}
-    {{- exit 1 -}}
-  {{- end -}}
   {{- if and (not (isAliasType $type)) (exists $declared $type.Name) -}}
     {{- stderrPrintf "%s generator error: schema type %s collides with %s; rename the type\n" $.WebrpcTarget $type.Name (get $declared $type.Name) -}}
     {{- exit 1 -}}

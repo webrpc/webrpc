@@ -185,13 +185,25 @@ service Chat
 			name:   "enum named like a global the server uses, without exports",
 			method: "\nenum JSON: uint32\n  - A\n",
 			opts:   map[string]interface{}{"server": "", "exports": "false"},
-			err:    "javascript generator error: schema enum JSON collides with a global the generated server uses (an enum replaces it with -exports=false); rename the type",
+			err:    "javascript generator error: schema enum JSON would replace the platform global JSON in a classic script (-exports=false); rename the type",
 		},
 		{
 			name:   "enum named like a global the client uses, without exports",
 			method: "\nenum FormData: uint32\n  - A\n",
 			opts:   map[string]interface{}{"client": "", "exports": "false"},
-			err:    "javascript generator error: schema enum FormData collides with a global the generated client uses (an enum replaces it with -exports=false); rename the type",
+			err:    "javascript generator error: schema enum FormData would replace the platform global FormData in a classic script (-exports=false); rename the type",
+		},
+		{
+			name:   "types only: enum named like a platform global, without exports",
+			method: "\nenum JSON: uint32\n  - A\n",
+			opts:   map[string]interface{}{"exports": "false"},
+			err:    "javascript generator error: schema enum JSON would replace the platform global JSON in a classic script (-exports=false); rename the type",
+		},
+		{
+			name:   "enum named like a global no helper uses, without exports",
+			method: "\nenum Intl: uint32\n  - A\n",
+			opts:   map[string]interface{}{"server": "", "exports": "false"},
+			err:    "javascript generator error: schema enum Intl would replace the platform global Intl in a classic script (-exports=false); rename the type",
 		},
 		{
 			name:   "two file parts with one name",
@@ -208,6 +220,7 @@ service Chat
 		opts   map[string]interface{}
 	}{
 		{name: "enum JSON with exports", method: "\nenum JSON: uint32\n  - A\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "client enum FormData with exports", method: "  - Upload(data: file) => ()\n\nenum FormData: uint32\n  - A\n", opts: map[string]interface{}{"client": ""}},
 		{name: "struct JSON without exports", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": "", "exports": "false"}},
 		{name: "types only: file argument named json", method: "  - Upload(json: file) => ()\n", opts: map[string]interface{}{}},
 		{name: "types only: two file parts with one name", method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n", opts: map[string]interface{}{}},
