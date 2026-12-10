@@ -161,7 +161,7 @@ const streamUnroutedMethods = new globalThis.Set<string>(['Countdown', 'Watch', 
 const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ctx: Context, method: string, request: Request, options?: WebrpcServerOptions): Promise<Response> => {
   switch (method) {
     case 'Countdown': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'CountdownRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'CountdownRequest')
       if (!("from" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `from`" })
       }
@@ -172,7 +172,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'Watch': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'WatchRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'WatchRequest')
       if (payload && !validateType(payload, "WatchRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: watchRequest" })
       }
@@ -180,7 +180,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'CountdownFail': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'CountdownFailRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'CountdownFailRequest')
       if (!("from" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `from`" })
       }
@@ -191,7 +191,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'Pulse': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'PulseRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'PulseRequest')
       if (!("count" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `count`" })
       }
@@ -202,17 +202,17 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'FailImmediately': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'FailImmediatelyRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'FailImmediatelyRequest')
       return webrpcStreamResponse(request, options, (stream) => service.failImmediately(ctx, payload || {}, stream))
     }
   
     case 'NullList': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'NullListRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'NullListRequest')
       return webrpcStreamResponse(request, options, (stream) => service.nullList(ctx, payload || {}, stream))
     }
   
     case 'StreamShapes': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'StreamShapesRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'StreamShapesRequest')
       if (!("count" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `count`" })
       }
@@ -223,7 +223,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'StreamShapesSuccinct': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'StreamShapeQuery')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'StreamShapeQuery')
       if (payload && !validateType(payload, "StreamShapeQuery")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: streamShapeQuery" })
       }
@@ -264,7 +264,9 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
   return text
 }
 
-const webrpcParseRequestBody = (body: unknown, typ: string): any => {
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -274,6 +276,18 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
   }
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
+}
+
+// webrpcDecodeRequest decodes the request data into the method's input type.
+const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
   try {
     return JsonDecode(data, typ) ?? {}
   } catch (err) {

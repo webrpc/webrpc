@@ -90,14 +90,14 @@ const todosUnroutedMethods = new globalThis.Set<string>(['ListTodos', 'AddTodo',
 const dispatchTodosRequest = async <Context>(service: TodosServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {
     case 'ListTodos': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'ListTodosRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'ListTodosRequest')
       const result = await service.listTodos(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'AddTodo': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'AddTodoRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'AddTodoRequest')
       if (!("title" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `title`" })
       }
@@ -110,7 +110,7 @@ const dispatchTodosRequest = async <Context>(service: TodosServer<Context>, ctx:
     }
   
     case 'SetDone': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'SetDoneRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'SetDoneRequest')
       if (!("id" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
@@ -162,7 +162,9 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
   return text
 }
 
-const webrpcParseRequestBody = (body: unknown, typ: string): any => {
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -172,6 +174,18 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
   }
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
+}
+
+// webrpcDecodeRequest decodes the request data into the method's input type.
+const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
   try {
     return JsonDecode(data, typ) ?? {}
   } catch (err) {

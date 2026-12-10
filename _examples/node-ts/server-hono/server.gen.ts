@@ -129,7 +129,7 @@ const exampleUnroutedMethods = new globalThis.Set<string>(['Ping', 'GetUser', 'G
 const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {
     case 'Ping': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'PingRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'PingRequest')
       if ("counter" in payload) {
         if (payload["counter"] == null) {
           delete payload["counter"]
@@ -143,7 +143,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'GetUser': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'GetUserRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'GetUserRequest')
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
       }
@@ -156,7 +156,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'GetArticle': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'GetArticleRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'GetArticleRequest')
       if (payload && !validateType(payload, "GetArticleRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: getArticleRequest" })
       }
@@ -167,7 +167,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
   
     case 'UploadAvatar': {
       const form = await webrpcUploadFormData(request)
-      const payload: any = webrpcParseRequestBody(form.get('json'), 'UploadAvatarRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(form.get('json')), 'UploadAvatarRequest')
       webrpcFormFile(form, 'avatar', payload)
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
@@ -187,7 +187,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'DownloadAvatar': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'DownloadAvatarRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'DownloadAvatarRequest')
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
       }
@@ -233,7 +233,9 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
   return text
 }
 
-const webrpcParseRequestBody = (body: unknown, typ: string): any => {
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -243,6 +245,18 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
   }
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
+}
+
+// webrpcDecodeRequest decodes the request data into the method's input type.
+const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
   try {
     return JsonDecode(data, typ) ?? {}
   } catch (err) {

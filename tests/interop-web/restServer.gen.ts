@@ -619,6 +619,37 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
   return text
 }
 
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
+  if (typeof body !== 'string' || body.trim() === '') {
+    return {}
+  }
+  let data: any
+  try {
+    data = JSON.parse(body)
+  } catch (err) {
+    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
+  }
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
+}
+
+// webrpcDecodeRequest decodes the request data into the method's input type.
+const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
+  try {
+    return JsonDecode(data, typ) ?? {}
+  } catch (err) {
+    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? String(err.cause ?? err.message) : err instanceof Error ? err.message : String(err)}` })
+  }
+}
+
 const webrpcJsonResponse = (data: any, status = 200): Response => {
   return new Response(JsonEncode(data), {
     status,
@@ -801,37 +832,6 @@ const webrpcRestParam = (value: string, type: string): any => {
   }
   if (type === 'timestamp') return webrpcIsRfc3339(value) ? value : undefined
   return value
-}
-
-// webrpcJsonBody parses a JSON request body into the request data object.
-// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
-const webrpcJsonBody = (body: string): { [key: string]: any } => {
-  if (body.trim() === '') {
-    return {}
-  }
-  let data: any
-  try {
-    data = JSON.parse(body)
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
-  }
-  // null is read as {}, like Go's encoding/json unmarshal into a struct.
-  if (data === null) {
-    return {}
-  }
-  if (typeof data !== 'object' || Array.isArray(data)) {
-    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
-  }
-  return data
-}
-
-// webrpcDecodeRequest decodes the request data into the method's input type.
-const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
-  try {
-    return JsonDecode(data, typ) ?? {}
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? String(err.cause ?? err.message) : err instanceof Error ? err.message : String(err)}` })
-  }
 }
 
 const webrpcHeadResponse = (response: Response): Response => new Response(null, { status: response.status, headers: response.headers })

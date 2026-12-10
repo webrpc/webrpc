@@ -661,14 +661,14 @@ const catalogUnroutedMethods = new globalThis.Set<string>(['Count', 'Lookup', 'S
 const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, ctx: Context, method: string, request: Request, status = 200, options?: WebrpcServerOptions): Promise<Response> => {
   switch (method) {
     case 'Count': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'CountRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'CountRequest')
       const result = await service.count(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Lookup': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'LookupRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'LookupRequest')
       if (!("filter" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `filter`" })
       }
@@ -681,7 +681,7 @@ const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, 
     }
   
     case 'Save': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'SaveRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'SaveRequest')
       if (!("name" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `name`" })
       }
@@ -695,7 +695,7 @@ const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, 
   
     case 'Upload': {
       const form = await webrpcUploadFormData(request)
-      const payload: any = webrpcParseRequestBody(form.get('json'), 'UploadRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(form.get('json')), 'UploadRequest')
       webrpcFormFile(form, 'data', payload)
       if (!("data" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `data`" })
@@ -709,21 +709,21 @@ const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, 
     }
   
     case 'Download': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'DownloadRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'DownloadRequest')
       const result = await service.download(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcFileResponse(tagged ? tagged.result : result)
     }
   
     case 'Intents': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'IntentsRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'IntentsRequest')
       const result = await service.intents(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Ingest': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'IngestRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'IngestRequest')
       if (!("n" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `n`" })
       }
@@ -736,7 +736,7 @@ const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, 
     }
   
     case 'Watch': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'WatchRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'WatchRequest')
       return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, payload || {}, stream))
     }
   
@@ -769,7 +769,7 @@ const eventsUnroutedMethods = new globalThis.Set<string>(['QueryOptions', ])
 const dispatchEventsRequest = async <Context>(service: EventsServer<Context>, ctx: Context, method: string, request: Request, options?: WebrpcServerOptions): Promise<Response> => {
   switch (method) {
     case 'QueryOptions': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'QueryOptionsRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'QueryOptionsRequest')
       return webrpcStreamResponse(request, options, (stream) => service.queryOptions(ctx, payload || {}, stream))
     }
   
@@ -807,7 +807,9 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
   return text
 }
 
-const webrpcParseRequestBody = (body: unknown, typ: string): any => {
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -817,6 +819,18 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
   }
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
+}
+
+// webrpcDecodeRequest decodes the request data into the method's input type.
+const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
   try {
     return JsonDecode(data, typ) ?? {}
   } catch (err) {

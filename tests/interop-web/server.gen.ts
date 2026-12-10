@@ -193,28 +193,28 @@ const exampleUnroutedMethods = new globalThis.Set<string>(['Ping', 'Status', 'Ve
 const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {
     case 'Ping': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'PingRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'PingRequest')
       const result = await service.ping(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Status': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'StatusRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'StatusRequest')
       const result = await service.status(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Version': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'VersionRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'VersionRequest')
       const result = await service.version(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'GetUser': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'GetUserRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'GetUserRequest')
       if (payload && !validateType(payload, "GetUserRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: getUserRequest" })
       }
@@ -224,7 +224,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'GetUserV2': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'GetUserRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'GetUserRequest')
       if (payload && !validateType(payload, "GetUserRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: getUserRequest" })
       }
@@ -234,7 +234,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'FindUser': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'FindUserRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'FindUserRequest')
       if (!("s" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `s`" })
       }
@@ -247,14 +247,14 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'GetIntents': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'GetIntentsRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'GetIntentsRequest')
       const result = await service.getIntents(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'CountIntents': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'CountIntentsRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'CountIntentsRequest')
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
       }
@@ -268,7 +268,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
   
     case 'UploadAvatar': {
       const form = await webrpcUploadFormData(request)
-      const payload: any = webrpcParseRequestBody(form.get('json'), 'UploadAvatarRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(form.get('json')), 'UploadAvatarRequest')
       webrpcFormFile(form, 'avatar', payload)
       if (payload && !validateType(payload, "UploadAvatarRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: uploadAvatarRequest" })
@@ -279,7 +279,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'DownloadAvatar': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'DownloadAvatarRequest')
+      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'DownloadAvatarRequest')
       if (payload && !validateType(payload, "DownloadAvatarRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: downloadAvatarRequest" })
       }
@@ -322,7 +322,9 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
   return text
 }
 
-const webrpcParseRequestBody = (body: unknown, typ: string): any => {
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -332,6 +334,18 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
   }
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
+}
+
+// webrpcDecodeRequest decodes the request data into the method's input type.
+const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
   try {
     return JsonDecode(data, typ) ?? {}
   } catch (err) {
