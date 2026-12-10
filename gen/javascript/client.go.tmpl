@@ -138,6 +138,8 @@
       return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
       {{- end }}
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- else }}
@@ -150,6 +152,8 @@
       return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
       {{- end }}
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- end }}

@@ -338,6 +338,8 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['n', 'bigint']]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -348,6 +350,8 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['shapes', 'Shapes']]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -358,6 +362,8 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['c', 'C']]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -368,6 +374,8 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['tier', 'Tier']]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -378,6 +386,8 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, true, signal)
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -388,6 +398,8 @@ export class Alpha {
       createHttpRequest('{}', headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['response', 'Response']]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -398,6 +410,8 @@ export class Alpha {
       createHttpRequest('{}', headers, signal)).then((res) => {
       return buildResponse(res, true, signal)
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -412,6 +426,8 @@ export class Alpha {
       createHttpUploadRequest(form, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['size', 'uint64']]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -422,6 +438,8 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildFileResponse(res, signal)
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -435,6 +453,8 @@ export class Alpha {
       createHttpUploadRequest(form, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['size', 'uint64']]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -448,6 +468,8 @@ export class Alpha {
       createHttpUploadRequest(form, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['size', 'uint64']]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -458,6 +480,8 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal, true).then((_data) => webrpcDecode('Note', _data, true))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -525,6 +549,8 @@ export class Beta {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['n', '[]bigint']]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -577,6 +603,12 @@ const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
+// webrpcIsAbort reports whether a failed request was aborted: the error is an
+// AbortError, or the very reason the request's signal was aborted with. Any
+// other failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error, signal) =>
+  error?.name === 'AbortError' || (!!signal?.aborted && globalThis.Object.is(error, signal.reason))
+
 // buildResponse reads a webrpc response. signal is the request's AbortSignal:
 // an abort while reading the body rejects with the abort error or reason itself.
 // A succinct method's body is its output struct's value, passed through as is;
@@ -619,9 +651,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     // An abort reaches the caller unchanged: an AbortError, or the reason the
     // request's signal was aborted with. Any other failure, also one that
     // races an abort, is a bad response.
-    if (error?.name === 'AbortError' || (signal?.aborted && globalThis.Object.is(error, signal.reason))) {
-      throw error
-    }
+    if (webrpcIsAbort(error, signal)) throw error
     // The body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${errorText(error)}` })
   })

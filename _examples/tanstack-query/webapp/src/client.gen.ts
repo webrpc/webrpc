@@ -158,6 +158,8 @@ export class Todos implements TodosClient {
         return JsonDecode<ListTodosResponse>(_data, 'ListTodosResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -170,6 +172,8 @@ export class Todos implements TodosClient {
         return JsonDecode<AddTodoResponse>(_data, 'AddTodoResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -182,6 +186,8 @@ export class Todos implements TodosClient {
         return JsonDecode<SetDoneResponse>(_data, 'SetDoneResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -215,6 +221,12 @@ const errorText = (error: unknown): string => {
     return 'unknown error'
   }
 }
+
+// webrpcIsAbort reports whether a failed request was aborted: the error is an
+// AbortError, or the very reason the request's signal was aborted with. Any
+// other failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean =>
+  error?.name === 'AbortError' || (!!signal?.aborted && Object.is(error, signal.reason))
 
 // buildResponse reads a webrpc response. A succinct method's body is its output
 // struct's value, passed through as is; a succinct method without an output is
@@ -256,7 +268,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
   }, (error) => {
     // An abort is the caller's own doing: it passes through unchanged. Another error
     // that happens to arrive after an abort is still a failed read.
-    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    if (webrpcIsAbort(error, signal)) throw error
     // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,

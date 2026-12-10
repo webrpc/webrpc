@@ -153,7 +153,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       return reqPromise.then(async (res) => {
         await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
-        options.onError(error, _fetch)
+        sseFetchError(error, options, _fetch, abortSignal)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
     }
 
@@ -181,6 +181,8 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       }){{end}}
       {{- end }}
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- else if MethodHasFileDownload $method }}
@@ -193,6 +195,8 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- end }}
       return buildFileResponse(res, signal)
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- else }}
@@ -212,6 +216,8 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
         return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
       }){{end}}
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- end }}

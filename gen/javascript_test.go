@@ -650,3 +650,24 @@ func TestJavaScriptClientErrorStatus(t *testing.T) {
 		t.Errorf("expected generated JS client to contain %q", want)
 	}
 }
+
+// A unary call rethrows an abort as it is, at the fetch stage as while the body is read (#684).
+func TestJavaScriptClientAborts(t *testing.T) {
+	s := parseCSharpTestSchema(t, "webrpc = v1\nname = t\nversion = v1\nbasepath = /rpc\nservice Svc\n  - Ping()\n  - Upload(data: file)\n")
+	out, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"error?.name === 'AbortError' || (!!signal?.aborted && globalThis.Object.is(error, signal.reason))",
+		"    if (webrpcIsAbort(error, signal)) throw error\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
+	}
+	const handler = "      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })"
+	if n := strings.Count(out.Code, handler); n != 2 {
+		t.Errorf("expected both fetch rejection handlers to rethrow an abort, got %d", n)
+	}
+}

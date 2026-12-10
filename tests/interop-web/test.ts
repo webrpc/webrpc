@@ -336,6 +336,25 @@ const clientGuardSuite = async (client: any) => {
   }
   assert.equal(sent[0]!.get('content-type'), 'application/json')
 
+  // An abort at the fetch stage reaches the caller unchanged, as it does while the body
+  // is read: the AbortError, or the very reason the signal was aborted with.
+  const failing = new client.Example('http://localhost', async (_input: string, init: RequestInit) => {
+    init.signal?.throwIfAborted()
+    throw new TypeError('network down')
+  })
+  for (const reason of [undefined, new Error('stop'), NaN]) {
+    const signal = AbortSignal.abort(reason)
+    const error = await failing.ping(undefined, signal).catch((err: unknown) => err)
+    assert.ok(Object.is(error, signal.reason), `abort(${String(reason)}): got ${error}`)
+    assert.ok(!(error instanceof client.WebrpcError))
+    if (reason === undefined) assert.equal(error.name, 'AbortError')
+  }
+  // Any other failure is a failed request, also one that races an abort.
+  const networkDown = (err: any) => err instanceof client.WebrpcRequestFailedError && err.cause === 'fetch(): network down'
+  await assert.rejects(failing.ping(), networkDown)
+  const racing = new client.Example('http://localhost', async () => { throw new TypeError('network down') })
+  await assert.rejects(racing.ping(undefined, AbortSignal.abort()), networkDown)
+
   // A fetch that throws synchronously is a failed request too.
   const throwing = new client.Example('http://localhost', () => { throw new TypeError('sync failure') })
   await assert.rejects(throwing.ping(), (err: any) =>

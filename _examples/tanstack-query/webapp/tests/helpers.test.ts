@@ -3,7 +3,7 @@
 import { MutationObserver, QueryClient } from '@tanstack/query-core'
 import { queryOptions } from '@tanstack/react-query'
 import { expect, test } from 'vitest'
-import { EmptyTitleError, type ListTodosResponse, Todos, WebrpcRequestFailedError } from '../src/client.gen'
+import { EmptyTitleError, type ListTodosResponse, Todos } from '../src/client.gen'
 import { serveTodosRpc } from '../src/server.gen'
 import { createTodosService } from '../src/service'
 import { Accounts } from './bigint.gen'
@@ -58,8 +58,8 @@ test('cancelling the query aborts the request', async () => {
   await expect(pending).rejects.toThrow()
   expect(signals[0]?.aborted).toBe(true)
 
-  // Called directly, the client reports an aborted fetch as a failed request.
-  await expect(api.listTodos(undefined, AbortSignal.abort())).rejects.toBeInstanceOf(WebrpcRequestFailedError)
+  // Called directly, the abort reaches the caller as the AbortError itself.
+  await expect(api.listTodos(undefined, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' })
 })
 
 test("TanStack's queryOptions() accepts the helpers and types the key", async () => {

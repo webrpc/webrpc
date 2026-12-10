@@ -89,6 +89,12 @@ function UserProfile({ userId }: { userId: number }) {
 
 See [_examples/tanstack-query](../../_examples/tanstack-query) for a React app.
 
+### Aborting a call
+
+Every unary method takes an optional `AbortSignal` as its last argument. An aborted call rejects
+with the abort itself: an `AbortError`, or the reason you passed to `abort(reason)`. It is not a
+`WebrpcError`. A request that fails for any other reason is a `WebrpcRequestFailedError`.
+
 ### Enum style: `enum` vs `union`
 
 TypeScript best practices are moving away from `enum` declarations — they emit runtime
@@ -236,6 +242,14 @@ await servePetStoreRpc(service, ctx, request, { streamKeepAliveInterval: 5_000 }
 - Host notes:
   - On `node:http`, write `response.body` with `pipeline(Readable.fromWeb(response.body), res)` (not `.pipe(res)`), so a client disconnect cancels the web stream and aborts `stream.signal`.
   - Disable response buffering or compression middleware on streaming endpoints, as buffering delays individual NDJSON lines.
+
+On the client, a stream method takes `{ onMessage, onError, onOpen, onClose, signal }` and returns
+`{ abort, closed }`. `onError(error, reconnect)` always gets a `WebrpcError`:
+
+- `WebrpcClientAbortedError` when you aborted the stream, with `abort()` or your `signal`. Its
+  `reconnect` throws.
+- `WebrpcRequestFailedError` when `fetch` failed, `WebrpcStreamLostError` when an open stream
+  broke, or the error the server sent. Call `reconnect()` to send the request again.
 
 ## Usage
 
