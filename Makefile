@@ -57,6 +57,10 @@ test: test-go test-sonic test-examples test-interoperability test-interop test-t
 test-tanstack:
 	$(MAKE) -C tests/tanstack-query test
 
+# Run headless Chromium smoke tests against the webapp examples (not part of make test)
+test-smoke:
+	$(MAKE) -C tests/browser-smoke test
+
 # Run Go tests
 test-go: generate
 	go test -v ./...
