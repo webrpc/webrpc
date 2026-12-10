@@ -645,6 +645,17 @@ const errorEnvelopeSuite = async () => {
     assert.equal(err.status, 418)
     return true
   })
+
+  // A name or message that is not a string is ignored, so the class defaults apply.
+  const badTypes = '{"error":1,"msg":2,"name":7,"message":9,"code":9999}'
+  const badTypesApi = new TestApiRest('http://127.0.0.1:1', async () => new Response(badTypes, { status: 400 }))
+  await assert.rejects(badTypesApi.getItem({ id: 7 }), (err: any) => {
+    assert.ok(err instanceof WebrpcError, `expected WebrpcError, got ${err}`)
+    assert.equal(err.name, 'WebrpcEndpointError')
+    assert.equal(err.message, 'endpoint error')
+    assert.equal(err.code, 9999)
+    return true
+  })
 }
 
 // paramSuite covers the param parsing rules of the Go server: bool spellings,
