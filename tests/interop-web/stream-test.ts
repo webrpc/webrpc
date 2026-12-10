@@ -651,6 +651,35 @@ const runInProcessTests = async (): Promise<void> => {
     assert.ok(errs[0] instanceof ClientWebrpcError, `expected a WebrpcError, got ${errs[0]}`)
     assert.deepEqual([errs[0].name, errs[0].code, errs[0].status], ['WebrpcClientAborted', -8, 503])
   }
+  // An AbortError from the body of an error response while the stream is not aborted is a
+  // failed read: a WebrpcError with the response's status, and reconnect fetches again.
+  {
+    let calls = 0
+    const stub: typeof fetch = async () => {
+      calls++
+      if (calls > 1) return new Response('\n')
+      const body = new ReadableStream({ start: (c) => c.error(new DOMException('read aborted', 'AbortError')) })
+      return new Response(body, { status: 503 })
+    }
+    const errs: unknown[] = []
+    let retried: Promise<void> | undefined
+    const ctl = new StreamClient('http://x', stub).watch(
+      { key: 'k', count: 1 },
+      {
+        onMessage: () => {},
+        onError: (e, retry) => {
+          errs.push(e)
+          retried = (retry as unknown as () => Promise<void>)()
+        },
+      },
+    )
+    await ctl.closed
+    await retried
+    assert.equal(errs.length, 1)
+    assert.ok(errs[0] instanceof ClientWebrpcError, `expected a WebrpcError, got ${errs[0]}`)
+    assert.deepEqual([errs[0].name, errs[0].code, errs[0].status], ['WebrpcBadResponse', -5, 503])
+    assert.equal(calls, 2)
+  }
   // Synchronous throw in fetch or JsonEncode must not leak the caller's abort listener.
   {
     const ext = new AbortController()

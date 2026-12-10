@@ -287,7 +287,7 @@ service Users
 		// A failed body read is a WebrpcError too.
 		"cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},",
 		// An abort during the body read passes through unchanged.
-		"if (error?.name === 'AbortError' || (signal?.aborted && error === signal.reason)) throw error",
+		"if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated TS client to contain %q", want)

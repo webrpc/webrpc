@@ -138,8 +138,8 @@ test('an abort during the body read stays the caller\'s abort', async () => {
     return { api, started: started.promise }
   }
 
-  // Called directly: the AbortError, or the caller's own reason, comes back unchanged.
-  for (const reason of [undefined, new Error('stop')]) {
+  // Called directly: the AbortError, or the caller's own reason (even NaN), comes back unchanged.
+  for (const reason of [undefined, new Error('stop'), NaN]) {
     const { api, started } = opened()
     const abort = new AbortController()
     const result = api.count(undefined, abort.signal).catch((error: unknown) => error)
@@ -148,7 +148,7 @@ test('an abort during the body read stays the caller\'s abort', async () => {
     const error = await result
     expect(error).not.toBeInstanceOf(WebrpcError)
     expect(error).toBe(abort.signal.reason)
-    expect(error).toMatchObject(reason ? { message: 'stop' } : { name: 'AbortError' })
+    if (reason === undefined) expect(error).toMatchObject({ name: 'AbortError' })
   }
 
   // Through TanStack Query: cancelling mid-body is a cancellation, not a failed query.

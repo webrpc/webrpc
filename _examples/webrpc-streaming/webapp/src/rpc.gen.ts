@@ -170,6 +170,15 @@ const sseResponse = async (
         } catch (error) {
             if (error instanceof WebrpcError) {
                 onError(error, retryFetch)
+            } else if (!signal?.aborted) {
+                // An AbortError that is not this stream's abort: the read failed, so retry works.
+                onError(
+                    WebrpcBadResponseError.new({
+                        status: res.status,
+                        cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`,
+                    }),
+                    retryFetch
+                )
             } else {
                 // buildResponse passes an abort through as it is: an AbortError or the
                 // signal's own reason. onError takes a WebrpcError.
@@ -329,7 +338,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
   }, (error) => {
     // An abort is the caller's own doing: it passes through unchanged. Another error
     // that happens to arrive after an abort is still a failed read.
-    if (error?.name === 'AbortError' || (signal?.aborted && error === signal.reason)) throw error
+    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
     // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,
