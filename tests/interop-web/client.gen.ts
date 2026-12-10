@@ -498,8 +498,11 @@ export class WebrpcError extends Error {
     Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
+  // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
   static new(payload: any): WebrpcError {
-    return new this({ message: payload.message, code: payload.code, status: payload.status, cause: payload.cause })
+    const name = typeof payload.error === 'string' ? payload.error : payload.name
+    const message = typeof payload.msg === 'string' ? payload.msg : payload.message
+    return new this({ name, message, code: payload.code, status: payload.status, cause: payload.cause })
   }
 }
 
