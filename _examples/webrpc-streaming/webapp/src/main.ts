@@ -19,21 +19,20 @@ const connectionStatus = signal<
   "connected" | "connecting" | "disconnected" | "finished"
 >("connecting");
 
+// The chat and the log each keep their last maxEntries lines.
+const maxEntries = 1000;
+
 type Log = { type: "error" | "info" | "warn" | "debug"; log: string };
 const log = signal<Log[]>([]);
 const appendLog = (logValue: Log) => {
-  log.value = [...log.value, logValue];
+  log.value = [...log.value.slice(-(maxEntries - 1)), logValue];
 };
 
 // Create message handlers
 const onMessage = (message: SubscribeMessagesResponse) => {
   lastMessageId = message.message.id;
 
-  if (messages.value.length >= 1000) {
-    messages.value = [...messages.value.slice(-999), message.message];
-  } else {
-    messages.value = [...messages.value, message.message];
-  }
+  messages.value = [...messages.value.slice(-(maxEntries - 1)), message.message];
 };
 
 let retryCount = 0;
@@ -128,19 +127,19 @@ const chatbox = document.querySelector("#chat");
 
 effect(() => {
   if (chatbox) {
-    chatbox.replaceChildren(
-      ...messages.value.map((message) => {
-        const name = el("div", "name", "");
-        name.append(el("span", "", message.username));
-        const li = document.createElement("li");
-        li.append(
-          name,
-          el("div", "message", message.text),
-          el("div", "msg-time", formatTime(message.createdAt))
-        );
-        return li;
-      })
-    );
+    const list = document.createDocumentFragment();
+    for (const message of messages.value) {
+      const name = el("div", "name", "");
+      name.append(el("span", "", message.username));
+      const li = document.createElement("li");
+      li.append(
+        name,
+        el("div", "message", message.text),
+        el("div", "msg-time", formatTime(message.createdAt))
+      );
+      list.append(li);
+    }
+    chatbox.replaceChildren(list);
     chatbox.scrollTo(0, chatbox.scrollHeight);
   }
 });
@@ -175,9 +174,11 @@ const logEl = document.querySelector("#log");
 
 effect(() => {
   if (logEl) {
-    logEl.replaceChildren(
-      ...log.value.map((entry) => el("div", entry.type, entry.log))
-    );
+    const lines = document.createDocumentFragment();
+    for (const entry of log.value) {
+      lines.append(el("div", entry.type, entry.log));
+    }
+    logEl.replaceChildren(lines);
     logEl.scrollTo(0, logEl.scrollHeight);
   }
 });
