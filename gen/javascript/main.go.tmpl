@@ -194,22 +194,16 @@
 {{- end -}}
 
 {{- /* Multipart parts are looked up by name: the "json" part carries the other
-       arguments, and every file part needs a name of its own. Types-only
-       output has no multipart code. */ -}}
+       arguments. Duplicate file part names are rejected at schema validation.
+       Types-only output has no multipart code. */ -}}
 {{- if or $opts.client $opts.server -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
-    {{- $parts := dict -}}
     {{- range $_, $part := MethodFileParts $method -}}
       {{- if eq $part.PartName "json" -}}
         {{- stderrPrintf "%s generator error: the file argument json of %s.%s collides with the multipart \"json\" part; rename it\n" $.WebrpcTarget $service.Name $method.Name -}}
         {{- exit 1 -}}
       {{- end -}}
-      {{- if exists $parts $part.PartName -}}
-        {{- stderrPrintf "%s generator error: %s.%s has two multipart file parts named %s (from arguments %s and %s); rename one of the file fields\n" $.WebrpcTarget $service.Name $method.Name $part.PartName (get $parts $part.PartName) $part.ArgName -}}
-        {{- exit 1 -}}
-      {{- end -}}
-      {{- set $parts $part.PartName $part.ArgName -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

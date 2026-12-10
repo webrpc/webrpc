@@ -83,6 +83,16 @@ func (s *WebRPCSchema) validateFileTypeUsage() error {
 			if usesFile && (m.StreamInput || m.StreamOutput) {
 				return fmt.Errorf("schema error: method '%s' in service '%s' cannot use the file type: streaming methods do not support file inputs or outputs", m.Name, svc.Name)
 			}
+
+			if usesFile {
+				seenParts := map[string]string{}
+				for _, part := range MethodFileParts(m) {
+					if prevArg, exists := seenParts[part.PartName]; exists {
+						return fmt.Errorf("schema error: method '%s' in service '%s' has duplicate multipart file part name '%s' (from inputs '%s' and '%s'): rename one of the file inputs or fields", m.Name, svc.Name, part.PartName, prevArg, part.ArgName)
+					}
+					seenParts[part.PartName] = part.ArgName
+				}
+			}
 		}
 	}
 

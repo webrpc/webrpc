@@ -301,12 +301,6 @@ service Chat
 			opts:   map[string]interface{}{"server": "", "exports": "false"},
 			err:    "javascript generator error: schema enum Intl would replace the platform global Intl in a classic script (-exports=false); rename the type",
 		},
-		{
-			name:   "two file parts with one name",
-			method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n",
-			opts:   map[string]interface{}{"server": ""},
-			err:    "javascript generator error: Chat.Upload has two multipart file parts named data (from arguments a and b); rename one of the file fields",
-		},
 	}
 
 	// Structs are JSDoc typedefs, and platform globals are reached through
@@ -327,7 +321,6 @@ service Chat
 		{name: "client enum FormData with exports", method: "  - Upload(data: file) => ()\n\nenum FormData: uint32\n  - A\n", opts: map[string]interface{}{"client": ""}},
 		{name: "struct JSON without exports", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": "", "exports": "false"}},
 		{name: "types only: file argument named json", method: "  - Upload(json: file) => ()\n", opts: map[string]interface{}{}},
-		{name: "types only: two file parts with one name", method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n", opts: map[string]interface{}{}},
 		{name: "struct Math", method: "\nstruct Math\n  - id: uint64\n", opts: both},
 		{name: "struct Blob", method: "\nstruct Blob\n  - id: uint64\n", opts: both},
 		{name: "struct JSON", method: "\nstruct JSON\n  - id: uint64\n", opts: both},
