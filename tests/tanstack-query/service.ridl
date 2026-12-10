@@ -1,0 +1,23 @@
+webrpc = v1
+
+name = query-tests
+version = v1.0.0
+basepath = /rpc
+
+service Catalog
+  - Count() => (count: uint32)
+  - Lookup(filter: Filter) => (id: bigint)
+  - Save(name: string) => (name: string)
+    + error InvalidName
+  - Upload(data: file) => (size: uint32)
+  - Download() => (data: file)
+  - stream Ingest(n: uint32)
+  - Watch() => stream (n: uint32)
+
+service Events
+  - QueryOptions() => stream (n: uint32)
+
+struct Filter
+  - ids: []bigint
+
+error 1001 InvalidName "invalid name" HTTP 400

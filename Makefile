@@ -34,6 +34,7 @@ generate: build
 	go generate -v -x ./...
 	for i in _examples/*; do echo $$i; make -C $$i generate || exit 1; done
 	make -C tests/interop-web generate
+	make -C tests/tanstack-query generate
 	make -C tests/interop-csharp generate
 	make -C tests/interop-python generate
 	make -C tests/interop-rust generate
@@ -50,7 +51,11 @@ diff:
 	git diff --color --ignore-all-space --ignore-blank-lines --exit-code
 
 # Run all tests
-test: test-go test-sonic test-examples test-interoperability test-interop
+test: test-go test-sonic test-examples test-interoperability test-interop test-tanstack
+
+# Test generated TypeScript client helpers against TanStack Query
+test-tanstack:
+	$(MAKE) -C tests/tanstack-query test
 
 # Run Go tests
 test-go: generate

@@ -1,0 +1,18 @@
+{
+  "name": "webrpc-tanstack-query-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsc --noEmit && tsc -p registered && vitest run"
+  },
+  "devDependencies": {
+    "@tanstack/query-core": "5.108.6",
+    "@tanstack/react-query": "5.108.6",
+    "@tanstack/vue-query": "5.108.6",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "vue": "^3.5.0"
+  }
+}
