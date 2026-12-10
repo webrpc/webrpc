@@ -4,6 +4,7 @@
 {{- $services := .Services -}}
 {{- $typeMap := .TypeMap -}}
 {{- $opts := .Opts -}}
+{{- $usesBigInts := .UsesBigInts -}}
 
 {{- if .Services}}
 //
@@ -11,6 +12,22 @@
 //
 
 {{- "\n" -}}{{- range $serviceIndex, $service := $services}}
+{{- /* Stream methods get neither helper. A method that uploads or downloads a file is a mutation only. */}}
+{{- $hasQuery := false }}
+{{- $hasMutation := false }}
+{{- range $_, $method := $service.Methods }}
+  {{- if not (or $method.StreamInput $method.StreamOutput) }}
+    {{- $hasMutation = true }}
+    {{- if not (or (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}{{ $hasQuery = true }}{{ end }}
+  {{- end }}
+{{- end }}
+{{- /* A method named after a helper that this class has would replace it. */}}
+{{- range $_, $method := $service.Methods }}
+  {{- $member := firstLetterToLower $method.Name }}
+  {{- if or (eq $member "queryKey") (and $hasQuery (eq $member "queryOptions")) (and $hasMutation (eq $member "mutationOptions")) }}
+    {{- fail (printf "typescript generator error: the method %s.%s collides with the %s helper of the generated client; rename the method" $service.Name $method.Name $member) }}
+  {{- end }}
+{{- end }}
 export class {{$service.Name}} implements {{$service.Name}}Client {
   protected hostname: string
   protected fetch: Fetch
@@ -27,6 +44,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
   {{- range $i, $method := $service.Methods}}
     {{- $methodReqName := "" -}}
@@ -39,9 +59,59 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
         {{- $methodReqName = printf "%sRequest" $method.Name -}}
       {{- end -}}
     {{- end}}
-    {{firstLetterToLower .Name}}: ({{if .Inputs | len}}req: {{ $methodReqName}}{{end}}) => ['{{$service.Name}}', '{{firstWordToLower .Name}}'{{if .Inputs | len}}, req{{end}}] as const,
+    {{- $key := printf "'%s', '%s'" $service.Name (firstWordToLower .Name) }}
+    {{- if and (.Inputs | len) (not (MethodHasFileUpload $method)) }}
+    {{firstLetterToLower .Name}}: ((req?: {{$methodReqName}}) => req === undefined ? [{{$key}}] as const : [{{$key}}, {{if $usesBigInts}}queryKeyReq(req){{else}}req{{end}}] as const) as {
+      (): readonly [{{$key}}]
+      (req: {{$methodReqName}}): readonly [{{$key}}, {{if $usesBigInts}}WebrpcQueryKeyReq<{{$methodReqName}}>{{else}}{{$methodReqName}}{{end}}]
+    },
+    {{- else }}
+    {{firstLetterToLower .Name}}: () => [{{$key}}] as const,
+    {{- end }}
   {{- end}}
   }
+  {{- if $hasQuery }}
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
+  queryOptions = {
+  {{- range $_, $method := $service.Methods}}
+  {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
+  {{- if $method.Inputs | len }}
+    {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts}}, headers?: object) => {
+      const snapshot = JsonDecode<{{template "methodReqType" dict "Method" $method "Opts" $opts}}>(JsonEncode(req), '{{template "methodReqType" dict "Method" $method "Opts" $opts}}')
+      return {
+        queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}(snapshot, headers, signal),
+      }
+    },
+  {{- else }}
+    {{firstLetterToLower $method.Name}}: (headers?: object) => ({
+      queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(),
+      queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}(headers, signal),
+    }),
+  {{- end }}
+  {{- end }}
+  {{- end}}
+  }
+  {{- end }}
+  {{- if $hasMutation }}
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+  {{- range $_, $method := $service.Methods}}
+  {{- if not (or $method.StreamInput $method.StreamOutput) }}
+    {{firstLetterToLower $method.Name}}: (headers?: object) => ({
+      mutationKey: ['{{$service.Name}}', '{{firstWordToLower $method.Name}}'] as const,
+      mutationFn: ({{template "methodReq" dict "Method" $method "Opts" $opts}}): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req, {{end}}headers),
+    }),
+  {{- end }}
+  {{- end}}
+  }
+  {{- end }}
 
   {{- "\n" -}}{{- range $_, $method := $service.Methods}}
   {{- $methodReqName := "" -}}
@@ -78,7 +148,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -101,14 +171,14 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       this.url('{{MethodRPCName .}}'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
       {{- if MethodHasFileDownload $method }}
-      return buildFileResponse(res)
+      return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}).then(_data => {
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal).then(_data => {
         return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
       })
       {{- end }}
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- else if MethodHasFileDownload $method }}
     return this.fetch(
@@ -118,9 +188,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- else }}
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
-      return buildFileResponse(res)
+      return buildFileResponse(res, signal)
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- else }}
     return this.fetch(
@@ -135,11 +205,11 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
       {{- end }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}).then(_data => {
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal).then(_data => {
         return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- end }}
   }

@@ -182,15 +182,36 @@ export class Stream implements StreamClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    countdown: (req: CountdownRequest) => ['Stream', 'countdown', req] as const,
-    watch: (req: WatchRequest) => ['Stream', 'watch', req] as const,
-    countdownFail: (req: CountdownFailRequest) => ['Stream', 'countdownFail', req] as const,
-    pulse: (req: PulseRequest) => ['Stream', 'pulse', req] as const,
+    countdown: ((req?: CountdownRequest) => req === undefined ? ['Stream', 'countdown'] as const : ['Stream', 'countdown', req] as const) as {
+      (): readonly ['Stream', 'countdown']
+      (req: CountdownRequest): readonly ['Stream', 'countdown', CountdownRequest]
+    },
+    watch: ((req?: WatchRequest) => req === undefined ? ['Stream', 'watch'] as const : ['Stream', 'watch', req] as const) as {
+      (): readonly ['Stream', 'watch']
+      (req: WatchRequest): readonly ['Stream', 'watch', WatchRequest]
+    },
+    countdownFail: ((req?: CountdownFailRequest) => req === undefined ? ['Stream', 'countdownFail'] as const : ['Stream', 'countdownFail', req] as const) as {
+      (): readonly ['Stream', 'countdownFail']
+      (req: CountdownFailRequest): readonly ['Stream', 'countdownFail', CountdownFailRequest]
+    },
+    pulse: ((req?: PulseRequest) => req === undefined ? ['Stream', 'pulse'] as const : ['Stream', 'pulse', req] as const) as {
+      (): readonly ['Stream', 'pulse']
+      (req: PulseRequest): readonly ['Stream', 'pulse', PulseRequest]
+    },
     failImmediately: () => ['Stream', 'failImmediately'] as const,
     nullList: () => ['Stream', 'nullList'] as const,
-    streamShapes: (req: StreamShapesRequest) => ['Stream', 'streamShapes', req] as const,
-    streamShapesSuccinct: (req: StreamShapeQuery) => ['Stream', 'streamShapesSuccinct', req] as const,
+    streamShapes: ((req?: StreamShapesRequest) => req === undefined ? ['Stream', 'streamShapes'] as const : ['Stream', 'streamShapes', req] as const) as {
+      (): readonly ['Stream', 'streamShapes']
+      (req: StreamShapesRequest): readonly ['Stream', 'streamShapes', StreamShapesRequest]
+    },
+    streamShapesSuccinct: ((req?: StreamShapeQuery) => req === undefined ? ['Stream', 'streamShapesSuccinct'] as const : ['Stream', 'streamShapesSuccinct', req] as const) as {
+      (): readonly ['Stream', 'streamShapesSuccinct']
+      (req: StreamShapeQuery): readonly ['Stream', 'streamShapesSuccinct', StreamShapeQuery]
+    },
   }
 
   countdown = (req: CountdownRequest, options: WebrpcStreamOptions<CountdownResponse>): WebrpcStreamController => {
@@ -212,7 +233,7 @@ export class Stream implements StreamClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -243,7 +264,7 @@ export class Stream implements StreamClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -274,7 +295,7 @@ export class Stream implements StreamClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -305,7 +326,7 @@ export class Stream implements StreamClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -336,7 +357,7 @@ export class Stream implements StreamClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -367,7 +388,7 @@ export class Stream implements StreamClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -398,7 +419,7 @@ export class Stream implements StreamClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -429,7 +450,7 @@ export class Stream implements StreamClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -446,16 +467,41 @@ export class Stream implements StreamClient {
 const sseResponse = async (
     res: Response,
     options: WebrpcStreamOptions<any>,
-    retryFetch: () => Promise<void>
+    retryFetch: () => Promise<void>,
+    signal?: AbortSignal
 ) => {
     const {onMessage, onOpen, onClose, onError} = options;
 
     if (!res.ok) {
         try {
-            await buildResponse(res)
+            await buildResponse(res, false, signal)
         } catch (error) {
-            // @ts-ignore
-            onError(error, retryFetch)
+            // buildResponse passes an abort through as it is: an AbortError or the signal's
+            // own reason, which can be any value, even a WebrpcError. onError takes a WebrpcError.
+            const aborted = signal?.aborted && (Object.is(error, signal.reason) || !(error instanceof WebrpcError))
+            if (!aborted && error instanceof WebrpcError) {
+                onError(error, retryFetch)
+            } else if (!aborted) {
+                // An AbortError that is not this stream's abort: the read failed, so retry works.
+                onError(
+                    WebrpcBadResponseError.new({
+                        status: res.status,
+                        cause: `res.text(): ${errorText(error)}`,
+                    }),
+                    retryFetch
+                )
+            } else {
+                onError(
+                    WebrpcClientAbortedError.new({
+                        message: "AbortError",
+                        status: res.status,
+                        cause: `AbortError: ${errorText(error)}`,
+                    }),
+                    () => {
+                        throw new Error("Abort signal cannot be used to reconnect")
+                    }
+                )
+            }
         }
         return;
     }
@@ -500,7 +546,7 @@ const sseResponse = async (
                 onError(
                     WebrpcClientAbortedError.new({
                         message: "AbortError",
-                        cause: `AbortError: ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `AbortError: ${errorText(error)}`,
                     }),
                     () => {
                         throw new Error("Abort signal cannot be used to reconnect")
@@ -509,7 +555,7 @@ const sseResponse = async (
             } else {
                 onError(
                     WebrpcStreamLostError.new({
-                        cause: `reader.read(): ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `reader.read(): ${errorText(error)}`,
                     }),
                     retryFetch
                 )
@@ -546,7 +592,7 @@ const sseResponse = async (
                 onError(
                     WebrpcBadResponseError.new({
                         status: res.status,
-                        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `JSON.parse(): ${errorText(error)}`,
                     }),
                     retryFetch
                 )
@@ -572,7 +618,17 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -583,7 +639,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -598,6 +654,15 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // An abort is the caller's own doing: it passes through unchanged. Another error
+    // that happens to arrive after an abort is still a failed read.
+    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${errorText(error)}`},
+    )
   })
 }
 

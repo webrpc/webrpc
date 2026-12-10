@@ -1,0 +1,12 @@
+webrpc = v1
+
+name = accounts
+version = v1.0.0
+basepath = /rpc
+
+# A schema for helpers.test.ts only: it has bigints, which a query key can't hold as they are.
+service Accounts
+  - GetBalance(accountId: bigint, filter: Filter) => (balance: bigint)
+
+struct Filter
+  - minAmounts: []bigint

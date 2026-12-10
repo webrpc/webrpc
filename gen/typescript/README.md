@@ -16,27 +16,78 @@ This generator, from a webrpc schema/design file will code-generate:
 
 ## Features
 
-### Query Keys for React Query / SWR
+### TanStack Query: `queryOptions` and `mutationOptions`
 
-The generated client includes a `queryKey` property with type-safe query key generators for each endpoint. This makes it easy to use with popular data-fetching libraries:
+The generated client has ready-made options objects for [TanStack Query](https://tanstack.com/query)
+v5, with no imports: they are plain objects, so they work with React, Vue, Solid, Svelte and
+Angular Query, and with `QueryClient` methods.
 
 ```typescript
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Example } from './client.gen'
 
 const client = new Example('http://localhost:3000', fetch)
 
-function UserProfile({ userId }) {
-  const { data } = useQuery({
-    queryKey: client.queryKey.getUser({ userId }),
-    queryFn: ({ signal }) => client.getUser({ userId }, undefined, signal)
+function UserProfile({ userId }: { userId: number }) {
+  const queryClient = useQueryClient()
+  const { data } = useQuery(client.queryOptions.getUser({ userId }))
+
+  const rename = useMutation({
+    ...client.mutationOptions.updateUser(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: client.queryKey.getUser({ userId }) }),
   })
 
-  return <div>{data?.user.name}</div>
+  return <button onClick={() => rename.mutate({ userId, name: 'alice' })}>{data?.user.name}</button>
 }
 ```
 
-The query keys follow the pattern `[ServiceName, methodName, request?]` and are fully type-safe with `as const` assertions.
+* `client.queryOptions.<method>(req, headers?)` returns `{ queryKey, queryFn }`. The `queryFn`
+  passes TanStack's `AbortSignal` to the request, so cancelled queries abort it. The key and the
+  request share one copy of `req`, taken when you call it, so changing `req` later affects neither.
+* `client.mutationOptions.<method>(headers?)` returns `{ mutationKey, mutationFn }`; call
+  `mutate(req)`.
+* Spread either object to add options:
+  `useQuery({ ...client.queryOptions.getUser({ userId }), enabled: userId > 0, select: (d) => d.user })`.
+* `client.queryKey.<method>(req)` is the query's key, `[ServiceName, methodName, req]`; mutation
+  keys are `[ServiceName, methodName]`. Invalidate one query by its key, every query of a method
+  with `client.queryKey.<method>()`, or a whole service with `{ queryKey: ['Example'] }`.
+* Headers are not part of the key, so two accounts or tenants that send different headers share
+  a cache entry. Use one `QueryClient` per account, or prefix the key with a scope that is not a
+  secret, such as an account ID: `{ ...options, queryKey: [accountId, ...options.queryKey] }`.
+  Never put a token in a key.
+* In a schema with `bigint` fields, the key holds a copy of the request with each `BigInt` as a
+  decimal string, because TanStack Query hashes keys with `JSON.stringify`. The request that is
+  sent keeps its `BigInt` values.
+* The client's errors are the generated error classes, such as `UserNotFoundError`. They all
+  extend `WebrpcError`. TanStack Query types `error` as `Error`, because an abort or your own
+  code can throw something else, so narrow it before you read the webrpc fields:
+
+  ```typescript
+  import { WebrpcError } from './client.gen'
+
+  const { error } = useQuery(client.queryOptions.getUser({ userId }))
+  if (error instanceof WebrpcError) console.log(error.code, error.status)
+  ```
+* The plain objects don't tag the key with the data type, so `queryClient.getQueryData(key)` needs
+  a type argument. To get it inferred, wrap them in TanStack's `queryOptions()`:
+  `queryOptions(client.queryOptions.getUser(req))`.
+* Stream methods have no options objects. A method with a `file` input or output has
+  `mutationOptions` only: an upload is not a query, and a downloaded `WebrpcFile` can be read
+  once, so a cached one would fail on its second read. A method with a `file` input also has
+  only the `client.queryKey.<method>()` form, since a file can't be part of a key. To cache a
+  download, read it in your own `queryFn`:
+
+  ```typescript
+  useQuery({
+    queryKey: client.queryKey.downloadAvatar({ userId }),
+    queryFn: ({ signal }) => client.downloadAvatar({ userId }, undefined, signal).then((file) => file.blob()),
+  })
+  ```
+* A method can't be named `QueryKey`, nor `QueryOptions` or `MutationOptions` in a service that
+  gets that helper: it would replace the helper on the client, so `webrpc-gen` reports an error.
+  Rename the method.
+
+See [_examples/tanstack-query](../../_examples/tanstack-query) for a React app.
 
 ### Enum style: `enum` vs `union`
 

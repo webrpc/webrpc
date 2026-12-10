@@ -72,19 +72,48 @@ export class BigIntApi implements BigIntApiClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    echo: (req: EchoRequest) => ['BigIntApi', 'echo', req] as const,
+    echo: ((req?: EchoRequest) => req === undefined ? ['BigIntApi', 'echo'] as const : ['BigIntApi', 'echo', queryKeyReq(req)] as const) as {
+      (): readonly ['BigIntApi', 'echo']
+      (req: EchoRequest): readonly ['BigIntApi', 'echo', WebrpcQueryKeyReq<EchoRequest>]
+    },
+  }
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
+  queryOptions = {
+    echo: (req: EchoRequest, headers?: object) => {
+      const snapshot = JsonDecode<EchoRequest>(JsonEncode(req), 'EchoRequest')
+      return {
+        queryKey: this.queryKey.echo(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<EchoResponse> => this.echo(snapshot, headers, signal),
+      }
+    },
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    echo: (headers?: object) => ({
+      mutationKey: ['BigIntApi', 'echo'] as const,
+      mutationFn: (req: EchoRequest): Promise<EchoResponse> => this.echo(req, headers),
+    }),
   }
 
   echo = (req: EchoRequest, headers?: object, signal?: AbortSignal): Promise<EchoResponse> => {
     return this.fetch(
       this.url('Echo'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<EchoResponse>(_data, 'EchoResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -95,7 +124,17 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -106,7 +145,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -121,6 +160,15 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // An abort is the caller's own doing: it passes through unchanged. Another error
+    // that happens to arrive after an abort is still a failed read.
+    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${errorText(error)}`},
+    )
   })
 }
 
@@ -196,6 +244,14 @@ export const JsonEncode = <T = any>(obj: T): string => {
     typeof value === 'bigint' ? value.toString() : value
   )
 }
+
+// The form of a request inside a query key: BigInt values are decimal strings.
+export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
+
+// queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
+// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))
 
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
 export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {

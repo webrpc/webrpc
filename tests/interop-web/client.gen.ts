@@ -195,28 +195,142 @@ export class Example implements ExampleClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
     ping: () => ['Example', 'ping'] as const,
     status: () => ['Example', 'status'] as const,
     version: () => ['Example', 'version'] as const,
-    getUser: (req: GetUserRequest) => ['Example', 'getUser', req] as const,
-    getUserV2: (req: GetUserRequest) => ['Example', 'getUserV2', req] as const,
-    findUser: (req: FindUserRequest) => ['Example', 'findUser', req] as const,
+    getUser: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUser'] as const : ['Example', 'getUser', req] as const) as {
+      (): readonly ['Example', 'getUser']
+      (req: GetUserRequest): readonly ['Example', 'getUser', GetUserRequest]
+    },
+    getUserV2: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUserV2'] as const : ['Example', 'getUserV2', req] as const) as {
+      (): readonly ['Example', 'getUserV2']
+      (req: GetUserRequest): readonly ['Example', 'getUserV2', GetUserRequest]
+    },
+    findUser: ((req?: FindUserRequest) => req === undefined ? ['Example', 'findUser'] as const : ['Example', 'findUser', req] as const) as {
+      (): readonly ['Example', 'findUser']
+      (req: FindUserRequest): readonly ['Example', 'findUser', FindUserRequest]
+    },
     getIntents: () => ['Example', 'getIntents'] as const,
-    countIntents: (req: CountIntentsRequest) => ['Example', 'countIntents', req] as const,
-    uploadAvatar: (req: UploadAvatarRequest) => ['Example', 'uploadAvatar', req] as const,
-    downloadAvatar: (req: DownloadAvatarRequest) => ['Example', 'downloadAvatar', req] as const,
+    countIntents: ((req?: CountIntentsRequest) => req === undefined ? ['Example', 'countIntents'] as const : ['Example', 'countIntents', req] as const) as {
+      (): readonly ['Example', 'countIntents']
+      (req: CountIntentsRequest): readonly ['Example', 'countIntents', CountIntentsRequest]
+    },
+    uploadAvatar: () => ['Example', 'uploadAvatar'] as const,
+    downloadAvatar: ((req?: DownloadAvatarRequest) => req === undefined ? ['Example', 'downloadAvatar'] as const : ['Example', 'downloadAvatar', req] as const) as {
+      (): readonly ['Example', 'downloadAvatar']
+      (req: DownloadAvatarRequest): readonly ['Example', 'downloadAvatar', DownloadAvatarRequest]
+    },
+  }
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
+  queryOptions = {
+    ping: (headers?: object) => ({
+      queryKey: this.queryKey.ping(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),
+    }),
+    status: (headers?: object) => ({
+      queryKey: this.queryKey.status(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<StatusResponse> => this.status(headers, signal),
+    }),
+    version: (headers?: object) => ({
+      queryKey: this.queryKey.version(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<VersionResponse> => this.version(headers, signal),
+    }),
+    getUser: (req: GetUserRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      return {
+        queryKey: this.queryKey.getUser(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
+      }
+    },
+    getUserV2: (req: GetUserRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      return {
+        queryKey: this.queryKey.getUserV2(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUserV2(snapshot, headers, signal),
+      }
+    },
+    findUser: (req: FindUserRequest, headers?: object) => {
+      const snapshot = JsonDecode<FindUserRequest>(JsonEncode(req), 'FindUserRequest')
+      return {
+        queryKey: this.queryKey.findUser(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindUserResponse> => this.findUser(snapshot, headers, signal),
+      }
+    },
+    getIntents: (headers?: object) => ({
+      queryKey: this.queryKey.getIntents(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetIntentsResponse> => this.getIntents(headers, signal),
+    }),
+    countIntents: (req: CountIntentsRequest, headers?: object) => {
+      const snapshot = JsonDecode<CountIntentsRequest>(JsonEncode(req), 'CountIntentsRequest')
+      return {
+        queryKey: this.queryKey.countIntents(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<CountIntentsResponse> => this.countIntents(snapshot, headers, signal),
+      }
+    },
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    ping: (headers?: object) => ({
+      mutationKey: ['Example', 'ping'] as const,
+      mutationFn: (): Promise<PingResponse> => this.ping(headers),
+    }),
+    status: (headers?: object) => ({
+      mutationKey: ['Example', 'status'] as const,
+      mutationFn: (): Promise<StatusResponse> => this.status(headers),
+    }),
+    version: (headers?: object) => ({
+      mutationKey: ['Example', 'version'] as const,
+      mutationFn: (): Promise<VersionResponse> => this.version(headers),
+    }),
+    getUser: (headers?: object) => ({
+      mutationKey: ['Example', 'getUser'] as const,
+      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),
+    }),
+    getUserV2: (headers?: object) => ({
+      mutationKey: ['Example', 'getUserV2'] as const,
+      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUserV2(req, headers),
+    }),
+    findUser: (headers?: object) => ({
+      mutationKey: ['Example', 'findUser'] as const,
+      mutationFn: (req: FindUserRequest): Promise<FindUserResponse> => this.findUser(req, headers),
+    }),
+    getIntents: (headers?: object) => ({
+      mutationKey: ['Example', 'getIntents'] as const,
+      mutationFn: (): Promise<GetIntentsResponse> => this.getIntents(headers),
+    }),
+    countIntents: (headers?: object) => ({
+      mutationKey: ['Example', 'countIntents'] as const,
+      mutationFn: (req: CountIntentsRequest): Promise<CountIntentsResponse> => this.countIntents(req, headers),
+    }),
+    uploadAvatar: (headers?: object) => ({
+      mutationKey: ['Example', 'uploadAvatar'] as const,
+      mutationFn: (req: UploadAvatarRequest): Promise<UploadAvatarResponse> => this.uploadAvatar(req, headers),
+    }),
+    downloadAvatar: (headers?: object) => ({
+      mutationKey: ['Example', 'downloadAvatar'] as const,
+      mutationFn: (req: DownloadAvatarRequest): Promise<WebrpcFile> => this.downloadAvatar(req, headers),
+    }),
   }
 
   ping = (headers?: object, signal?: AbortSignal): Promise<PingResponse> => {
     return this.fetch(
       this.url('Ping'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, true).then(_data => {
+      return buildResponse(res, true, signal).then(_data => {
         return JsonDecode<PingResponse>(_data, 'PingResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -224,11 +338,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('Status'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<StatusResponse>(_data, 'StatusResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -236,11 +350,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('Version'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<VersionResponse>(_data, 'VersionResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -248,11 +362,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetUserResponse>(_data, 'GetUserResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -260,11 +374,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetUserV2'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetUserResponse>(_data, 'GetUserResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -272,11 +386,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('FindUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<FindUserResponse>(_data, 'FindUserResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -284,11 +398,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetIntents'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetIntentsResponse>(_data, 'GetIntentsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -296,11 +410,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('CountIntents'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<CountIntentsResponse>(_data, 'CountIntentsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -311,11 +425,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('UploadAvatar'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<UploadAvatarResponse>(_data, 'UploadAvatarResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -323,9 +437,9 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('DownloadAvatar'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildFileResponse(res)
+      return buildFileResponse(res, signal)
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -336,7 +450,17 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -347,7 +471,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -362,6 +486,15 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // An abort is the caller's own doing: it passes through unchanged. Another error
+    // that happens to arrive after an abort is still a failed read.
+    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${errorText(error)}`},
+    )
   })
 }
 
@@ -419,9 +552,9 @@ export interface WebrpcFile {
   blob(): Promise<Blob>
 }
 
-const buildFileResponse = async (res: Response): Promise<WebrpcFile> => {
+const buildFileResponse = async (res: Response, signal?: AbortSignal | null): Promise<WebrpcFile> => {
   if (!res.ok) {
-    await buildResponse(res) // throws the decoded webrpc error
+    await buildResponse(res, false, signal) // throws the decoded webrpc error
     throw WebrpcBadResponseError.new({ status: res.status, cause: `expected file response, got status: ${res.status}` })
   }
   const file: WebrpcFile = {
