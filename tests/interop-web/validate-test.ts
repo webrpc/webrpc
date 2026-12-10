@@ -147,7 +147,7 @@ const tableSuite = async () => {
 const main = async () => {
   await tableSuite()
 
-  // Non-struct aliases (bigint, null) keep the always-true validator.
+  // Alias arguments follow the wire rules of their underlying type.
   const aliasPost = async (method: string, body: object): Promise<number> => {
     const req = new Request(`http://localhost/rpc/ValidateAliases/${method}`, {
       method: 'POST',
@@ -163,6 +163,9 @@ const main = async () => {
   }
   assert.equal(await aliasPost('WithAmount', { amount: '42' }), 200, 'bigint alias accepts string')
   assert.equal(await aliasPost('WithNothing', { nothing: null }), 200, 'null alias accepts null')
+
+  assert.equal(await aliasPost('WithNothing', { nothing: 1 }), 400, 'null alias rejects a number')
+  assert.equal(await aliasPost('WithAmount', { amount: '0x10' }), 400, 'bigint alias requires decimal')
 
   // Go client -> TypeScript server RPC with optional args (nil and explicit null).
   const tsServer = createHttpServer((request) => serveValidateRpc(service, null, request))

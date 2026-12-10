@@ -141,122 +141,47 @@ const validateUnroutedMethods = new globalThis.Set<string>(['Check', 'Optional',
 const dispatchValidateRequest = async <Context>(service: ValidateServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
   switch (method) {
     case 'Check': {
-      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'CheckRequest')
-      if (!validateType(payload, "CheckRequest")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: checkRequest" })
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request))
+      const input: any = webrpcDecode('CheckRequest', payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: 'invalid argument: checkRequest' })
       }
-      const result = await service.check(ctx, payload)
+      const result = await service.check(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Optional': {
-      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'OptionalRequest')
-      if (!("req" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `req`" })
-      }
-      if (!validateType(payload["req"], "string")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: req" })
-      }
-      if ("opt" in payload) {
-        if (payload["opt"] == null) {
-          delete payload["opt"]
-        } else if (!validateType(payload["opt"], "string")) {
-          throw new WebrpcBadRequestError({ cause: "invalid argument: opt" })
-        }
-      }
-      if ("item" in payload) {
-        if (payload["item"] == null) {
-          delete payload["item"]
-        } else if (!validateType(payload["item"], "Item")) {
-          throw new WebrpcBadRequestError({ cause: "invalid argument: item" })
-        }
-      }
-      if ("aliased" in payload) {
-        if (payload["aliased"] == null) {
-          delete payload["aliased"]
-        } else if (!validateType(payload["aliased"], "ItemAlias")) {
-          throw new WebrpcBadRequestError({ cause: "invalid argument: aliased" })
-        }
-      }
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request))
+      const problem = webrpcDecodeFields(payload, [['req', 'string'], ['opt', 'string', true], ['item', 'Item', true], ['aliased', 'ItemAlias', true]])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.optional(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'WithMap': {
-      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'WithMapRequest')
-      if (!("meta" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `meta`" })
-      }
-      if (!validateType(payload["meta"], "object")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: meta" })
-      }
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request))
+      const problem = webrpcDecodeFields(payload, [['meta', 'map<string,string>']])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.withMap(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'WithStruct': {
-      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'WithStructRequest')
-      if (!("item" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `item`" })
-      }
-      if (!validateType(payload["item"], "Item")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: item" })
-      }
-      if (!("aliased" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `aliased`" })
-      }
-      if (!validateType(payload["aliased"], "ItemAlias")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: aliased" })
-      }
-      if ("tags" in payload) {
-        if (payload["tags"] == null) {
-          delete payload["tags"]
-        } else if (!validateType(payload["tags"], "string[]")) {
-          throw new WebrpcBadRequestError({ cause: "invalid argument: tags" })
-        }
-      }
-      if ("kind" in payload) {
-        if (payload["kind"] == null) {
-          delete payload["kind"]
-        } else if (!validateType(payload["kind"], "Kind")) {
-          throw new WebrpcBadRequestError({ cause: "invalid argument: kind" })
-        }
-      }
-      if ("extra" in payload) {
-        if (payload["extra"] == null) {
-          delete payload["extra"]
-        } else if (!validateType(payload["extra"], "any")) {
-          throw new WebrpcBadRequestError({ cause: "invalid argument: extra" })
-        }
-      }
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request))
+      const problem = webrpcDecodeFields(payload, [['item', 'Item'], ['aliased', 'ItemAlias'], ['tags', '[]string', true], ['kind', 'Kind', true], ['extra', 'any', true]])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.withStruct(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'WithBytes': {
-      const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'WithBytesRequest')
-      if (!("raw" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `raw`" })
-      }
-      if (!validateType(payload["raw"], "number[]")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: raw" })
-      }
-      if (!("octets" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `octets`" })
-      }
-      if (!validateType(payload["octets"], "Octet[]")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: octets" })
-      }
-      if (!("one" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `one`" })
-      }
-      if (!validateType(payload["one"], "Octet")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: one" })
-      }
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request))
+      const problem = webrpcDecodeFields(payload, [['raw', '[]uint8'], ['octets', '[]Octet'], ['one', 'Octet']])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.withBytes(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
@@ -319,17 +244,6 @@ const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   return data
 }
 
-// webrpcDecodeRequest decodes the request data into the method's input type.
-const webrpcDecodeRequest = (data: any, typ: string): any => {
-  // The request body is already parsed: a succinct string is a value, not JSON text.
-  if (typeof data === 'string' || data === null) return data
-  try {
-    return JsonDecode(data, typ)
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? String(err.cause ?? err.message) : err instanceof Error ? err.message : String(err)}` })
-  }
-}
-
 const webrpcJsonResponse = (data: any, status = 200): Response => {
   return new Response(JsonEncode(data), {
     status,
@@ -382,122 +296,126 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 
 
 //
-// Server type validators
+// Schema type table
 //
 
-const JS_TYPES = [
-    "bigint",
-    "boolean",
-    "function",
-    "number",
-    "object",
-    "string",
-    "symbol",
-    "undefined"
-]
-
-const validateItemAlias = (value: any) => {
-  return validateType(value, "Item")
+// webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
+// JavaScript typeof.
+const webrpcCoreTypes: { [name: string]: string } = {
+  bool: 'boolean',
+  byte: 'number',
+  float32: 'number',
+  float64: 'number',
+  int: 'number',
+  int16: 'number',
+  int32: 'number',
+  int64: 'number',
+  int8: 'number',
+  string: 'string',
+  timestamp: 'string',
+  uint: 'number',
+  uint16: 'number',
+  uint32: 'number',
+  uint64: 'number',
+  uint8: 'number',
 }
 
-const validateOctet = (_value: any) => {
-  return true
+// webrpcTypes describes the schema types: an enum's wire values, a struct's
+// fields as [wire name, type, optional], or an alias's underlying type.
+type WebrpcField = [name: string, type: string, optional?: boolean]
+type WebrpcShape = { alias: string } | { enum: string[] } | { struct: WebrpcField[] }
+const webrpcTypes: { [name: string]: WebrpcShape } = {
+  ItemAlias: { alias: 'Item' },
+  Octet: { alias: 'byte' },
+  Empty: { enum: [] },
+  Kind: { enum: ['USER', 'ADMIN'] },
+  Tier: { enum: ['free', 'pro'] },
+  Item: { struct: [['id', 'uint64'], ['note', 'string', true]] },
+  CheckRequest: { struct: [['kinds', '[]Kind'], ['tiers', '[]Tier'], ['matrix', '[][]string'], ['maps', '[]map<string,string>'], ['items', '[]Item'], ['anything', 'any']] },
+  CheckResponse: { struct: [['ok', 'bool']] },
 }
 
-const validateEmpty = (_value: any): boolean => {
-  return false
-}
+// webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
+const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
 
-const validateKind = (value: any): boolean => {
-  return value === 'USER' || value === 'ADMIN'
-}
+const webrpcIsObject = (value: unknown): value is { [key: string]: unknown } => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
 
-const validateTier = (value: any): boolean => {
-  return value === 'free' || value === 'pro'
-}
-
-const validateItem = (value: any) => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return false
-  }
-  if (!("id" in value) || !validateType(value["id"], "number")) {
-    return false
-  }
-  if ("note" in value) {
-    if (value["note"] == null) {
-      delete value["note"]
-    } else if (!validateType(value["note"], "string")) {
-      return false
+// webrpcDecode checks value against the webrpc type expression type, such as
+// "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
+// values as BigInt and null optional struct fields removed; or webrpcInvalid.
+const webrpcDecode = (type: string, value: unknown): unknown => {
+  if (type.startsWith('[]')) {
+    const elem = type.slice(2)
+    // []byte has the TypeScript representation string (base64).
+    if (elem === 'byte') return typeof value === 'string' ? value : webrpcInvalid
+    if (!globalThis.Array.isArray(value)) {
+      return webrpcInvalid
     }
-  }
-  return true
-}
-
-const validateCheckRequest = (value: any) => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return false
-  }
-  if (!("kinds" in value) || !validateType(value["kinds"], "Kind[]")) {
-    return false
-  }
-  if (!("tiers" in value) || !validateType(value["tiers"], "Tier[]")) {
-    return false
-  }
-  if (!("matrix" in value) || !validateType(value["matrix"], "string[][]")) {
-    return false
-  }
-  if (!("maps" in value) || !validateType(value["maps"], "object[]")) {
-    return false
-  }
-  if (!("items" in value) || !validateType(value["items"], "Item[]")) {
-    return false
-  }
-  if (!("anything" in value) || !validateType(value["anything"], "any")) {
-    return false
-  }
-  return true
-}
-
-const validateCheckResponse = (value: any) => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return false
-  }
-  if (!("ok" in value) || !validateType(value["ok"], "boolean")) {
-    return false
-  }
-  return true
-}
-
-const TYPE_VALIDATORS: { [type: string]: (value: any) => boolean } = {
-  ItemAlias: validateItemAlias,
-  Octet: validateOctet,
-  Empty: validateEmpty,
-  Kind: validateKind,
-  Tier: validateTier,
-  Item: validateItem,
-  CheckRequest: validateCheckRequest,
-  CheckResponse: validateCheckResponse,
-}
-
-const validateType = (value: any, type: string): boolean => {
-  if (type === "any") {
-    return true;
-  }
-  if (type.endsWith("[]")) {
-    const elemType = type.slice(0, -2);
-    return Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
-  }
-  if (JS_TYPES.indexOf(type) > -1) {
-    if (type === "object") {
-      return value !== null && typeof value === "object" && !Array.isArray(value);
+    for (let i = 0; i < value.length; i++) {
+      const decoded = webrpcDecode(elem, value[i])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      value[i] = decoded
     }
-    return typeof value === type;
+    return value
   }
-  const validator = TYPE_VALIDATORS[type];
-  if (!validator) {
-    return false;
+  if (type.startsWith('map<')) {
+    if (!webrpcIsObject(value)) {
+      return webrpcInvalid
+    }
+    // Map keys are core types, so the first comma ends the key type.
+    const valueType = type.slice(type.indexOf(',') + 1, -1)
+    for (const key of globalThis.Object.keys(value)) {
+      const decoded = webrpcDecode(valueType, value[key])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (decoded !== value[key]) value[key] = decoded
+    }
+    return value
   }
-  return validator(value)
+  switch (type) {
+    case 'any':
+      return value
+    case 'null':
+      return value === null ? null : webrpcInvalid
+    case 'bigint':
+      if (typeof value === 'bigint') return value
+      // A signed decimal integer, as Go's BigInt reads it.
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      return webrpcInvalid
+  }
+  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
+    return typeof value === webrpcCoreTypes[type] ? value : webrpcInvalid
+  }
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
+    return webrpcInvalid
+  }
+  const schemaType = webrpcTypes[type]!
+  if ('alias' in schemaType) {
+    return webrpcDecode(schemaType.alias, value)
+  }
+  if ('enum' in schemaType) {
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : webrpcInvalid
+  }
+  if (!webrpcIsObject(value)) {
+    return webrpcInvalid
+  }
+  return webrpcDecodeFields(value, schemaType.struct) ? webrpcInvalid : value
+}
+
+// Both named RPC arguments and struct fields use their declared RIDL type.
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[]): string | undefined => {
+  for (const [name, type, optional] of fields) {
+    if (!globalThis.Object.hasOwn(value, name)) {
+      if (optional) continue
+      return `missing argument \`${name}\``
+    }
+    if (optional && value[name] == null) {
+      delete value[name]
+      continue
+    }
+    const decoded = webrpcDecode(type, value[name])
+    if (decoded === webrpcInvalid) return `invalid argument: ${name}`
+    value[name] = decoded
+  }
 }
 
 

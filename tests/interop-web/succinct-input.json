@@ -23,6 +23,16 @@
       "kind": "alias",
       "name": "ReplyAlias",
       "type": "Reply"
+    },
+    {
+      "kind": "alias",
+      "name": "Flag",
+      "type": "bool"
+    },
+    {
+      "kind": "alias",
+      "name": "Count",
+      "type": "uint32"
     }
   ],
   "services": [
@@ -81,6 +91,38 @@
           "name": "Ping",
           "inputs": [],
           "outputs": []
+        },
+        {
+          "name": "Flag",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Flag"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Count",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Count"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
         }
       ]
     }

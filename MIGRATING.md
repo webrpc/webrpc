@@ -8,6 +8,10 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 If a call now returns HTTP 400 with `request data must be a JSON object`, send the method's arguments as a JSON object. For a method with no arguments, use `{}`. An empty body and JSON `null` still work for object requests. A succinct method in a JSON schema takes its declared input directly, so a string or list input is sent as a string or list.
 
+### TypeScript server validates the contents of maps, lists and aliases
+
+An invalid element in a collection now returns HTTP 400 before the method runs. Send bigint values as decimal strings, including in nested collections and recursive structs, and use JSON `null` for a field declared as `null`.
+
 ### JavaScript server: `serve<Service>Rpc` replaces the Express app
 
 **Error**

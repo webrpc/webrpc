@@ -10,7 +10,22 @@ service BigIntApi
 struct Ledger
   - balance: bigint
   - entries: []Entry
+  - byKey?: map<string,bigint>
+  - grid?: [][]bigint
+  - amounts?: Amounts
+  - counts?: map<string,uint32>
+  - root?: Branch
 
 struct Entry
   - amount: bigint
   - memo: string
+
+type Amount: bigint
+type Amounts: []Amount
+
+struct Branch
+  - leaf?: Leaf
+  - id: bigint
+
+struct Leaf
+  - branch?: Branch

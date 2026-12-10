@@ -2,7 +2,6 @@
 
 {{- $basepath := .BasePath -}}
 {{- $services := .Services -}}
-{{- $typeMap := .TypeMap -}}
 {{- $opts := .Opts -}}
 {{- if $services}}
 //
@@ -78,20 +77,11 @@ const {{firstLetterToLower $service.Name}}RestRoutes: WebrpcRestRoute[] = [
 const dispatch{{$service.Name}}Request = async <Context>(service: {{$service.Name}}Server<Context>, ctx: Context, method: string, request: Request{{if $serviceHasRoutes}}, data?: { [key: string]: any }{{end}}{{if $serviceHasUnary}}, status = 200{{end}}{{if $serviceHasStreaming}}, options?: WebrpcServerOptions{{end}}): Promise<Response> => {
   switch (method) {
   {{- range $_, $method := $service.Methods}}
-  {{- $methodReqName := "" -}}
-  {{- if $method.Succinct -}}
-    {{- $methodReqName = (index $method.Inputs 0).Type -}}
-  {{- else -}}
-    {{- if $opts.compat -}}
-      {{- $methodReqName = printf "%sArgs" $method.Name -}}
-    {{- else -}}
-      {{- $methodReqName = printf "%sRequest" $method.Name -}}
-    {{- end -}}
-  {{- end}}
     case '{{MethodRPCName $method}}': {
+      {{- $inputVar := "payload" }}
       {{- if MethodHasFileUpload $method }}
       const form = await webrpcUploadFormData(request)
-      const payload: any = webrpcDecodeRequest(webrpcJsonBody(form.get('json')), '{{$methodReqName}}')
+      const payload: any = webrpcJsonBody(form.get('json'))
       {{- range $_, $part := MethodFileParts $method }}
       {{- if or (eq $part.FieldName "") $method.Succinct }}
       webrpcFormFile{{if $part.Repeated}}s{{end}}(form, '{{$part.PartName}}', payload)
@@ -103,36 +93,23 @@ const dispatch{{$service.Name}}Request = async <Context>(service: {{$service.Nam
       {{- end }}
       {{- end }}
       {{- else }}
-      const payload: any = webrpcDecodeRequest({{if $serviceHasRoutes}}data ?? {{end}}webrpcJsonBody(await webrpcRequestBodyText(request){{if MethodHasBareInput $method}}, false{{end}}), '{{$methodReqName}}')
+      const payload: any = {{if $serviceHasRoutes}}data ?? {{end}}webrpcJsonBody(await webrpcRequestBodyText(request){{if MethodHasBareInput $method}}, false{{end}})
       {{- end }}
-      {{- range $_, $input := $method.Inputs }}
-      {{- if $method.Succinct }}
-      if (!validateType(payload, "{{template "jsType" dict "Type" $input.Type "TypeMap" $typeMap}}")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: {{ $input.Name }}" })
+      {{- if and $method.Succinct $method.Inputs }}
+      {{- $input := index $method.Inputs 0 }}
+      {{- $inputVar = "input" }}
+      const input: any = webrpcDecode({{template "jsString" $input.Type}}, payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: 'invalid argument: {{ $input.Name }}' })
       }
       {{- else }}
-      {{- if not $input.Optional}}
-      if (!{{if $serviceHasRoutes}}Object.hasOwn(payload, "{{ $input.Name }}"){{else}}("{{ $input.Name }}" in payload){{end}}) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `{{ $input.Name }}`" })
-      }
-      if (!validateType(payload["{{ $input.Name }}"], "{{template "jsType" dict "Type" $input.Type "TypeMap" $typeMap}}")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: {{ $input.Name }}" })
-      }
-      {{- else }}
-      if ({{if $serviceHasRoutes}}Object.hasOwn(payload, "{{ $input.Name }}"){{else}}"{{ $input.Name }}" in payload{{end}}) {
-        if (payload["{{ $input.Name }}"] == null) {
-          delete payload["{{ $input.Name }}"]
-        } else if (!validateType(payload["{{ $input.Name }}"], "{{template "jsType" dict "Type" $input.Type "TypeMap" $typeMap}}")) {
-          throw new WebrpcBadRequestError({ cause: "invalid argument: {{ $input.Name }}" })
-        }
-      }
+      const problem = webrpcDecodeFields(payload, [{{range $i, $input := $method.Inputs}}{{if $i}}, {{end}}[{{template "jsString" $input.Name}}, {{template "jsString" $input.Type}}{{if $input.Optional}}, true{{end}}]{{end}}])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
       {{- end }}
-      {{- end}}
-      {{- end}}
       {{- if $method.StreamOutput }}
-      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, payload, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, {{$inputVar}}, stream))
       {{- else }}
-      const result = await service.{{firstLetterToLower $method.Name}}(ctx, payload)
+      const result = await service.{{firstLetterToLower $method.Name}}(ctx, {{$inputVar}})
       const tagged = webrpcTaggedStatus(result)
       {{- if MethodHasFileDownload $method }}
       return webrpcFileResponse(tagged ? tagged.result : result)
@@ -198,17 +175,6 @@ const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
     throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
   }
   return data
-}
-
-// webrpcDecodeRequest decodes the request data into the method's input type.
-const webrpcDecodeRequest = (data: any, typ: string): any => {
-  // The request body is already parsed: a succinct string is a value, not JSON text.
-  if (typeof data === 'string' || data === null) return data
-  try {
-    return JsonDecode(data, typ)
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? String(err.cause ?? err.message) : err instanceof Error ? err.message : String(err)}` })
-  }
 }
 
 {{- if $opts.unary }}
@@ -522,7 +488,7 @@ const webrpcRestParam = (value: string, type: string): any => {
     if (['0', 'f', 'F', 'FALSE', 'false', 'False'].includes(value)) return false
     return undefined
   }
-  // bigint stays a decimal string here; webrpcDecodeRequest converts it as in a JSON body.
+  // bigint stays a decimal string here; webrpcDecode converts it as in a JSON body.
   if (type === 'bigint') return /^-?\d+$/.test(value) ? value : undefined
   if (/^u?int/.test(type)) {
     if (!(type.startsWith('u') ? /^\d+$/ : /^[+-]?\d+$/).test(value)) return undefined

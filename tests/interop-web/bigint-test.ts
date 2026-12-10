@@ -70,7 +70,50 @@ const malformedSuite = async () => {
   console.log('    JavaScript client: malformed bigint responses rejected')
 }
 
+// Exercise the wire input directly so client-side conversion cannot mask a server bug.
+const serverShapes = async () => {
+  const post = (ledger: object) => serveBigIntApiRpc({
+    echo: async (_ctx, req) => {
+      assert.equal(req.ledger.byKey?.a, big)
+      assert.equal(req.ledger.grid?.[0]?.[0], -big)
+      assert.equal(req.ledger.amounts?.[0], big)
+      assert.equal(req.ledger.root?.leaf?.branch?.id, big)
+      return req
+    },
+  }, null, new Request('http://localhost/rpc/BigIntApi/Echo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: '0', ids: [], ledger }),
+  }))
+  const amount = String(big)
+  const valid = {
+    balance: '0',
+    entries: [],
+    byKey: { a: amount },
+    grid: [[String(-big)]],
+    amounts: [amount],
+    counts: { n: 1 },
+    root: { id: '1', leaf: { branch: { id: amount } } },
+  }
+  const ok = await post(valid)
+  assert.ok(ok)
+  assert.equal(ok.status, 200)
+  assert.deepEqual((await ok.json()).ledger, valid)
+  for (const patch of [
+    { byKey: { a: 1 } },
+    { grid: [['wrong']] },
+    { amounts: ['wrong'] },
+    { counts: { n: 'wrong' } },
+    { root: { id: '1', leaf: { branch: { id: 'wrong' } } } },
+  ]) {
+    const bad = await post({ ...valid, ...patch })
+    assert.ok(bad)
+    assert.equal(bad.status, 400, JSON.stringify(patch))
+    assert.equal((await bad.json()).error, 'WebrpcBadRequest')
+  }
+}
+
 const main = async () => {
+  await serverShapes()
   await run('TypeScript client -> TypeScript server', TsClient, serveBigIntApiRpc)
   await run('JavaScript client -> TypeScript server', JsClient, serveBigIntApiRpc)
   await run('TypeScript client -> JavaScript server', TsClient, serveBigIntApiRpcJs)

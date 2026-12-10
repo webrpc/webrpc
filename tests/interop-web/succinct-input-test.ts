@@ -5,6 +5,14 @@ import { Inputs, serveInputsRpc, type InputsServer } from './succinctInput.gen'
 import { Inputs as JsInputs, serveInputsRpc as serveJs } from './succinctInput.gen.mjs'
 
 const service: InputsServer = {
+  async flag(_ctx, value) {
+    assert.equal(value, false)
+    return { values: [] }
+  },
+  async count(_ctx, value) {
+    assert.equal(value, 0)
+    return { values: [] }
+  },
   async text(_ctx, value) { return { values: [value] } },
   async list(_ctx, values) { return { values } },
   async object(_ctx, reply) { return reply },
@@ -19,6 +27,8 @@ async function check(Client: typeof Inputs, serve: typeof serveInputsRpc) {
     return res
   }
   const api = new Client(base, fetchLocal)
+  assert.deepEqual(await api.flag(false), { values: [] })
+  assert.deepEqual(await api.count(0), { values: [] })
   for (const value of ['x', '', 'null']) {
     assert.deepEqual(await api.text(value), { values: [value] })
   }
