@@ -47,7 +47,8 @@
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is a structuredClone: it keeps BigInt values as they are.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
   queryOptions = {
   {{- range $_, $method := $service.Methods}}
   {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
@@ -60,7 +61,7 @@
      * @returns {{"{{"}} queryKey: readonly [{{$key}}, {{template "jsdocKeyReq" dict "Method" $method "TypeMap" $.TypeMap "UsesBigInt" $.UsesBigInt}}], queryFn: (context: { signal: AbortSignal }) => {{template "jsdocResult" dict "Method" $method "TypeMap" $.TypeMap}} {{"}}"}}
      */
     {{$name}}: (req, headers) => {
-      const snapshot = globalThis.structuredClone(req)
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.{{$name}}(snapshot),
         queryFn: ({ signal }) => this.{{$name}}(snapshot, headers, signal),
@@ -162,17 +163,29 @@
 {{- define "clientDecode" -}}
 {{- /* Converts the bigint values of a method's response data to BigInt. */ -}}
 {{- $method := .Method -}}
-{{- if and .UsesBigInt $method.Succinct -}}
+{{- if and .UsesBigInt $method.Succinct $method.Outputs -}}
 .then((_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true))
 {{- else if and .UsesBigInt $method.Outputs -}}
 .then((_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]))
 {{- end -}}
 {{- end -}}
 
+{{- define "jsdocKey" -}}
+{{- /* A property name in a JSDoc object type: quoted unless it is an ASCII identifier. */ -}}
+{{- $name := printf "%v" . -}}
+{{- $plain := ne $name "" -}}
+{{- range $i, $c := split "" $name -}}
+  {{- if not (or (eq $c "_") (eq $c "$") (and (ge $c "a") (le $c "z")) (and (ge $c "A") (le $c "Z")) (and $i (ge $c "0") (le $c "9"))) -}}
+    {{- $plain = false -}}
+  {{- end -}}
+{{- end -}}
+{{- if $plain -}}{{$name}}{{- else -}}{{template "jsdocString" $name}}{{- end -}}
+{{- end -}}
+
 {{- define "jsdocFields" -}}
 {{- /* The JSDoc object type of method arguments, such as { id: number, name?: string }. */ -}}
 {{- $typeMap := .TypeMap -}}
-{{"{"}} {{range $i, $arg := .Args}}{{if $i}}, {{end}}{{$arg.Name}}{{if $arg.Optional}}?{{end}}: {{template "type" dict "Type" $arg.Type "TypeMap" $typeMap}}{{end}} {{"}"}}
+{{"{"}} {{range $i, $arg := .Args}}{{if $i}}, {{end}}{{template "jsdocKey" $arg.Name}}{{if $arg.Optional}}?{{end}}: {{template "type" dict "Type" $arg.Type "TypeMap" $typeMap}}{{end}} {{"}"}}
 {{- end -}}
 
 {{- define "jsdocReq" -}}
@@ -196,13 +209,13 @@ object
 {{- define "jsdocResult" -}}
 {{- /* The JSDoc type of a method's result. */ -}}
 {{- $method := .Method -}}
-{{- if MethodHasFileDownload $method -}}
+{{- if not $method.Outputs -}}
+Promise<{}>
+{{- else if MethodHasFileDownload $method -}}
 Promise<{ name?: string, contentType: string, size?: number, body: ReadableStream<Uint8Array> | null, blob: () => Promise<Blob> }>
 {{- else if $method.Succinct -}}
 Promise<{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" .TypeMap}}>
-{{- else if $method.Outputs -}}
-Promise<{{template "jsdocFields" dict "Args" $method.Outputs "TypeMap" .TypeMap}}>
 {{- else -}}
-Promise<{}>
+Promise<{{template "jsdocFields" dict "Args" $method.Outputs "TypeMap" .TypeMap}}>
 {{- end -}}
 {{- end -}}

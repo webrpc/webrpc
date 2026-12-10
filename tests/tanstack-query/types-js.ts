@@ -21,6 +21,12 @@ export function useJavaScriptCatalogQueries(api: Catalog, cache: QueryClient) {
   expectTypeOf(useMutation(api.mutationOptions.upload()).variables).toEqualTypeOf<{ data: Blob } | undefined>()
   expectTypeOf(useMutation(api.mutationOptions.download()).data?.contentType).toEqualTypeOf<string | undefined>()
 
+  // An enum is the union of its wire values, so a number isn't one.
+  const intents = useQuery(api.queryOptions.intents()).data?.intents
+  expectTypeOf(intents).toEqualTypeOf<('Browse' | 'Buy')[] | undefined>()
+  // @ts-expect-error An enum value is a string.
+  const asNumber: number | undefined = intents?.[0]
+
   // A file can't be part of a key, so an upload has only the method's prefix.
   expectTypeOf(api.queryKey.upload).toEqualTypeOf<() => readonly ['Catalog', 'upload']>()
   // @ts-expect-error An upload's key takes no request.
@@ -29,4 +35,5 @@ export function useJavaScriptCatalogQueries(api: Catalog, cache: QueryClient) {
   api.queryOptions.upload
   // @ts-expect-error A download returns a single-use body and is not a query.
   api.queryOptions.download
+  return asNumber
 }

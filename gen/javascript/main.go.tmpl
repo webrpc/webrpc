@@ -55,6 +55,8 @@
        rejected: queryKey always, queryOptions and mutationOptions when the class
        has them. */ -}}
 {{- $helpers := dict -}}
+{{- /* Whether a queryOptions helper copies a request with webrpcSnapshot. */ -}}
+{{- $snapshot := false -}}
 {{- if $opts.client -}}
   {{- range $_, $service := .Services -}}
     {{- $hasQuery := false -}}
@@ -62,7 +64,10 @@
     {{- range $_, $method := $service.Methods -}}
       {{- if not (or $method.StreamInput $method.StreamOutput) -}}
         {{- $hasMutation = true -}}
-        {{- if not (or (MethodHasFileUpload $method) (MethodHasFileDownload $method)) -}}{{- $hasQuery = true -}}{{- end -}}
+        {{- if not (or (MethodHasFileUpload $method) (MethodHasFileDownload $method)) -}}
+          {{- $hasQuery = true -}}
+          {{- if $method.Inputs | len -}}{{- $snapshot = true -}}{{- end -}}
+        {{- end -}}
       {{- end -}}
     {{- end -}}
     {{- set $helpers $service.Name (dict "query" $hasQuery "mutation" $hasMutation) -}}
@@ -284,7 +289,7 @@
 {{template "types" dict "Services" .Services "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
 {{- if $opts.client}}
   {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "UsesBigInt" $usesBigInt "TypeMap" $typeMap "Helpers" $helpers}}
-  {{template "client_helpers" dict "Opts" $opts "KeyReq" $keyReq}}
+  {{template "client_helpers" dict "Opts" $opts "KeyReq" $keyReq "Snapshot" $snapshot}}
   {{- if or $opts.fileUpload $opts.fileDownload}}
 {{template "fileHelpers" dict "Opts" $opts}}
   {{- end}}

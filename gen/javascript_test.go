@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/webrpc/webrpc/schema"
 )
 
 func TestJavaScriptServerBasePath(t *testing.T) {
@@ -499,7 +501,7 @@ service Users
 	for _, want := range []string{
 		"    ping: (headers) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }) => this.ping(headers, signal),",
 		// The key and the request share one copy of req.
-		"    getUser: (req, headers) => {\n      const snapshot = globalThis.structuredClone(req)\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }) => this.getUser(snapshot, headers, signal),",
+		"    getUser: (req, headers) => {\n      const snapshot = webrpcSnapshot(req)\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }) => this.getUser(snapshot, headers, signal),",
 		"     * @param {{ id: number, name?: string }} req\n     * @param {object} [headers]\n     * @returns {{ queryKey: readonly ['Users', 'getUser', { id: number, name?: string }], queryFn: (context: { signal: AbortSignal }) => Promise<{ user: User }> }}",
 		"    getUser: (headers) => ({\n      mutationKey: ['Users', 'getUser'],\n      mutationFn: (req) => this.getUser(req, headers),",
 		"mutationFn: () => this.ping(headers),",
@@ -554,7 +556,7 @@ func TestJavaScriptQueryKeyBigInt(t *testing.T) {
 		"(req: { accountId: bigint }): readonly ['Accounts', 'getBalance', object] }} */",
 		"const queryKeyReq = (req) => globalThis.JSON.parse(JsonEncode(req))",
 		// The request copy keeps its BigInt values.
-		"const snapshot = globalThis.structuredClone(req)",
+		"const snapshot = webrpcSnapshot(req)",
 	} {
 		if !strings.Contains(code, want) {
 			t.Errorf("expected generated JS client to contain %q", want)
@@ -568,5 +570,42 @@ func TestJavaScriptQueryKeyBigInt(t *testing.T) {
 	// The server has no client helpers.
 	if server := gen(ridl, map[string]interface{}{"server": ""}); strings.Contains(server, "queryKeyReq") || strings.Contains(server, "errorText") {
 		t.Errorf("generated JS server contains client helpers")
+	}
+}
+
+// A JSON schema can declare what RIDL can't: a succinct method without outputs,
+// and argument names that aren't identifiers. Enum values become a JSDoc union.
+func TestJavaScriptClientJSONSchema(t *testing.T) {
+	s, err := schema.ParseSchemaJSON([]byte(`{
+		"webrpc": "v1", "name": "t", "version": "v1.0.0", "basepath": "/rpc",
+		"types": [
+			{"kind": "enum", "name": "Kind", "type": "uint32", "fields": [{"name": "A", "value": "0"}, {"name": "B", "value": "1"}]},
+			{"kind": "enum", "name": "Mark", "type": "string", "fields": [{"name": "Odd", "value": "it's */"}]},
+			{"kind": "struct", "name": "In", "fields": [{"name": "n", "type": "bigint"}]}
+		],
+		"services": [{"name": "Svc", "methods": [
+			{"name": "Fire", "succinct": true, "inputs": [{"name": "in", "type": "In"}], "outputs": []},
+			{"name": "Odd", "inputs": [{"name": "user-id", "type": "string"}, {"name": "ok_$1", "type": "Kind"}], "outputs": [{"name": "x*/y", "type": "Mark"}]}
+		]}]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"/** @typedef {'A' | 'B'} Kind */\nexport var Kind;",
+		`/** @typedef {'it\'s *\/'} Mark */`,
+		"fire = (req, headers, signal) => {",
+		"return buildResponse(res, true, signal, true)\n",
+		"queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}",
+		"mutationFn: (req: { 'user-id': string, ok_$1: Kind }) => Promise<{ 'x*\\/y': Mark }> }}",
+		"const snapshot = webrpcSnapshot(req)",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
 	}
 }

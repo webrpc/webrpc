@@ -2,3 +2,9 @@
 {{- /* A schema string as a single-quoted JavaScript string literal. */ -}}
 '{{ replaceAll (replaceAll (replaceAll (replaceAll (printf "%v" .) "\\" "\\\\") "'" "\\'") "\n" "\\n") "\r" "\\r" }}'
 {{- end -}}
+
+{{- define "jsdocString" -}}
+{{- /* A schema string as a string literal inside a JSDoc comment: a star-slash,
+       which would end the comment, is written with an escaped slash. */ -}}
+'{{ replaceAll (replaceAll (replaceAll (replaceAll (replaceAll (printf "%v" .) "\\" "\\\\") "'" "\\'") "\n" "\\n") "\r" "\\r") "*/" "*\\/" }}'
+{{- end -}}

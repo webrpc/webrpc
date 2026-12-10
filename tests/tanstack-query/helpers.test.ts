@@ -1,5 +1,6 @@
 import { isCancelledError, MutationObserver, QueryClient } from '@tanstack/query-core'
 import { describe, expect, test, vi } from 'vitest'
+import { reactive } from 'vue'
 import * as javascript from './catalog.gen.mjs'
 import * as typescript from './service.gen'
 import { InvalidNameError as ServerInvalidNameError, serveCatalogRpc, type CatalogServer } from './service.gen'
@@ -22,6 +23,7 @@ describe.each(clients)('$name client', ({ client }) => {
       },
       async upload(_ctx, { data }) { return { size: data.size } },
       async download() { return new Blob(['download contents']) },
+      async intents() { return { intents: [typescript.Intent.Browse] } },
       async ingest() { return {} },
       async watch() {},
     } satisfies CatalogServer<Request>
@@ -77,6 +79,20 @@ describe.each(clients)('$name client', ({ client }) => {
     expect(await cache.fetchQuery(options)).toEqual({ id })
     expect(cache.getQueryData(key)).toEqual({ id })
     expect(cache.getQueryData(api.queryKey.lookup(request))).toBeUndefined()
+  })
+
+  test('query options copy a Vue reactive() request, which structuredClone rejects', async () => {
+    const { api, cache, service } = setup()
+    const id = 2n ** 64n + 1n
+    const request = reactive({ filter: { ids: [id] } })
+    expect(() => structuredClone(request)).toThrow()
+    const options = api.queryOptions.lookup(request)
+    request.filter.ids[0] = 0n
+    const key = ['Catalog', 'lookup', { filter: { ids: [id.toString()] } }]
+    expect(JSON.parse(JSON.stringify(options.queryKey))).toEqual(key)
+    expect(await cache.fetchQuery(options)).toEqual({ id })
+    expect(service.lookup.mock.calls[0]![1]).toEqual({ filter: { ids: [id] } })
+    expect(await api.intents()).toEqual({ intents: ['Browse'] })
   })
 
   test('a number where a bigint is declared does not throw from query options', () => {

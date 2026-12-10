@@ -24,6 +24,7 @@ export const WebRPCSchemaHash = "c303604d642ec0b9f4917bd865852548fe425cad"
 
 /** @typedef {Item} ItemAlias */
 
+/** @typedef {'it\'s pro' | 'free'} Tier */
 export var Tier;
 (function (Tier) {
   Tier["Pro"] = 'it\'s pro'
@@ -137,7 +138,8 @@ export class Alpha {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is a structuredClone: it keeps BigInt values as they are.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
   queryOptions = {
     /**
      * @param {{ n: bigint }} req
@@ -145,7 +147,7 @@ export class Alpha {
      * @returns {{ queryKey: readonly ['Alpha', 'get', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ n: bigint }> }}
      */
     get: (req, headers) => {
-      const snapshot = globalThis.structuredClone(req)
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.get(snapshot),
         queryFn: ({ signal }) => this.get(snapshot, headers, signal),
@@ -157,7 +159,7 @@ export class Alpha {
      * @returns {{ queryKey: readonly ['Alpha', 'shapes', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ shapes: Shapes }> }}
      */
     shapes: (req, headers) => {
-      const snapshot = globalThis.structuredClone(req)
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.shapes(snapshot),
         queryFn: ({ signal }) => this.shapes(snapshot, headers, signal),
@@ -169,7 +171,7 @@ export class Alpha {
      * @returns {{ queryKey: readonly ['Alpha', 'cycle', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ c: C }> }}
      */
     cycle: (req, headers) => {
-      const snapshot = globalThis.structuredClone(req)
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.cycle(snapshot),
         queryFn: ({ signal }) => this.cycle(snapshot, headers, signal),
@@ -181,7 +183,7 @@ export class Alpha {
      * @returns {{ queryKey: readonly ['Alpha', 'tier', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ tier: Tier }> }}
      */
     tier: (req, headers) => {
-      const snapshot = globalThis.structuredClone(req)
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.tier(snapshot),
         queryFn: ({ signal }) => this.tier(snapshot, headers, signal),
@@ -193,7 +195,7 @@ export class Alpha {
      * @returns {{ queryKey: readonly ['Alpha', 'status', object], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
      */
     status: (req, headers) => {
-      const snapshot = globalThis.structuredClone(req)
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.status(snapshot),
         queryFn: ({ signal }) => this.status(snapshot, headers, signal),
@@ -221,7 +223,7 @@ export class Alpha {
      * @returns {{ queryKey: readonly ['Alpha', 'echoNote', object], queryFn: (context: { signal: AbortSignal }) => Promise<Note> }}
      */
     echoNote: (req, headers) => {
-      const snapshot = globalThis.structuredClone(req)
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.echoNote(snapshot),
         queryFn: ({ signal }) => this.echoNote(snapshot, headers, signal),
@@ -487,7 +489,8 @@ export class Beta {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is a structuredClone: it keeps BigInt values as they are.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
   queryOptions = {
     /**
      * @param {{ n: bigint[] }} req
@@ -495,7 +498,7 @@ export class Beta {
      * @returns {{ queryKey: readonly ['Beta', 'get', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ n: bigint[] }> }}
      */
     get: (req, headers) => {
-      const snapshot = globalThis.structuredClone(req)
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.get(snapshot),
         queryFn: ({ signal }) => this.get(snapshot, headers, signal),
@@ -548,6 +551,19 @@ const errorText = (error) => {
     return globalThis.String(error)
   } catch {
     return 'unknown error'
+  }
+}
+
+// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
+// keeps BigInt values as they are. It throws on a value it can't clone, such as
+// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
+// encoding, with BigInt values as decimal strings. The copy is only ever
+// encoded again, for the query key and the request, so both are the same either way.
+const webrpcSnapshot = (req) => {
+  try {
+    return globalThis.structuredClone(req)
+  } catch {
+    return globalThis.JSON.parse(JsonEncode(req))
   }
 }
 

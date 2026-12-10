@@ -59,7 +59,8 @@ export class BigIntApi {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is a structuredClone: it keeps BigInt values as they are.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
   queryOptions = {
     /**
      * @param {{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }} req
@@ -67,7 +68,7 @@ export class BigIntApi {
      * @returns {{ queryKey: readonly ['BigIntApi', 'echo', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }> }}
      */
     echo: (req, headers) => {
-      const snapshot = globalThis.structuredClone(req)
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.echo(snapshot),
         queryFn: ({ signal }) => this.echo(snapshot, headers, signal),
@@ -120,6 +121,19 @@ const errorText = (error) => {
     return globalThis.String(error)
   } catch {
     return 'unknown error'
+  }
+}
+
+// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
+// keeps BigInt values as they are. It throws on a value it can't clone, such as
+// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
+// encoding, with BigInt values as decimal strings. The copy is only ever
+// encoded again, for the query key and the request, so both are the same either way.
+const webrpcSnapshot = (req) => {
+  try {
+    return globalThis.structuredClone(req)
+  } catch {
+    return globalThis.JSON.parse(JsonEncode(req))
   }
 }
 

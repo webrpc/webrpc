@@ -20,16 +20,19 @@ export const WebRPCSchemaHash = "69401bc53075335f9f78ed39bdee2c37c6727e59"
 
 /** @typedef {number} Octet */
 
+/** @typedef {never} Empty */
 export var Empty;
 (function (Empty) {
 })(Empty || (Empty = {}))
 
+/** @typedef {'USER' | 'ADMIN'} Kind */
 export var Kind;
 (function (Kind) {
   Kind["User"] = 'USER'
   Kind["Admin"] = 'ADMIN'
 })(Kind || (Kind = {}))
 
+/** @typedef {'free' | 'pro'} Tier */
 export var Tier;
 (function (Tier) {
   Tier["Free"] = 'free'

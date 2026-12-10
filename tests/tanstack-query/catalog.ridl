@@ -14,6 +14,11 @@ service Catalog
     + error InvalidName
   - Upload(data: file) => (size: uint32)
   - Download() => (data: file)
+  - Intents() => (intents: []Intent)
+
+enum Intent: uint32
+  - Browse
+  - Buy
 
 struct Filter
   - ids: []bigint
