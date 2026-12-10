@@ -20,7 +20,7 @@ import http from 'node:http'
 import { once } from 'node:events'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { TestApiRest, Status, WebrpcBadRequestError, WebrpcBadResponseError } from './restClient.gen'
+import { TestApiRest, Status, WebrpcBadRequestError, WebrpcBadResponseError, WebrpcEndpointError } from './restClient.gen'
 import { TestApiRestServer, Item, UnexpectedValueError, serveTestApiRestRpc, withStatus } from './restServer.gen'
 import { ParamRest, WebrpcBadRequestError as ParamBadRequestError } from './paramRestClient.gen'
 import { ParamRestServer, serveParamRestRpc } from './paramRestServer.gen'
@@ -578,6 +578,29 @@ const restSuite = async (addr: string, server: 'typescript' | 'go') => {
     (err: any) => {
       assert.ok(err instanceof WebrpcBadResponseError, 'empty 500 must throw WebrpcBadResponseError')
       assert.equal(err.status, 500, 'empty 500 must carry the HTTP status')
+      return true
+    },
+  )
+
+  // An error status with a JSON body that is not an object (#668) is a bad
+  // response too, not a TypeError from reading its code. An object without a
+  // code stays a generic WebrpcEndpointError.
+  for (const body of ['null', '42', '"oops"', '[1]', 'true']) {
+    const badApi = new TestApiRest(addr, async () => new Response(body, { status: 502 }))
+    await assert.rejects(
+      badApi.deleteItem({ id: 10 }),
+      (err: any) => {
+        assert.ok(err instanceof WebrpcBadResponseError, `502 with body ${body} must throw WebrpcBadResponseError, got ${err}`)
+        assert.equal(err.status, 502, `502 with body ${body} must carry the HTTP status`)
+        return true
+      },
+    )
+  }
+  const objectApi = new TestApiRest(addr, async () => new Response('{"msg":"down"}', { status: 502 }))
+  await assert.rejects(
+    objectApi.deleteItem({ id: 10 }),
+    (err: any) => {
+      assert.ok(err instanceof WebrpcEndpointError, `502 with an object body must throw WebrpcEndpointError, got ${err}`)
       return true
     },
   )
