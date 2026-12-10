@@ -1,0 +1,8 @@
+{
+  // Generated code must also compile for users with exactOptionalPropertyTypes.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": true
+  },
+  "include": ["*.gen.ts"]
+}

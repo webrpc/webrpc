@@ -155,7 +155,7 @@ export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T =>
 // Errors
 //
 
-type WebrpcErrorParams = { name?: string, code?: number, message?: string, status?: number, cause?: string }
+type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined }
 
 export class WebrpcError extends Error {
   code: number
@@ -171,8 +171,12 @@ export class WebrpcError extends Error {
     Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
+  // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
   static new(payload: any): WebrpcError {
-    return new this({ message: payload.message, code: payload.code, status: payload.status, cause: payload.cause })
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
+    const name = str(payload.error) ?? str(payload.name)
+    const message = str(payload.msg) ?? str(payload.message)
+    return new this({ name, message, code: payload.code, status: payload.status, cause: payload.cause })
   }
 }
 
