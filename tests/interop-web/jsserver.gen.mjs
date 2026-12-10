@@ -579,7 +579,8 @@ const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
 
 // buildResponse reads a webrpc response. signal is the request's AbortSignal:
 // an abort while reading the body rejects with the abort error or reason itself.
-// A succinct method's body is its output struct's value, passed through as is.
+// A succinct method's body is its output struct's value, passed through as is;
+// a succinct method without an output is checked like one with named outputs.
 const buildResponse = (res, emptyOk = false, signal = null, succinct = false) => {
   return res.text().then(text => {
     let data

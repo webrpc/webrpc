@@ -599,13 +599,40 @@ func TestJavaScriptClientJSONSchema(t *testing.T) {
 		"/** @typedef {'A' | 'B'} Kind */\nexport var Kind;",
 		`/** @typedef {'it\'s *\/'} Mark */`,
 		"fire = (req, headers, signal) => {",
-		"return buildResponse(res, true, signal, true)\n",
 		"queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}",
 		"mutationFn: (req: { 'user-id': string, ok_$1: Kind }) => Promise<{ 'x*\\/y': Mark }> }}",
 		"const snapshot = webrpcSnapshot(req)",
+		// Without an output, the body is checked like a method's with named outputs.
+		"return buildResponse(res, true, signal)\n",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated JS client to contain %q", want)
 		}
+	}
+
+	// At runtime: a succinct method without an output rejects a null body and
+	// takes an empty one as its zero result.
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found: skipping the runtime check")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/client.gen.mjs", []byte(out.Code), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check := `
+import assert from 'node:assert/strict'
+import { Svc, WebrpcBadResponseError } from './client.gen.mjs'
+const answer = (body) => new Svc('http://localhost', async () => new Response(body, { status: 200 }))
+await assert.rejects(answer('null').fire({ n: 1n }), (err) =>
+  err instanceof WebrpcBadResponseError && err.cause === 'expected a JSON object: response text: null')
+assert.deepEqual(await answer('').fire({ n: 1n }), {})
+assert.deepEqual(await answer('{}').fire({ n: 1n }), {})
+`
+	if err := os.WriteFile(dir+"/check.mjs", []byte(check), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if msg, err := exec.Command(node, dir+"/check.mjs").CombinedOutput(); err != nil {
+		t.Errorf("node check.mjs: %v\n%s", err, msg)
 	}
 }
