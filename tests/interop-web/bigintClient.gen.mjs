@@ -207,8 +207,10 @@ const webrpcDecode = (type, value, lenient = false) => {
       if (typeof value === 'bigint') return value
       // A signed decimal integer, as Go's BigInt reads it.
       if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
-      if (lenient && typeof value === 'string') {
-        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${value}` })
+      if (lenient) {
+        // A response's bigint is a decimal string: anything else, such as a JSON
+        // number that has already lost precision, is a bad response.
+        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
       }
       return invalid
   }
@@ -263,6 +265,9 @@ export const JsonDecode = (data, type = 'any') => {
 // webrpcDecodeResult converts the bigint values of a method's outputs, given
 // as [name, type], to BigInt.
 const webrpcDecodeResult = (data, outputs) => {
+  if (!webrpcIsObject(data)) {
+    throw WebrpcBadResponseError.new({ cause: `expected a JSON object with the method's outputs, got: ${globalThis.JSON.stringify(data)}` })
+  }
   for (const [name, type] of outputs) {
     if (globalThis.Object.hasOwn(data, name) && data[name] != null) data[name] = webrpcDecode(type, data[name], true)
   }

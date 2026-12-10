@@ -31,17 +31,19 @@
   }
   {{- range $_, $method := $service.Methods}}
   {{- $deprecated := index $method.Annotations "deprecated" }}
+  {{- /* Schema text goes into a block comment, so a star-slash in it, which
+         would end the comment early, is written with an escaped slash. */}}
   {{- if or (gt (len $method.Comments) 0) $deprecated }}
 
   /**
     {{- range $_, $comment := $method.Comments }}
-   * {{ $comment }}
+   * {{ replaceAll $comment "*/" "*\\/" }}
     {{- end }}
     {{- if $deprecated }}
     {{- if gt (len $method.Comments) 0 }}
    *
     {{- end }}
-   * @deprecated {{ $deprecated.Value }}
+   * @deprecated {{ replaceAll $deprecated.Value "*/" "*\\/" }}
     {{- end }}
    */
   {{- else }}

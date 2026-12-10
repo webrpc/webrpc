@@ -26,6 +26,9 @@
 // webrpcDecodeResult converts the bigint values of a method's outputs, given
 // as [name, type], to BigInt.
 const webrpcDecodeResult = (data, outputs) => {
+  if (!webrpcIsObject(data)) {
+    throw WebrpcBadResponseError.new({ cause: `expected a JSON object with the method's outputs, got: ${globalThis.JSON.stringify(data)}` })
+  }
   for (const [name, type] of outputs) {
     if (globalThis.Object.hasOwn(data, name) && data[name] != null) data[name] = webrpcDecode(type, data[name], true)
   }

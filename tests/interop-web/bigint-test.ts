@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { BigIntApi as TsClient } from './bigintClient.gen'
 import { BigIntApiServer, serveBigIntApiRpc } from './bigintServer.gen'
 // @ts-expect-error generated JS client has no declaration file
-import { BigIntApi as JsClient } from './bigintClient.gen.mjs'
+import { BigIntApi as JsClient, WebrpcBadResponseError as JsBadResponseError } from './bigintClient.gen.mjs'
 // @ts-expect-error generated JS server has no declaration file
 import { serveBigIntApiRpc as serveBigIntApiRpcJs } from './bigintServer.gen.mjs'
 
@@ -42,11 +42,35 @@ const run = async (name: string, Client: Client, serve: Serve) => {
   console.log(`    ${name}: OK`)
 }
 
+// The JavaScript client rejects a response whose bigint values are not decimal
+// strings, such as a JSON number that has already lost precision, and a null
+// body, as a WebrpcBadResponseError.
+const malformedSuite = async () => {
+  const respond = (body: string) => new JsClient('http://localhost', async () => new Response(body, { status: 200 })).echo(request)
+  const ledger = { balance: '1', entries: [{ amount: '2', memo: 'a' }] }
+  const cases: [string, string][] = [
+    [JSON.stringify({ id: '1', ids: [], ledger }).replace('"id":"1"', '"id":18446744073709551617'), 'invalid bigint value: 18446744073709552000'],
+    [JSON.stringify({ id: '1', ids: ['1', 2], ledger }), 'invalid bigint value: 2'],
+    [JSON.stringify({ id: '1', ids: [], ledger: { ...ledger, balance: null } }), 'invalid bigint value: null'],
+    [JSON.stringify({ id: '1', ids: [], ledger: { ...ledger, entries: [{ amount: true, memo: 'a' }] } }), 'invalid bigint value: true'],
+    ['null', 'expected a JSON object with the method\'s outputs, got: null'],
+  ]
+  for (const [body, cause] of cases) {
+    await assert.rejects(respond(body), (err: any) => {
+      assert.ok(err instanceof JsBadResponseError, `${body}: ${err}`)
+      assert.equal(err.cause, cause)
+      return true
+    })
+  }
+  console.log('    JavaScript client: malformed bigint responses rejected')
+}
+
 const main = async () => {
   await run('TypeScript client -> TypeScript server', TsClient, serveBigIntApiRpc)
   await run('JavaScript client -> TypeScript server', JsClient, serveBigIntApiRpc)
   await run('TypeScript client -> JavaScript server', TsClient, serveBigIntApiRpcJs)
   await run('JavaScript client -> JavaScript server', JsClient, serveBigIntApiRpcJs)
+  await malformedSuite()
   console.log('All bigint interop tests passed.')
 }
 

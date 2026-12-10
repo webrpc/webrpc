@@ -355,3 +355,46 @@ service Chat
 		})
 	}
 }
+
+// Schema comments and the deprecated annotation go into a JSDoc block comment:
+// a "*/" in them must not end the comment and let schema text run as code.
+func TestJavaScriptClientCommentEscape(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = inj
+version = v1.0.0
+basepath = /rpc
+
+service Evil
+  # Ping */ globalThis.pwned = 1 /*
+  - Ping()
+    + @deprecated = "use */ globalThis.pwned = 2 /* instead"
+`
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"   * Ping *\\/ globalThis.pwned = 1 /*\n",
+		"   * @deprecated use *\\/ globalThis.pwned = 2 /* instead\n",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
+	}
+	if strings.Contains(out.Code, "*/ globalThis.pwned") {
+		t.Errorf("a schema comment ends the JSDoc block")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found: skipping the syntax check")
+	}
+	path := t.TempDir() + "/client.gen.mjs"
+	if err := os.WriteFile(path, []byte(out.Code), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if msg, err := exec.Command(node, "--check", path).CombinedOutput(); err != nil {
+		t.Errorf("node --check: %v\n%s", err, msg)
+	}
+}
