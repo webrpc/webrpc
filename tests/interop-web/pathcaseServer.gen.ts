@@ -51,7 +51,7 @@ export interface PingResponse {
 // servePathCaseRpc dispatches a web-standard Request to the PathCase service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
-export const servePathCaseRpc = async <Context>(service: PathCaseServer<Context>, ctx: Context, request: Request): Promise<Response | null> => {
+export const servePathCaseRpc = async <Context>(service: PathCaseServer<Context>, ctx: Context, request: Request, options: WebrpcServerOptions = {}): Promise<Response | null> => {
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('/v1/pathCase/')) return null
   const method = pathname.slice('/v1/pathCase/'.length)
@@ -62,7 +62,7 @@ export const servePathCaseRpc = async <Context>(service: PathCaseServer<Context>
   }
 
   try {
-    return await dispatchPathCaseRequest(service, ctx, method, request)
+    return await dispatchPathCaseRequest(service, ctx, method, request, options)
   } catch (err) {
     return webrpcErrorResponse(err)
   }
@@ -70,10 +70,10 @@ export const servePathCaseRpc = async <Context>(service: PathCaseServer<Context>
 
 const pathCaseUnroutedMethods = new globalThis.Set<string>(['getUser', 'ping', ])
 
-const dispatchPathCaseRequest = async <Context>(service: PathCaseServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
+const dispatchPathCaseRequest = async <Context>(service: PathCaseServer<Context>, ctx: Context, method: string, request: Request, options: WebrpcServerOptions, status = 200): Promise<Response> => {
   switch (method) {
     case 'getUser': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'GetUserRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'GetUserRequest')
       if (!("id" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
       }
@@ -86,7 +86,7 @@ const dispatchPathCaseRequest = async <Context>(service: PathCaseServer<Context>
     }
   
     case 'ping': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'PingRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'PingRequest')
       const result = await service.ping(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
@@ -98,32 +98,52 @@ const dispatchPathCaseRequest = async <Context>(service: PathCaseServer<Context>
 }
 
 
-const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boolean = false): Promise<string> => {
-  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
-  const checkContentType = () => {
-    if (contentType !== 'application/json' && !skipContentTypeCheck) {
-      throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
+export interface WebrpcServerOptions {
+  // Maximum JSON and multipart request sizes in bytes (defaults: 100 KiB and 32 MiB).
+  maxBodySize?: number
+  maxUploadSize?: number
+}
+
+// Count bytes as they arrive, including when Content-Length is absent.
+const webrpcReadBody = async (request: Request, limit: number) => {
+  const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
+  if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
+  if (request.body === null) return new Uint8Array(0)
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        // A cloned request's cancel promise can wait for its other branch.
+        void reader.cancel().catch(() => {})
+        throw tooLarge()
+      }
+      if (value.byteLength) chunks.push(value)
     }
+  } finally {
+    reader.releaseLock()
   }
-  // Reject a declared body before buffering it: a non-zero Content-Length must
-  // already declare 'application/json' (a CSRF guard forcing a CORS preflight
-  // for cross-site form posts).
-  let checked = false
-  const contentLength = parseInt(request.headers.get('Content-Length') || '0', 10)
-  if (!skipContentTypeCheck && contentLength > 0) {
-    checkContentType()
-    checked = true
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
   }
-  const text = await request.text()
-  // Only a zero-byte body is an empty request; whitespace-only counts as a
-  // payload and must still declare 'application/json'.
-  if (text === '') {
-    return ''
+  return bytes
+}
+
+const webrpcRequestBodyText = async (request: Request, options: WebrpcServerOptions, skipContentTypeCheck = false): Promise<string> => {
+  if (request.body === null || request.headers.get('Content-Length') === '0') return ''
+  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
+  if (!skipContentTypeCheck && contentType !== 'application/json') {
+    throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
   }
-  if (!checked) {
-    checkContentType()
-  }
-  return text
+  const bytes = await webrpcReadBody(request, options.maxBodySize ?? (100 << 10))
+  return new TextDecoder().decode(bytes)
 }
 
 const webrpcParseRequestBody = (body: unknown, typ: string): any => {
@@ -150,11 +170,10 @@ const webrpcJsonResponse = (data: any, status = 200): Response => {
   })
 }
 
-// A route's declared default status applies unless the method result was
-// tagged with withStatus; 204/205 carry no body, and the Response constructor
-// throws on one.
+const webrpcNullBodyStatus = (status: number) => status === 204 || status === 205 || status === 304
+
 const webrpcSuccessResponse = (data: any, status = 200): Response => {
-  if (status === 204 || status === 205) {
+  if (webrpcNullBodyStatus(status)) {
     // Bodyless: the Go server sends no Content-Type here either.
     return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
   }

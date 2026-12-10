@@ -107,7 +107,7 @@ export interface DownloadAvatarRequest {
 // serveExampleRpc dispatches a web-standard Request to the Example service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
-export const serveExampleRpc = async <Context>(service: ExampleServer<Context>, ctx: Context, request: Request): Promise<Response | null> => {
+export const serveExampleRpc = async <Context>(service: ExampleServer<Context>, ctx: Context, request: Request, options: WebrpcServerOptions = {}): Promise<Response | null> => {
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('/v1/Example/')) return null
   const method = pathname.slice('/v1/Example/'.length)
@@ -118,7 +118,7 @@ export const serveExampleRpc = async <Context>(service: ExampleServer<Context>, 
   }
 
   try {
-    return await dispatchExampleRequest(service, ctx, method, request)
+    return await dispatchExampleRequest(service, ctx, method, request, options)
   } catch (err) {
     return webrpcErrorResponse(err)
   }
@@ -126,10 +126,10 @@ export const serveExampleRpc = async <Context>(service: ExampleServer<Context>, 
 
 const exampleUnroutedMethods = new globalThis.Set<string>(['Ping', 'GetUser', 'GetArticle', 'UploadAvatar', 'DownloadAvatar', ])
 
-const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
+const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, ctx: Context, method: string, request: Request, options: WebrpcServerOptions, status = 200): Promise<Response> => {
   switch (method) {
     case 'Ping': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'PingRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'PingRequest')
       if ("counter" in payload) {
         if (payload["counter"] == null) {
           delete payload["counter"]
@@ -143,7 +143,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'GetUser': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'GetUserRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'GetUserRequest')
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
       }
@@ -156,7 +156,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'GetArticle': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'GetArticleRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'GetArticleRequest')
       if (payload && !validateType(payload, "GetArticleRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: getArticleRequest" })
       }
@@ -166,8 +166,8 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'UploadAvatar': {
-      const form = await webrpcUploadFormData(request)
-      const payload: any = webrpcParseRequestBody(form.get('json'), 'UploadAvatarRequest')
+      const form = await webrpcUploadFormData(request, options)
+      const payload: any = webrpcParseRequestBody(webrpcFormJson(form), 'UploadAvatarRequest')
       webrpcFormFile(form, 'avatar', payload)
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
@@ -187,7 +187,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
     }
   
     case 'DownloadAvatar': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'DownloadAvatarRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'DownloadAvatarRequest')
       if (!("userId" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
       }
@@ -196,7 +196,7 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
       }
       const result = await service.downloadAvatar(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
-      return webrpcFileResponse(tagged ? tagged.result : result)
+      return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
     }
   
     default:
@@ -205,32 +205,52 @@ const dispatchExampleRequest = async <Context>(service: ExampleServer<Context>, 
 }
 
 
-const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boolean = false): Promise<string> => {
-  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
-  const checkContentType = () => {
-    if (contentType !== 'application/json' && !skipContentTypeCheck) {
-      throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
+export interface WebrpcServerOptions {
+  // Maximum JSON and multipart request sizes in bytes (defaults: 100 KiB and 32 MiB).
+  maxBodySize?: number
+  maxUploadSize?: number
+}
+
+// Count bytes as they arrive, including when Content-Length is absent.
+const webrpcReadBody = async (request: Request, limit: number) => {
+  const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
+  if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
+  if (request.body === null) return new Uint8Array(0)
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        // A cloned request's cancel promise can wait for its other branch.
+        void reader.cancel().catch(() => {})
+        throw tooLarge()
+      }
+      if (value.byteLength) chunks.push(value)
     }
+  } finally {
+    reader.releaseLock()
   }
-  // Reject a declared body before buffering it: a non-zero Content-Length must
-  // already declare 'application/json' (a CSRF guard forcing a CORS preflight
-  // for cross-site form posts).
-  let checked = false
-  const contentLength = parseInt(request.headers.get('Content-Length') || '0', 10)
-  if (!skipContentTypeCheck && contentLength > 0) {
-    checkContentType()
-    checked = true
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
   }
-  const text = await request.text()
-  // Only a zero-byte body is an empty request; whitespace-only counts as a
-  // payload and must still declare 'application/json'.
-  if (text === '') {
-    return ''
+  return bytes
+}
+
+const webrpcRequestBodyText = async (request: Request, options: WebrpcServerOptions, skipContentTypeCheck = false): Promise<string> => {
+  if (request.body === null || request.headers.get('Content-Length') === '0') return ''
+  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
+  if (!skipContentTypeCheck && contentType !== 'application/json') {
+    throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
   }
-  if (!checked) {
-    checkContentType()
-  }
-  return text
+  const bytes = await webrpcReadBody(request, options.maxBodySize ?? (100 << 10))
+  return new TextDecoder().decode(bytes)
 }
 
 const webrpcParseRequestBody = (body: unknown, typ: string): any => {
@@ -257,11 +277,10 @@ const webrpcJsonResponse = (data: any, status = 200): Response => {
   })
 }
 
-// A route's declared default status applies unless the method result was
-// tagged with withStatus; 204/205 carry no body, and the Response constructor
-// throws on one.
+const webrpcNullBodyStatus = (status: number) => status === 204 || status === 205 || status === 304
+
 const webrpcSuccessResponse = (data: any, status = 200): Response => {
-  if (status === 204 || status === 205) {
+  if (webrpcNullBodyStatus(status)) {
     // Bodyless: the Go server sends no Content-Type here either.
     return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
   }
@@ -300,24 +319,40 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 }
 
 
-const webrpcUploadFormData = async (request: Request): Promise<FormData> => {
+const webrpcUploadFormData = async (request: Request, options: WebrpcServerOptions): Promise<FormData> => {
   const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
   if (contentType !== 'multipart/form-data') {
     throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only multipart/form-data is allowed)` })
   }
+  const bytes = await webrpcReadBody(request, options.maxUploadSize ?? (32 << 20))
   try {
-    return await request.formData()
+    return await new Response(bytes, { headers: { 'Content-Type': request.headers.get('Content-Type')! } }).formData()
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to parse multipart form: ${err instanceof Error ? err.message : String(err)}` })
   }
 }
 
-// webrpcFormFile sets the named file argument from its multipart form part,
-// or removes the argument when the part is absent.
-const webrpcFormFile = (form: FormData, name: string, args: any) => {
-  const file = form.get(name)
-  if (file instanceof Blob) {
-    args[name] = file
+// webrpcFormJson returns the "json" part: at most one, and a text field.
+const webrpcFormJson = (form: FormData): string => {
+  const parts = form.getAll('json')
+  if (!parts.length) return ''
+  const part = parts[0]
+  if (parts.length !== 1 || typeof part !== 'string') {
+    throw new WebrpcBadRequestError({ cause: 'multipart part "json" must be a single text field' })
+  }
+  return part
+}
+
+// webrpcFormFile sets the named file argument from its multipart part, or
+// removes the argument when the part is absent. The part must be a file, and
+// appear at most once.
+const webrpcFormFile = (form: FormData, name: string, args: Record<string, unknown>) => {
+  const parts = form.getAll(name)
+  if (parts.length > 1 || (parts.length === 1 && !(parts[0] instanceof globalThis.Blob))) {
+    throw new WebrpcBadRequestError({ cause: `multipart part "${name}" must be a single file` })
+  }
+  if (parts.length === 1) {
+    args[name] = parts[0]
   } else {
     delete args[name]
   }
@@ -328,9 +363,12 @@ const webrpcFormFile = (form: FormData, name: string, args: any) => {
 // raw response body, with the file's metadata carried in the headers. The
 // inline Content-Disposition lets browsers preview the file in place; its
 // filename still names the file on save-as.
-const webrpcFileResponse = (file: Blob | File): Response => {
+const webrpcFileResponse = (file: Blob | File, status: number): Response => {
   if (!(file instanceof Blob)) {
     return webrpcErrorResponse(new WebrpcBadResponseError({ cause: 'download method did not return a file' }))
+  }
+  if (webrpcNullBodyStatus(status)) {
+    return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
   }
   const headers = new Headers({
     [WebrpcHeader]: WebrpcHeaderValue,
@@ -341,7 +379,7 @@ const webrpcFileResponse = (file: Blob | File): Response => {
   if (file instanceof File && file.name !== '') {
     headers.set('Content-Disposition', webrpcContentDisposition(file.name))
   }
-  return new Response(file, { status: 200, headers })
+  return new Response(file, { status, headers })
 }
 
 // webrpcContentDisposition formats the inline Content-Disposition header,

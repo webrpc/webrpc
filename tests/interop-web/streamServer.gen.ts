@@ -139,7 +139,7 @@ export interface StreamShapesResponse {
 // serveStreamRpc dispatches a web-standard Request to the Stream service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
-export const serveStreamRpc = async <Context>(service: StreamServer<Context>, ctx: Context, request: Request, options?: WebrpcServerOptions): Promise<Response | null> => {
+export const serveStreamRpc = async <Context>(service: StreamServer<Context>, ctx: Context, request: Request, options: WebrpcServerOptions = {}): Promise<Response | null> => {
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('/rpc/Stream/')) return null
   const method = pathname.slice('/rpc/Stream/'.length)
@@ -158,10 +158,10 @@ export const serveStreamRpc = async <Context>(service: StreamServer<Context>, ct
 
 const streamUnroutedMethods = new globalThis.Set<string>(['Countdown', 'Watch', 'CountdownFail', 'Pulse', 'FailImmediately', 'NullList', 'StreamShapes', 'StreamShapesSuccinct', ])
 
-const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ctx: Context, method: string, request: Request, options?: WebrpcServerOptions): Promise<Response> => {
+const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ctx: Context, method: string, request: Request, options: WebrpcServerOptions): Promise<Response> => {
   switch (method) {
     case 'Countdown': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'CountdownRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'CountdownRequest')
       if (!("from" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `from`" })
       }
@@ -172,7 +172,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'Watch': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'WatchRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'WatchRequest')
       if (payload && !validateType(payload, "WatchRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: watchRequest" })
       }
@@ -180,7 +180,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'CountdownFail': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'CountdownFailRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'CountdownFailRequest')
       if (!("from" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `from`" })
       }
@@ -191,7 +191,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'Pulse': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'PulseRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'PulseRequest')
       if (!("count" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `count`" })
       }
@@ -202,17 +202,17 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'FailImmediately': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'FailImmediatelyRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'FailImmediatelyRequest')
       return webrpcStreamResponse(request, options, (stream) => service.failImmediately(ctx, payload || {}, stream))
     }
   
     case 'NullList': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'NullListRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'NullListRequest')
       return webrpcStreamResponse(request, options, (stream) => service.nullList(ctx, payload || {}, stream))
     }
   
     case 'StreamShapes': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'StreamShapesRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'StreamShapesRequest')
       if (!("count" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `count`" })
       }
@@ -223,7 +223,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
     }
   
     case 'StreamShapesSuccinct': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'StreamShapeQuery')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'StreamShapeQuery')
       if (payload && !validateType(payload, "StreamShapeQuery")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: streamShapeQuery" })
       }
@@ -236,32 +236,57 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
 }
 
 
-const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boolean = false): Promise<string> => {
-  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
-  const checkContentType = () => {
-    if (contentType !== 'application/json' && !skipContentTypeCheck) {
-      throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
+export interface WebrpcServerOptions {
+  // Maximum JSON and multipart request sizes in bytes (defaults: 100 KiB and 32 MiB).
+  maxBodySize?: number
+  maxUploadSize?: number
+  // Stream ping period in milliseconds. Defaults to
+  // DefaultStreamKeepAliveInterval when 0 or unset. Negative disables keep-alive.
+  // Generated TypeScript clients assume pings at least every ~10 s (11 s idle
+  // timeout); only raise or disable this when clients do not enforce that limit.
+  streamKeepAliveInterval?: number
+}
+
+// Count bytes as they arrive, including when Content-Length is absent.
+const webrpcReadBody = async (request: Request, limit: number) => {
+  const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
+  if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
+  if (request.body === null) return new Uint8Array(0)
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        // A cloned request's cancel promise can wait for its other branch.
+        void reader.cancel().catch(() => {})
+        throw tooLarge()
+      }
+      if (value.byteLength) chunks.push(value)
     }
+  } finally {
+    reader.releaseLock()
   }
-  // Reject a declared body before buffering it: a non-zero Content-Length must
-  // already declare 'application/json' (a CSRF guard forcing a CORS preflight
-  // for cross-site form posts).
-  let checked = false
-  const contentLength = parseInt(request.headers.get('Content-Length') || '0', 10)
-  if (!skipContentTypeCheck && contentLength > 0) {
-    checkContentType()
-    checked = true
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
   }
-  const text = await request.text()
-  // Only a zero-byte body is an empty request; whitespace-only counts as a
-  // payload and must still declare 'application/json'.
-  if (text === '') {
-    return ''
+  return bytes
+}
+
+const webrpcRequestBodyText = async (request: Request, options: WebrpcServerOptions, skipContentTypeCheck = false): Promise<string> => {
+  if (request.body === null || request.headers.get('Content-Length') === '0') return ''
+  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
+  if (!skipContentTypeCheck && contentType !== 'application/json') {
+    throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
   }
-  if (!checked) {
-    checkContentType()
-  }
-  return text
+  const bytes = await webrpcReadBody(request, options.maxBodySize ?? (100 << 10))
+  return new TextDecoder().decode(bytes)
 }
 
 const webrpcParseRequestBody = (body: unknown, typ: string): any => {
@@ -314,14 +339,6 @@ export interface WebrpcStreamWriter<T> {
   write(message: T): Promise<void>
   // signal aborts when the client goes away, and when the method settles.
   readonly signal: AbortSignal
-}
-
-export interface WebrpcServerOptions {
-  // Stream ping period in milliseconds. Defaults to
-  // DefaultStreamKeepAliveInterval when 0 or unset. Negative disables keep-alive.
-  // Generated TypeScript clients assume pings at least every ~10 s (11 s idle
-  // timeout); only raise or disable this when clients do not enforce that limit.
-  streamKeepAliveInterval?: number
 }
 
 export const DefaultStreamKeepAliveInterval = 10_000
