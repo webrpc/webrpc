@@ -13,6 +13,11 @@
 //
 {{range $_, $service := $services }}
 {{- $prefix := printf "%s%s/" $basepath (ServiceRPCName $service) }}
+{{- $name := firstLetterToLower $service.Name }}
+{{- $hasRoutes := false -}}
+{{- range $_, $method := $service.Methods -}}
+{{- if MethodHasRoute $method -}}{{- $hasRoutes = true -}}{{- end -}}
+{{- end }}
 // serve{{$service.Name}}Rpc dispatches a web-standard Request to the {{$service.Name}} service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
@@ -20,12 +25,36 @@
 // options.maxBodySize caps JSON request bodies (default 100 KiB) and
 // options.maxUploadSize caps multipart/form-data bodies of file upload methods
 // (default 32 MiB); a larger body is rejected with HTTP 413.
+{{- if $opts.streaming }}
+// options.streamKeepAliveInterval is the ping period of streams in milliseconds
+// (default DefaultStreamKeepAliveInterval; negative disables the pings).
+{{- end }}
 {{$export}}const serve{{$service.Name}}Rpc = async (service, ctx, request, options = {}) => {
   const pathname = new globalThis.URL(request.url).pathname
   const prefix = {{template "jsString" $prefix}}
+  {{- if $hasRoutes }}
+  const method = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : ''
+  const rpcPath = method !== '' && !method.includes('/')
+  // Only a known unrouted method name skips the REST probe; any other path may match an alias or a param route.
+  if (!(request.method === 'POST' && rpcPath && {{$name}}Methods.has(method))) {
+    const rest = webrpcRestRoute({{$name}}RestRoutes, request)
+    if (rest instanceof globalThis.Response) return rest
+    if (rest) {
+      try {
+        const data = await webrpcRestData(rest.route, rest.pathParams, request, options)
+        const response = await dispatch{{$service.Name}}Request(service, ctx, rest.route.name, request, options, data, rest.route.success)
+        return request.method === 'HEAD' ? webrpcHeadResponse(response) : response
+      } catch (err) {
+        return webrpcErrorResponse(err)
+      }
+    }
+  }
+  if (!rpcPath || !{{$name}}Methods.has(method)) return null
+  {{- else }}
   if (!pathname.startsWith(prefix)) return null
   const method = pathname.slice(prefix.length)
-  if (method === '' || method.includes('/') || !{{firstLetterToLower $service.Name}}Methods.has(method)) return null
+  if (method === '' || method.includes('/') || !{{$name}}Methods.has(method)) return null
+  {{- end }}
 
   if (request.method !== 'POST') {
     return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
@@ -38,9 +67,21 @@
   }
 }
 
-const {{firstLetterToLower $service.Name}}Methods = new globalThis.Set([{{range $i, $method := $service.Methods}}{{if $i}}, {{end}}{{template "jsString" (MethodRPCName $method)}}{{end}}])
+{{if $hasRoutes}}// The methods served on their RPC path: a method with a REST route is served on the route alone.
+{{end}}const {{$name}}Methods = new globalThis.Set([{{$first := true}}{{range $_, $method := $service.Methods}}{{if not (MethodHasRoute $method)}}{{if not $first}}, {{end}}{{$first = false}}{{template "jsString" (MethodRPCName $method)}}{{end}}{{end}}])
+{{- if $hasRoutes }}
 
-const dispatch{{$service.Name}}Request = async (service, ctx, method, request, options) => {
+const {{$name}}RestRoutes = [
+{{- range $_, $method := $service.Methods}}
+{{- range $_, $route := $method.Routes}}
+  { method: {{template "jsString" $route.Verb}}, path: {{template "jsString" (RoutePath $route)}}, name: {{template "jsString" (MethodRPCName $method)}}, hasBody: {{if RouteHasBody $route}}true{{else}}false{{end}}, hasBodyFields: {{if RouteHasBodyFields $route}}true{{else}}false{{end}}{{if $route.Success}}, success: {{RouteSuccessStatus $route}}{{end}}, params: [{{range $i, $p := RouteParams $route}}{{if $i}}, {{end}}{ name: {{template "jsString" $p.Name}}, type: {{template "jsString" $p.TypeExpr}}, optional: {{if $p.Optional}}true{{else}}false{{end}}, list: {{if $p.Repeated}}true{{else}}false{{end}} }{{end}}] },
+{{- end}}
+{{- end}}
+]
+{{- end }}
+
+{{if $hasRoutes}}// data is the request data of a REST route, read already; status is the route's success status.
+{{end}}const dispatch{{$service.Name}}Request = async (service, ctx, method, request, options{{if $hasRoutes}}, data, status = 200{{end}}) => {
   switch (method) {
   {{- range $_, $method := $service.Methods}}
     case {{template "jsString" (MethodRPCName $method)}}: {
@@ -55,22 +96,26 @@ const dispatch{{$service.Name}}Request = async (service, ctx, method, request, o
       {{- end }}
       {{- end }}
       {{- else }}
-      const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
+      const payload = {{if $hasRoutes}}data ?? {{end}}webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
       {{- end }}
-      {{- if $method.Succinct }}
+      {{- if and $method.Succinct $method.Inputs }}
       {{- $input := index $method.Inputs 0 }}
       webrpcDecodeSuccinct(payload, {{template "jsString" $input.Type}}, {{template "jsString" $input.Name}})
-      {{- else if gt (len $method.Inputs) 0 }}
+      {{- else if and (not $method.Succinct) $method.Inputs }}
       webrpcDecodeArgs(payload, [
         {{- range $i, $input := $method.Inputs }}{{if $i}}, {{end}}[{{template "jsString" $input.Name}}, {{template "jsString" $input.Type}}{{if $input.Optional}}, true{{end}}]{{end -}}
       ])
       {{- end }}
+      {{- if $method.StreamOutput }}
+      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, payload, stream))
+      {{- else }}
       const result = await service.{{firstLetterToLower $method.Name}}(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       {{- if MethodHasFileDownload $method }}
-      return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : 200)
+      return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : {{if $hasRoutes}}status{{else}}200{{end}})
       {{- else }}
-      return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : 200)
+      return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : {{if $hasRoutes}}status{{else}}200{{end}})
+      {{- end }}
       {{- end }}
     }
   {{- end}}
@@ -127,11 +172,14 @@ const webrpcReadBody = async (request, limit) => {
 // CSRF guard: a cross-site form post cannot send application/json without a
 // CORS preflight). Only a body known to be empty without reading it (no body,
 // or Content-Length: 0) may omit the header.
-const webrpcRequestBodyText = async (request, options) => {
+{{- if $opts.restRoutes }} A REST route without body fields
+// skips the check: its body, if any, carries nothing the method reads.
+{{- end }}
+const webrpcRequestBodyText = async (request, options{{if $opts.restRoutes}}, skipContentTypeCheck = false{{end}}) => {
   if (request.body === null || request.headers.get('Content-Length') === '0') {
     return ''
   }
-  if (webrpcContentType(request) !== 'application/json') {
+  if ({{if $opts.restRoutes}}!skipContentTypeCheck && {{end}}webrpcContentType(request) !== 'application/json') {
     throw webrpcUnsupportedContentType(request, 'application/json')
   }
   const body = await webrpcReadBody(request, options.maxBodySize ?? webrpcDefaultMaxBodySize)
@@ -233,6 +281,282 @@ const webrpcErrorResponse = (err, headers) => {
     headers: { ...headers, [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
   })
 }
+
+{{- if $opts.streaming }}
+
+{{$export}}const DefaultStreamKeepAliveInterval = 10_000
+
+// webrpcStreamErrorLine is the last line of a stream whose method threw.
+const webrpcStreamErrorLine = (err) => {
+  try {
+    const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof globalThis.Error ? err.message : globalThis.String(err) })
+    const body = { error: rpcErr.name, code: rpcErr.code, msg: rpcErr.message }
+    // As the Go server: an empty cause is left out.
+    const cause = rpcErr.cause == null ? '' : globalThis.String(rpcErr.cause)
+    if (cause !== '') body['cause'] = cause
+    body['status'] = rpcErr.status
+    return globalThis.JSON.stringify({ webrpcError: body }) + '\n'
+  } catch {
+    // The thrown value could not be printed. The stream still ends with an error.
+    return '{"webrpcError":{"error":"WebrpcEndpoint","code":0,"msg":"endpoint error","status":400}}\n'
+  }
+}
+
+// webrpcStreamResponse runs a stream method: handler gets the stream writer,
+// whose messages are sent as NDJSON, one JSON object per line.
+//
+// stream.write(message) sends one message and resolves once the response body
+// has taken it. Await each write: a write made while another is waiting
+// rejects. After the method has settled or the client has gone away, write
+// rejects with WebrpcStreamFinishedError. stream.signal aborts when the client
+// goes away, and when the method settles.
+//
+// The first line is an empty ping, so the client sees the stream open; more
+// pings follow every options.streamKeepAliveInterval while the body waits. A
+// method that throws ends the stream with a {"webrpcError": ...} line.
+const webrpcStreamResponse = (request, options, handler) => {
+  const encoder = new globalThis.TextEncoder()
+  const abort = new globalThis.AbortController()
+  const interval = options.streamKeepAliveInterval || DefaultStreamKeepAliveInterval
+  let controller
+  let timer
+  let started = false
+  let closed = false // The writer is closed: the method has settled or the client has gone.
+  let gone = false // The client has gone: nothing more is sent.
+  let wanted = false // The body has asked for a line that it has not been given yet.
+  let writing = false // A write is waiting for the body.
+  let wake = () => {}
+
+  // wanting resolves when the body asks for a line, or when stop() turns true.
+  const wanting = async (stop) => {
+    while (!wanted && !stop()) await new globalThis.Promise((resolve) => { wake = resolve })
+  }
+  const enqueue = (line) => { wanted = false; controller.enqueue(encoder.encode(line)) }
+  const close = (reason) => { closed = true; globalThis.clearInterval(timer); abort.abort(reason); wake() }
+  // Hosts that abort the request when the client goes away.
+  const onAbort = () => {
+    if (gone) return
+    lost(request.signal.reason)
+    controller.error(request.signal.reason)
+  }
+  const end = () => { gone = true; request.signal.removeEventListener('abort', onAbort) }
+  const lost = (reason) => { end(); close(reason) }
+  const finished = () => new WebrpcStreamFinishedError({ cause: 'the stream has ended' })
+
+  const stream = {
+    signal: abort.signal,
+    write: async (message) => {
+      if (closed) throw finished()
+      if (writing) throw new globalThis.Error('webrpc: write called while another write is waiting; await each write')
+      writing = true
+      try {
+        const line = JsonEncode(message ?? {}) + '\n'
+        await wanting(() => closed)
+        if (closed) throw finished()
+        enqueue(line)
+      } finally {
+        writing = false
+      }
+    },
+  }
+
+  const run = async () => {
+    let errorLine
+    try {
+      await handler(stream)
+    } catch (err) {
+      errorLine = webrpcStreamErrorLine(err)
+    }
+    if (gone) return
+    close()
+    // A stream.signal abort listener may have cancelled the body or aborted request.signal.
+    if (gone) return
+    if (errorLine !== undefined) {
+      await wanting(() => gone)
+      if (gone) return
+      enqueue(errorLine)
+    }
+    if (gone) return
+    end()
+    controller.close()
+  }
+
+  const body = new globalThis.ReadableStream({
+    start(c) {
+      controller = c
+      // The request may have been aborted before the stream began.
+      if (request.signal.aborted) onAbort()
+      else request.signal.addEventListener('abort', onAbort)
+    },
+    pull() {
+      if (started) {
+        wanted = true
+        wake()
+        return
+      }
+      // The first line is a ping, so the client sees the stream open.
+      started = true
+      enqueue('\n')
+      if (interval > 0) timer = globalThis.setInterval(() => { if (wanted) enqueue('\n') }, interval)
+      void run()
+    },
+    // The client went away, or the host dropped the response.
+    cancel(reason) { lost(reason) },
+  }, { highWaterMark: 0 })
+
+  return new globalThis.Response(body, {
+    status: 200,
+    headers: {
+      [WebrpcHeader]: WebrpcHeaderValue,
+      'Cache-Control': 'no-store',
+      'Content-Type': 'application/x-ndjson',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  })
+}
+{{- end }}
+
+{{- if $opts.restRoutes }}
+
+// A REST route is generated data: { method, path, name, hasBody, hasBodyFields,
+// success?, params: [{ name, type, optional, list }] }, so the server never
+// parses RIDL param strings.
+
+// webrpcRestRoute matches a request to a route, as { route, pathParams }; a 405
+// Response when the path matches only routes of other HTTP methods; or null,
+// so the caller can try the RPC path or another service.
+const webrpcRestRoute = (routes, request) => {
+  const url = new globalThis.URL(request.url)
+  const segments = url.pathname.slice(1).split('/')
+  const verb = request.method === 'HEAD' ? 'GET' : request.method
+  const allowed = []
+  let match
+  for (const route of routes) {
+    const pathParams = webrpcMatchRestPath(route.path, segments)
+    if (!pathParams) continue
+    allowed.push(route.method)
+    // Static segments beat params, e.g. /items/search over /items/{id}.
+    const staticCount = segments.length - pathParams.size
+    if (route.method === verb && (!match || staticCount > match.static)) {
+      match = { route, pathParams, static: staticCount }
+    }
+  }
+  if (!match) {
+    if (allowed.length === 0) {
+      return null
+    }
+    // HEAD is served by every GET route, so it is allowed wherever GET is.
+    // Sorted lexically, matching the Go server's Allow header.
+    const allowSet = new globalThis.Set(allowed)
+    if (allowSet.has('GET')) allowSet.add('HEAD')
+    const methods = [...allowSet].sort()
+    return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (allowed: ${methods.join(', ')})` }), { Allow: methods.join(', ') })
+  }
+  return { route: match.route, pathParams: match.pathParams }
+}
+
+// webrpcRestData reads the request data of a route: the JSON body first, then
+// path params, then query params; later sources win.
+const webrpcRestData = async (route, pathParams, request, options) => {
+  const url = new globalThis.URL(request.url)
+  const data = route.hasBody ? webrpcParseRequestBody(await webrpcRequestBodyText(request, options, !route.hasBodyFields)) : {}
+  for (const { name, type, optional, list } of route.params) {
+    const kind = pathParams.has(name) ? 'path' : 'query'
+    const values = kind === 'path' ? [pathParams.get(name)] : url.searchParams.getAll(name)
+    if (values.length === 0) {
+      if (list && !optional) data[name] = []
+      else if (!optional) throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
+      continue
+    }
+    const coerced = values.map((v) => {
+      const value = webrpcRestParam(v, type)
+      if (value === undefined) throw new WebrpcBadRequestError({ cause: `invalid ${kind} param '${name}': "${v}" is not a valid ${type}` })
+      return value
+    })
+    data[name] = list ? coerced : coerced[0]
+  }
+  return data
+}
+
+// webrpcMatchRestPath returns the path params of a route that matches the path
+// segments, or null. Segments are decoded before comparing, so an encoded fixed
+// segment matches; an empty segment never matches a param.
+const webrpcMatchRestPath = (path, segments) => {
+  const parts = path.slice(1).split('/')
+  if (parts.length !== segments.length) return null
+  const params = new globalThis.Map()
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    let value
+    try {
+      value = globalThis.decodeURIComponent(segments[i])
+    } catch {
+      return null
+    }
+    if (!part.startsWith('{')) {
+      if (value !== part) return null
+      continue
+    }
+    if (value === '') return null
+    params.set(part.slice(1, -1), value)
+  }
+  return params
+}
+
+// webrpcIntRanges bounds the sized integer params; 64-bit types use the safe integer range.
+const webrpcIntRanges = {
+  int8: [-128, 127],
+  int16: [-32768, 32767],
+  int32: [-2147483648, 2147483647],
+  uint8: [0, 255],
+  uint16: [0, 65535],
+  uint32: [0, 4294967295],
+}
+
+// webrpcIsRfc3339 matches time.Parse(time.RFC3339): uppercase T and Z, a zone, and a real calendar date.
+const webrpcIsRfc3339 = (value) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})([.,]\d+)?(Z|[+-](\d{2}):(\d{2}))$/.exec(value)
+  if (!m) return false
+  const year = globalThis.Number(m[1])
+  const month = globalThis.Number(m[2])
+  const day = globalThis.Number(m[3])
+  if (month < 1 || month > 12) return false
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+  if (day < 1 || day > daysInMonth) return false
+  if (globalThis.Number(m[4]) > 23 || globalThis.Number(m[5]) > 59 || globalThis.Number(m[6]) > 59) return false
+  return m[8] === 'Z' || (globalThis.Number(m[9]) <= 24 && globalThis.Number(m[10]) <= 60)
+}
+
+// webrpcRestParam parses a param like the Go server (strconv, TextUnmarshaler);
+// undefined when it is invalid.
+const webrpcRestParam = (value, type) => {
+  if (type === 'bool') {
+    if (['1', 't', 'T', 'TRUE', 'true', 'True'].includes(value)) return true
+    if (['0', 'f', 'F', 'FALSE', 'false', 'False'].includes(value)) return false
+    return undefined
+  }
+  // bigint stays a decimal string here; the argument decoding converts it, as in a JSON body.
+  if (type === 'bigint') return /^-?\d+$/.test(value) ? value : undefined
+  if (/^u?int/.test(type)) {
+    if (!(type.startsWith('u') ? /^\d+$/ : /^[+-]?\d+$/).test(value)) return undefined
+    const n = globalThis.Number(value)
+    const [min, max] = webrpcIntRanges[type] ?? [-globalThis.Number.MAX_SAFE_INTEGER, globalThis.Number.MAX_SAFE_INTEGER]
+    return globalThis.Number.isSafeInteger(n) && n >= min && n <= max ? n : undefined
+  }
+  if (type.startsWith('float')) {
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(value)) return undefined
+    const n = globalThis.Number(value)
+    const max = type === 'float32' ? 3.4028234663852886e38 : globalThis.Number.MAX_VALUE
+    return globalThis.Number.isFinite(n) && globalThis.Math.abs(n) <= max ? n : undefined
+  }
+  if (type === 'timestamp') return webrpcIsRfc3339(value) ? value : undefined
+  return value
+}
+
+// webrpcHeadResponse is the response to a HEAD request: a GET route's headers and status, without the body.
+const webrpcHeadResponse = (response) => new globalThis.Response(null, { status: response.status, headers: response.headers })
+{{- end }}
 
 {{- if $opts.fileUpload}}
 {{"\n"}}

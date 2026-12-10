@@ -4,7 +4,7 @@
   "private": true,
   "description": "End-to-end interoperability tests for the webrpc file core type: TypeScript and JavaScript clients vs Go and TypeScript servers.",
   "scripts": {
-    "test": "tsc --noEmit && tsc --noEmit -p tsconfig.exact.json && tsx test.ts && tsx validate-test.ts && tsx rest-test.ts && tsx pathcase-test.ts && tsx stream-test.ts && tsx js-server-test.ts && tsx bigint-test.ts && tsx succinct-test.ts",
+    "test": "tsc --noEmit && tsc --noEmit -p tsconfig.exact.json && tsx test.ts && tsx validate-test.ts && tsx rest-test.ts && tsx pathcase-test.ts && tsx stream-test.ts && tsx js-server-test.ts && tsx js-rest-test.ts && tsx js-stream-test.ts && tsx bigint-test.ts && tsx succinct-test.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.exact.json"
   },
   "devDependencies": {
