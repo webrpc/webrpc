@@ -21,9 +21,10 @@ export interface {{$service.Name}}Server<Context = unknown> {
   {{- end }}
   {{firstLetterToLower $method.Name}}(ctx: Context, req: {{$reqType}}, stream: WebrpcStreamWriter<{{$respType}}>): Promise<void>
   {{- else if and $method.Succinct (not (MethodHasFileDownload $method)) }}
-  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{(index $method.Inputs 0).Type}}): Promise<{{(index $method.Outputs 0).Type}}>
+  {{- /* A JSON schema can declare a succinct method without an input or an output. */}}
+  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{if $method.Inputs}}{{(index $method.Inputs 0).Type}}{{else}}{}{{end}}): Promise<{{if $method.Outputs}}{{(index $method.Outputs 0).Type}}{{else}}{}{{end}}>
   {{- else if MethodHasFileDownload $method }}
-  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{if $method.Succinct}}{{(index $method.Inputs 0).Type}}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}): Promise<Blob | File>
+  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{if and $method.Succinct $method.Inputs}}{{(index $method.Inputs 0).Type}}{{else if $method.Succinct}}{}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}): Promise<Blob | File>
   {{- else}}
   {{- if $opts.compat }}
   {{firstLetterToLower $method.Name}}(ctx: Context, req: {{$method.Name}}Args): Promise<{{$method.Name}}Return>

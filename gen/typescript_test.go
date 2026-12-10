@@ -402,3 +402,52 @@ func TestTypeScriptClientHelperNameCollisions(t *testing.T) {
 	_, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.ErrorContains(t, err, "the method Items.MutationOptions collides with the mutationOptions helper")
 }
+
+// A JSON schema can declare what RIDL can't: a succinct method without an
+// input, without an output, or without both.
+func TestTypeScriptSuccinctWithoutInputOrOutput(t *testing.T) {
+	s, err := schema.ParseSchemaJSON([]byte(`{
+		"webrpc": "v1", "name": "t", "version": "v1.0.0", "basepath": "/rpc",
+		"types": [
+			{"kind": "struct", "name": "In", "fields": [{"name": "n", "type": "uint32"}]},
+			{"kind": "struct", "name": "Out", "fields": [{"name": "n", "type": "uint32"}]}
+		],
+		"services": [{"name": "Svc", "methods": [
+			{"name": "Fire", "succinct": true, "inputs": [{"name": "in", "type": "In"}], "outputs": []},
+			{"name": "Poll", "succinct": true, "inputs": [], "outputs": [{"name": "out", "type": "Out"}]},
+			{"name": "Ping", "succinct": true, "inputs": [], "outputs": []},
+			{"name": "Export", "succinct": true, "inputs": [], "outputs": [{"name": "data", "type": "file"}]}
+		]}]
+	}`))
+	require.NoError(t, err)
+
+	client, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		// The interface and the class agree.
+		"  fire(req: In, headers?: object, signal?: AbortSignal): Promise<{}>\n",
+		"  poll(headers?: object, signal?: AbortSignal): Promise<Out>\n",
+		"  ping(headers?: object, signal?: AbortSignal): Promise<{}>\n",
+		"  fire = (req: In, headers?: object, signal?: AbortSignal): Promise<{}> => {",
+		"  poll = (headers?: object, signal?: AbortSignal): Promise<Out> => {",
+		"  ping = (headers?: object, signal?: AbortSignal): Promise<{}> => {",
+		// Without an output there is nothing to decode, and an empty body is the zero result.
+		"      return buildResponse(res, true, signal)\n",
+		"mutationFn: (req: In): Promise<{}> => this.fire(req, headers),",
+		"    poll: () => ['Svc', 'poll'] as const,",
+	} {
+		assert.Contains(t, client.Code, want)
+	}
+	assert.NotContains(t, client.Code, "JsonDecode<>")
+
+	server, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		"  fire(ctx: Context, req: In): Promise<{}>\n",
+		"  poll(ctx: Context, req: {}): Promise<Out>\n",
+		"  ping(ctx: Context, req: {}): Promise<{}>\n",
+		"  export(ctx: Context, req: {}): Promise<Blob | File>\n",
+	} {
+		assert.Contains(t, server.Code, want)
+	}
+}

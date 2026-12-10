@@ -50,7 +50,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   queryKey = {
   {{- range $i, $method := $service.Methods}}
     {{- $methodReqName := "" -}}
-    {{- if $method.Succinct -}}
+    {{- if and $method.Succinct $method.Inputs -}}
       {{- $methodReqName = (index $method.Inputs 0).Type -}}
     {{- else -}}
       {{- if $opts.compat -}}
@@ -117,8 +117,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   {{- $methodReqName := "" -}}
   {{- $methodRespName := "" -}}
   {{- if $method.Succinct -}}
-    {{- $methodReqName = (index $method.Inputs 0).Type -}}
-    {{- $methodRespName = (index $method.Outputs 0).Type -}}
+    {{- /* A JSON schema can declare a succinct method without an input or an output. */ -}}
+    {{- if $method.Inputs -}}{{- $methodReqName = (index $method.Inputs 0).Type -}}{{- end -}}
+    {{- if $method.Outputs -}}{{- $methodRespName = (index $method.Outputs 0).Type -}}{{- end -}}
   {{- else -}}
     {{- if $opts.compat -}}
       {{- $methodReqName = printf "%sArgs" $method.Name -}}
@@ -128,7 +129,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- $methodRespName = printf "%sResponse" $method.Name -}}
     {{- end -}}
   {{- end}}
-  {{firstLetterToLower .Name}} = {{if MethodHasRoute $method}}async {{end}}({{template "methodInputs" dict "Method" . "Opts" $opts "TypeMap" $typeMap}}): {{if $method.StreamOutput}}WebrpcStreamController{{else}}{{if MethodHasFileDownload $method}}Promise<WebrpcFile>{{else if $method.Succinct}}Promise<{{(index $method.Outputs 0).Type}}>{{else}}Promise<{{$method.Name}}{{if $opts.compat}}Return{{else}}Response{{end}}>{{end}}{{end}} => {
+  {{firstLetterToLower .Name}} = {{if MethodHasRoute $method}}async {{end}}({{template "methodInputs" dict "Method" . "Opts" $opts "TypeMap" $typeMap}}): {{if $method.StreamOutput}}WebrpcStreamController{{else}}{{if MethodHasFileDownload $method}}Promise<WebrpcFile>{{else}}{{template "methodResult" dict "Method" $method "Opts" $opts}}{{end}}{{end}} => {
   {{- if $method.StreamOutput }}
     const abortController = new AbortController()
     const abortSignal = abortController.signal
@@ -173,9 +174,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal).then(_data => {
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal){{if $methodRespName}}.then(_data => {
         return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
-      })
+      }){{end}}
       {{- end }}
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
@@ -205,9 +206,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
       {{- end }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal).then(_data => {
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal){{if $methodRespName}}.then(_data => {
         return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
-      })
+      }){{end}}
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })

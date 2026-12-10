@@ -1,0 +1,74 @@
+{
+  "webrpc": "v1",
+  "name": "succinct",
+  "version": "v1.0.0",
+  "basepath": "/rpc",
+  "types": [
+    {
+      "kind": "struct",
+      "name": "In",
+      "fields": [
+        {
+          "name": "n",
+          "type": "uint32"
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "Out",
+      "fields": [
+        {
+          "name": "n",
+          "type": "uint32"
+        }
+      ]
+    }
+  ],
+  "services": [
+    {
+      "name": "Succinct",
+      "methods": [
+        {
+          "name": "Fire",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "in",
+              "type": "In"
+            }
+          ],
+          "outputs": []
+        },
+        {
+          "name": "Poll",
+          "succinct": true,
+          "inputs": [],
+          "outputs": [
+            {
+              "name": "out",
+              "type": "Out"
+            }
+          ]
+        },
+        {
+          "name": "Ping",
+          "succinct": true,
+          "inputs": [],
+          "outputs": []
+        },
+        {
+          "name": "Export",
+          "succinct": true,
+          "inputs": [],
+          "outputs": [
+            {
+              "name": "data",
+              "type": "file"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
