@@ -159,6 +159,18 @@ try {
 
 Requests now carry the `Webrpc` header, as the TypeScript client's do. If your server or proxy answers CORS preflights with an allowlist of request headers, add `Webrpc` to it, or generate the client with `-webrpcHeader=false`.
 
+### TypeScript and JavaScript clients: methods named `Fetch`, `Url`, `Hostname`, `Path` or `Constructor`
+
+**Error**
+
+```
+typescript generator error: the method Files.Fetch collides with the fetch member of the generated client; rename the method
+```
+
+**Fix**
+
+The generated client class has members named `fetch`, `url`, `hostname` and `path`, and a constructor. A method with one of those names, with any first-letter case, used to generate a client that did not compile (TypeScript) or that called the wrong function (JavaScript). `webrpc-gen -client` now reports the collision instead. Rename the method in the schema, for example `Fetch` to `FetchFile`. Server generation is not affected.
+
 ## v0.58.0
 
 ### TypeScript method interfaces and schema types must have distinct names
