@@ -631,8 +631,8 @@ const runInProcessTests = async (): Promise<void> => {
     assert.equal(listeners(ext.signal), 0)
   }
   // An abort while the body of an error response is read reaches onError as a WebrpcError
-  // that keeps the response's status.
-  {
+  // that keeps the response's status, whether the abort has a reason of its own or not.
+  for (const reason of [undefined, new Error('stop')]) {
     const stub: typeof fetch = async (_i, init) =>
       new Response(
         new ReadableStream({
@@ -645,7 +645,7 @@ const runInProcessTests = async (): Promise<void> => {
     const errs: unknown[] = []
     const ctl = new StreamClient('http://x', stub).watch({ key: 'k', count: 1 }, { onMessage: () => {}, onError: (e) => { errs.push(e) } })
     await flush()
-    ctl.abort()
+    ctl.abort(reason)
     await ctl.closed
     assert.equal(errs.length, 1)
     assert.ok(errs[0] instanceof ClientWebrpcError, `expected a WebrpcError, got ${errs[0]}`)

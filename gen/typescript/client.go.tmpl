@@ -148,7 +148,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))

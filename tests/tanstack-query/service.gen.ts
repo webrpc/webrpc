@@ -303,7 +303,7 @@ export class Catalog implements CatalogClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -358,7 +358,7 @@ export class Events implements EventsClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch)
+        await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
         options.onError(error, _fetch)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -375,18 +375,20 @@ export class Events implements EventsClient {
 const sseResponse = async (
     res: Response,
     options: WebrpcStreamOptions<any>,
-    retryFetch: () => Promise<void>
+    retryFetch: () => Promise<void>,
+    signal?: AbortSignal
 ) => {
     const {onMessage, onOpen, onClose, onError} = options;
 
     if (!res.ok) {
         try {
-            await buildResponse(res)
+            await buildResponse(res, false, signal)
         } catch (error) {
             if (error instanceof WebrpcError) {
                 onError(error, retryFetch)
             } else {
-                // buildResponse passes an abort through as it is; onError takes a WebrpcError.
+                // buildResponse passes an abort through as it is: an AbortError or the
+                // signal's own reason. onError takes a WebrpcError.
                 onError(
                     WebrpcClientAbortedError.new({
                         message: "AbortError",
