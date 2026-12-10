@@ -200,6 +200,18 @@ service Chat
 			err:    "javascript generator error: schema enum JSON would replace the platform global JSON in a classic script (-exports=false); rename the type",
 		},
 		{
+			name:   "types only: enum Temporal, without exports",
+			method: "\nenum Temporal: uint32\n  - A\n",
+			opts:   map[string]interface{}{"exports": "false"},
+			err:    "javascript generator error: schema enum Temporal would replace the platform global Temporal in a classic script (-exports=false); rename the type",
+		},
+		{
+			name:   "enum NaN, without exports",
+			method: "\nenum NaN: uint32\n  - A\n",
+			opts:   map[string]interface{}{"client": "", "exports": "false"},
+			err:    "javascript generator error: schema enum NaN would replace the platform global NaN in a classic script (-exports=false); rename the type",
+		},
+		{
 			name:   "enum named like a global no helper uses, without exports",
 			method: "\nenum Intl: uint32\n  - A\n",
 			opts:   map[string]interface{}{"server": "", "exports": "false"},

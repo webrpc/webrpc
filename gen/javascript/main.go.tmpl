@@ -114,23 +114,28 @@
        global is rejected then, whichever code is emitted; over-rejecting is
        fine. With exports, the output is a module and its bindings are local. */ -}}
 {{- if not $opts.exports -}}
+  {{- /* ECMAScript globals, current and near-term. NaN, Infinity and undefined
+         are non-writable: an enum of that name silently keeps the value. */ -}}
   {{- $platformGlobals := array
-    "AggregateError" "Array" "ArrayBuffer" "Atomics" "BigInt" "BigInt64Array" "BigUint64Array"
-    "Boolean" "DataView" "Date" "Error" "EvalError" "FinalizationRegistry" "Float16Array"
-    "Float32Array" "Float64Array" "Function" "Int8Array" "Int16Array" "Int32Array" "Intl"
-    "Iterator" "JSON" "Map" "Math" "Number" "Object" "Promise" "Proxy" "RangeError"
-    "ReferenceError" "Reflect" "RegExp" "Set" "SharedArrayBuffer" "String" "Symbol"
-    "SyntaxError" "TypeError" "URIError" "Uint8Array" "Uint8ClampedArray" "Uint16Array"
-    "Uint32Array" "WeakMap" "WeakRef" "WeakSet" "globalThis" "AbortController" "AbortSignal"
-    "Blob" "BroadcastChannel" "ByteLengthQueuingStrategy" "CompressionStream"
-    "CountQueuingStrategy" "Crypto" "CustomEvent" "DOMException" "DecompressionStream"
-    "Document" "Element" "Event" "EventSource" "EventTarget" "File" "FileReader" "FormData"
-    "Headers" "History" "Image" "Location" "MessageChannel" "MessageEvent" "MessagePort"
-    "Navigator" "Node" "Performance" "ReadableStream" "Request" "Response" "Storage"
-    "TextDecoder" "TextEncoder" "TransformStream" "URL" "URLSearchParams" "WebAssembly"
-    "WebSocket" "Window" "Worker" "WritableStream" "XMLHttpRequest" "console" "crypto" "fetch"
-    "navigator" "performance" "queueMicrotask" "setInterval" "setTimeout" "structuredClone"
-    "window" -}}
+    "Infinity" "NaN" "undefined" "AggregateError" "Array" "ArrayBuffer" "AsyncDisposableStack" "AsyncIterator" "Atomics"
+    "BigInt" "BigInt64Array" "BigUint64Array" "Boolean" "DataView" "Date" "DisposableStack"
+    "Error" "EvalError" "FinalizationRegistry" "Float16Array" "Float32Array" "Float64Array"
+    "Function" "Int8Array" "Int16Array" "Int32Array" "Intl" "Iterator" "JSON" "Map" "Math"
+    "Number" "Object" "Promise" "Proxy" "RangeError" "ReferenceError" "Reflect" "RegExp" "Set"
+    "ShadowRealm" "SharedArrayBuffer" "String" "SuppressedError" "Symbol" "SyntaxError"
+    "Temporal" "TypeError" "URIError" "Uint8Array" "Uint8ClampedArray" "Uint16Array"
+    "Uint32Array" "WeakMap" "WeakRef" "WeakSet" "globalThis" -}}
+  {{- /* Web and runtime globals. */ -}}
+  {{- $platformGlobals = concat $platformGlobals (array
+    "AbortController" "AbortSignal" "Blob" "BroadcastChannel" "ByteLengthQueuingStrategy"
+    "CompressionStream" "CountQueuingStrategy" "Crypto" "CustomEvent" "DecompressionStream"
+    "Document" "DOMException" "Element" "Event" "EventSource" "EventTarget" "File" "FileReader"
+    "FormData" "Headers" "History" "Image" "Location" "MessageChannel" "MessageEvent"
+    "MessagePort" "Navigator" "Node" "Performance" "ReadableStream" "Request" "Response"
+    "Storage" "TextDecoder" "TextEncoder" "TransformStream" "URL" "URLSearchParams"
+    "WebAssembly" "WebSocket" "Window" "Worker" "WritableStream" "XMLHttpRequest"
+    "clearInterval" "clearTimeout" "console" "crypto" "document" "fetch" "location" "navigator"
+    "performance" "queueMicrotask" "self" "setInterval" "setTimeout" "structuredClone" "window") -}}
   {{- range $_, $type := .Types -}}
     {{- if and (isEnumType $type) (has $type.Name $platformGlobals) -}}
       {{- stderrPrintf "%s generator error: schema enum %s would replace the platform global %s in a classic script (-exports=false); rename the type\n" $.WebrpcTarget $type.Name $type.Name -}}
