@@ -39,6 +39,7 @@ struct ErrorIssue
 - Reserved field names: `error`, `code`, `msg`, `cause`, `status`.
 - A per-error field must not reuse a global field's name.
 - Two errors may declare fields with the same name and different types.
+- No schema type may be named `<Error>Details` for an error that has fields.
 
 ## Wire format
 
@@ -96,7 +97,7 @@ type WebrpcError struct {
 	HTTPStatus int       `json:"status"`
 	RequestID  string    `json:"requestId"` // global field
 	cause      error
-	fields     ErrorFields
+	details    ErrorDetails
 }
 
 // Deprecated: use WebrpcError.
@@ -108,12 +109,12 @@ type WebRPCError = WebrpcError
 var ErrInvalidPayload = WebrpcError{Code: 1001, Name: "InvalidPayload", ...}
 
 // One struct per error with fields. It implements error so errors.As can target it.
-type InvalidPayloadFields struct {
+type InvalidPayloadDetails struct {
 	Issues []ErrorIssue `json:"issues"`
 }
 
-func (e WebrpcError) WithFields(f ErrorFields) WebrpcError
-func (e WebrpcError) As(target any) bool // fills *InvalidPayloadFields etc.
+func (e WebrpcError) With(d ErrorDetails) WebrpcError
+func (e WebrpcError) As(target any) bool // fills *InvalidPayloadDetails etc.
 ```
 
 Server:
@@ -126,7 +127,7 @@ rpc.OnError = func(r *http.Request, rpcErr *proto.WebrpcError) {
 
 // Per-error fields: set in the handler.
 return nil, proto.ErrInvalidPayload.
-	WithFields(proto.InvalidPayloadFields{Issues: issues}).
+	With(proto.InvalidPayloadDetails{Issues: issues}).
 	WithCausef("decode body: %w", err)
 ```
 
@@ -140,15 +141,15 @@ if errors.As(err, &rpcErr) {
 	log.Warn(rpcErr.Message, "requestId", rpcErr.RequestID)
 }
 
-var fields proto.InvalidPayloadFields
-if errors.As(err, &fields) {
-	render(fields.Issues)
+var details proto.InvalidPayloadDetails
+if errors.As(err, &details) {
+	render(details.Issues)
 }
 ```
 
 Generated internals:
 
-- `WebrpcError.MarshalJSON` flattens `fields` next to the base keys.
+- `WebrpcError.MarshalJSON` flattens `details` next to the base keys.
 - `WebrpcError.UnmarshalJSON` decodes the base, then the fields type matching `code`.
 - `Is` uses `errors.As` instead of `target.(WebRPCError)`.
 
@@ -199,7 +200,7 @@ The TypeScript server encodes them flat on the error response.
 4. **Schema model**: `errorFields` and per-error `fields` in `schema/`, with type
    resolution and validation. Extend `tests/schema/test.ridl` with both kinds.
    - Verify: `make generate`. `tests/schema/test.gen.json` shows only the new keys.
-5. **Go generator**: global fields on the base, `<Error>Fields` types, `WithFields`, `As`,
+5. **Go generator**: global fields on the base, `<Error>Details` types, `With`, `As`,
    JSON marshal and unmarshal, streaming wrapper.
    - Verify: `tests/server` returns `requestId` + `issues`. `tests/client` reads them via
      `errors.As`, over plain JSON and over a stream.
@@ -221,8 +222,8 @@ The TypeScript server encodes them flat on the error response.
 
 ## Open questions
 
-1. `WithFields` called with the fields of another error, e.g.
-   `ErrUnavailable.WithFields(InvalidPayloadFields{})`. Default: panic. It is a
+1. `With` called with the details of another error, e.g.
+   `ErrUnavailable.With(InvalidPayloadDetails{})`. Default: panic. It is a
    programming error and fails the first test that hits it.
 2. Required per-error fields left unset, e.g. `return nil, proto.ErrInvalidPayload`.
    Default: send the zero value (`"issues": null`). No server-side validation.
