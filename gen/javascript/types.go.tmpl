@@ -15,9 +15,9 @@
 (function ({{$enumName}}) {
 {{- range $i, $field := .Fields}}
   {{- if eq $type.Type.Expr "string"}}
-  {{$enumName}}["{{$field.Name}}"] = "{{$field.Value}}"
+  {{$enumName}}["{{$field.Name}}"] = {{template "jsString" $field.Value}}
   {{- else}}
-  {{$enumName}}["{{$field.Name}}"] = "{{enumWireValue $field}}"
+  {{$enumName}}["{{$field.Name}}"] = {{template "jsString" (enumWireValue $field)}}
   {{- end}}
 {{- end}}
 })({{$enumName}} || ({{$enumName}} = {}))
@@ -34,34 +34,38 @@
     if (_data) {
       {{- range $_, $field := $type.Fields -}}
       {{- $isExportable := true -}}
+      {{- $wire := $field.Name -}}
       {{- range $meta := $field.Meta -}}
         {{- if exists $meta "json" -}}
           {{- if eq (printf "%v" (get $meta "json")) "-" -}}
             {{- $isExportable = false}}
           {{- end -}}
+          {{- $wire = get $meta "json" | split "," | first -}}
         {{- end -}}
       {{- end -}}
       {{- if $isExportable }}
-      this._data['{{template "fieldName" dict "Field" $field }}'] = _data['{{template "fieldName" dict "Field" $field }}']
+      this._data[{{template "jsString" $wire}}] = _data[{{template "jsString" $wire}}]
       {{- end -}}
       {{end}}
     }
   }
   {{ range $_, $field := $type.Fields -}}
   {{- $isExportable := true -}}
+  {{- $wire := $field.Name -}}
   {{- range $meta := $field.Meta -}}
     {{- if exists $meta "json" -}}
       {{- if eq (printf "%v" (get $meta "json")) "-" -}}
         {{- $isExportable = false}}
       {{- end -}}
+      {{- $wire = get $meta "json" | split "," | first -}}
     {{- end -}}
   {{- end }}
   {{- if $isExportable }}
-  get {{template "fieldName" dict "Field" $field }}() {
-    return this._data['{{template "fieldName" dict "Field" $field  }}']
+  get {{$wire}}() {
+    return this._data[{{template "jsString" $wire}}]
   }
-  set {{template "fieldName" dict "Field" $field }}(value) {
-    this._data['{{template "fieldName" dict "Field" $field }}'] = value
+  set {{$wire}}(value) {
+    this._data[{{template "jsString" $wire}}] = value
   }
   {{end}}
   {{- end }}

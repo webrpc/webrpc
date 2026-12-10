@@ -3,6 +3,7 @@
 // and the same way on express, Bun or Deno. No dependencies.
 import http from 'node:http'
 import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import { serveExampleRpc, UserNotFoundError } from './server.gen.mjs'
 
@@ -22,22 +23,46 @@ const service = {
   },
 }
 
-export const server = http.createServer(async (req, res) => {
-  const hasBody = req.method !== 'GET' && req.method !== 'HEAD'
-  const request = new Request(`http://${req.headers.host}${req.url}`, {
-    method: req.method,
-    headers: req.headers,
-    body: hasBody ? Readable.toWeb(req) : undefined,
-    duplex: 'half',
-  })
+// The Request constructor throws on these methods.
+const forbiddenMethods = new Set(['CONNECT', 'TRACE', 'TRACK'])
 
-  const response = await serveExampleRpc(service, {}, request)
-  if (response === null) {
-    res.writeHead(404).end()
-    return
+export const server = http.createServer(async (req, res) => {
+  try {
+    if (forbiddenMethods.has(req.method)) {
+      res.writeHead(405, { Allow: 'POST' }).end()
+      return
+    }
+    let request
+    try {
+      const hasBody = req.method !== 'GET' && req.method !== 'HEAD'
+      request = new Request(`http://${req.headers.host}${req.url}`, {
+        method: req.method,
+        headers: req.headers,
+        body: hasBody ? Readable.toWeb(req) : undefined,
+        duplex: 'half',
+      })
+    } catch {
+      res.writeHead(400).end()
+      return
+    }
+
+    const response = await serveExampleRpc(service, {}, request)
+    if (response === null) {
+      res.writeHead(404).end()
+      return
+    }
+    res.writeHead(response.status, Object.fromEntries(response.headers))
+    if (response.body) {
+      // Streams the body, such as a file download, without buffering it.
+      await pipeline(Readable.fromWeb(response.body), res)
+    } else {
+      res.end()
+    }
+  } catch (err) {
+    console.error(err)
+    if (!res.headersSent) res.writeHead(500)
+    res.end()
   }
-  res.writeHead(response.status, Object.fromEntries(response.headers))
-  res.end(Buffer.from(await response.arrayBuffer()))
 })
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -1,0 +1,57 @@
+webrpc = v1
+
+name = jsserver
+version = v1.0.0
+basepath = /rpc
+
+enum Tier: string
+  - Pro = "it's pro"
+  - Free = "free"
+
+type Amount: bigint
+type Amounts: []Amount
+type Nothing: null
+type ItemAlias: Item
+
+struct Item
+  - id: uint64
+
+struct Shapes
+  - byKey: map<string,bigint>
+  - grid: [][]bigint
+  - amounts: Amounts
+  - counts: map<string,uint32>
+  - items: map<string,Item>
+  - nothing: Nothing
+  - alias?: ItemAlias
+
+struct C
+  - a: A
+
+struct A
+  - b?: B
+  - id: bigint
+
+struct B
+  - a?: A
+
+# Named like the platform's Response.
+struct Response
+  - ok: bool
+
+error 1000 Odd "it's a `tick` and ${x}" HTTP 418
+
+service Alpha
+  - Get(n: bigint) => (n: bigint)
+  - Shapes(shapes: Shapes) => (shapes: Shapes)
+  - Cycle(c: C) => (c: C)
+  - Tier(tier: Tier) => (tier: Tier)
+  - Status(code: uint32) => ()
+  - Respond() => (response: Response)
+  - Fail() => ()
+  - Upload(data: file, files: []file) => (size: uint64)
+  - Download(status: uint32) => (data: file)
+
+# Beta.Get shares Alpha.Get's request name, with another bigint shape.
+service Beta
+  - Get(n: []bigint) => (n: []bigint)

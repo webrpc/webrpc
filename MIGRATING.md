@@ -26,12 +26,17 @@ const app = createExampleApp({
 app.listen(4242)
 
 // After: a web-standard Request in, a Response out.
+import http from 'node:http'
 import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { serveExampleRpc } from './example.gen.mjs'
 
 const service = {
   getUser: async (ctx, { userId }) => ({ user: await db.user(userId) }),
 }
+
+// The Request constructor throws on CONNECT, TRACE and TRACK: answer them first.
+const forbiddenMethods = new Set(['CONNECT', 'TRACE', 'TRACK'])
 
 const toRequest = (req) => new Request(`http://${req.headers.host}${req.originalUrl ?? req.url}`, {
   method: req.method,
@@ -40,29 +45,46 @@ const toRequest = (req) => new Request(`http://${req.headers.host}${req.original
   duplex: 'half',
 })
 
-const send = async (res, response) => {
+// handle returns false when the request is not one of the service's methods.
+const handle = async (req, res, ctx) => {
+  if (forbiddenMethods.has(req.method)) {
+    res.writeHead(405, { Allow: 'POST' }).end()
+    return true
+  }
+  let request
+  try {
+    request = toRequest(req)
+  } catch {
+    res.writeHead(400).end()
+    return true
+  }
+  const response = await serveExampleRpc(service, ctx, request)
+  if (response === null) return false
   res.writeHead(response.status, Object.fromEntries(response.headers))
-  res.end(Buffer.from(await response.arrayBuffer()))
+  // Stream the body, such as a file download, without buffering it.
+  if (response.body) await pipeline(Readable.fromWeb(response.body), res)
+  else res.end()
+  return true
 }
 
 // On node:http
 http.createServer(async (req, res) => {
-  const response = await serveExampleRpc(service, {}, toRequest(req))
-  if (response === null) return res.writeHead(404).end()
-  await send(res, response)
+  if (!(await handle(req, res, {}))) res.writeHead(404).end()
 }).listen(4242)
 
 // On express: mount it before any body parser, as it reads the body itself.
 app.use(async (req, res, next) => {
-  const response = await serveExampleRpc(service, { user: req.user }, toRequest(req))
-  if (response === null) return next()
-  await send(res, response)
+  try {
+    if (!(await handle(req, res, { user: req.user }))) next()
+  } catch (err) {
+    next(err)
+  }
 })
 ```
 
 Errors use the webrpc error JSON that every webrpc client reads: `{"error", "code", "msg", "cause", "status"}`. Previously, the server wrote `{"msg", "status"}` or plain text. Throw the generated error classes, such as `new UserNotFoundError({ cause: 'no user 42' })`, for schema errors; any other exception becomes a 400 `WebrpcEndpoint` error whose `cause` is the exception message, as in the TypeScript server.
 
-The server also checks requests like the TypeScript server: it accepts only `POST` with `Content-Type: application/json`, reads an empty body as `{}`, rejects a body that is not a JSON object with 400, and validates arguments against their schema types, including nested structs. It no longer checks that the result has every output field. Return `withStatus(201, result)` for a custom HTTP status. File upload and download methods are now supported.
+The server checks requests before your handlers run. It accepts only `POST`, and a request with a body must declare `Content-Type: application/json`, checked before the body is read; only a request known to have no body (`Content-Length: 0`) may omit it, and is read as `{}`. A body that is not a JSON object is a 400. Arguments are validated against their schema types, including nested structs, lists, maps and aliases, and `bigint` values become `BigInt`. JSON bodies are capped at 100 KiB, like Express's default, and upload bodies at 32 MiB, like the Go server's; a larger body is a 413. Raise the caps with `serveExampleRpc(service, ctx, request, { maxBodySize, maxUploadSize })`. The server no longer checks that the result has every output field. Return `withStatus(201, result)` for a custom HTTP status. File upload and download methods are now supported.
 
 ## v0.58.0
 

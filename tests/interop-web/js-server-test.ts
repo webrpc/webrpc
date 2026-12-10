@@ -1,0 +1,185 @@
+// The generated JavaScript server (jsserver.ridl), in-process: request body
+// caps, Content-Type before the body, validation and bigint decoding at any
+// depth, withStatus, multipart parts, and schema strings and names that must
+// not break the generated code.
+import assert from 'node:assert/strict'
+// @ts-expect-error generated JS server has no declaration file
+import { serveAlphaRpc, serveBetaRpc, withStatus, OddError } from './jsserver.gen.mjs'
+
+type Serve = (service: object, ctx: null, request: Request, options?: object) => Promise<Response | null>
+
+const alpha = {
+  get: async (_ctx: null, { n }: { n: bigint }) => {
+    assert.equal(typeof n, 'bigint')
+    return { n: n + 1n }
+  },
+  shapes: async (_ctx: null, { shapes }: { shapes: any }) => {
+    assert.equal(typeof shapes.byKey.a, 'bigint')
+    assert.equal(typeof shapes.grid[1][0], 'bigint')
+    assert.equal(typeof shapes.amounts[0], 'bigint')
+    return { shapes }
+  },
+  cycle: async (_ctx: null, { c }: { c: any }) => {
+    assert.equal(typeof c.a.id, 'bigint')
+    assert.equal(typeof c.a.b.a.id, 'bigint', 'bigint inside a recursive struct')
+    return { c }
+  },
+  tier: async (_ctx: null, { tier }: { tier: string }) => ({ tier }),
+  status: async (_ctx: null, { code }: { code: number }) => withStatus(code, {}),
+  respond: async () => ({ response: { ok: true } }),
+  fail: async () => {
+    throw new OddError()
+  },
+  upload: async (_ctx: null, { data, files }: { data: Blob; files: Blob[] }) => ({ size: data.size + files.length }),
+  download: async (_ctx: null, { status }: { status: number }) => withStatus(status, new File(['hi'], 'hi.txt', { type: 'text/plain' })),
+}
+const beta = {
+  get: async (_ctx: null, { n }: { n: bigint[] }) => {
+    assert.ok(n.every((v) => typeof v === 'bigint'))
+    return { n }
+  },
+}
+
+const json = { 'Content-Type': 'application/json' }
+
+const call = async (method: string, init: RequestInit & { duplex?: 'half' }, options?: object, serve: Serve = serveAlphaRpc, service: object = alpha) => {
+  const res = await serve(service, null, new Request(`http://localhost/rpc/${serve === serveAlphaRpc ? 'Alpha' : 'Beta'}/${method}`, { method: 'POST', ...init }), options)
+  assert.ok(res, `${method}: no response`)
+  return res
+}
+
+const post = (method: string, body: unknown, options?: object) => call(method, { headers: json, body: JSON.stringify(body) }, options)
+
+const status = async (res: Response | Promise<Response>) => (await res).status
+
+const errorJson = async (res: Response) => {
+  assert.equal(res.headers.get('Content-Type'), 'application/json')
+  return res.json()
+}
+
+// A chunked body: a stream without Content-Length.
+const stream = (chunks: string[], onPull?: () => void) => {
+  const encoder = new TextEncoder()
+  let i = 0
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      onPull?.()
+      if (i < chunks.length) controller.enqueue(encoder.encode(chunks[i++]))
+      else controller.close()
+    },
+  }, { highWaterMark: 0 }) // pull only when read
+}
+
+const bodySuite = async () => {
+  // JSON bodies are capped at 100 KiB by default, also when chunked.
+  const big = JSON.stringify({ n: '1', pad: 'x'.repeat(100 << 10) })
+  const tooLarge = await post('Get', JSON.parse(big))
+  assert.equal(tooLarge.status, 413)
+  assert.equal((await errorJson(tooLarge)).error, 'WebrpcBadRequest')
+  assert.equal(await status(call('Get', { headers: json, body: stream([big.slice(0, 60000), big.slice(60000)]), duplex: 'half' })), 413, 'chunked body over the cap')
+  assert.equal(await status(post('Get', { n: '1', pad: 'x'.repeat(200) }, { maxBodySize: 100 })), 413, 'options.maxBodySize')
+  assert.equal(await status(post('Get', { n: '1', pad: 'x'.repeat(200 << 10) }, { maxBodySize: 1 << 20 })), 200, 'a raised maxBodySize')
+
+  // Upload bodies are capped by options.maxUploadSize.
+  const form = () => {
+    const f = new FormData()
+    f.append('data', new Blob(['x'.repeat(1000)]))
+    return f
+  }
+  assert.equal(await status(call('Upload', { body: form() }, { maxUploadSize: 500 })), 413, 'options.maxUploadSize')
+  assert.equal(await status(call('Upload', { body: form() })), 200, 'upload under the default cap')
+
+  // The Content-Type is checked before the body is read.
+  let pulled = false
+  const noType = await call('Get', { body: stream(['{"n":"1"}'], () => { pulled = true }), duplex: 'half' })
+  assert.equal(noType.status, 400)
+  assert.match((await errorJson(noType)).cause, /unsupported Content-Type/)
+  assert.equal(pulled, false, 'a body without Content-Type is not read')
+  assert.equal(await status(call('Get', { headers: { 'Content-Type': 'text/plain' }, body: '{"n":"1"}' })), 400, 'wrong Content-Type')
+  assert.equal(await status(call('Status', { headers: { 'Content-Length': '0' }, body: '' })), 400, 'Content-Length: 0 is {}: required code is missing')
+  assert.equal(await status(call('Respond', {})), 200, 'no body and no Content-Type is {}')
+  assert.equal(await status(call('Respond', { headers: { 'Content-Length': '0' }, body: '' })), 200, 'Content-Length: 0 without Content-Type is {}')
+}
+
+const validationSuite = async () => {
+  // bigint: a signed decimal string, at any depth, scoped per service and method.
+  assert.deepEqual(await (await post('Get', { n: '-12345678901234567890' })).json(), { n: '-12345678901234567889' })
+  for (const n of ['', '0x10', '1e3', ' 1', '1.5', 12]) {
+    assert.equal(await status(post('Get', { n })), 400, `bigint ${JSON.stringify(n)}`)
+  }
+  const beta1 = await call('Get', { headers: json, body: JSON.stringify({ n: ['1', '2'] }) }, undefined, serveBetaRpc, beta)
+  assert.deepEqual(await beta1.json(), { n: ['1', '2'] }, 'Beta.Get decodes its own []bigint')
+
+  const shapes = { byKey: { a: '1' }, grid: [[], ['2', '3']], amounts: ['4'], counts: { a: 1 }, items: { x: { id: 1 } }, nothing: null }
+  assert.equal(await status(post('Shapes', { shapes })), 200, 'nested bigint shapes')
+  const bad: { [name: string]: object } = {
+    'bad bigint in a map': { ...shapes, byKey: { a: 'x' } },
+    'bad bigint in a nested list': { ...shapes, grid: [['x']] },
+    'bad bigint through a list alias': { ...shapes, amounts: ['x'] },
+    'wrong map value type': { ...shapes, counts: { a: 'one' } },
+    'invalid struct as a map value': { ...shapes, items: { x: { id: 'one' } } },
+    'non-null value for the null type': { ...shapes, nothing: 1 },
+    'invalid struct through a struct alias': { ...shapes, alias: { id: 'one' } },
+  }
+  for (const [name, value] of Object.entries(bad)) {
+    assert.equal(await status(post('Shapes', { shapes: value })), 400, name)
+  }
+
+  assert.equal(await status(post('Cycle', { c: { a: { id: '1', b: { a: { id: '2' } } } } })), 200, 'recursive structs')
+  assert.equal(await status(post('Cycle', { c: { a: { id: '1', b: { a: { id: 'x' } } } } })), 400, 'bad bigint inside a recursive struct')
+
+  // Schema strings with quotes and backticks.
+  assert.deepEqual(await (await post('Tier', { tier: "it's pro" })).json(), { tier: "it's pro" })
+  assert.equal(await status(post('Tier', { tier: 'Pro' })), 400)
+  const odd = await post('Fail', {})
+  assert.equal(odd.status, 418)
+  assert.equal((await errorJson(odd)).msg, 'it\'s a `tick` and ${x}')
+
+  // A struct named Response does not shadow the platform's Response.
+  assert.deepEqual(await (await post('Respond', {})).json(), { response: { ok: true } })
+}
+
+const statusSuite = async () => {
+  for (const code of [204, 205, 304]) {
+    const res = await post('Status', { code })
+    assert.equal(res.status, code)
+    assert.equal(await res.text(), '', `${code} has no body`)
+  }
+  assert.equal(await status(post('Status', { code: 201 })), 201)
+
+  const download = await post('Download', { status: 203 })
+  assert.equal(download.status, 203, 'withStatus on a download')
+  assert.equal(await download.text(), 'hi')
+  const notModified = await post('Download', { status: 304 })
+  assert.equal(notModified.status, 304)
+  assert.equal(await notModified.text(), '')
+}
+
+const multipartSuite = async () => {
+  const upload = (build: (form: FormData) => void) => {
+    const form = new FormData()
+    build(form)
+    return call('Upload', { body: form })
+  }
+  assert.equal(await status(upload((f) => { f.append('data', new Blob(['a'])); f.append('files', new Blob(['b'])) })), 200)
+  const twice = await upload((f) => { f.append('data', new Blob(['a'])); f.append('data', new Blob(['b'])) })
+  assert.equal(twice.status, 400, 'two parts for one file')
+  assert.match((await errorJson(twice)).cause, /must be a single file/)
+  assert.equal(await status(upload((f) => f.append('data', 'text'))), 400, 'a text part for a file')
+  assert.equal(await status(upload((f) => { f.append('data', new Blob(['a'])); f.append('files', 'text') })), 400, 'a text part among repeated files')
+  assert.equal(await status(upload((f) => { f.append('json', new Blob(['{}'])); f.append('data', new Blob(['a'])) })), 400, 'a file as the json part')
+  assert.equal(await status(upload((f) => { f.append('json', '{}'); f.append('json', '{}'); f.append('data', new Blob(['a'])) })), 400, 'two json parts')
+}
+
+const main = async () => {
+  await bodySuite()
+  await validationSuite()
+  await statusSuite()
+  await multipartSuite()
+  console.log('All JavaScript server tests passed.')
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

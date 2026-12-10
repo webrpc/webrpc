@@ -86,16 +86,21 @@ parser, as it reads the request body itself.
 
 The handler matches the TypeScript server:
 
-* It accepts only `POST` (other methods get 405 with `Allow: POST`) with
-  `Content-Type: application/json`, checked before the body is read. An empty body is read as
-  `{}`; a body that is not a JSON object is a 400.
-* It validates every argument against its schema type, including nested structs, lists, maps and
-  enums, and reads `bigint` fields as `BigInt`. Explicit `null` for an optional argument or
-  field is read as absent.
+* It accepts only `POST` (other methods get 405 with `Allow: POST`). A request with a body must
+  declare `Content-Type: application/json`, checked before the body is read (a CSRF guard). Only
+  a request known to have no body, with `Content-Length: 0` or no body at all, may omit it, and is
+  read as `{}`; so is an empty or `null` JSON body. A body that is not a JSON object is a 400.
+* Bodies are read up to a cap, also without `Content-Length`: `options.maxBodySize` for JSON
+  (default 100 KiB) and `options.maxUploadSize` for upload methods (default 32 MiB), passed as
+  `serveExampleRpc(service, ctx, request, { maxBodySize: 1 << 20 })`. A larger body is a 413.
+* It validates every argument against its schema type, including nested structs, lists, map
+  values, enums and aliases, and reads `bigint` values as `BigInt` at any depth. Explicit `null`
+  for an optional argument or field is read as absent.
 * Errors are written as the webrpc error JSON, `{"error", "code", "msg", "cause", "status"}`.
   Throw the generated error classes for schema errors; any other exception is a
   `WebrpcEndpoint` error whose `cause` is its message.
-* `withStatus(status, result)` sets a custom HTTP status on a successful response.
+* `withStatus(status, result)` sets a custom HTTP status on a successful response, also for
+  downloads; 204, 205 and 304 responses have no body.
 
 ## Streams
 

@@ -27,7 +27,7 @@ basepath = /rpc
 service Chat
   - SendMessage(username: string, text: string)
 `,
-			wantRoute: `if (!pathname.startsWith('/rpc/Chat/')) return null`,
+			wantRoute: `const prefix = '/rpc/Chat/'`,
 		},
 		{
 			name: "custom basepath",
@@ -41,7 +41,7 @@ basepath = /v1
 service Chat
   - SendMessage(username: string, text: string)
 `,
-			wantRoute: `if (!pathname.startsWith('/v1/Chat/')) return null`,
+			wantRoute: `const prefix = '/v1/Chat/'`,
 		},
 	}
 
@@ -96,15 +96,15 @@ service Files
 				t.Errorf("opts %v: generated JS server imports a module: %q", opts, line)
 			}
 		}
-		if strings.Contains(out.Code, "express") {
+		if strings.Contains(out.Code, "'express'") || strings.Contains(out.Code, "\"express\"") {
 			t.Errorf("opts %v: generated JS server mentions express", opts)
 		}
 		for _, want := range []string{
-			"export const serveFilesRpc = async (service, ctx, request) =>",
+			"export const serveFilesRpc = async (service, ctx, request, options = {}) =>",
 			"service.upload(ctx, ",
 			"service.download(ctx, ",
 			"export const withStatus = ",
-			"export class WebrpcError extends Error",
+			"export class WebrpcError extends globalThis.Error",
 		} {
 			if !strings.Contains(out.Code, want) {
 				t.Errorf("opts %v: expected generated JS server to contain %q", opts, want)
@@ -115,7 +115,7 @@ service Files
 
 // The templates exit the process on unsupported input, so the error cases run
 // in a subprocess of the test binary.
-func TestJavaScriptStreamErrors(t *testing.T) {
+func TestJavaScriptGenerationErrors(t *testing.T) {
 	if opts := os.Getenv("WEBRPC_TEST_JS_OPTS"); opts != "" {
 		var templateOptions map[string]interface{}
 		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
@@ -151,6 +151,30 @@ service Chat
 		{name: "stream output server", method: output, opts: map[string]interface{}{"server": ""}, err: outputErr},
 		{name: "stream input", method: input, opts: map[string]interface{}{"client": "", "server": ""}, err: inputErr},
 		{name: "bidirectional stream", method: "  - stream Watch(seq: uint32) => stream (n: uint32)\n", opts: map[string]interface{}{"client": ""}, err: inputErr},
+		{
+			name:   "struct named like an error class",
+			method: "  - Get(id: uint64) => (u: UserNotFoundError)\n\nstruct UserNotFoundError\n  - id: uint64\n\nerror 1000 UserNotFound \"nope\" HTTP 404\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    "javascript generator error: schema type UserNotFoundError collides with the class of schema error UserNotFound; rename the type",
+		},
+		{
+			name:   "enum named like a webrpc error class",
+			method: "\nenum WebrpcBadRequestError: uint32\n  - A\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    "javascript generator error: schema type WebrpcBadRequestError collides with the class of webrpc error WebrpcBadRequest; rename the type",
+		},
+		{
+			name:   "struct named JSON",
+			method: "\nstruct JSON\n  - id: uint64\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    "javascript generator error: schema type JSON collides with a name the generated code uses; rename the type",
+		},
+		{
+			name:   "file argument named json",
+			method: "  - Upload(json: file) => ()\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    "javascript generator error: the file argument json of Chat.Upload collides with the multipart \"json\" part; rename it",
+		},
 	}
 
 	t.Run("types only", func(t *testing.T) {
@@ -168,7 +192,7 @@ service Chat
 			if err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestJavaScriptStreamErrors$")
+			cmd := exec.Command(os.Args[0], "-test.run=^TestJavaScriptGenerationErrors$")
 			cmd.Env = append(os.Environ(), "WEBRPC_TEST_JS_OPTS="+string(opts), "WEBRPC_TEST_JS_SCHEMA="+ridl+tc.method)
 			out, err := cmd.CombinedOutput()
 

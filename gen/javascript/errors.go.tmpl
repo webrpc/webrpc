@@ -9,7 +9,7 @@
 // Errors
 //
 
-{{$export}}class WebrpcError extends Error {
+{{$export}}class WebrpcError extends globalThis.Error {
   constructor(error = {}) {
     super(error.message)
     this.name = error.name || 'WebrpcEndpointError'
@@ -34,7 +34,7 @@
     super(error)
     this.name = error.name || '{{$error.Name}}'
     this.code = typeof error.code === 'number' ? error.code : {{$error.Code}}
-    this.message = error.message || `{{$error.Message}}`
+    this.message = error.message || {{template "jsString" $error.Message}}
     this.status = typeof error.status === 'number' ? error.status : {{$error.HTTPStatus}}
     if (error.cause !== undefined) this.cause = error.cause
     Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
@@ -51,7 +51,7 @@
     super(error)
     this.name = error.name || '{{$error.Name}}'
     this.code = typeof error.code === 'number' ? error.code : {{$error.Code}}
-    this.message = error.message || `{{$error.Message}}`
+    this.message = error.message || {{template "jsString" $error.Message}}
     this.status = typeof error.status === 'number' ? error.status : {{$error.HTTPStatus}}
     if (error.cause !== undefined) this.cause = error.cause
     Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)

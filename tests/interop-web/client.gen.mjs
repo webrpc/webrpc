@@ -18,27 +18,27 @@ export const WebRPCSchemaHash = "03f70ef1edef2ddf1c479b0acef3af113d1a9df5"
 
 export var Kind;
 (function (Kind) {
-  Kind["User"] = "USER"
-  Kind["Admin"] = "ADMIN"
+  Kind["User"] = 'USER'
+  Kind["Admin"] = 'ADMIN'
 })(Kind || (Kind = {}))
 
 export var Intent;
 (function (Intent) {
-  Intent["openSession"] = "openSession"
-  Intent["closeSession"] = "closeSession"
-  Intent["validateSession"] = "validateSession"
+  Intent["openSession"] = 'openSession'
+  Intent["closeSession"] = 'closeSession'
+  Intent["validateSession"] = 'validateSession'
 })(Intent || (Intent = {}))
 
 export var ProtocolVersion;
 (function (ProtocolVersion) {
-  ProtocolVersion["v1"] = "v1"
-  ProtocolVersion["v1_5"] = "v1.5"
+  ProtocolVersion["v1"] = 'v1'
+  ProtocolVersion["v1_5"] = 'v1.5'
 })(ProtocolVersion || (ProtocolVersion = {}))
 
 export var Country;
 (function (Country) {
-  Country["US"] = "United States"
-  Country["CA"] = "Canada"
+  Country["US"] = 'United States'
+  Country["CA"] = 'Canada'
 })(Country || (Country = {}))
 
 export class Empty {

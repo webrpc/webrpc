@@ -110,8 +110,7 @@ func TestPathCaseAllTargets(t *testing.T) {
 			target: "javascript",
 			opts:   map[string]any{"server": ""},
 			contains: []string{
-				`pathname.startsWith('/v1/pathCase/')`,
-				`pathname.slice('/v1/pathCase/'.length)`,
+				`const prefix = '/v1/pathCase/'`,
 				`case 'getUser':`,
 				`case 'ping':`,
 			},

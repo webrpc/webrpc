@@ -80,6 +80,38 @@
   {{- end -}}
 {{- end -}}
 
+{{- /* Names the generated module declares: a schema type with one of them
+       would redeclare it (a SyntaxError), or shadow a global the generated
+       code uses. */ -}}
+{{- if or $opts.client $opts.server -}}
+  {{- $declared := dict -}}
+  {{- range $_, $name := (array "Object" "Array" "JSON" "String" "Number" "Boolean" "Promise" "Math" "Reflect" "WebrpcError" "WebrpcHeader" "WebrpcHeaderValue" "WebrpcErrorCodes") -}}
+    {{- set $declared $name "a name the generated code uses" -}}
+  {{- end -}}
+  {{- range $_, $error := .WebrpcErrors -}}
+    {{- set $declared (printf "%sError" $error.Name) (printf "the class of webrpc error %s" $error.Name) -}}
+  {{- end -}}
+  {{- range $_, $error := .Errors -}}
+    {{- set $declared (printf "%sError" $error.Name) (printf "the class of schema error %s" $error.Name) -}}
+  {{- end -}}
+  {{- range $_, $type := .Types -}}
+    {{- if and (not (isAliasType $type)) (exists $declared $type.Name) -}}
+      {{- stderrPrintf "%s generator error: schema type %s collides with %s; rename the type\n" $.WebrpcTarget $type.Name (get $declared $type.Name) -}}
+      {{- exit 1 -}}
+    {{- end -}}
+  {{- end -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- range $_, $part := MethodFileParts $method -}}
+        {{- if eq $part.PartName "json" -}}
+          {{- stderrPrintf "%s generator error: the file argument json of %s.%s collides with the multipart \"json\" part; rename it\n" $.WebrpcTarget $service.Name $method.Name -}}
+          {{- exit 1 -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- /* Map webrpc core types to JS. */ -}}
 {{- $typeMap := dict }}
 {{- set $typeMap "null" "null" -}}
@@ -131,7 +163,6 @@
 {{- if $opts.server}}
   {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap}}
   {{template "serverHelpers" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
-  {{template "bigintHelpers" dict "Schema" .WebRPCSchema "UsesBigInts" (SchemaBigIntFieldsByType .WebRPCSchema)}}
 {{template "errors" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts}}
 //
 // Webrpc
