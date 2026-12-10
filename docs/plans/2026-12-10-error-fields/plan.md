@@ -1,4 +1,4 @@
-# Typed error fields
+# Typed error fields and details
 
 Issue: [webrpc#414](https://github.com/webrpc/webrpc/issues/414), RIDL shape from
 [this comment](https://github.com/webrpc/webrpc/issues/414#issuecomment-7039100772).
@@ -9,7 +9,7 @@ webrpc errors can carry typed, schema-defined fields:
 
 - **Global fields** live in a bare `error` block. Every error carries them, including the
   built-in `Webrpc*` errors. Example: `requestId`.
-- **Per-error fields** are indented under one error. Only that error carries them.
+- **Error details** are indented under one error. Only that error carries them.
   Example: `issues` on `InvalidPayload`.
 
 The same release cleans up the Go error type:
@@ -24,7 +24,7 @@ The same release cleans up the Go error type:
 error
   - requestId: string
 
-# Per-error: fields only this error carries
+# Per-error: details only this error carries
 error 1001 InvalidPayload "Invalid payload" HTTP 400
   - issues: []ErrorIssue
 
@@ -37,8 +37,8 @@ struct ErrorIssue
 - Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
 - At most one bare `error` block per schema, imports included.
 - Reserved field names: `error`, `code`, `msg`, `cause`, `status`.
-- A per-error field must not reuse a global field's name.
-- Two errors may declare fields with the same name and different types.
+- A detail must not reuse a global field's name.
+- Two errors may declare details with the same name and different types.
 - No schema type may be named `<Error>Details` for an error that has fields.
 
 ## Wire format
@@ -58,7 +58,7 @@ Fields sit flat next to the existing keys. Old clients ignore them.
 
 - Required fields are always sent. Optional fields use `omitempty`.
 - The streaming wrapper `{"webrpcError": {...}}` carries the same object.
-- Schemas without error fields keep today's wire format.
+- Schemas without error fields or details keep today's wire format.
 
 ## Schema JSON
 
@@ -75,7 +75,7 @@ Fields sit flat next to the existing keys. Old clients ignore them.
        "message": "Invalid payload",
 -      "httpStatus": 400
 +      "httpStatus": 400,
-+      "fields": [
++      "details": [
 +        { "name": "issues", "type": "[]ErrorIssue", "optional": false }
 +      ]
      }
@@ -83,7 +83,8 @@ Fields sit flat next to the existing keys. Old clients ignore them.
  }
 ```
 
-Both keys are omitted when empty. Field objects use the same shape as struct fields.
+Both keys are omitted when empty.
+Vocabulary: global values are *fields* (`errorFields`, `.ErrorFields`); per-error values are *details* (`errors[].details`, `$error.Details`, `<Error>Details`). Field and detail objects use the same shape as struct fields.
 
 ## Go API
 
@@ -125,7 +126,7 @@ rpc.OnError = func(r *http.Request, rpcErr *proto.WebrpcError) {
 	rpcErr.RequestID = middleware.GetReqID(r.Context())
 }
 
-// Per-error fields: set in the handler.
+// Error details: set in the handler.
 return nil, proto.ErrInvalidPayload.
 	With(proto.InvalidPayloadDetails{Issues: issues}).
 	WithCausef("decode body: %w", err)
@@ -193,11 +194,11 @@ The TypeScript server encodes them flat on the error response.
    - Verify: `make generate && make test`. A test file still using `WebRPCError` compiles.
 2. **Ban `==`**: add `_ [0]func()` to `WebrpcError`. Switch `Is` to `errors.As`.
    - Verify: `make test`. A `go/types` test asserts `WebrpcError` is not comparable.
-3. **RIDL parser**: bare `error` block and indented per-error fields, reusing the struct
+3. **RIDL parser**: bare `error` block and indented error details, reusing the struct
    field parser. Reject reserved names, global clashes and a second global block.
    - Verify: new cases in `schema/ridl/parser_test.go`. Goldens refreshed with
      `make update-ridl-test-golden-examples`.
-4. **Schema model**: `errorFields` and per-error `fields` in `schema/`, with type
+4. **Schema model**: `errorFields` and per-error `details` in `schema/`, with type
    resolution and validation. Extend `tests/schema/test.ridl` with both kinds.
    - Verify: `make generate`. `tests/schema/test.gen.json` shows only the new keys.
 5. **Go generator**: global fields on the base, `<Error>Details` types, `With`, `As`,
@@ -225,5 +226,5 @@ The TypeScript server encodes them flat on the error response.
 1. `With` called with the details of another error, e.g.
    `ErrUnavailable.With(InvalidPayloadDetails{})`. Default: panic. It is a
    programming error and fails the first test that hits it.
-2. Required per-error fields left unset, e.g. `return nil, proto.ErrInvalidPayload`.
+2. Required details left unset, e.g. `return nil, proto.ErrInvalidPayload`.
    Default: send the zero value (`"issues": null`). No server-side validation.
