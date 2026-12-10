@@ -285,7 +285,7 @@ service Users
 		// A method that uploads a file has only the prefix key.
 		"    upload: () => ['Users', 'upload'] as const,",
 		// A failed body read is a WebrpcError too.
-		"cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},",
+		"cause: `res.text(): ${errorText(error)}`},",
 		// An abort during the body read passes through unchanged.
 		"if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error",
 	} {

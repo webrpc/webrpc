@@ -119,7 +119,7 @@ export class Chat implements ChatClient {
         return JsonDecode<SendMessageResponse>(_data, 'SendMessageResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -168,25 +168,26 @@ const sseResponse = async (
         try {
             await buildResponse(res, false, signal)
         } catch (error) {
-            if (error instanceof WebrpcError) {
+            // buildResponse passes an abort through as it is: an AbortError or the signal's
+            // own reason, which can be any value, even a WebrpcError. onError takes a WebrpcError.
+            const aborted = signal?.aborted && (Object.is(error, signal.reason) || !(error instanceof WebrpcError))
+            if (!aborted && error instanceof WebrpcError) {
                 onError(error, retryFetch)
-            } else if (!signal?.aborted) {
+            } else if (!aborted) {
                 // An AbortError that is not this stream's abort: the read failed, so retry works.
                 onError(
                     WebrpcBadResponseError.new({
                         status: res.status,
-                        cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `res.text(): ${errorText(error)}`,
                     }),
                     retryFetch
                 )
             } else {
-                // buildResponse passes an abort through as it is: an AbortError or the
-                // signal's own reason. onError takes a WebrpcError.
                 onError(
                     WebrpcClientAbortedError.new({
                         message: "AbortError",
                         status: res.status,
-                        cause: `AbortError: ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `AbortError: ${errorText(error)}`,
                     }),
                     () => {
                         throw new Error("Abort signal cannot be used to reconnect")
@@ -237,7 +238,7 @@ const sseResponse = async (
                 onError(
                     WebrpcClientAbortedError.new({
                         message: "AbortError",
-                        cause: `AbortError: ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `AbortError: ${errorText(error)}`,
                     }),
                     () => {
                         throw new Error("Abort signal cannot be used to reconnect")
@@ -246,7 +247,7 @@ const sseResponse = async (
             } else {
                 onError(
                     WebrpcStreamLostError.new({
-                        cause: `reader.read(): ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `reader.read(): ${errorText(error)}`,
                     }),
                     retryFetch
                 )
@@ -283,7 +284,7 @@ const sseResponse = async (
                 onError(
                     WebrpcBadResponseError.new({
                         status: res.status,
-                        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `JSON.parse(): ${errorText(error)}`,
                     }),
                     retryFetch
                 )
@@ -309,6 +310,16 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
 const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
@@ -320,7 +331,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -342,7 +353,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,
-      cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},
+      cause: `res.text(): ${errorText(error)}`},
     )
   })
 }

@@ -281,7 +281,7 @@ export class ParamRest implements ParamRestClient {
         return JsonDecode<ProbeResponse>(_data, 'ProbeResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -292,7 +292,7 @@ export class ParamRest implements ParamRestClient {
         return JsonDecode<MakeResponse>(_data, 'MakeResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -303,7 +303,7 @@ export class ParamRest implements ParamRestClient {
         return JsonDecode<TagResponse>(_data, 'TagResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -314,7 +314,7 @@ export class ParamRest implements ParamRestClient {
         return JsonDecode<NumbersResponse>(_data, 'NumbersResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -325,7 +325,7 @@ export class ParamRest implements ParamRestClient {
         return JsonDecode<SearchResponse>(_data, 'SearchResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -336,7 +336,7 @@ export class ParamRest implements ParamRestClient {
         return JsonDecode<LegacyResponse>(_data, 'LegacyResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -347,7 +347,7 @@ export class ParamRest implements ParamRestClient {
         return JsonDecode<BothResponse>(_data, 'BothResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -358,7 +358,7 @@ export class ParamRest implements ParamRestClient {
         return JsonDecode<WildResponse>(_data, 'WildResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -401,6 +401,16 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
   return [hostname + path + (qs ? '?' + qs : ''), { method, headers: reqHeaders, body: hasBody ? JsonEncode(req) : undefined, signal }]
 }
 
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
 const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
@@ -412,7 +422,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -434,7 +444,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,
-      cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},
+      cause: `res.text(): ${errorText(error)}`},
     )
   })
 }

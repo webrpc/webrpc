@@ -557,7 +557,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<GetItemResponse>(_data, 'GetItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -568,7 +568,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<ListItemsResponse>(_data, 'ListItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -579,7 +579,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<CreateItemResponse>(_data, 'CreateItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -590,7 +590,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<UpdateItemResponse>(_data, 'UpdateItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -601,7 +601,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<PatchItemResponse>(_data, 'PatchItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -612,7 +612,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<UpsertItemResponse>(_data, 'UpsertItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -623,7 +623,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<DeleteItemResponse>(_data, 'DeleteItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -634,7 +634,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<PurgeItemsResponse>(_data, 'PurgeItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -645,7 +645,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<QueryItemsResponse>(_data, 'QueryItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -656,7 +656,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<EchoParamsResponse>(_data, 'EchoParamsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -667,7 +667,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<GetChildResponse>(_data, 'GetChildResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -678,7 +678,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<GetItemStatusResponse>(_data, 'GetItemStatusResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -689,7 +689,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<ResetItemsResponse>(_data, 'ResetItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -700,7 +700,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<LookupItemResponse>(_data, 'LookupItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -711,7 +711,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<FindItemsResponse>(_data, 'FindItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -722,7 +722,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<EchoBigIntResponse>(_data, 'EchoBigIntResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -734,7 +734,7 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<RpcMethodResponse>(_data, 'RpcMethodResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -777,6 +777,16 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
   return [hostname + path + (qs ? '?' + qs : ''), { method, headers: reqHeaders, body: hasBody ? JsonEncode(req) : undefined, signal }]
 }
 
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
 const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
@@ -788,7 +798,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -810,7 +820,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,
-      cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},
+      cause: `res.text(): ${errorText(error)}`},
     )
   })
 }

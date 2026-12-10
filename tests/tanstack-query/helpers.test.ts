@@ -112,6 +112,14 @@ test('a response body that fails to read is a WebrpcError', async () => {
     expect(error).toMatchObject({ status, cause: 'res.text(): terminated' })
   }
 
+  // A thrown value that String() can't format still gives a WebrpcError.
+  const odd = new Catalog('http://catalog.test', async () => new Response(new ReadableStream({
+    start: controller => controller.error(Object.create(null)),
+  })))
+  const oddError = await odd.count().catch((error: unknown) => error)
+  expect(oddError).toBeInstanceOf(WebrpcBadResponseError)
+  expect(oddError).toMatchObject({ cause: 'res.text(): unknown error' })
+
   // A transport error that arrives after an abort is still a failed read, not the abort.
   const api = new Catalog('http://catalog.test', async (_input, init) => new Response(new ReadableStream({
     start(controller) {

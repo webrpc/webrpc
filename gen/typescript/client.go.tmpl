@@ -178,7 +178,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       })
       {{- end }}
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- else if MethodHasFileDownload $method }}
     return this.fetch(
@@ -190,7 +190,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- end }}
       return buildFileResponse(res, signal)
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- else }}
     return this.fetch(
@@ -209,7 +209,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
         return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- end }}
   }
