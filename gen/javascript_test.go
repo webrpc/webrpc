@@ -214,7 +214,8 @@ service Chat
 `
 	const output = "  - Watch(key: string) => stream (seq: uint32)\n"
 	const input = "  - stream Watch(seq: uint32)\n"
-	const outputErr = "javascript generator error: stream methods are not supported (Chat.Watch); use the typescript target"
+	const outputErr = "javascript generator error: the JavaScript client does not support stream methods yet (Chat.Watch); generate the server alone (-server), or use the typescript target"
+	const route = "  - GetItem(id: uint64) => (name: string)\n    + GET /items/{id}\n"
 	const inputErr = "javascript generator error: stream input methods are not supported (Chat.Watch)\n"
 	tt := []struct {
 		name   string
@@ -232,8 +233,14 @@ service Chat
 		{name: "service named like a generated binding", method: "\nservice JsonEncode\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncode collides with a generated name; rename the service"},
 		{name: "service named like an error class", method: "\nservice UserNotFoundError\n  - Ping()\n\nerror 1000 UserNotFound \"nope\" HTTP 404\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service UserNotFoundError collides with the class of schema error UserNotFound; rename the service"},
 		{name: "service named like the upload helper", method: "  - Up(data: file)\n\nservice JsonEncodeUploadArgs\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncodeUploadArgs collides with a generated name; rename the service"},
-		{name: "stream output server", method: output, opts: map[string]interface{}{"server": ""}, err: outputErr},
+		// The client half fails even when the server is generated too.
+		{name: "stream output client and server", method: output, opts: map[string]interface{}{"client": "", "server": ""}, err: outputErr},
+		{name: "REST route client", method: route, opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the JavaScript client does not support REST routes yet (Chat.GetItem declares 'GET /rpc/items/{id}'); generate the server alone (-server), or use the golang or typescript target"},
 		{name: "stream input", method: input, opts: map[string]interface{}{"client": "", "server": ""}, err: inputErr},
+		{name: "stream input server", method: input, opts: map[string]interface{}{"server": ""}, err: inputErr},
+		{name: "stream output named webrpcError", method: "  - Watch() => stream (webrpcError: uint32)\n", opts: map[string]interface{}{"server": ""}, err: "javascript generator error: the stream output webrpcError of Chat.Watch uses the wire name \"webrpcError\", which is reserved for stream errors"},
+		{name: "succinct stream field named webrpcError", method: "  - Watch(In) => stream (Out)\n\nstruct In\n  - n: uint32\n\nstruct Out\n  - err: string\n    + json = webrpcError\n", opts: map[string]interface{}{"server": ""}, err: "javascript generator error: the field Out.err of the stream output of Chat.Watch uses the wire name \"webrpcError\", which is reserved for stream errors"},
+		{name: "enum named like the keep-alive default", method: output + "\nenum DefaultStreamKeepAliveInterval: uint32\n  - A\n", opts: map[string]interface{}{"server": ""}, err: "javascript generator error: schema enum DefaultStreamKeepAliveInterval collides with a generated constant; rename the type"},
 		{name: "bidirectional stream", method: "  - stream Watch(seq: uint32) => stream (n: uint32)\n", opts: map[string]interface{}{"client": ""}, err: inputErr},
 		{
 			name:   "enum named like an error class",
@@ -335,6 +342,11 @@ service Chat
 		{name: "struct WebrpcError", method: "\nstruct WebrpcError\n  - id: uint64\n", opts: both},
 		{name: "struct Chat", method: "\nstruct Chat\n  - id: uint64\n", opts: both},
 		{name: "enum Chat on the server", method: "\nenum Chat: uint32\n  - A\n", opts: map[string]interface{}{"server": ""}},
+		// The server serves streams and REST routes; types alone have neither.
+		{name: "stream output server", method: output, opts: map[string]interface{}{"server": ""}},
+		{name: "REST route server", method: route, opts: map[string]interface{}{"server": ""}},
+		{name: "types only: REST route", method: route, opts: map[string]interface{}{}},
+		{name: "enum DefaultStreamKeepAliveInterval without streams", method: "\nenum DefaultStreamKeepAliveInterval: uint32\n  - A\n", opts: map[string]interface{}{"server": ""}},
 	} {
 		t.Run("no collision: "+tc.name, func(t *testing.T) {
 			if _, err := Generate(parseCSharpTestSchema(t, ridl+tc.method), "javascript", &Config{TemplateOptions: tc.opts}); err != nil {
@@ -634,5 +646,62 @@ assert.deepEqual(await answer('{}').fire({ n: 1n }), {})
 	}
 	if msg, err := exec.Command(node, dir+"/check.mjs").CombinedOutput(); err != nil {
 		t.Errorf("node check.mjs: %v\n%s", err, msg)
+	}
+}
+
+// A JSON schema can declare a succinct method without inputs, without outputs,
+// or without either, which RIDL can't (#694). The server generates for each,
+// reads the request as the zero request, and answers the method's result.
+func TestJavaScriptServerSuccinctJSONSchema(t *testing.T) {
+	for _, tc := range []struct{ name, inputs, outputs, want string }{
+		{"no inputs", "[]", `[{"name": "out", "type": "Out"}]`, `{"n":"7"}`},
+		{"no outputs", `[{"name": "in", "type": "In"}]`, "[]", `{"n":"7"}`},
+		{"neither", "[]", "[]", `{"n":"7"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := schema.ParseSchemaJSON([]byte(`{
+				"webrpc": "v1", "name": "t", "version": "v1.0.0", "basepath": "/rpc",
+				"types": [
+					{"kind": "struct", "name": "In", "fields": [{"name": "n", "type": "bigint", "optional": true}]},
+					{"kind": "struct", "name": "Out", "fields": [{"name": "n", "type": "bigint"}]}
+				],
+				"services": [{"name": "Svc", "methods": [
+					{"name": "Fire", "succinct": true, "inputs": ` + tc.inputs + `, "outputs": ` + tc.outputs + `}
+				]}]
+			}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			node, err := exec.LookPath("node")
+			if err != nil {
+				t.Skip("node not found: skipping the runtime check")
+			}
+			dir := t.TempDir()
+			if err := os.WriteFile(dir+"/server.gen.mjs", []byte(out.Code), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// The method returns 7n as its result; the empty body is the zero request.
+			check := `
+import { serveSvcRpc } from './server.gen.mjs'
+const res = await serveSvcRpc({ fire: async (_ctx, req) => ({ n: 7n, req }) }, null,
+  new Request('http://localhost/rpc/Svc/Fire', { method: 'POST' }))
+const body = await res.json()
+process.stdout.write(res.status + ' ' + JSON.stringify({ n: body.n }) + ' ' + JSON.stringify(body.req))
+`
+			if err := os.WriteFile(dir+"/check.mjs", []byte(check), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got, err := exec.Command(node, dir+"/check.mjs").CombinedOutput()
+			if err != nil {
+				t.Fatalf("node check.mjs: %v\n%s", err, got)
+			}
+			if want := "200 " + tc.want + " {}"; string(got) != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
 	}
 }
