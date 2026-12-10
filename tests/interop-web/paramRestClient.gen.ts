@@ -136,102 +136,229 @@ export class ParamRest implements ParamRestClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    probe: (req: ProbeRequest) => ['ParamRest', 'probe', req] as const,
-    make: (req: MakeRequest) => ['ParamRest', 'make', req] as const,
-    tag: (req: TagRequest) => ['ParamRest', 'tag', req] as const,
-    numbers: (req: NumbersRequest) => ['ParamRest', 'numbers', req] as const,
-    search: (req: SearchRequest) => ['ParamRest', 'search', req] as const,
-    legacy: (req: LegacyRequest) => ['ParamRest', 'legacy', req] as const,
-    both: (req: BothRequest) => ['ParamRest', 'both', req] as const,
-    wild: (req: WildRequest) => ['ParamRest', 'wild', req] as const,
+    probe: ((req?: ProbeRequest) => req === undefined ? ['ParamRest', 'probe'] as const : ['ParamRest', 'probe', req] as const) as {
+      (): readonly ['ParamRest', 'probe']
+      (req: ProbeRequest): readonly ['ParamRest', 'probe', ProbeRequest]
+    },
+    make: ((req?: MakeRequest) => req === undefined ? ['ParamRest', 'make'] as const : ['ParamRest', 'make', req] as const) as {
+      (): readonly ['ParamRest', 'make']
+      (req: MakeRequest): readonly ['ParamRest', 'make', MakeRequest]
+    },
+    tag: ((req?: TagRequest) => req === undefined ? ['ParamRest', 'tag'] as const : ['ParamRest', 'tag', req] as const) as {
+      (): readonly ['ParamRest', 'tag']
+      (req: TagRequest): readonly ['ParamRest', 'tag', TagRequest]
+    },
+    numbers: ((req?: NumbersRequest) => req === undefined ? ['ParamRest', 'numbers'] as const : ['ParamRest', 'numbers', req] as const) as {
+      (): readonly ['ParamRest', 'numbers']
+      (req: NumbersRequest): readonly ['ParamRest', 'numbers', NumbersRequest]
+    },
+    search: ((req?: SearchRequest) => req === undefined ? ['ParamRest', 'search'] as const : ['ParamRest', 'search', req] as const) as {
+      (): readonly ['ParamRest', 'search']
+      (req: SearchRequest): readonly ['ParamRest', 'search', SearchRequest]
+    },
+    legacy: ((req?: LegacyRequest) => req === undefined ? ['ParamRest', 'legacy'] as const : ['ParamRest', 'legacy', req] as const) as {
+      (): readonly ['ParamRest', 'legacy']
+      (req: LegacyRequest): readonly ['ParamRest', 'legacy', LegacyRequest]
+    },
+    both: ((req?: BothRequest) => req === undefined ? ['ParamRest', 'both'] as const : ['ParamRest', 'both', req] as const) as {
+      (): readonly ['ParamRest', 'both']
+      (req: BothRequest): readonly ['ParamRest', 'both', BothRequest]
+    },
+    wild: ((req?: WildRequest) => req === undefined ? ['ParamRest', 'wild'] as const : ['ParamRest', 'wild', req] as const) as {
+      (): readonly ['ParamRest', 'wild']
+      (req: WildRequest): readonly ['ParamRest', 'wild', WildRequest]
+    },
+  }
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
+  queryOptions = {
+    probe: (req: ProbeRequest, headers?: object) => {
+      const snapshot = JsonDecode<ProbeRequest>(JsonEncode(req), 'ProbeRequest')
+      return {
+        queryKey: this.queryKey.probe(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<ProbeResponse> => this.probe(snapshot, headers, signal),
+      }
+    },
+    make: (req: MakeRequest, headers?: object) => {
+      const snapshot = JsonDecode<MakeRequest>(JsonEncode(req), 'MakeRequest')
+      return {
+        queryKey: this.queryKey.make(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<MakeResponse> => this.make(snapshot, headers, signal),
+      }
+    },
+    tag: (req: TagRequest, headers?: object) => {
+      const snapshot = JsonDecode<TagRequest>(JsonEncode(req), 'TagRequest')
+      return {
+        queryKey: this.queryKey.tag(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<TagResponse> => this.tag(snapshot, headers, signal),
+      }
+    },
+    numbers: (req: NumbersRequest, headers?: object) => {
+      const snapshot = JsonDecode<NumbersRequest>(JsonEncode(req), 'NumbersRequest')
+      return {
+        queryKey: this.queryKey.numbers(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<NumbersResponse> => this.numbers(snapshot, headers, signal),
+      }
+    },
+    search: (req: SearchRequest, headers?: object) => {
+      const snapshot = JsonDecode<SearchRequest>(JsonEncode(req), 'SearchRequest')
+      return {
+        queryKey: this.queryKey.search(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<SearchResponse> => this.search(snapshot, headers, signal),
+      }
+    },
+    legacy: (req: LegacyRequest, headers?: object) => {
+      const snapshot = JsonDecode<LegacyRequest>(JsonEncode(req), 'LegacyRequest')
+      return {
+        queryKey: this.queryKey.legacy(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<LegacyResponse> => this.legacy(snapshot, headers, signal),
+      }
+    },
+    both: (req: BothRequest, headers?: object) => {
+      const snapshot = JsonDecode<BothRequest>(JsonEncode(req), 'BothRequest')
+      return {
+        queryKey: this.queryKey.both(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<BothResponse> => this.both(snapshot, headers, signal),
+      }
+    },
+    wild: (req: WildRequest, headers?: object) => {
+      const snapshot = JsonDecode<WildRequest>(JsonEncode(req), 'WildRequest')
+      return {
+        queryKey: this.queryKey.wild(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<WildResponse> => this.wild(snapshot, headers, signal),
+      }
+    },
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    probe: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'probe'] as const,
+      mutationFn: (req: ProbeRequest): Promise<ProbeResponse> => this.probe(req, headers),
+    }),
+    make: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'make'] as const,
+      mutationFn: (req: MakeRequest): Promise<MakeResponse> => this.make(req, headers),
+    }),
+    tag: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'tag'] as const,
+      mutationFn: (req: TagRequest): Promise<TagResponse> => this.tag(req, headers),
+    }),
+    numbers: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'numbers'] as const,
+      mutationFn: (req: NumbersRequest): Promise<NumbersResponse> => this.numbers(req, headers),
+    }),
+    search: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'search'] as const,
+      mutationFn: (req: SearchRequest): Promise<SearchResponse> => this.search(req, headers),
+    }),
+    legacy: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'legacy'] as const,
+      mutationFn: (req: LegacyRequest): Promise<LegacyResponse> => this.legacy(req, headers),
+    }),
+    both: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'both'] as const,
+      mutationFn: (req: BothRequest): Promise<BothResponse> => this.both(req, headers),
+    }),
+    wild: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'wild'] as const,
+      mutationFn: (req: WildRequest): Promise<WildResponse> => this.wild(req, headers),
+    }),
   }
 
   probe = async (req: ProbeRequest, headers?: object, signal?: AbortSignal): Promise<ProbeResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<ProbeResponse>(_data, 'ProbeResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   make = async (req: MakeRequest, headers?: object, signal?: AbortSignal): Promise<MakeResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/params/make', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<MakeResponse>(_data, 'MakeResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   tag = async (req: TagRequest, headers?: object, signal?: AbortSignal): Promise<TagResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/tags/{name}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<TagResponse>(_data, 'TagResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   numbers = async (req: NumbersRequest, headers?: object, signal?: AbortSignal): Promise<NumbersResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/numbers', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<NumbersResponse>(_data, 'NumbersResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   search = async (req: SearchRequest, headers?: object, signal?: AbortSignal): Promise<SearchResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/search', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<SearchResponse>(_data, 'SearchResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   legacy = async (req: LegacyRequest, headers?: object, signal?: AbortSignal): Promise<LegacyResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/legacy', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<LegacyResponse>(_data, 'LegacyResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   both = async (req: BothRequest, headers?: object, signal?: AbortSignal): Promise<BothResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/both', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<BothResponse>(_data, 'BothResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   wild = async (req: WildRequest, headers?: object, signal?: AbortSignal): Promise<WildResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/ParamRest/{x}', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<WildResponse>(_data, 'WildResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -274,7 +401,17 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
   return [hostname + path + (qs ? '?' + qs : ''), { method, headers: reqHeaders, body: hasBody ? JsonEncode(req) : undefined, signal }]
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -285,7 +422,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -300,6 +437,15 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // An abort is the caller's own doing: it passes through unchanged. Another error
+    // that happens to arrive after an abort is still a failed read.
+    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${errorText(error)}`},
+    )
   })
 }
 

@@ -34,6 +34,7 @@ generate: build
 	go generate -v -x ./...
 	for i in _examples/*; do echo $$i; make -C $$i generate || exit 1; done
 	make -C tests/interop-web generate
+	make -C tests/tanstack-query generate
 	make -C tests/interop-csharp generate
 	make -C tests/interop-python generate
 	make -C tests/interop-rust generate
@@ -50,7 +51,11 @@ diff:
 	git diff --color --ignore-all-space --ignore-blank-lines --exit-code
 
 # Run all tests
-test: test-go test-sonic test-examples test-interoperability test-interop
+test: test-go test-sonic test-examples test-interoperability test-interop test-tanstack
+
+# Test generated TypeScript client helpers against TanStack Query
+test-tanstack:
+	$(MAKE) -C tests/tanstack-query test
 
 # Run Go tests
 test-go: generate
@@ -65,6 +70,7 @@ test-examples:
 	make -C _examples/webrpc-streaming test
 	cd _examples/webrpc-streaming/webapp && pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm exec vitest run
 	cd _examples/hello-webrpc/webapp && pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm exec parcel build --no-cache --dist-dir "$$(mktemp -d)" index.html
+	make -C _examples/tanstack-query test
 	cd _examples/golang-basics && go test ./...
 	make -C _examples/node-js test
 	cd _examples/golang-api-acl && go test ./...

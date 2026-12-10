@@ -138,23 +138,91 @@ export class Example implements ExampleClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    ping: (req: PingRequest) => ['Example', 'ping', req] as const,
-    getUser: (req: GetUserRequest) => ['Example', 'getUser', req] as const,
-    getArticle: (req: GetArticleRequest) => ['Example', 'getArticle', req] as const,
-    uploadAvatar: (req: UploadAvatarRequest) => ['Example', 'uploadAvatar', req] as const,
-    downloadAvatar: (req: DownloadAvatarRequest) => ['Example', 'downloadAvatar', req] as const,
+    ping: ((req?: PingRequest) => req === undefined ? ['Example', 'ping'] as const : ['Example', 'ping', queryKeyReq(req)] as const) as {
+      (): readonly ['Example', 'ping']
+      (req: PingRequest): readonly ['Example', 'ping', WebrpcQueryKeyReq<PingRequest>]
+    },
+    getUser: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUser'] as const : ['Example', 'getUser', queryKeyReq(req)] as const) as {
+      (): readonly ['Example', 'getUser']
+      (req: GetUserRequest): readonly ['Example', 'getUser', WebrpcQueryKeyReq<GetUserRequest>]
+    },
+    getArticle: ((req?: GetArticleRequest) => req === undefined ? ['Example', 'getArticle'] as const : ['Example', 'getArticle', queryKeyReq(req)] as const) as {
+      (): readonly ['Example', 'getArticle']
+      (req: GetArticleRequest): readonly ['Example', 'getArticle', WebrpcQueryKeyReq<GetArticleRequest>]
+    },
+    uploadAvatar: () => ['Example', 'uploadAvatar'] as const,
+    downloadAvatar: ((req?: DownloadAvatarRequest) => req === undefined ? ['Example', 'downloadAvatar'] as const : ['Example', 'downloadAvatar', queryKeyReq(req)] as const) as {
+      (): readonly ['Example', 'downloadAvatar']
+      (req: DownloadAvatarRequest): readonly ['Example', 'downloadAvatar', WebrpcQueryKeyReq<DownloadAvatarRequest>]
+    },
+  }
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
+  queryOptions = {
+    ping: (req: PingRequest, headers?: object) => {
+      const snapshot = JsonDecode<PingRequest>(JsonEncode(req), 'PingRequest')
+      return {
+        queryKey: this.queryKey.ping(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(snapshot, headers, signal),
+      }
+    },
+    getUser: (req: GetUserRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      return {
+        queryKey: this.queryKey.getUser(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
+      }
+    },
+    getArticle: (req: GetArticleRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetArticleRequest>(JsonEncode(req), 'GetArticleRequest')
+      return {
+        queryKey: this.queryKey.getArticle(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetArticleResponse> => this.getArticle(snapshot, headers, signal),
+      }
+    },
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    ping: (headers?: object) => ({
+      mutationKey: ['Example', 'ping'] as const,
+      mutationFn: (req: PingRequest): Promise<PingResponse> => this.ping(req, headers),
+    }),
+    getUser: (headers?: object) => ({
+      mutationKey: ['Example', 'getUser'] as const,
+      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),
+    }),
+    getArticle: (headers?: object) => ({
+      mutationKey: ['Example', 'getArticle'] as const,
+      mutationFn: (req: GetArticleRequest): Promise<GetArticleResponse> => this.getArticle(req, headers),
+    }),
+    uploadAvatar: (headers?: object) => ({
+      mutationKey: ['Example', 'uploadAvatar'] as const,
+      mutationFn: (req: UploadAvatarRequest): Promise<UploadAvatarResponse> => this.uploadAvatar(req, headers),
+    }),
+    downloadAvatar: (headers?: object) => ({
+      mutationKey: ['Example', 'downloadAvatar'] as const,
+      mutationFn: (req: DownloadAvatarRequest): Promise<WebrpcFile> => this.downloadAvatar(req, headers),
+    }),
   }
 
   ping = (req: PingRequest, headers?: object, signal?: AbortSignal): Promise<PingResponse> => {
     return this.fetch(
       this.url('Ping'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, true).then(_data => {
+      return buildResponse(res, true, signal).then(_data => {
         return JsonDecode<PingResponse>(_data, 'PingResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -162,11 +230,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetUserResponse>(_data, 'GetUserResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -174,11 +242,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetArticle'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetArticleResponse>(_data, 'GetArticleResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -189,11 +257,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('UploadAvatar'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<UploadAvatarResponse>(_data, 'UploadAvatarResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -201,9 +269,9 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('DownloadAvatar'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildFileResponse(res)
+      return buildFileResponse(res, signal)
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -214,7 +282,17 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -225,7 +303,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -240,6 +318,15 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // An abort is the caller's own doing: it passes through unchanged. Another error
+    // that happens to arrive after an abort is still a failed read.
+    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${errorText(error)}`},
+    )
   })
 }
 
@@ -297,9 +384,9 @@ export interface WebrpcFile {
   blob(): Promise<Blob>
 }
 
-const buildFileResponse = async (res: Response): Promise<WebrpcFile> => {
+const buildFileResponse = async (res: Response, signal?: AbortSignal | null): Promise<WebrpcFile> => {
   if (!res.ok) {
-    await buildResponse(res) // throws the decoded webrpc error
+    await buildResponse(res, false, signal) // throws the decoded webrpc error
     throw WebrpcBadResponseError.new({ status: res.status, cause: `expected file response, got status: ${res.status}` })
   }
   const file: WebrpcFile = {
@@ -408,6 +495,14 @@ export const JsonEncode = <T = any>(obj: T): string => {
     typeof value === 'bigint' ? value.toString() : value
   )
 }
+
+// The form of a request inside a query key: BigInt values are decimal strings.
+export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
+
+// queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
+// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))
 
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
 export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {

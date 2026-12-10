@@ -1,0 +1,10 @@
+webrpc = v1
+
+name = totals
+version = v1.0.0
+basepath = /rpc
+
+# A schema for the type check only: its one bigint is an output, so no query key takes a
+# request, and the client must compile under noUnusedLocals.
+service Totals
+  - GetTotal() => (total: bigint)

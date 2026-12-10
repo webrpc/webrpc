@@ -61,9 +61,9 @@ export interface WebrpcFile {
   blob(): Promise<Blob>
 }
 
-const buildFileResponse = async (res: Response): Promise<WebrpcFile> => {
+const buildFileResponse = async (res: Response, signal?: AbortSignal | null): Promise<WebrpcFile> => {
   if (!res.ok) {
-    await buildResponse(res) // throws the decoded webrpc error
+    await buildResponse(res, false, signal) // throws the decoded webrpc error
     throw WebrpcBadResponseError.new({ status: res.status, cause: `expected file response, got status: ${res.status}` })
   }
   const file: WebrpcFile = {

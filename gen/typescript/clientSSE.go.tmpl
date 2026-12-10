@@ -2,16 +2,41 @@
 const sseResponse = async (
     res: Response,
     options: WebrpcStreamOptions<any>,
-    retryFetch: () => Promise<void>
+    retryFetch: () => Promise<void>,
+    signal?: AbortSignal
 ) => {
     const {onMessage, onOpen, onClose, onError} = options;
 
     if (!res.ok) {
         try {
-            await buildResponse(res)
+            await buildResponse(res, false, signal)
         } catch (error) {
-            // @ts-ignore
-            onError(error, retryFetch)
+            // buildResponse passes an abort through as it is: an AbortError or the signal's
+            // own reason, which can be any value, even a WebrpcError. onError takes a WebrpcError.
+            const aborted = signal?.aborted && (Object.is(error, signal.reason) || !(error instanceof WebrpcError))
+            if (!aborted && error instanceof WebrpcError) {
+                onError(error, retryFetch)
+            } else if (!aborted) {
+                // An AbortError that is not this stream's abort: the read failed, so retry works.
+                onError(
+                    WebrpcBadResponseError.new({
+                        status: res.status,
+                        cause: `res.text(): ${errorText(error)}`,
+                    }),
+                    retryFetch
+                )
+            } else {
+                onError(
+                    WebrpcClientAbortedError.new({
+                        message: "AbortError",
+                        status: res.status,
+                        cause: `AbortError: ${errorText(error)}`,
+                    }),
+                    () => {
+                        throw new Error("Abort signal cannot be used to reconnect")
+                    }
+                )
+            }
         }
         return;
     }
@@ -56,7 +81,7 @@ const sseResponse = async (
                 onError(
                     WebrpcClientAbortedError.new({
                         message: "AbortError",
-                        cause: `AbortError: ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `AbortError: ${errorText(error)}`,
                     }),
                     () => {
                         throw new Error("Abort signal cannot be used to reconnect")
@@ -65,7 +90,7 @@ const sseResponse = async (
             } else {
                 onError(
                     WebrpcStreamLostError.new({
-                        cause: `reader.read(): ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `reader.read(): ${errorText(error)}`,
                     }),
                     retryFetch
                 )
@@ -102,7 +127,7 @@ const sseResponse = async (
                 onError(
                     WebrpcBadResponseError.new({
                         status: res.status,
-                        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}`,
+                        cause: `JSON.parse(): ${errorText(error)}`,
                     }),
                     retryFetch
                 )

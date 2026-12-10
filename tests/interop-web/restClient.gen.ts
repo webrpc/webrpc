@@ -289,199 +289,440 @@ export class TestApiRest implements TestApiRestClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    getItem: (req: GetItemRequest) => ['TestApiRest', 'getItem', req] as const,
-    listItems: (req: ListItemsRequest) => ['TestApiRest', 'listItems', req] as const,
-    createItem: (req: CreateItemRequest) => ['TestApiRest', 'createItem', req] as const,
-    updateItem: (req: UpdateItemRequest) => ['TestApiRest', 'updateItem', req] as const,
-    patchItem: (req: PatchItemRequest) => ['TestApiRest', 'patchItem', req] as const,
-    upsertItem: (req: UpsertItemRequest) => ['TestApiRest', 'upsertItem', req] as const,
-    deleteItem: (req: DeleteItemRequest) => ['TestApiRest', 'deleteItem', req] as const,
+    getItem: ((req?: GetItemRequest) => req === undefined ? ['TestApiRest', 'getItem'] as const : ['TestApiRest', 'getItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'getItem']
+      (req: GetItemRequest): readonly ['TestApiRest', 'getItem', WebrpcQueryKeyReq<GetItemRequest>]
+    },
+    listItems: ((req?: ListItemsRequest) => req === undefined ? ['TestApiRest', 'listItems'] as const : ['TestApiRest', 'listItems', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'listItems']
+      (req: ListItemsRequest): readonly ['TestApiRest', 'listItems', WebrpcQueryKeyReq<ListItemsRequest>]
+    },
+    createItem: ((req?: CreateItemRequest) => req === undefined ? ['TestApiRest', 'createItem'] as const : ['TestApiRest', 'createItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'createItem']
+      (req: CreateItemRequest): readonly ['TestApiRest', 'createItem', WebrpcQueryKeyReq<CreateItemRequest>]
+    },
+    updateItem: ((req?: UpdateItemRequest) => req === undefined ? ['TestApiRest', 'updateItem'] as const : ['TestApiRest', 'updateItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'updateItem']
+      (req: UpdateItemRequest): readonly ['TestApiRest', 'updateItem', WebrpcQueryKeyReq<UpdateItemRequest>]
+    },
+    patchItem: ((req?: PatchItemRequest) => req === undefined ? ['TestApiRest', 'patchItem'] as const : ['TestApiRest', 'patchItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'patchItem']
+      (req: PatchItemRequest): readonly ['TestApiRest', 'patchItem', WebrpcQueryKeyReq<PatchItemRequest>]
+    },
+    upsertItem: ((req?: UpsertItemRequest) => req === undefined ? ['TestApiRest', 'upsertItem'] as const : ['TestApiRest', 'upsertItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'upsertItem']
+      (req: UpsertItemRequest): readonly ['TestApiRest', 'upsertItem', WebrpcQueryKeyReq<UpsertItemRequest>]
+    },
+    deleteItem: ((req?: DeleteItemRequest) => req === undefined ? ['TestApiRest', 'deleteItem'] as const : ['TestApiRest', 'deleteItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'deleteItem']
+      (req: DeleteItemRequest): readonly ['TestApiRest', 'deleteItem', WebrpcQueryKeyReq<DeleteItemRequest>]
+    },
     purgeItems: () => ['TestApiRest', 'purgeItems'] as const,
-    queryItems: (req: QueryItemsRequest) => ['TestApiRest', 'queryItems', req] as const,
-    echoParams: (req: EchoParamsRequest) => ['TestApiRest', 'echoParams', req] as const,
-    getChild: (req: GetChildRequest) => ['TestApiRest', 'getChild', req] as const,
-    getItemStatus: (req: GetItemStatusRequest) => ['TestApiRest', 'getItemStatus', req] as const,
+    queryItems: ((req?: QueryItemsRequest) => req === undefined ? ['TestApiRest', 'queryItems'] as const : ['TestApiRest', 'queryItems', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'queryItems']
+      (req: QueryItemsRequest): readonly ['TestApiRest', 'queryItems', WebrpcQueryKeyReq<QueryItemsRequest>]
+    },
+    echoParams: ((req?: EchoParamsRequest) => req === undefined ? ['TestApiRest', 'echoParams'] as const : ['TestApiRest', 'echoParams', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'echoParams']
+      (req: EchoParamsRequest): readonly ['TestApiRest', 'echoParams', WebrpcQueryKeyReq<EchoParamsRequest>]
+    },
+    getChild: ((req?: GetChildRequest) => req === undefined ? ['TestApiRest', 'getChild'] as const : ['TestApiRest', 'getChild', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'getChild']
+      (req: GetChildRequest): readonly ['TestApiRest', 'getChild', WebrpcQueryKeyReq<GetChildRequest>]
+    },
+    getItemStatus: ((req?: GetItemStatusRequest) => req === undefined ? ['TestApiRest', 'getItemStatus'] as const : ['TestApiRest', 'getItemStatus', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'getItemStatus']
+      (req: GetItemStatusRequest): readonly ['TestApiRest', 'getItemStatus', WebrpcQueryKeyReq<GetItemStatusRequest>]
+    },
     resetItems: () => ['TestApiRest', 'resetItems'] as const,
-    lookupItem: (req: LookupItemRequest) => ['TestApiRest', 'lookupItem', req] as const,
-    findItems: (req: FindItemsRequest) => ['TestApiRest', 'findItems', req] as const,
-    echoBigInt: (req: EchoBigIntRequest) => ['TestApiRest', 'echoBigInt', req] as const,
-    rpcMethod: (req: RpcMethodRequest) => ['TestApiRest', 'rpcMethod', req] as const,
+    lookupItem: ((req?: LookupItemRequest) => req === undefined ? ['TestApiRest', 'lookupItem'] as const : ['TestApiRest', 'lookupItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'lookupItem']
+      (req: LookupItemRequest): readonly ['TestApiRest', 'lookupItem', WebrpcQueryKeyReq<LookupItemRequest>]
+    },
+    findItems: ((req?: FindItemsRequest) => req === undefined ? ['TestApiRest', 'findItems'] as const : ['TestApiRest', 'findItems', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'findItems']
+      (req: FindItemsRequest): readonly ['TestApiRest', 'findItems', WebrpcQueryKeyReq<FindItemsRequest>]
+    },
+    echoBigInt: ((req?: EchoBigIntRequest) => req === undefined ? ['TestApiRest', 'echoBigInt'] as const : ['TestApiRest', 'echoBigInt', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'echoBigInt']
+      (req: EchoBigIntRequest): readonly ['TestApiRest', 'echoBigInt', WebrpcQueryKeyReq<EchoBigIntRequest>]
+    },
+    rpcMethod: ((req?: RpcMethodRequest) => req === undefined ? ['TestApiRest', 'rpcMethod'] as const : ['TestApiRest', 'rpcMethod', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'rpcMethod']
+      (req: RpcMethodRequest): readonly ['TestApiRest', 'rpcMethod', WebrpcQueryKeyReq<RpcMethodRequest>]
+    },
+  }
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
+  queryOptions = {
+    getItem: (req: GetItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetItemRequest>(JsonEncode(req), 'GetItemRequest')
+      return {
+        queryKey: this.queryKey.getItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetItemResponse> => this.getItem(snapshot, headers, signal),
+      }
+    },
+    listItems: (req: ListItemsRequest, headers?: object) => {
+      const snapshot = JsonDecode<ListItemsRequest>(JsonEncode(req), 'ListItemsRequest')
+      return {
+        queryKey: this.queryKey.listItems(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<ListItemsResponse> => this.listItems(snapshot, headers, signal),
+      }
+    },
+    createItem: (req: CreateItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<CreateItemRequest>(JsonEncode(req), 'CreateItemRequest')
+      return {
+        queryKey: this.queryKey.createItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<CreateItemResponse> => this.createItem(snapshot, headers, signal),
+      }
+    },
+    updateItem: (req: UpdateItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<UpdateItemRequest>(JsonEncode(req), 'UpdateItemRequest')
+      return {
+        queryKey: this.queryKey.updateItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<UpdateItemResponse> => this.updateItem(snapshot, headers, signal),
+      }
+    },
+    patchItem: (req: PatchItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<PatchItemRequest>(JsonEncode(req), 'PatchItemRequest')
+      return {
+        queryKey: this.queryKey.patchItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<PatchItemResponse> => this.patchItem(snapshot, headers, signal),
+      }
+    },
+    upsertItem: (req: UpsertItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<UpsertItemRequest>(JsonEncode(req), 'UpsertItemRequest')
+      return {
+        queryKey: this.queryKey.upsertItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<UpsertItemResponse> => this.upsertItem(snapshot, headers, signal),
+      }
+    },
+    deleteItem: (req: DeleteItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<DeleteItemRequest>(JsonEncode(req), 'DeleteItemRequest')
+      return {
+        queryKey: this.queryKey.deleteItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<DeleteItemResponse> => this.deleteItem(snapshot, headers, signal),
+      }
+    },
+    purgeItems: (headers?: object) => ({
+      queryKey: this.queryKey.purgeItems(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PurgeItemsResponse> => this.purgeItems(headers, signal),
+    }),
+    queryItems: (req: QueryItemsRequest, headers?: object) => {
+      const snapshot = JsonDecode<QueryItemsRequest>(JsonEncode(req), 'QueryItemsRequest')
+      return {
+        queryKey: this.queryKey.queryItems(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<QueryItemsResponse> => this.queryItems(snapshot, headers, signal),
+      }
+    },
+    echoParams: (req: EchoParamsRequest, headers?: object) => {
+      const snapshot = JsonDecode<EchoParamsRequest>(JsonEncode(req), 'EchoParamsRequest')
+      return {
+        queryKey: this.queryKey.echoParams(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<EchoParamsResponse> => this.echoParams(snapshot, headers, signal),
+      }
+    },
+    getChild: (req: GetChildRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetChildRequest>(JsonEncode(req), 'GetChildRequest')
+      return {
+        queryKey: this.queryKey.getChild(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetChildResponse> => this.getChild(snapshot, headers, signal),
+      }
+    },
+    getItemStatus: (req: GetItemStatusRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetItemStatusRequest>(JsonEncode(req), 'GetItemStatusRequest')
+      return {
+        queryKey: this.queryKey.getItemStatus(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetItemStatusResponse> => this.getItemStatus(snapshot, headers, signal),
+      }
+    },
+    resetItems: (headers?: object) => ({
+      queryKey: this.queryKey.resetItems(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<ResetItemsResponse> => this.resetItems(headers, signal),
+    }),
+    lookupItem: (req: LookupItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<LookupItemRequest>(JsonEncode(req), 'LookupItemRequest')
+      return {
+        queryKey: this.queryKey.lookupItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<LookupItemResponse> => this.lookupItem(snapshot, headers, signal),
+      }
+    },
+    findItems: (req: FindItemsRequest, headers?: object) => {
+      const snapshot = JsonDecode<FindItemsRequest>(JsonEncode(req), 'FindItemsRequest')
+      return {
+        queryKey: this.queryKey.findItems(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindItemsResponse> => this.findItems(snapshot, headers, signal),
+      }
+    },
+    echoBigInt: (req: EchoBigIntRequest, headers?: object) => {
+      const snapshot = JsonDecode<EchoBigIntRequest>(JsonEncode(req), 'EchoBigIntRequest')
+      return {
+        queryKey: this.queryKey.echoBigInt(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<EchoBigIntResponse> => this.echoBigInt(snapshot, headers, signal),
+      }
+    },
+    rpcMethod: (req: RpcMethodRequest, headers?: object) => {
+      const snapshot = JsonDecode<RpcMethodRequest>(JsonEncode(req), 'RpcMethodRequest')
+      return {
+        queryKey: this.queryKey.rpcMethod(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<RpcMethodResponse> => this.rpcMethod(snapshot, headers, signal),
+      }
+    },
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    getItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'getItem'] as const,
+      mutationFn: (req: GetItemRequest): Promise<GetItemResponse> => this.getItem(req, headers),
+    }),
+    listItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'listItems'] as const,
+      mutationFn: (req: ListItemsRequest): Promise<ListItemsResponse> => this.listItems(req, headers),
+    }),
+    createItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'createItem'] as const,
+      mutationFn: (req: CreateItemRequest): Promise<CreateItemResponse> => this.createItem(req, headers),
+    }),
+    updateItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'updateItem'] as const,
+      mutationFn: (req: UpdateItemRequest): Promise<UpdateItemResponse> => this.updateItem(req, headers),
+    }),
+    patchItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'patchItem'] as const,
+      mutationFn: (req: PatchItemRequest): Promise<PatchItemResponse> => this.patchItem(req, headers),
+    }),
+    upsertItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'upsertItem'] as const,
+      mutationFn: (req: UpsertItemRequest): Promise<UpsertItemResponse> => this.upsertItem(req, headers),
+    }),
+    deleteItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'deleteItem'] as const,
+      mutationFn: (req: DeleteItemRequest): Promise<DeleteItemResponse> => this.deleteItem(req, headers),
+    }),
+    purgeItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'purgeItems'] as const,
+      mutationFn: (): Promise<PurgeItemsResponse> => this.purgeItems(headers),
+    }),
+    queryItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'queryItems'] as const,
+      mutationFn: (req: QueryItemsRequest): Promise<QueryItemsResponse> => this.queryItems(req, headers),
+    }),
+    echoParams: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'echoParams'] as const,
+      mutationFn: (req: EchoParamsRequest): Promise<EchoParamsResponse> => this.echoParams(req, headers),
+    }),
+    getChild: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'getChild'] as const,
+      mutationFn: (req: GetChildRequest): Promise<GetChildResponse> => this.getChild(req, headers),
+    }),
+    getItemStatus: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'getItemStatus'] as const,
+      mutationFn: (req: GetItemStatusRequest): Promise<GetItemStatusResponse> => this.getItemStatus(req, headers),
+    }),
+    resetItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'resetItems'] as const,
+      mutationFn: (): Promise<ResetItemsResponse> => this.resetItems(headers),
+    }),
+    lookupItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'lookupItem'] as const,
+      mutationFn: (req: LookupItemRequest): Promise<LookupItemResponse> => this.lookupItem(req, headers),
+    }),
+    findItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'findItems'] as const,
+      mutationFn: (req: FindItemsRequest): Promise<FindItemsResponse> => this.findItems(req, headers),
+    }),
+    echoBigInt: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'echoBigInt'] as const,
+      mutationFn: (req: EchoBigIntRequest): Promise<EchoBigIntResponse> => this.echoBigInt(req, headers),
+    }),
+    rpcMethod: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'rpcMethod'] as const,
+      mutationFn: (req: RpcMethodRequest): Promise<RpcMethodResponse> => this.rpcMethod(req, headers),
+    }),
   }
 
   getItem = async (req: GetItemRequest, headers?: object, signal?: AbortSignal): Promise<GetItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetItemResponse>(_data, 'GetItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   listItems = async (req: ListItemsRequest, headers?: object, signal?: AbortSignal): Promise<ListItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<ListItemsResponse>(_data, 'ListItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   createItem = async (req: CreateItemRequest, headers?: object, signal?: AbortSignal): Promise<CreateItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<CreateItemResponse>(_data, 'CreateItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   updateItem = async (req: UpdateItemRequest, headers?: object, signal?: AbortSignal): Promise<UpdateItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{id}', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<UpdateItemResponse>(_data, 'UpdateItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   patchItem = async (req: PatchItemRequest, headers?: object, signal?: AbortSignal): Promise<PatchItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PATCH', '/rpc/items/{id}', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<PatchItemResponse>(_data, 'PatchItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   upsertItem = async (req: UpsertItemRequest, headers?: object, signal?: AbortSignal): Promise<UpsertItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<UpsertItemResponse>(_data, 'UpsertItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   deleteItem = async (req: DeleteItemRequest, headers?: object, signal?: AbortSignal): Promise<DeleteItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'DELETE', '/rpc/items/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, true).then(_data => {
+      return buildResponse(res, true, signal).then(_data => {
         return JsonDecode<DeleteItemResponse>(_data, 'DeleteItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   purgeItems = async (headers?: object, signal?: AbortSignal): Promise<PurgeItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/purge', true, {}, headers, signal)).then((res) => {
-      return buildResponse(res, true).then(_data => {
+      return buildResponse(res, true, signal).then(_data => {
         return JsonDecode<PurgeItemsResponse>(_data, 'PurgeItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   queryItems = async (req: QueryItemsRequest, headers?: object, signal?: AbortSignal): Promise<QueryItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'QUERY', '/rpc/items/search', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<QueryItemsResponse>(_data, 'QueryItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   echoParams = async (req: EchoParamsRequest, headers?: object, signal?: AbortSignal): Promise<EchoParamsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/echo/params', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<EchoParamsResponse>(_data, 'EchoParamsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   getChild = async (req: GetChildRequest, headers?: object, signal?: AbortSignal): Promise<GetChildResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/children/{childId}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetChildResponse>(_data, 'GetChildResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   getItemStatus = async (req: GetItemStatusRequest, headers?: object, signal?: AbortSignal): Promise<GetItemStatusResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/status/latest', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetItemStatusResponse>(_data, 'GetItemStatusResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   resetItems = async (headers?: object, signal?: AbortSignal): Promise<ResetItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/reset', true, {}, headers, signal)).then((res) => {
-      return buildResponse(res, true).then(_data => {
+      return buildResponse(res, true, signal).then(_data => {
         return JsonDecode<ResetItemsResponse>(_data, 'ResetItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   lookupItem = async (req: LookupItemRequest, headers?: object, signal?: AbortSignal): Promise<LookupItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/lookup/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<LookupItemResponse>(_data, 'LookupItemResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   findItems = async (req: FindItemsRequest, headers?: object, signal?: AbortSignal): Promise<FindItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/find', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<FindItemsResponse>(_data, 'FindItemsResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
   echoBigInt = async (req: EchoBigIntRequest, headers?: object, signal?: AbortSignal): Promise<EchoBigIntResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/big/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<EchoBigIntResponse>(_data, 'EchoBigIntResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -489,11 +730,11 @@ export class TestApiRest implements TestApiRestClient {
     return this.fetch(
       this.url('RpcMethod'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<RpcMethodResponse>(_data, 'RpcMethodResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -536,7 +777,17 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
   return [hostname + path + (qs ? '?' + qs : ''), { method, headers: reqHeaders, body: hasBody ? JsonEncode(req) : undefined, signal }]
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -547,7 +798,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -562,6 +813,15 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // An abort is the caller's own doing: it passes through unchanged. Another error
+    // that happens to arrive after an abort is still a failed read.
+    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${errorText(error)}`},
+    )
   })
 }
 
@@ -635,6 +895,14 @@ export const JsonEncode = <T = any>(obj: T): string => {
     typeof value === 'bigint' ? value.toString() : value
   )
 }
+
+// The form of a request inside a query key: BigInt values are decimal strings.
+export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
+
+// queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
+// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))
 
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
 export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {

@@ -1,0 +1,26 @@
+{{- define "methodReqType" -}}
+{{- /* The request type of a method with inputs. */ -}}
+{{- $method := .Method -}}
+{{- $opts := .Opts -}}
+{{- if $method.Succinct}}{{(index $method.Inputs 0).Type}}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}
+{{- end -}}
+
+{{- define "methodReq" -}}
+{{- /* The request parameter of a unary method, or nothing when it has no inputs. */ -}}
+{{- if gt (len .Method.Inputs) 0 -}}
+  req: {{template "methodReqType" .}}
+{{- end -}}
+{{- end -}}
+
+{{- define "methodResult" -}}
+{{- /* The result type of a unary method. */ -}}
+{{- $method := .Method -}}
+{{- $opts := .Opts -}}
+{{- if MethodHasFileDownload $method -}}
+  Promise<WebrpcFile>
+{{- else if $method.Succinct -}}
+  Promise<{{(index $method.Outputs 0).Type}}>
+{{- else -}}
+  Promise<{{$method.Name}}{{if $opts.compat}}Return{{else}}Response{{end}}>
+{{- end -}}
+{{- end -}}

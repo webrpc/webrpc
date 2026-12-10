@@ -102,21 +102,72 @@ export class Example implements ExampleClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
     ping: () => ['Example', 'ping'] as const,
-    getUser: (req: GetUserRequest) => ['Example', 'getUser', req] as const,
-    findUsers: (req: FindUsersRequest) => ['Example', 'findUsers', req] as const,
+    getUser: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUser'] as const : ['Example', 'getUser', req] as const) as {
+      (): readonly ['Example', 'getUser']
+      (req: GetUserRequest): readonly ['Example', 'getUser', GetUserRequest]
+    },
+    findUsers: ((req?: FindUsersRequest) => req === undefined ? ['Example', 'findUsers'] as const : ['Example', 'findUsers', req] as const) as {
+      (): readonly ['Example', 'findUsers']
+      (req: FindUsersRequest): readonly ['Example', 'findUsers', FindUsersRequest]
+    },
+  }
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
+  queryOptions = {
+    ping: (headers?: object) => ({
+      queryKey: this.queryKey.ping(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),
+    }),
+    getUser: (req: GetUserRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      return {
+        queryKey: this.queryKey.getUser(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
+      }
+    },
+    findUsers: (req: FindUsersRequest, headers?: object) => {
+      const snapshot = JsonDecode<FindUsersRequest>(JsonEncode(req), 'FindUsersRequest')
+      return {
+        queryKey: this.queryKey.findUsers(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindUsersResponse> => this.findUsers(snapshot, headers, signal),
+      }
+    },
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    ping: (headers?: object) => ({
+      mutationKey: ['Example', 'ping'] as const,
+      mutationFn: (): Promise<PingResponse> => this.ping(headers),
+    }),
+    getUser: (headers?: object) => ({
+      mutationKey: ['Example', 'getUser'] as const,
+      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),
+    }),
+    findUsers: (headers?: object) => ({
+      mutationKey: ['Example', 'findUsers'] as const,
+      mutationFn: (req: FindUsersRequest): Promise<FindUsersResponse> => this.findUsers(req, headers),
+    }),
   }
 
   ping = (headers?: object, signal?: AbortSignal): Promise<PingResponse> => {
     return this.fetch(
       this.url('Ping'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<PingResponse>(_data, 'PingResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -124,11 +175,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetUserResponse>(_data, 'GetUserResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -136,11 +187,11 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('FindUsers'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<FindUsersResponse>(_data, 'FindUsersResponse')
       })
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -151,7 +202,17 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -162,7 +223,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof Error ? error.message : String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -177,6 +238,15 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // An abort is the caller's own doing: it passes through unchanged. Another error
+    // that happens to arrive after an abort is still a failed read.
+    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${errorText(error)}`},
+    )
   })
 }
 

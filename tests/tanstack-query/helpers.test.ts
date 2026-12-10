@@ -1,0 +1,180 @@
+import { isCancelledError, MutationObserver, QueryClient } from '@tanstack/query-core'
+import { expect, test, vi } from 'vitest'
+import { Catalog, InvalidNameError, serveCatalogRpc, WebrpcBadResponseError, WebrpcError, type CatalogServer } from './service.gen'
+
+const setup = (count = async (_request: Request) => ({ count: 3 })) => {
+  const service = {
+    count: vi.fn(count),
+    lookup: vi.fn<CatalogServer['lookup']>(async (_ctx, { filter }) => ({ id: filter.ids[0] })),
+    async save(_ctx, { name }) {
+      if (!name) throw new InvalidNameError()
+      return { name }
+    },
+    async upload(_ctx, { data }) { return { size: data.size } },
+    async download() { return new Blob(['download contents']) },
+    async ingest() { return {} },
+    async watch() {},
+  } satisfies CatalogServer<Request>
+  const api = new Catalog('http://catalog.test', async (input, init) => {
+    const request = new Request(input, init)
+    return await serveCatalogRpc(service, request, request) ?? new Response(null, { status: 404 })
+  })
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  return { api, cache, service }
+}
+
+test('concurrent callers share an in-flight request and its cached response', async () => {
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const { api, cache, service } = setup(async () => {
+    started.resolve()
+    await release.promise
+    return { count: 7 }
+  })
+  const first = cache.fetchQuery(api.queryOptions.count())
+  await started.promise
+  const second = cache.fetchQuery(api.queryOptions.count())
+  release.resolve()
+  expect(await Promise.all([first, second])).toEqual([{ count: 7 }, { count: 7 }])
+  expect(cache.getQueryData(api.queryKey.count())).toEqual({ count: 7 })
+  await cache.fetchQuery(api.queryOptions.count())
+  expect(service.count).toHaveBeenCalledTimes(1)
+})
+
+test('prefetch and ensure share the entry, and a method prefix invalidates only its variants', async () => {
+  const { api, cache, service } = setup()
+  const first = api.queryOptions.lookup({ filter: { ids: [1n] } })
+  const second = api.queryOptions.lookup({ filter: { ids: [2n] } })
+  await cache.prefetchQuery(first)
+  expect(await cache.ensureQueryData(first)).toEqual({ id: 1n })
+  expect(await cache.ensureQueryData(second)).toEqual({ id: 2n })
+  await cache.fetchQuery(api.queryOptions.count())
+  expect(service.lookup).toHaveBeenCalledTimes(2)
+  await cache.invalidateQueries({ queryKey: api.queryKey.lookup() })
+  expect(cache.getQueryState(first.queryKey)?.isInvalidated).toBe(true)
+  expect(cache.getQueryState(second.queryKey)?.isInvalidated).toBe(true)
+  expect(cache.getQueryState(api.queryKey.count())?.isInvalidated).toBe(false)
+})
+
+test('query options snapshot a nested bigint request for both the key and the wire call', async () => {
+  const { api, cache } = setup()
+  const id = 2n ** 64n + 1n
+  const request = { filter: { ids: [id] } }
+  const options = api.queryOptions.lookup(request)
+  request.filter.ids[0] = 0n
+  const key = ['Catalog', 'lookup', { filter: { ids: [id.toString()] } }]
+  expect(JSON.parse(JSON.stringify(options.queryKey))).toEqual(key)
+  expect(await cache.fetchQuery(options)).toEqual({ id })
+  expect(cache.getQueryData(key)).toEqual({ id })
+  expect(cache.getQueryData(api.queryKey.lookup(request))).toBeUndefined()
+})
+
+test('cancelQueries aborts the Request received by the generated server', async () => {
+  const started = Promise.withResolvers<Request>()
+  const release = Promise.withResolvers<void>()
+  const { api, cache } = setup(async request => {
+    started.resolve(request)
+    await release.promise
+    return { count: 1 }
+  })
+  const options = api.queryOptions.count()
+  const result = cache.fetchQuery(options).catch((error: unknown) => error)
+  const request = await started.promise
+  try {
+    expect(request.signal.aborted).toBe(false)
+    await cache.cancelQueries({ queryKey: options.queryKey })
+    expect(request.signal.aborted).toBe(true)
+    expect(isCancelledError(await result)).toBe(true)
+    expect(cache.getQueryData(options.queryKey)).toBeUndefined()
+  } finally {
+    release.resolve()
+  }
+})
+
+test('mutation observers receive success data and declared server errors', async () => {
+  const { api, cache } = setup()
+  const save = new MutationObserver(cache, api.mutationOptions.save())
+  expect(await save.mutate({ name: 'Ada' })).toEqual({ name: 'Ada' })
+  await expect(save.mutate({ name: '' })).rejects.toBeInstanceOf(InvalidNameError)
+  expect(save.getCurrentResult().error).toMatchObject({ code: 1001, status: 400 })
+})
+
+test('a response body that fails to read is a WebrpcError', async () => {
+  for (const status of [200, 500]) {
+    const api = new Catalog('http://catalog.test', async () => {
+      const body = new ReadableStream({ start: controller => controller.error(new TypeError('terminated')) })
+      return new Response(body, { status })
+    })
+    const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const error = await cache.fetchQuery(api.queryOptions.count()).catch((error: unknown) => error)
+    expect(error).toBeInstanceOf(WebrpcError)
+    expect(error).toBeInstanceOf(WebrpcBadResponseError)
+    expect(error).toMatchObject({ status, cause: 'res.text(): terminated' })
+  }
+
+  // A thrown value that String() can't format still gives a WebrpcError.
+  const odd = new Catalog('http://catalog.test', async () => new Response(new ReadableStream({
+    start: controller => controller.error(Object.create(null)),
+  })))
+  const oddError = await odd.count().catch((error: unknown) => error)
+  expect(oddError).toBeInstanceOf(WebrpcBadResponseError)
+  expect(oddError).toMatchObject({ cause: 'res.text(): unknown error' })
+
+  // A transport error that arrives after an abort is still a failed read, not the abort.
+  const api = new Catalog('http://catalog.test', async (_input, init) => new Response(new ReadableStream({
+    start(controller) {
+      init?.signal?.addEventListener('abort', () => controller.error(new TypeError('terminated')))
+    },
+  })))
+  const abort = new AbortController()
+  const result = api.count(undefined, abort.signal).catch((error: unknown) => error)
+  await new Promise(resolve => setTimeout(resolve))
+  abort.abort()
+  expect(await result).toBeInstanceOf(WebrpcBadResponseError)
+})
+
+test('an abort during the body read stays the caller\'s abort', async () => {
+  // Like fetch, the body fails with the signal's reason once the request is aborted.
+  const opened = () => {
+    const started = Promise.withResolvers<void>()
+    const api = new Catalog('http://catalog.test', async (_input, init) => new Response(new ReadableStream({
+      start(controller) {
+        init?.signal?.addEventListener('abort', () => controller.error(init.signal!.reason))
+        started.resolve()
+      },
+    })))
+    return { api, started: started.promise }
+  }
+
+  // Called directly: the AbortError, or the caller's own reason (even NaN), comes back unchanged.
+  for (const reason of [undefined, new Error('stop'), NaN]) {
+    const { api, started } = opened()
+    const abort = new AbortController()
+    const result = api.count(undefined, abort.signal).catch((error: unknown) => error)
+    await started
+    abort.abort(reason)
+    const error = await result
+    expect(error).not.toBeInstanceOf(WebrpcError)
+    expect(error).toBe(abort.signal.reason)
+    if (reason === undefined) expect(error).toMatchObject({ name: 'AbortError' })
+  }
+
+  // Through TanStack Query: cancelling mid-body is a cancellation, not a failed query.
+  const { api, started } = opened()
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const options = api.queryOptions.count()
+  const result = cache.fetchQuery(options).catch((error: unknown) => error)
+  await started
+  await cache.cancelQueries({ queryKey: options.queryKey })
+  expect(isCancelledError(await result)).toBe(true)
+  expect(cache.getQueryState(options.queryKey)?.status).toBe('pending')
+})
+
+test('file uploads and downloads run as mutations', async () => {
+  const { api, cache } = setup()
+  const upload = new MutationObserver(cache, api.mutationOptions.upload())
+  expect(await upload.mutate({ data: new Blob(['hello']) })).toEqual({ size: 5 })
+  const download = new MutationObserver(cache, api.mutationOptions.download())
+  const file = await download.mutate()
+  expect(await (await file.blob()).text()).toBe('download contents')
+})
