@@ -182,15 +182,35 @@ export class Stream implements StreamClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
-    countdown: (req: CountdownRequest) => ['Stream', 'countdown', req] as const,
-    watch: (req: WatchRequest) => ['Stream', 'watch', req] as const,
-    countdownFail: (req: CountdownFailRequest) => ['Stream', 'countdownFail', req] as const,
-    pulse: (req: PulseRequest) => ['Stream', 'pulse', req] as const,
+    countdown: ((req?: CountdownRequest) => req === undefined ? ['Stream', 'countdown'] as const : ['Stream', 'countdown', req] as const) as {
+      (): readonly ['Stream', 'countdown']
+      (req: CountdownRequest): readonly ['Stream', 'countdown', CountdownRequest]
+    },
+    watch: ((req?: WatchRequest) => req === undefined ? ['Stream', 'watch'] as const : ['Stream', 'watch', req] as const) as {
+      (): readonly ['Stream', 'watch']
+      (req: WatchRequest): readonly ['Stream', 'watch', WatchRequest]
+    },
+    countdownFail: ((req?: CountdownFailRequest) => req === undefined ? ['Stream', 'countdownFail'] as const : ['Stream', 'countdownFail', req] as const) as {
+      (): readonly ['Stream', 'countdownFail']
+      (req: CountdownFailRequest): readonly ['Stream', 'countdownFail', CountdownFailRequest]
+    },
+    pulse: ((req?: PulseRequest) => req === undefined ? ['Stream', 'pulse'] as const : ['Stream', 'pulse', req] as const) as {
+      (): readonly ['Stream', 'pulse']
+      (req: PulseRequest): readonly ['Stream', 'pulse', PulseRequest]
+    },
     failImmediately: () => ['Stream', 'failImmediately'] as const,
     nullList: () => ['Stream', 'nullList'] as const,
-    streamShapes: (req: StreamShapesRequest) => ['Stream', 'streamShapes', req] as const,
-    streamShapesSuccinct: (req: StreamShapeQuery) => ['Stream', 'streamShapesSuccinct', req] as const,
+    streamShapes: ((req?: StreamShapesRequest) => req === undefined ? ['Stream', 'streamShapes'] as const : ['Stream', 'streamShapes', req] as const) as {
+      (): readonly ['Stream', 'streamShapes']
+      (req: StreamShapesRequest): readonly ['Stream', 'streamShapes', StreamShapesRequest]
+    },
+    streamShapesSuccinct: ((req?: StreamShapeQuery) => req === undefined ? ['Stream', 'streamShapesSuccinct'] as const : ['Stream', 'streamShapesSuccinct', req] as const) as {
+      (): readonly ['Stream', 'streamShapesSuccinct']
+      (req: StreamShapeQuery): readonly ['Stream', 'streamShapesSuccinct', StreamShapeQuery]
+    },
   }
 
   countdown = (req: CountdownRequest, options: WebrpcStreamOptions<CountdownResponse>): WebrpcStreamController => {

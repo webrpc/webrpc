@@ -136,15 +136,41 @@ export class ParamRest implements ParamRestClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
-    probe: (req: ProbeRequest) => ['ParamRest', 'probe', req] as const,
-    make: (req: MakeRequest) => ['ParamRest', 'make', req] as const,
-    tag: (req: TagRequest) => ['ParamRest', 'tag', req] as const,
-    numbers: (req: NumbersRequest) => ['ParamRest', 'numbers', req] as const,
-    search: (req: SearchRequest) => ['ParamRest', 'search', req] as const,
-    legacy: (req: LegacyRequest) => ['ParamRest', 'legacy', req] as const,
-    both: (req: BothRequest) => ['ParamRest', 'both', req] as const,
-    wild: (req: WildRequest) => ['ParamRest', 'wild', req] as const,
+    probe: ((req?: ProbeRequest) => req === undefined ? ['ParamRest', 'probe'] as const : ['ParamRest', 'probe', req] as const) as {
+      (): readonly ['ParamRest', 'probe']
+      (req: ProbeRequest): readonly ['ParamRest', 'probe', ProbeRequest]
+    },
+    make: ((req?: MakeRequest) => req === undefined ? ['ParamRest', 'make'] as const : ['ParamRest', 'make', req] as const) as {
+      (): readonly ['ParamRest', 'make']
+      (req: MakeRequest): readonly ['ParamRest', 'make', MakeRequest]
+    },
+    tag: ((req?: TagRequest) => req === undefined ? ['ParamRest', 'tag'] as const : ['ParamRest', 'tag', req] as const) as {
+      (): readonly ['ParamRest', 'tag']
+      (req: TagRequest): readonly ['ParamRest', 'tag', TagRequest]
+    },
+    numbers: ((req?: NumbersRequest) => req === undefined ? ['ParamRest', 'numbers'] as const : ['ParamRest', 'numbers', req] as const) as {
+      (): readonly ['ParamRest', 'numbers']
+      (req: NumbersRequest): readonly ['ParamRest', 'numbers', NumbersRequest]
+    },
+    search: ((req?: SearchRequest) => req === undefined ? ['ParamRest', 'search'] as const : ['ParamRest', 'search', req] as const) as {
+      (): readonly ['ParamRest', 'search']
+      (req: SearchRequest): readonly ['ParamRest', 'search', SearchRequest]
+    },
+    legacy: ((req?: LegacyRequest) => req === undefined ? ['ParamRest', 'legacy'] as const : ['ParamRest', 'legacy', req] as const) as {
+      (): readonly ['ParamRest', 'legacy']
+      (req: LegacyRequest): readonly ['ParamRest', 'legacy', LegacyRequest]
+    },
+    both: ((req?: BothRequest) => req === undefined ? ['ParamRest', 'both'] as const : ['ParamRest', 'both', req] as const) as {
+      (): readonly ['ParamRest', 'both']
+      (req: BothRequest): readonly ['ParamRest', 'both', BothRequest]
+    },
+    wild: ((req?: WildRequest) => req === undefined ? ['ParamRest', 'wild'] as const : ['ParamRest', 'wild', req] as const) as {
+      (): readonly ['ParamRest', 'wild']
+      (req: WildRequest): readonly ['ParamRest', 'wild', WildRequest]
+    },
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

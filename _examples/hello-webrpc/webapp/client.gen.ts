@@ -102,10 +102,18 @@ export class Example implements ExampleClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
     ping: () => ['Example', 'ping'] as const,
-    getUser: (req: GetUserRequest) => ['Example', 'getUser', req] as const,
-    findUsers: (req: FindUsersRequest) => ['Example', 'findUsers', req] as const,
+    getUser: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUser'] as const : ['Example', 'getUser', req] as const) as {
+      (): readonly ['Example', 'getUser']
+      (req: GetUserRequest): readonly ['Example', 'getUser', GetUserRequest]
+    },
+    findUsers: ((req?: FindUsersRequest) => req === undefined ? ['Example', 'findUsers'] as const : ['Example', 'findUsers', req] as const) as {
+      (): readonly ['Example', 'findUsers']
+      (req: FindUsersRequest): readonly ['Example', 'findUsers', FindUsersRequest]
+    },
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

@@ -74,9 +74,17 @@ export class Chat implements ChatClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
-    sendMessage: (req: SendMessageRequest) => ['Chat', 'sendMessage', req] as const,
-    subscribeMessages: (req: SubscribeMessagesRequest) => ['Chat', 'subscribeMessages', req] as const,
+    sendMessage: ((req?: SendMessageRequest) => req === undefined ? ['Chat', 'sendMessage'] as const : ['Chat', 'sendMessage', req] as const) as {
+      (): readonly ['Chat', 'sendMessage']
+      (req: SendMessageRequest): readonly ['Chat', 'sendMessage', SendMessageRequest]
+    },
+    subscribeMessages: ((req?: SubscribeMessagesRequest) => req === undefined ? ['Chat', 'subscribeMessages'] as const : ['Chat', 'subscribeMessages', req] as const) as {
+      (): readonly ['Chat', 'subscribeMessages']
+      (req: SubscribeMessagesRequest): readonly ['Chat', 'subscribeMessages', SubscribeMessagesRequest]
+    },
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

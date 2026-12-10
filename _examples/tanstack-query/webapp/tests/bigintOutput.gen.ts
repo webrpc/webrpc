@@ -55,6 +55,8 @@ export class Totals implements TotalsClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
     getTotal: () => ['Totals', 'getTotal'] as const,
   }

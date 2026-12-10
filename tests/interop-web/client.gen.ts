@@ -195,17 +195,37 @@ export class Example implements ExampleClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
     ping: () => ['Example', 'ping'] as const,
     status: () => ['Example', 'status'] as const,
     version: () => ['Example', 'version'] as const,
-    getUser: (req: GetUserRequest) => ['Example', 'getUser', req] as const,
-    getUserV2: (req: GetUserRequest) => ['Example', 'getUserV2', req] as const,
-    findUser: (req: FindUserRequest) => ['Example', 'findUser', req] as const,
+    getUser: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUser'] as const : ['Example', 'getUser', req] as const) as {
+      (): readonly ['Example', 'getUser']
+      (req: GetUserRequest): readonly ['Example', 'getUser', GetUserRequest]
+    },
+    getUserV2: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUserV2'] as const : ['Example', 'getUserV2', req] as const) as {
+      (): readonly ['Example', 'getUserV2']
+      (req: GetUserRequest): readonly ['Example', 'getUserV2', GetUserRequest]
+    },
+    findUser: ((req?: FindUserRequest) => req === undefined ? ['Example', 'findUser'] as const : ['Example', 'findUser', req] as const) as {
+      (): readonly ['Example', 'findUser']
+      (req: FindUserRequest): readonly ['Example', 'findUser', FindUserRequest]
+    },
     getIntents: () => ['Example', 'getIntents'] as const,
-    countIntents: (req: CountIntentsRequest) => ['Example', 'countIntents', req] as const,
-    uploadAvatar: (req: UploadAvatarRequest) => ['Example', 'uploadAvatar', req] as const,
-    downloadAvatar: (req: DownloadAvatarRequest) => ['Example', 'downloadAvatar', req] as const,
+    countIntents: ((req?: CountIntentsRequest) => req === undefined ? ['Example', 'countIntents'] as const : ['Example', 'countIntents', req] as const) as {
+      (): readonly ['Example', 'countIntents']
+      (req: CountIntentsRequest): readonly ['Example', 'countIntents', CountIntentsRequest]
+    },
+    uploadAvatar: ((req?: UploadAvatarRequest) => req === undefined ? ['Example', 'uploadAvatar'] as const : ['Example', 'uploadAvatar', req] as const) as {
+      (): readonly ['Example', 'uploadAvatar']
+      (req: UploadAvatarRequest): readonly ['Example', 'uploadAvatar', UploadAvatarRequest]
+    },
+    downloadAvatar: ((req?: DownloadAvatarRequest) => req === undefined ? ['Example', 'downloadAvatar'] as const : ['Example', 'downloadAvatar', req] as const) as {
+      (): readonly ['Example', 'downloadAvatar']
+      (req: DownloadAvatarRequest): readonly ['Example', 'downloadAvatar', DownloadAvatarRequest]
+    },
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:
@@ -254,13 +274,6 @@ export class Example implements ExampleClient {
       return {
         queryKey: this.queryKey.countIntents(snapshot),
         queryFn: ({ signal }: { signal: AbortSignal }): Promise<CountIntentsResponse> => this.countIntents(snapshot, headers, signal),
-      }
-    },
-    downloadAvatar: (req: DownloadAvatarRequest, headers?: object) => {
-      const snapshot = JsonDecode<DownloadAvatarRequest>(JsonEncode(req), 'DownloadAvatarRequest')
-      return {
-        queryKey: this.queryKey.downloadAvatar(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.downloadAvatar(snapshot, headers, signal),
       }
     },
   }

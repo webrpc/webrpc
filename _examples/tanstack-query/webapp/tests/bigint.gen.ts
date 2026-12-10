@@ -61,8 +61,13 @@ export class Accounts implements AccountsClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
-    getBalance: (req: GetBalanceRequest) => ['Accounts', 'getBalance', queryKeyReq(req)] as const,
+    getBalance: ((req?: GetBalanceRequest) => req === undefined ? ['Accounts', 'getBalance'] as const : ['Accounts', 'getBalance', queryKeyReq(req)] as const) as {
+      (): readonly ['Accounts', 'getBalance']
+      (req: GetBalanceRequest): readonly ['Accounts', 'getBalance', WebrpcQueryKeyReq<GetBalanceRequest>]
+    },
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

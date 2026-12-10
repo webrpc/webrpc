@@ -273,13 +273,15 @@ service Users
 		"    ping: (headers?: object) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),",
 		// The key and the request share one copy of req.
 		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),",
-		"queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.download(snapshot, headers, signal),",
 		"    getUser: (headers?: object) => ({\n      mutationKey: ['Users', 'getUser'] as const,\n      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),",
 		"mutationFn: (): Promise<PingResponse> => this.ping(headers),",
-		// An upload is a mutation, not a query.
+		// A file method is a mutation, not a query: a downloaded body can be read once.
 		"mutationFn: (req: UploadRequest): Promise<UploadResponse> => this.upload(req, headers),",
-		// Without a bigint in the schema, the key holds the request itself.
-		"getUser: (req: GetUserRequest) => ['Users', 'getUser', req] as const,",
+		"mutationFn: (req: DownloadRequest): Promise<WebrpcFile> => this.download(req, headers),",
+		// Without req, the key is the prefix of every query of the method. Without a bigint
+		// in the schema, the key holds the request itself.
+		"    getUser: ((req?: GetUserRequest) => req === undefined ? ['Users', 'getUser'] as const : ['Users', 'getUser', req] as const) as {\n      (): readonly ['Users', 'getUser']\n      (req: GetUserRequest): readonly ['Users', 'getUser', GetUserRequest]\n    },",
+		"    ping: () => ['Users', 'ping'] as const,",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated TS client to contain %q", want)
@@ -289,6 +291,7 @@ service Users
 		"watch: (req: WatchRequest, headers?: object)", "watch: (headers?: object)",
 		"feed: (req: FeedRequest, headers?: object)", "feed: (headers?: object)",
 		"upload: (req: UploadRequest, headers?: object)",
+		"download: (req: DownloadRequest, headers?: object)",
 		"queryKeyReq", "\nimport ",
 	} {
 		if strings.Contains(out.Code, absent) {
@@ -307,7 +310,13 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
 	assert.Contains(t, out.Code, "ping: () => ['Accounts', 'ping'] as const,")
-	assert.Contains(t, out.Code, "getBalance: (req: GetBalanceRequest) => ['Accounts', 'getBalance', queryKeyReq(req)] as const,")
+	assert.Contains(t, out.Code, "getBalance: ((req?: GetBalanceRequest) => req === undefined ? ['Accounts', 'getBalance'] as const : ['Accounts', 'getBalance', queryKeyReq(req)] as const) as {\n      (): readonly ['Accounts', 'getBalance']\n      (req: GetBalanceRequest): readonly ['Accounts', 'getBalance', WebrpcQueryKeyReq<GetBalanceRequest>]\n    },")
+	// The key type leaves a Blob alone only in a schema that has uploads.
+	assert.Contains(t, out.Code, "export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ?")
+	upload := parseTypeScriptTestSchema(t, ridl+"  - Upload(id: bigint, data: file)\n")
+	withUpload, err := Generate(upload, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, withUpload.Code, "export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends Blob ? T : T extends object ?")
 	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))")
 	// The request itself keeps its BigInt values.
 	// The request copy keeps its BigInt values: JsonDecode restores them by type.

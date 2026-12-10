@@ -138,12 +138,29 @@ export class Example implements ExampleClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
-    ping: (req: PingRequest) => ['Example', 'ping', queryKeyReq(req)] as const,
-    getUser: (req: GetUserRequest) => ['Example', 'getUser', queryKeyReq(req)] as const,
-    getArticle: (req: GetArticleRequest) => ['Example', 'getArticle', queryKeyReq(req)] as const,
-    uploadAvatar: (req: UploadAvatarRequest) => ['Example', 'uploadAvatar', queryKeyReq(req)] as const,
-    downloadAvatar: (req: DownloadAvatarRequest) => ['Example', 'downloadAvatar', queryKeyReq(req)] as const,
+    ping: ((req?: PingRequest) => req === undefined ? ['Example', 'ping'] as const : ['Example', 'ping', queryKeyReq(req)] as const) as {
+      (): readonly ['Example', 'ping']
+      (req: PingRequest): readonly ['Example', 'ping', WebrpcQueryKeyReq<PingRequest>]
+    },
+    getUser: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUser'] as const : ['Example', 'getUser', queryKeyReq(req)] as const) as {
+      (): readonly ['Example', 'getUser']
+      (req: GetUserRequest): readonly ['Example', 'getUser', WebrpcQueryKeyReq<GetUserRequest>]
+    },
+    getArticle: ((req?: GetArticleRequest) => req === undefined ? ['Example', 'getArticle'] as const : ['Example', 'getArticle', queryKeyReq(req)] as const) as {
+      (): readonly ['Example', 'getArticle']
+      (req: GetArticleRequest): readonly ['Example', 'getArticle', WebrpcQueryKeyReq<GetArticleRequest>]
+    },
+    uploadAvatar: ((req?: UploadAvatarRequest) => req === undefined ? ['Example', 'uploadAvatar'] as const : ['Example', 'uploadAvatar', queryKeyReq(req)] as const) as {
+      (): readonly ['Example', 'uploadAvatar']
+      (req: UploadAvatarRequest): readonly ['Example', 'uploadAvatar', WebrpcQueryKeyReq<UploadAvatarRequest>]
+    },
+    downloadAvatar: ((req?: DownloadAvatarRequest) => req === undefined ? ['Example', 'downloadAvatar'] as const : ['Example', 'downloadAvatar', queryKeyReq(req)] as const) as {
+      (): readonly ['Example', 'downloadAvatar']
+      (req: DownloadAvatarRequest): readonly ['Example', 'downloadAvatar', WebrpcQueryKeyReq<DownloadAvatarRequest>]
+    },
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:
@@ -169,13 +186,6 @@ export class Example implements ExampleClient {
       return {
         queryKey: this.queryKey.getArticle(snapshot),
         queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetArticleResponse> => this.getArticle(snapshot, headers, signal),
-      }
-    },
-    downloadAvatar: (req: DownloadAvatarRequest, headers?: object) => {
-      const snapshot = JsonDecode<DownloadAvatarRequest>(JsonEncode(req), 'DownloadAvatarRequest')
-      return {
-        queryKey: this.queryKey.downloadAvatar(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.downloadAvatar(snapshot, headers, signal),
       }
     },
   }
@@ -469,7 +479,7 @@ export const JsonEncode = <T = any>(obj: T): string => {
 }
 
 // The form of a request inside a query key: BigInt values are decimal strings.
-export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
+export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends Blob ? T : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
 // TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's

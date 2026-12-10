@@ -64,8 +64,13 @@ export class PathCase implements PathCaseClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
-    getUser: (req: GetUserRequest) => ['PathCase', 'getUser', req] as const,
+    getUser: ((req?: GetUserRequest) => req === undefined ? ['PathCase', 'getUser'] as const : ['PathCase', 'getUser', req] as const) as {
+      (): readonly ['PathCase', 'getUser']
+      (req: GetUserRequest): readonly ['PathCase', 'getUser', GetUserRequest]
+    },
     ping: () => ['PathCase', 'ping'] as const,
   }
 

@@ -91,10 +91,18 @@ export class Todos implements TodosClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
     listTodos: () => ['Todos', 'listTodos'] as const,
-    addTodo: (req: AddTodoRequest) => ['Todos', 'addTodo', req] as const,
-    setDone: (req: SetDoneRequest) => ['Todos', 'setDone', req] as const,
+    addTodo: ((req?: AddTodoRequest) => req === undefined ? ['Todos', 'addTodo'] as const : ['Todos', 'addTodo', req] as const) as {
+      (): readonly ['Todos', 'addTodo']
+      (req: AddTodoRequest): readonly ['Todos', 'addTodo', AddTodoRequest]
+    },
+    setDone: ((req?: SetDoneRequest) => req === undefined ? ['Todos', 'setDone'] as const : ['Todos', 'setDone', req] as const) as {
+      (): readonly ['Todos', 'setDone']
+      (req: SetDoneRequest): readonly ['Todos', 'setDone', SetDoneRequest]
+    },
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

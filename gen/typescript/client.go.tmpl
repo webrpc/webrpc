@@ -12,13 +12,13 @@
 //
 
 {{- "\n" -}}{{- range $serviceIndex, $service := $services}}
-{{- /* Stream methods get neither helper. A method that uploads a file is a mutation only. */}}
+{{- /* Stream methods get neither helper. A method that uploads or downloads a file is a mutation only. */}}
 {{- $hasQuery := false }}
 {{- $hasMutation := false }}
 {{- range $_, $method := $service.Methods }}
   {{- if not (or $method.StreamInput $method.StreamOutput) }}
     {{- $hasMutation = true }}
-    {{- if not (MethodHasFileUpload $method) }}{{ $hasQuery = true }}{{ end }}
+    {{- if not (or (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}{{ $hasQuery = true }}{{ end }}
   {{- end }}
 {{- end }}
 {{- /* A method named after a helper that this class has would replace it. */}}
@@ -44,6 +44,8 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
   {{- range $i, $method := $service.Methods}}
     {{- $methodReqName := "" -}}
@@ -56,7 +58,15 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
         {{- $methodReqName = printf "%sRequest" $method.Name -}}
       {{- end -}}
     {{- end}}
-    {{firstLetterToLower .Name}}: ({{if .Inputs | len}}req: {{ $methodReqName}}{{end}}) => ['{{$service.Name}}', '{{firstWordToLower .Name}}'{{if .Inputs | len}}, {{if $usesBigInts}}queryKeyReq(req){{else}}req{{end}}{{end}}] as const,
+    {{- $key := printf "'%s', '%s'" $service.Name (firstWordToLower .Name) }}
+    {{- if .Inputs | len }}
+    {{firstLetterToLower .Name}}: ((req?: {{$methodReqName}}) => req === undefined ? [{{$key}}] as const : [{{$key}}, {{if $usesBigInts}}queryKeyReq(req){{else}}req{{end}}] as const) as {
+      (): readonly [{{$key}}]
+      (req: {{$methodReqName}}): readonly [{{$key}}, {{if $usesBigInts}}WebrpcQueryKeyReq<{{$methodReqName}}>{{else}}{{$methodReqName}}{{end}}]
+    },
+    {{- else }}
+    {{firstLetterToLower .Name}}: () => [{{$key}}] as const,
+    {{- end }}
   {{- end}}
   }
   {{- if $hasQuery }}
@@ -66,7 +76,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
   {{- range $_, $method := $service.Methods}}
-  {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method)) }}
+  {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
   {{- if $method.Inputs | len }}
     {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts}}, headers?: object) => {
       const snapshot = JsonDecode<{{template "methodReqType" dict "Method" $method "Opts" $opts}}>(JsonEncode(req), '{{template "methodReqType" dict "Method" $method "Opts" $opts}}')

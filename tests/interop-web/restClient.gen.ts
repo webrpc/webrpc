@@ -289,24 +289,71 @@ export class TestApiRest implements TestApiRestClient {
     return this.hostname + this.path + name
   }
   
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together.
   queryKey = {
-    getItem: (req: GetItemRequest) => ['TestApiRest', 'getItem', queryKeyReq(req)] as const,
-    listItems: (req: ListItemsRequest) => ['TestApiRest', 'listItems', queryKeyReq(req)] as const,
-    createItem: (req: CreateItemRequest) => ['TestApiRest', 'createItem', queryKeyReq(req)] as const,
-    updateItem: (req: UpdateItemRequest) => ['TestApiRest', 'updateItem', queryKeyReq(req)] as const,
-    patchItem: (req: PatchItemRequest) => ['TestApiRest', 'patchItem', queryKeyReq(req)] as const,
-    upsertItem: (req: UpsertItemRequest) => ['TestApiRest', 'upsertItem', queryKeyReq(req)] as const,
-    deleteItem: (req: DeleteItemRequest) => ['TestApiRest', 'deleteItem', queryKeyReq(req)] as const,
+    getItem: ((req?: GetItemRequest) => req === undefined ? ['TestApiRest', 'getItem'] as const : ['TestApiRest', 'getItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'getItem']
+      (req: GetItemRequest): readonly ['TestApiRest', 'getItem', WebrpcQueryKeyReq<GetItemRequest>]
+    },
+    listItems: ((req?: ListItemsRequest) => req === undefined ? ['TestApiRest', 'listItems'] as const : ['TestApiRest', 'listItems', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'listItems']
+      (req: ListItemsRequest): readonly ['TestApiRest', 'listItems', WebrpcQueryKeyReq<ListItemsRequest>]
+    },
+    createItem: ((req?: CreateItemRequest) => req === undefined ? ['TestApiRest', 'createItem'] as const : ['TestApiRest', 'createItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'createItem']
+      (req: CreateItemRequest): readonly ['TestApiRest', 'createItem', WebrpcQueryKeyReq<CreateItemRequest>]
+    },
+    updateItem: ((req?: UpdateItemRequest) => req === undefined ? ['TestApiRest', 'updateItem'] as const : ['TestApiRest', 'updateItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'updateItem']
+      (req: UpdateItemRequest): readonly ['TestApiRest', 'updateItem', WebrpcQueryKeyReq<UpdateItemRequest>]
+    },
+    patchItem: ((req?: PatchItemRequest) => req === undefined ? ['TestApiRest', 'patchItem'] as const : ['TestApiRest', 'patchItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'patchItem']
+      (req: PatchItemRequest): readonly ['TestApiRest', 'patchItem', WebrpcQueryKeyReq<PatchItemRequest>]
+    },
+    upsertItem: ((req?: UpsertItemRequest) => req === undefined ? ['TestApiRest', 'upsertItem'] as const : ['TestApiRest', 'upsertItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'upsertItem']
+      (req: UpsertItemRequest): readonly ['TestApiRest', 'upsertItem', WebrpcQueryKeyReq<UpsertItemRequest>]
+    },
+    deleteItem: ((req?: DeleteItemRequest) => req === undefined ? ['TestApiRest', 'deleteItem'] as const : ['TestApiRest', 'deleteItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'deleteItem']
+      (req: DeleteItemRequest): readonly ['TestApiRest', 'deleteItem', WebrpcQueryKeyReq<DeleteItemRequest>]
+    },
     purgeItems: () => ['TestApiRest', 'purgeItems'] as const,
-    queryItems: (req: QueryItemsRequest) => ['TestApiRest', 'queryItems', queryKeyReq(req)] as const,
-    echoParams: (req: EchoParamsRequest) => ['TestApiRest', 'echoParams', queryKeyReq(req)] as const,
-    getChild: (req: GetChildRequest) => ['TestApiRest', 'getChild', queryKeyReq(req)] as const,
-    getItemStatus: (req: GetItemStatusRequest) => ['TestApiRest', 'getItemStatus', queryKeyReq(req)] as const,
+    queryItems: ((req?: QueryItemsRequest) => req === undefined ? ['TestApiRest', 'queryItems'] as const : ['TestApiRest', 'queryItems', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'queryItems']
+      (req: QueryItemsRequest): readonly ['TestApiRest', 'queryItems', WebrpcQueryKeyReq<QueryItemsRequest>]
+    },
+    echoParams: ((req?: EchoParamsRequest) => req === undefined ? ['TestApiRest', 'echoParams'] as const : ['TestApiRest', 'echoParams', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'echoParams']
+      (req: EchoParamsRequest): readonly ['TestApiRest', 'echoParams', WebrpcQueryKeyReq<EchoParamsRequest>]
+    },
+    getChild: ((req?: GetChildRequest) => req === undefined ? ['TestApiRest', 'getChild'] as const : ['TestApiRest', 'getChild', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'getChild']
+      (req: GetChildRequest): readonly ['TestApiRest', 'getChild', WebrpcQueryKeyReq<GetChildRequest>]
+    },
+    getItemStatus: ((req?: GetItemStatusRequest) => req === undefined ? ['TestApiRest', 'getItemStatus'] as const : ['TestApiRest', 'getItemStatus', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'getItemStatus']
+      (req: GetItemStatusRequest): readonly ['TestApiRest', 'getItemStatus', WebrpcQueryKeyReq<GetItemStatusRequest>]
+    },
     resetItems: () => ['TestApiRest', 'resetItems'] as const,
-    lookupItem: (req: LookupItemRequest) => ['TestApiRest', 'lookupItem', queryKeyReq(req)] as const,
-    findItems: (req: FindItemsRequest) => ['TestApiRest', 'findItems', queryKeyReq(req)] as const,
-    echoBigInt: (req: EchoBigIntRequest) => ['TestApiRest', 'echoBigInt', queryKeyReq(req)] as const,
-    rpcMethod: (req: RpcMethodRequest) => ['TestApiRest', 'rpcMethod', queryKeyReq(req)] as const,
+    lookupItem: ((req?: LookupItemRequest) => req === undefined ? ['TestApiRest', 'lookupItem'] as const : ['TestApiRest', 'lookupItem', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'lookupItem']
+      (req: LookupItemRequest): readonly ['TestApiRest', 'lookupItem', WebrpcQueryKeyReq<LookupItemRequest>]
+    },
+    findItems: ((req?: FindItemsRequest) => req === undefined ? ['TestApiRest', 'findItems'] as const : ['TestApiRest', 'findItems', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'findItems']
+      (req: FindItemsRequest): readonly ['TestApiRest', 'findItems', WebrpcQueryKeyReq<FindItemsRequest>]
+    },
+    echoBigInt: ((req?: EchoBigIntRequest) => req === undefined ? ['TestApiRest', 'echoBigInt'] as const : ['TestApiRest', 'echoBigInt', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'echoBigInt']
+      (req: EchoBigIntRequest): readonly ['TestApiRest', 'echoBigInt', WebrpcQueryKeyReq<EchoBigIntRequest>]
+    },
+    rpcMethod: ((req?: RpcMethodRequest) => req === undefined ? ['TestApiRest', 'rpcMethod'] as const : ['TestApiRest', 'rpcMethod', queryKeyReq(req)] as const) as {
+      (): readonly ['TestApiRest', 'rpcMethod']
+      (req: RpcMethodRequest): readonly ['TestApiRest', 'rpcMethod', WebrpcQueryKeyReq<RpcMethodRequest>]
+    },
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

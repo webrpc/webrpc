@@ -111,3 +111,17 @@ test('the key and the request share one copy of req', async () => {
   expect(options.queryKey).toEqual(['Accounts', 'getBalance', { accountId: '1', filter: { minAmounts: ['1'] } }])
   expect(bodies).toEqual(['{"accountId":"1","filter":{"minAmounts":["1"]}}'])
 })
+
+test('queryKey without a request is the prefix of every query of the method', async () => {
+  const fetchLocal: typeof fetch = async () => new Response('{"balance":"7"}', { headers: { 'Content-Type': 'application/json' } })
+  const api = new Accounts('http://localhost', fetchLocal)
+  const queryClient = new QueryClient()
+  const first = api.queryOptions.getBalance({ accountId: 1n, filter: { minAmounts: [] } })
+  const second = api.queryOptions.getBalance({ accountId: 2n, filter: { minAmounts: [] } })
+  await Promise.all([queryClient.query(first), queryClient.query(second)])
+
+  expect(api.queryKey.getBalance()).toEqual(['Accounts', 'getBalance'])
+  await queryClient.invalidateQueries({ queryKey: api.queryKey.getBalance(), refetchType: 'none' })
+  expect(queryClient.getQueryState(first.queryKey)?.isInvalidated).toBe(true)
+  expect(queryClient.getQueryState(second.queryKey)?.isInvalidated).toBe(true)
+})
