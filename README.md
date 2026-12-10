@@ -223,7 +223,7 @@ Docs: [Streaming](https://webrpc.io/docs/schema/streaming) · Example: [webrpc-s
 
 ### REST routes
 
-Add a `+ VERB /path` line under a method to serve it over REST as well. The route is served at `{basepath}{path}`, and the default RPC path keeps working.
+Add a `+ VERB /path` line under a method to serve it over REST. The route is served at `{basepath}{path}` and replaces the method's default RPC path, `POST {basepath}{Service}/{Method}`. To keep the old path working, list it as a route too, such as `+ POST /PetStore/GetPet`.
 
 ```ridl
 basepath = /v1
