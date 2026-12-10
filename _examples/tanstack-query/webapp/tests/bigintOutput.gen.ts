@@ -56,7 +56,8 @@ export class Totals implements TotalsClient {
   }
   
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
-  // every query of the method, to invalidate them together.
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
     getTotal: () => ['Totals', 'getTotal'] as const,
   }
@@ -64,6 +65,7 @@ export class Totals implements TotalsClient {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
   queryOptions = {
     getTotal: (headers?: object) => ({
       queryKey: this.queryKey.getTotal(),
@@ -125,6 +127,12 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // The body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},
+    )
   })
 }
 

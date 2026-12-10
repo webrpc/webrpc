@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "tsc --noEmit && tsc -p registered && vitest run"
+    "test": "tsc --noEmit && vitest run"
   },
   "devDependencies": {
     "@tanstack/query-core": "5.108.6",

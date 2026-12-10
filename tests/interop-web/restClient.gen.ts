@@ -290,7 +290,8 @@ export class TestApiRest implements TestApiRestClient {
   }
   
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
-  // every query of the method, to invalidate them together.
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
     getItem: ((req?: GetItemRequest) => req === undefined ? ['TestApiRest', 'getItem'] as const : ['TestApiRest', 'getItem', queryKeyReq(req)] as const) as {
       (): readonly ['TestApiRest', 'getItem']
@@ -359,6 +360,7 @@ export class TestApiRest implements TestApiRestClient {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
   queryOptions = {
     getItem: (req: GetItemRequest, headers?: object) => {
       const snapshot = JsonDecode<GetItemRequest>(JsonEncode(req), 'GetItemRequest')
@@ -801,6 +803,12 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // The body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},
+    )
   })
 }
 

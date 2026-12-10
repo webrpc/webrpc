@@ -183,7 +183,8 @@ export class Stream implements StreamClient {
   }
   
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
-  // every query of the method, to invalidate them together.
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
     countdown: ((req?: CountdownRequest) => req === undefined ? ['Stream', 'countdown'] as const : ['Stream', 'countdown', req] as const) as {
       (): readonly ['Stream', 'countdown']
@@ -618,6 +619,12 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // The body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},
+    )
   })
 }
 

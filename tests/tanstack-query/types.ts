@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/query-core'
 import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
 import { useQuery as useVueQuery } from '@tanstack/vue-query'
 import { expectTypeOf } from 'vitest'
+import { WebrpcError } from './service.gen'
 import type {
   Catalog, Events, LookupResponse, SaveRequest, SaveResponse, UploadRequest,
   WebrpcFile, WebrpcStreamController,
@@ -15,6 +16,8 @@ export function useCatalogQueries(api: Catalog, events: Events, cache: QueryClie
   expectTypeOf(query.data).toEqualTypeOf<LookupResponse | undefined>()
   // Promises do not encode their thrown errors. TanStack defaults to Error.
   expectTypeOf(query.error).toEqualTypeOf<Error | null>()
+  // Narrow the error to read the webrpc fields.
+  if (query.error instanceof WebrpcError) expectTypeOf(query.error.code).toEqualTypeOf<number>()
   expectTypeOf(useVueQuery(options).data.value).toEqualTypeOf<LookupResponse | undefined>()
 
   const tagged = queryOptions(options)
@@ -25,6 +28,11 @@ export function useCatalogQueries(api: Catalog, events: Events, cache: QueryClie
   expectTypeOf(save.data).toEqualTypeOf<SaveResponse | undefined>()
   expectTypeOf(useMutation(api.mutationOptions.upload()).variables).toEqualTypeOf<UploadRequest | undefined>()
   expectTypeOf(useMutation(api.mutationOptions.download()).data).toEqualTypeOf<WebrpcFile | undefined>()
+
+  // A file can't be part of a key, so an upload has only the method's prefix.
+  expectTypeOf(api.queryKey.upload).toEqualTypeOf<() => readonly ['Catalog', 'upload']>()
+  // @ts-expect-error An upload's key takes no request.
+  api.queryKey.upload({ data: new Blob() })
 
   // @ts-expect-error File uploads are mutations only.
   api.queryOptions.upload

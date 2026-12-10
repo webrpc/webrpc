@@ -4,12 +4,12 @@
 {{- $opts := .Opts -}}
 {{- $usesBigInts := .UsesBigInts -}}
 
-{{- /* queryKeyReq is used by the query key of each method with inputs. */ -}}
+{{- /* queryKeyReq is used by the query key of each method with inputs, except uploads. */ -}}
 {{- $keyReq := false -}}
 {{- if and $usesBigInts $opts.client -}}
   {{- range $_, $service := $services -}}
     {{- range $_, $method := $service.Methods -}}
-      {{- if $method.Inputs | len -}}{{- $keyReq = true -}}{{- end -}}
+      {{- if and ($method.Inputs | len) (not (MethodHasFileUpload $method)) -}}{{- $keyReq = true -}}{{- end -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -99,7 +99,7 @@ export const JsonEncode = <T = any>(obj: T): string => {
 
 {{ if $keyReq -}}
 // The form of a request inside a query key: BigInt values are decimal strings.
-export type WebrpcQueryKeyReq<T> = T extends bigint ? string : {{if $opts.fileUpload}}T extends Blob ? T : {{end}}T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
+export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
 // TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's

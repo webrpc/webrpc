@@ -58,23 +58,21 @@ function UserProfile({ userId }: { userId: number }) {
 * In a schema with `bigint` fields, the key holds a copy of the request with each `BigInt` as a
   decimal string, because TanStack Query hashes keys with `JSON.stringify`. The request that is
   sent keeps its `BigInt` values.
-* Errors are the generated error classes, such as `UserNotFoundError`. They all extend
-  `WebrpcError`. To type `error` in every query and mutation, register it once:
+* The client's errors are the generated error classes, such as `UserNotFoundError`. They all
+  extend `WebrpcError`. TanStack Query types `error` as `Error`, because an abort or your own
+  code can throw something else, so narrow it before you read the webrpc fields:
 
   ```typescript
-  declare module '@tanstack/react-query' {
-    interface Register {
-      defaultError: WebrpcError
-    }
-  }
+  if (query.error instanceof WebrpcError) console.log(query.error.code, query.error.status)
   ```
 * The plain objects don't tag the key with the data type, so `queryClient.getQueryData(key)` needs
   a type argument. To get it inferred, wrap them in TanStack's `queryOptions()`:
   `queryOptions(client.queryOptions.getUser(req))`.
 * Stream methods have no options objects. A method with a `file` input or output has
   `mutationOptions` only: an upload is not a query, and a downloaded `WebrpcFile` can be read
-  once, so a cached one would fail on its second read. To cache a download, read it in your own
-  `queryFn`:
+  once, so a cached one would fail on its second read. A method with a `file` input also has
+  only the `client.queryKey.<method>()` form, since a file can't be part of a key. To cache a
+  download, read it in your own `queryFn`:
 
   ```typescript
   useQuery({

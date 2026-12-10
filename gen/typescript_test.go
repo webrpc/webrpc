@@ -282,6 +282,10 @@ service Users
 		// in the schema, the key holds the request itself.
 		"    getUser: ((req?: GetUserRequest) => req === undefined ? ['Users', 'getUser'] as const : ['Users', 'getUser', req] as const) as {\n      (): readonly ['Users', 'getUser']\n      (req: GetUserRequest): readonly ['Users', 'getUser', GetUserRequest]\n    },",
 		"    ping: () => ['Users', 'ping'] as const,",
+		// A method that uploads a file has only the prefix key.
+		"    upload: () => ['Users', 'upload'] as const,",
+		// A failed body read is a WebrpcError too.
+		"cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated TS client to contain %q", want)
@@ -311,12 +315,18 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out.Code, "ping: () => ['Accounts', 'ping'] as const,")
 	assert.Contains(t, out.Code, "getBalance: ((req?: GetBalanceRequest) => req === undefined ? ['Accounts', 'getBalance'] as const : ['Accounts', 'getBalance', queryKeyReq(req)] as const) as {\n      (): readonly ['Accounts', 'getBalance']\n      (req: GetBalanceRequest): readonly ['Accounts', 'getBalance', WebrpcQueryKeyReq<GetBalanceRequest>]\n    },")
-	// The key type leaves a Blob alone only in a schema that has uploads.
-	assert.Contains(t, out.Code, "export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ?")
+	// A method that uploads a file has only the prefix key: a file can't be part of a key.
 	upload := parseTypeScriptTestSchema(t, ridl+"  - Upload(id: bigint, data: file)\n")
 	withUpload, err := Generate(upload, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
-	assert.Contains(t, withUpload.Code, "export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends Blob ? T : T extends object ?")
+	assert.Contains(t, withUpload.Code, "    upload: () => ['Accounts', 'upload'] as const,")
+	assert.Contains(t, withUpload.Code, "queryKeyReq(req)")
+	// When uploads are the only methods with inputs, no key uses queryKeyReq.
+	uploadOnly := parseTypeScriptTestSchema(t, "webrpc = v1\nname = files\nversion = v1\nbasepath = /rpc\nservice Files\n  - Upload(id: bigint, data: file)\n")
+	onlyUpload, err := Generate(uploadOnly, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, onlyUpload.Code, "    upload: () => ['Files', 'upload'] as const,")
+	assert.NotContains(t, onlyUpload.Code, "queryKeyReq")
 	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))")
 	// The request itself keeps its BigInt values.
 	// The request copy keeps its BigInt values: JsonDecode restores them by type.

@@ -1,6 +1,6 @@
 import { isCancelledError, MutationObserver, QueryClient } from '@tanstack/query-core'
 import { expect, test, vi } from 'vitest'
-import { Catalog, InvalidNameError, serveCatalogRpc, type CatalogServer } from './service.gen'
+import { Catalog, InvalidNameError, serveCatalogRpc, WebrpcBadResponseError, WebrpcError, type CatalogServer } from './service.gen'
 
 const setup = (count = async (_request: Request) => ({ count: 3 })) => {
   const service = {
@@ -97,6 +97,20 @@ test('mutation observers receive success data and declared server errors', async
   expect(await save.mutate({ name: 'Ada' })).toEqual({ name: 'Ada' })
   await expect(save.mutate({ name: '' })).rejects.toBeInstanceOf(InvalidNameError)
   expect(save.getCurrentResult().error).toMatchObject({ code: 1001, status: 400 })
+})
+
+test('a response body that fails to read is a WebrpcError', async () => {
+  for (const status of [200, 500]) {
+    const api = new Catalog('http://catalog.test', async () => {
+      const body = new ReadableStream({ start: controller => controller.error(new TypeError('terminated')) })
+      return new Response(body, { status })
+    })
+    const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const error = await cache.fetchQuery(api.queryOptions.count()).catch((error: unknown) => error)
+    expect(error).toBeInstanceOf(WebrpcError)
+    expect(error).toBeInstanceOf(WebrpcBadResponseError)
+    expect(error).toMatchObject({ status, cause: 'res.text(): terminated' })
+  }
 })
 
 test('file uploads and downloads run as mutations', async () => {

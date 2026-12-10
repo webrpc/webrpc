@@ -140,7 +140,8 @@ export class Catalog implements CatalogClient {
   }
   
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
-  // every query of the method, to invalidate them together.
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
     count: () => ['Catalog', 'count'] as const,
     lookup: ((req?: LookupRequest) => req === undefined ? ['Catalog', 'lookup'] as const : ['Catalog', 'lookup', queryKeyReq(req)] as const) as {
@@ -151,10 +152,7 @@ export class Catalog implements CatalogClient {
       (): readonly ['Catalog', 'save']
       (req: SaveRequest): readonly ['Catalog', 'save', WebrpcQueryKeyReq<SaveRequest>]
     },
-    upload: ((req?: UploadRequest) => req === undefined ? ['Catalog', 'upload'] as const : ['Catalog', 'upload', queryKeyReq(req)] as const) as {
-      (): readonly ['Catalog', 'upload']
-      (req: UploadRequest): readonly ['Catalog', 'upload', WebrpcQueryKeyReq<UploadRequest>]
-    },
+    upload: () => ['Catalog', 'upload'] as const,
     download: () => ['Catalog', 'download'] as const,
     ingest: ((req?: IngestRequest) => req === undefined ? ['Catalog', 'ingest'] as const : ['Catalog', 'ingest', queryKeyReq(req)] as const) as {
       (): readonly ['Catalog', 'ingest']
@@ -166,6 +164,7 @@ export class Catalog implements CatalogClient {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
   queryOptions = {
     count: (headers?: object) => ({
       queryKey: this.queryKey.count(),
@@ -334,7 +333,8 @@ export class Events implements EventsClient {
   }
   
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
-  // every query of the method, to invalidate them together.
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
     queryOptions: () => ['Events', 'queryOptions'] as const,
   }
@@ -527,6 +527,12 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // The body could not be read, for example because the connection dropped.
+    throw WebrpcBadResponseError.new({
+      status: res.status,
+      cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},
+    )
   })
 }
 
@@ -1196,7 +1202,7 @@ export const JsonEncode = <T = any>(obj: T): string => {
 }
 
 // The form of a request inside a query key: BigInt values are decimal strings.
-export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends Blob ? T : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
+export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
 // TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's

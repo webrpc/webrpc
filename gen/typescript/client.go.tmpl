@@ -45,7 +45,8 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   }
   
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
-  // every query of the method, to invalidate them together.
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
   {{- range $i, $method := $service.Methods}}
     {{- $methodReqName := "" -}}
@@ -59,7 +60,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- end -}}
     {{- end}}
     {{- $key := printf "'%s', '%s'" $service.Name (firstWordToLower .Name) }}
-    {{- if .Inputs | len }}
+    {{- if and (.Inputs | len) (not (MethodHasFileUpload $method)) }}
     {{firstLetterToLower .Name}}: ((req?: {{$methodReqName}}) => req === undefined ? [{{$key}}] as const : [{{$key}}, {{if $usesBigInts}}queryKeyReq(req){{else}}req{{end}}] as const) as {
       (): readonly [{{$key}}]
       (req: {{$methodReqName}}): readonly [{{$key}}, {{if $usesBigInts}}WebrpcQueryKeyReq<{{$methodReqName}}>{{else}}{{$methodReqName}}{{end}}]
@@ -74,6 +75,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is req encoded as JSON and decoded again.
   queryOptions = {
   {{- range $_, $method := $service.Methods}}
   {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}

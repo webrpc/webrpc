@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type SubmitEvent, useState } from 'react'
 import { api } from './api'
+import { WebrpcError } from './client.gen'
+
+// TanStack Query types an error as Error: an abort or your own code can throw one too.
+// Narrow it to read the fields of a webrpc error.
+const errorText = (error: Error) => (error instanceof WebrpcError ? `${error.message} (${error.name})` : error.message)
 
 export const App = () => {
   const queryClient = useQueryClient()
@@ -36,10 +41,10 @@ export const App = () => {
         <button type="submit" disabled={addTodo.isPending}>Add</button>
       </form>
       {/* Errors are generated webrpc error classes, such as EmptyTitleError. */}
-      {addTodo.error && <p role="alert">{addTodo.error.message}</p>}
+      {addTodo.error && <p role="alert">{errorText(addTodo.error)}</p>}
 
       {todos.isPending && <p>Loading…</p>}
-      {todos.error && <p role="alert">{todos.error.message}</p>}
+      {todos.error && <p role="alert">{errorText(todos.error)}</p>}
       <ul>
         {todos.data?.todos.map((todo) => (
           <li key={todo.id}>
