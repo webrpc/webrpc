@@ -142,10 +142,10 @@ const dispatchValidateRequest = async <Context>(service: ValidateServer<Context>
   switch (method) {
     case 'Check': {
       const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'CheckRequest')
-      if (payload && !validateType(payload, "CheckRequest")) {
+      if (!validateType(payload, "CheckRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: checkRequest" })
       }
-      const result = await service.check(ctx, payload || {})
+      const result = await service.check(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -179,7 +179,7 @@ const dispatchValidateRequest = async <Context>(service: ValidateServer<Context>
           throw new WebrpcBadRequestError({ cause: "invalid argument: aliased" })
         }
       }
-      const result = await service.optional(ctx, payload || {})
+      const result = await service.optional(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -192,7 +192,7 @@ const dispatchValidateRequest = async <Context>(service: ValidateServer<Context>
       if (!validateType(payload["meta"], "object")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: meta" })
       }
-      const result = await service.withMap(ctx, payload || {})
+      const result = await service.withMap(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -232,7 +232,7 @@ const dispatchValidateRequest = async <Context>(service: ValidateServer<Context>
           throw new WebrpcBadRequestError({ cause: "invalid argument: extra" })
         }
       }
-      const result = await service.withStruct(ctx, payload || {})
+      const result = await service.withStruct(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -257,7 +257,7 @@ const dispatchValidateRequest = async <Context>(service: ValidateServer<Context>
       if (!validateType(payload["one"], "Octet")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: one" })
       }
-      const result = await service.withBytes(ctx, payload || {})
+      const result = await service.withBytes(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -298,7 +298,7 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
 
 // webrpcJsonBody parses a JSON request body into the request data object.
 // Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
-const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
+const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -308,20 +308,23 @@ const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
   }
+  if (!objectOnly) return data
   // null is read as {}, like Go's encoding/json unmarshal into a struct.
   if (data === null) {
     return {}
   }
-  if (typeof data !== 'object' || Array.isArray(data)) {
+  if (typeof data !== 'object' || globalThis.Array.isArray(data)) {
     throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
   }
   return data
 }
 
 // webrpcDecodeRequest decodes the request data into the method's input type.
-const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
+const webrpcDecodeRequest = (data: any, typ: string): any => {
+  // The request body is already parsed: a succinct string is a value, not JSON text.
+  if (typeof data === 'string' || data === null) return data
   try {
-    return JsonDecode(data, typ) ?? {}
+    return JsonDecode(data, typ)
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? String(err.cause ?? err.message) : err instanceof Error ? err.message : String(err)}` })
   }

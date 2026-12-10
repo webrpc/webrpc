@@ -319,30 +319,30 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
   switch (method) {
     case 'GetItem': {
       const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'GetItemRequest')
-      if (payload && !validateType(payload, "GetItemRequest")) {
+      if (!validateType(payload, "GetItemRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: getItemRequest" })
       }
-      const result = await service.getItem(ctx, payload || {})
+      const result = await service.getItem(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'ListItems': {
       const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'ListItemsRequest')
-      if (payload && !validateType(payload, "ListItemsRequest")) {
+      if (!validateType(payload, "ListItemsRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: listItemsRequest" })
       }
-      const result = await service.listItems(ctx, payload || {})
+      const result = await service.listItems(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'CreateItem': {
       const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'CreateItemRequest')
-      if (payload && !validateType(payload, "CreateItemRequest")) {
+      if (!validateType(payload, "CreateItemRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: createItemRequest" })
       }
-      const result = await service.createItem(ctx, payload || {})
+      const result = await service.createItem(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -361,7 +361,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["name"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: name" })
       }
-      const result = await service.updateItem(ctx, payload || {})
+      const result = await service.updateItem(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -381,7 +381,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
           throw new WebrpcBadRequestError({ cause: "invalid argument: name" })
         }
       }
-      const result = await service.patchItem(ctx, payload || {})
+      const result = await service.patchItem(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -394,7 +394,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["item"], "Item")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: item" })
       }
-      const result = await service.upsertItem(ctx, payload || {})
+      const result = await service.upsertItem(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -407,14 +407,14 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
-      const result = await service.deleteItem(ctx, payload || {})
+      const result = await service.deleteItem(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'PurgeItems': {
       const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'PurgeItemsRequest')
-      const result = await service.purgeItems(ctx, payload || {})
+      const result = await service.purgeItems(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -427,7 +427,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["q"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: q" })
       }
-      const result = await service.queryItems(ctx, payload || {})
+      const result = await service.queryItems(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -483,7 +483,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
           throw new WebrpcBadRequestError({ cause: "invalid argument: opt" })
         }
       }
-      const result = await service.echoParams(ctx, payload || {})
+      const result = await service.echoParams(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -502,7 +502,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["childId"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: childId" })
       }
-      const result = await service.getChild(ctx, payload || {})
+      const result = await service.getChild(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -515,14 +515,14 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
-      const result = await service.getItemStatus(ctx, payload || {})
+      const result = await service.getItemStatus(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'ResetItems': {
       const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'ResetItemsRequest')
-      const result = await service.resetItems(ctx, payload || {})
+      const result = await service.resetItems(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -535,7 +535,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
-      const result = await service.lookupItem(ctx, payload || {})
+      const result = await service.lookupItem(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -548,7 +548,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["q"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: q" })
       }
-      const result = await service.findItems(ctx, payload || {})
+      const result = await service.findItems(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -567,7 +567,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["n"], "bigint")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: n" })
       }
-      const result = await service.echoBigInt(ctx, payload || {})
+      const result = await service.echoBigInt(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -580,7 +580,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
       if (!validateType(payload["id"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
       }
-      const result = await service.rpcMethod(ctx, payload || {})
+      const result = await service.rpcMethod(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -621,7 +621,7 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
 
 // webrpcJsonBody parses a JSON request body into the request data object.
 // Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
-const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
+const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -631,20 +631,23 @@ const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
   }
+  if (!objectOnly) return data
   // null is read as {}, like Go's encoding/json unmarshal into a struct.
   if (data === null) {
     return {}
   }
-  if (typeof data !== 'object' || Array.isArray(data)) {
+  if (typeof data !== 'object' || globalThis.Array.isArray(data)) {
     throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
   }
   return data
 }
 
 // webrpcDecodeRequest decodes the request data into the method's input type.
-const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
+const webrpcDecodeRequest = (data: any, typ: string): any => {
+  // The request body is already parsed: a succinct string is a value, not JSON text.
+  if (typeof data === 'string' || data === null) return data
   try {
-    return JsonDecode(data, typ) ?? {}
+    return JsonDecode(data, typ)
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? String(err.cause ?? err.message) : err instanceof Error ? err.message : String(err)}` })
   }

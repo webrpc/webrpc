@@ -1,0 +1,88 @@
+{
+  "webrpc": "v1",
+  "name": "succinct-input",
+  "version": "v1",
+  "basepath": "/rpc",
+  "types": [
+    {
+      "kind": "alias",
+      "name": "Names",
+      "type": "[]string"
+    },
+    {
+      "kind": "struct",
+      "name": "Reply",
+      "fields": [
+        {
+          "name": "values",
+          "type": "Names"
+        }
+      ]
+    },
+    {
+      "kind": "alias",
+      "name": "ReplyAlias",
+      "type": "Reply"
+    }
+  ],
+  "services": [
+    {
+      "name": "Inputs",
+      "methods": [
+        {
+          "name": "Text",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "string"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "List",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Names"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Object",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "ReplyAlias"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Ping",
+          "inputs": [],
+          "outputs": []
+        }
+      ]
+    }
+  ]
+}

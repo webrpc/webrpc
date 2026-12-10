@@ -32,6 +32,20 @@ func isStructType(v interface{}) bool {
 	}
 }
 
+// methodHasBareInput reports whether the JSON body is a succinct value other
+// than a struct. A named-argument method, including one with no inputs, takes
+// an object. Validation has already resolved aliases and rejected cycles.
+func methodHasBareInput(m *schema.Method) bool {
+	if !m.Succinct || len(m.Inputs) != 1 {
+		return false
+	}
+	t := m.Inputs[0].Type
+	for t.Type == schema.T_Alias {
+		t = t.Alias.Type.Type
+	}
+	return t.Type != schema.T_Struct
+}
+
 // Returns true if given type is enum.
 func isEnumType(v interface{}) bool {
 	switch t := v.(type) {

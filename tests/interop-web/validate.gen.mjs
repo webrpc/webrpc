@@ -96,8 +96,8 @@ const dispatchValidateRequest = async (service, ctx, method, request, options) =
   switch (method) {
     case 'Check': {
       const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
-      webrpcDecodeSuccinct(payload, 'CheckRequest', 'checkRequest')
-      const result = await service.check(ctx, payload)
+      const input = webrpcDecodeSuccinct(payload, 'CheckRequest', 'checkRequest')
+      const result = await service.check(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : 200)
     }
@@ -195,7 +195,7 @@ const webrpcRequestBodyText = async (request, options) => {
 
 // webrpcParseRequestBody parses the JSON arguments. An empty body, or null, is
 // read as {}, like Go's encoding/json unmarshal into a struct.
-const webrpcParseRequestBody = (body) => {
+const webrpcParseRequestBody = (body, objectOnly = true) => {
   if (body.trim() === '') {
     return {}
   }
@@ -205,6 +205,7 @@ const webrpcParseRequestBody = (body) => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
+  if (!objectOnly) return data
   if (data === null) {
     return {}
   }
@@ -235,11 +236,13 @@ const webrpcDecodeArgs = (payload, args) => {
   }
 }
 
-// webrpcDecodeSuccinct validates the request struct of a succinct method.
+// webrpcDecodeSuccinct decodes the whole request as the declared input type.
 const webrpcDecodeSuccinct = (payload, type, name) => {
-  if (webrpcDecode(type, payload) === webrpcInvalid) {
+  const value = webrpcDecode(type, payload)
+  if (value === webrpcInvalid) {
     throw new WebrpcBadRequestError({ cause: `invalid argument: ${name}` })
   }
+  return value
 }
 
 const webrpcJsonResponse = (data, status = 200) => {

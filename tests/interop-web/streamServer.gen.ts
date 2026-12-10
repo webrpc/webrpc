@@ -168,15 +168,15 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
       if (!validateType(payload["from"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: from" })
       }
-      return webrpcStreamResponse(request, options, (stream) => service.countdown(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.countdown(ctx, payload, stream))
     }
   
     case 'Watch': {
       const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'WatchRequest')
-      if (payload && !validateType(payload, "WatchRequest")) {
+      if (!validateType(payload, "WatchRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: watchRequest" })
       }
-      return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, payload, stream))
     }
   
     case 'CountdownFail': {
@@ -187,7 +187,7 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
       if (!validateType(payload["from"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: from" })
       }
-      return webrpcStreamResponse(request, options, (stream) => service.countdownFail(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.countdownFail(ctx, payload, stream))
     }
   
     case 'Pulse': {
@@ -198,17 +198,17 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
       if (!validateType(payload["count"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: count" })
       }
-      return webrpcStreamResponse(request, options, (stream) => service.pulse(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.pulse(ctx, payload, stream))
     }
   
     case 'FailImmediately': {
       const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'FailImmediatelyRequest')
-      return webrpcStreamResponse(request, options, (stream) => service.failImmediately(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.failImmediately(ctx, payload, stream))
     }
   
     case 'NullList': {
       const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'NullListRequest')
-      return webrpcStreamResponse(request, options, (stream) => service.nullList(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.nullList(ctx, payload, stream))
     }
   
     case 'StreamShapes': {
@@ -219,15 +219,15 @@ const dispatchStreamRequest = async <Context>(service: StreamServer<Context>, ct
       if (!validateType(payload["count"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: count" })
       }
-      return webrpcStreamResponse(request, options, (stream) => service.streamShapes(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.streamShapes(ctx, payload, stream))
     }
   
     case 'StreamShapesSuccinct': {
       const payload: any = webrpcDecodeRequest(webrpcJsonBody(await webrpcRequestBodyText(request)), 'StreamShapeQuery')
-      if (payload && !validateType(payload, "StreamShapeQuery")) {
+      if (!validateType(payload, "StreamShapeQuery")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: streamShapeQuery" })
       }
-      return webrpcStreamResponse(request, options, (stream) => service.streamShapesSuccinct(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.streamShapesSuccinct(ctx, payload, stream))
     }
   
     default:
@@ -266,7 +266,7 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
 
 // webrpcJsonBody parses a JSON request body into the request data object.
 // Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
-const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
+const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -276,20 +276,23 @@ const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
   }
+  if (!objectOnly) return data
   // null is read as {}, like Go's encoding/json unmarshal into a struct.
   if (data === null) {
     return {}
   }
-  if (typeof data !== 'object' || Array.isArray(data)) {
+  if (typeof data !== 'object' || globalThis.Array.isArray(data)) {
     throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
   }
   return data
 }
 
 // webrpcDecodeRequest decodes the request data into the method's input type.
-const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
+const webrpcDecodeRequest = (data: any, typ: string): any => {
+  // The request body is already parsed: a succinct string is a value, not JSON text.
+  if (typeof data === 'string' || data === null) return data
   try {
-    return JsonDecode(data, typ) ?? {}
+    return JsonDecode(data, typ)
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? String(err.cause ?? err.message) : err instanceof Error ? err.message : String(err)}` })
   }

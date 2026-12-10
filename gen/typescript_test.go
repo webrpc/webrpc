@@ -156,6 +156,26 @@ service Items
 	}
 }
 
+func TestTypeScriptObjectRequestWithArrayEnum(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, `
+webrpc = v1
+name = array-enum
+version = v1
+basepath = /rpc
+
+enum Array: string
+  - Yes = "yes"
+
+service Example
+  - Ping()
+`)
+	out, err := Generate(s, "typescript", &Config{
+		TemplateOptions: map[string]interface{}{"server": ""},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "globalThis.Array.isArray(data)")
+}
+
 func TestTypeScriptServerStreamingHelpers(t *testing.T) {
 	t.Run("all-streaming schema omits unary helpers", func(t *testing.T) {
 		s := parseTypeScriptTestSchema(t, `

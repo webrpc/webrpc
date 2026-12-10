@@ -205,7 +205,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!validateType(payload["flag"], "boolean")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: flag" })
       }
-      const result = await service.probe(ctx, payload || {})
+      const result = await service.probe(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -218,7 +218,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!validateType(payload["constructor"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: constructor" })
       }
-      const result = await service.make(ctx, payload || {})
+      const result = await service.make(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -231,7 +231,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!validateType(payload["name"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: name" })
       }
-      const result = await service.tag(ctx, payload || {})
+      const result = await service.tag(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -256,17 +256,17 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!validateType(payload["ts"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: ts" })
       }
-      const result = await service.numbers(ctx, payload || {})
+      const result = await service.numbers(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Search': {
       const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'SearchRequest')
-      if (payload && !validateType(payload, "SearchRequest")) {
+      if (!validateType(payload, "SearchRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: searchRequest" })
       }
-      const result = await service.search(ctx, payload || {})
+      const result = await service.search(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -279,7 +279,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!validateType(payload["name"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: name" })
       }
-      const result = await service.legacy(ctx, payload || {})
+      const result = await service.legacy(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -298,7 +298,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!validateType(payload["n"], "number")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: n" })
       }
-      const result = await service.both(ctx, payload || {})
+      const result = await service.both(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -311,7 +311,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
       if (!validateType(payload["x"], "string")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: x" })
       }
-      const result = await service.wild(ctx, payload || {})
+      const result = await service.wild(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -352,7 +352,7 @@ const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boo
 
 // webrpcJsonBody parses a JSON request body into the request data object.
 // Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
-const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
+const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -362,20 +362,23 @@ const webrpcJsonBody = (body: unknown): { [key: string]: any } => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
   }
+  if (!objectOnly) return data
   // null is read as {}, like Go's encoding/json unmarshal into a struct.
   if (data === null) {
     return {}
   }
-  if (typeof data !== 'object' || Array.isArray(data)) {
+  if (typeof data !== 'object' || globalThis.Array.isArray(data)) {
     throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
   }
   return data
 }
 
 // webrpcDecodeRequest decodes the request data into the method's input type.
-const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
+const webrpcDecodeRequest = (data: any, typ: string): any => {
+  // The request body is already parsed: a succinct string is a value, not JSON text.
+  if (typeof data === 'string' || data === null) return data
   try {
-    return JsonDecode(data, typ) ?? {}
+    return JsonDecode(data, typ)
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? String(err.cause ?? err.message) : err instanceof Error ? err.message : String(err)}` })
   }

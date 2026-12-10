@@ -166,15 +166,15 @@ const dispatchExampleRequest = async (service, ctx, method, request, options) =>
     }
     case 'GetUser': {
       const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
-      webrpcDecodeSuccinct(payload, 'GetUserRequest', 'getUserRequest')
-      const result = await service.getUser(ctx, payload)
+      const input = webrpcDecodeSuccinct(payload, 'GetUserRequest', 'getUserRequest')
+      const result = await service.getUser(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : 200)
     }
     case 'GetUserV2': {
       const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
-      webrpcDecodeSuccinct(payload, 'GetUserRequest', 'getUserRequest')
-      const result = await service.getUserV2(ctx, payload)
+      const input = webrpcDecodeSuccinct(payload, 'GetUserRequest', 'getUserRequest')
+      const result = await service.getUserV2(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : 200)
     }
@@ -202,15 +202,15 @@ const dispatchExampleRequest = async (service, ctx, method, request, options) =>
       const form = await webrpcUploadFormData(request, options)
       const payload = webrpcParseRequestBody(webrpcFormJson(form))
       webrpcFormFile(form, 'avatar', payload)
-      webrpcDecodeSuccinct(payload, 'UploadAvatarRequest', 'uploadAvatarRequest')
-      const result = await service.uploadAvatar(ctx, payload)
+      const input = webrpcDecodeSuccinct(payload, 'UploadAvatarRequest', 'uploadAvatarRequest')
+      const result = await service.uploadAvatar(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : 200)
     }
     case 'DownloadAvatar': {
       const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
-      webrpcDecodeSuccinct(payload, 'DownloadAvatarRequest', 'downloadAvatarRequest')
-      const result = await service.downloadAvatar(ctx, payload)
+      const input = webrpcDecodeSuccinct(payload, 'DownloadAvatarRequest', 'downloadAvatarRequest')
+      const result = await service.downloadAvatar(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : 200)
     }
@@ -280,7 +280,7 @@ const webrpcRequestBodyText = async (request, options) => {
 
 // webrpcParseRequestBody parses the JSON arguments. An empty body, or null, is
 // read as {}, like Go's encoding/json unmarshal into a struct.
-const webrpcParseRequestBody = (body) => {
+const webrpcParseRequestBody = (body, objectOnly = true) => {
   if (body.trim() === '') {
     return {}
   }
@@ -290,6 +290,7 @@ const webrpcParseRequestBody = (body) => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
+  if (!objectOnly) return data
   if (data === null) {
     return {}
   }
@@ -320,11 +321,13 @@ const webrpcDecodeArgs = (payload, args) => {
   }
 }
 
-// webrpcDecodeSuccinct validates the request struct of a succinct method.
+// webrpcDecodeSuccinct decodes the whole request as the declared input type.
 const webrpcDecodeSuccinct = (payload, type, name) => {
-  if (webrpcDecode(type, payload) === webrpcInvalid) {
+  const value = webrpcDecode(type, payload)
+  if (value === webrpcInvalid) {
     throw new WebrpcBadRequestError({ cause: `invalid argument: ${name}` })
   }
+  return value
 }
 
 const webrpcJsonResponse = (data, status = 200) => {
