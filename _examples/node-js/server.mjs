@@ -23,6 +23,11 @@ const service = {
   },
 }
 
+// A client that disconnects mid-response rejects the response pipeline with a
+// premature close or a socket error: nothing to report. A failing body stream
+// destroys the response too, but with its own error, which is logged.
+const disconnectCodes = new Set(['ERR_STREAM_PREMATURE_CLOSE', 'ECONNRESET', 'EPIPE'])
+
 // The Request constructor throws on these methods.
 const forbiddenMethods = new Set(['CONNECT', 'TRACE', 'TRACK'])
 
@@ -56,9 +61,10 @@ export const server = http.createServer(async (req, res) => {
     }
     res.writeHead(response.status, Object.fromEntries(response.headers))
     if (response.body) {
-      // Streams the body, such as a file download, without buffering it. A
-      // client disconnect rejects the pipeline: the response is gone then.
-      await pipeline(Readable.fromWeb(response.body), res).catch(() => {})
+      // Streams the body, such as a file download, without buffering it.
+      await pipeline(Readable.fromWeb(response.body), res).catch((err) => {
+        if (!disconnectCodes.has(err?.code)) console.error(err)
+      })
     } else {
       res.end()
     }

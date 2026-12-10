@@ -59,6 +59,7 @@ service Alpha
   - Upload(data: file, files: []file) => (size: uint64)
   - Download(status: uint32) => (data: file)
   - Attach(doc?: Doc) => (size: uint64)
+  - AttachCtor(constructor?: Doc) => (size: uint64)
 
 # Beta.Get shares Alpha.Get's request name, with another bigint shape.
 service Beta

@@ -182,6 +182,18 @@ service Chat
 			err:    "javascript generator error: schema type Chat collides with the client class of service Chat; rename the type",
 		},
 		{
+			name:   "enum named like a global the server uses, without exports",
+			method: "\nenum JSON: uint32\n  - A\n",
+			opts:   map[string]interface{}{"server": "", "exports": "false"},
+			err:    "javascript generator error: schema enum JSON collides with a global the generated server uses (an enum replaces it with -exports=false); rename the type",
+		},
+		{
+			name:   "enum named like a global the client uses, without exports",
+			method: "\nenum FormData: uint32\n  - A\n",
+			opts:   map[string]interface{}{"client": "", "exports": "false"},
+			err:    "javascript generator error: schema enum FormData collides with a global the generated client uses (an enum replaces it with -exports=false); rename the type",
+		},
+		{
 			name:   "two file parts with one name",
 			method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n",
 			opts:   map[string]interface{}{"server": ""},
@@ -195,6 +207,10 @@ service Chat
 		method string
 		opts   map[string]interface{}
 	}{
+		{name: "enum JSON with exports", method: "\nenum JSON: uint32\n  - A\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "struct JSON without exports", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": "", "exports": "false"}},
+		{name: "types only: file argument named json", method: "  - Upload(json: file) => ()\n", opts: map[string]interface{}{}},
+		{name: "types only: two file parts with one name", method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n", opts: map[string]interface{}{}},
 		{name: "struct Math", method: "\nstruct Math\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
 		{name: "struct Blob", method: "\nstruct Blob\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
 		{name: "struct JSON", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},

@@ -32,6 +32,8 @@ const alpha = {
   },
   upload: async (_ctx: null, { data, files }: { data: Blob; files: Blob[] }) => ({ size: data.size + files.length }),
   attach: async (_ctx: null, { doc }: { doc?: { data?: Blob } }) => ({ size: doc?.data?.size ?? 0 }),
+  attachCtor: async (_ctx: null, args: { constructor?: { data?: Blob } }) =>
+    ({ size: Object.hasOwn(args, 'constructor') ? (args.constructor?.data?.size ?? 0) : -1 }),
   download: async (_ctx: null, { status }: { status: number }) => withStatus(status, new File(['hi'], 'hi.txt', { type: 'text/plain' })),
 }
 const beta = {
@@ -196,6 +198,14 @@ const multipartSuite = async () => {
   const notObject = await attach('{"doc":42}', new Blob(['a']))
   assert.equal(notObject.status, 400, 'a non-object struct argument with a file part')
   assert.match((await errorJson(notObject)).cause, /invalid argument: doc/)
+
+  // An argument named like an Object.prototype property is read as an own
+  // property only: absent from the JSON, it is synthesized for its file part.
+  const ctorForm = new FormData()
+  ctorForm.append('data', new Blob(['abcd']))
+  const ctor = await call('AttachCtor', { body: ctorForm })
+  assert.equal(ctor.status, 200, 'argument named constructor')
+  assert.deepEqual(await ctor.json(), { size: 4 })
 
   // The generated client uploads through the platform FormData, although a
   // schema struct is named FormData too.

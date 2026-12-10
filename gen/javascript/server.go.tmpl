@@ -260,7 +260,8 @@ const webrpcUploadFormData = async (request, options) => {
 // argument is absent or null but the part is sent, or a throwaway object when
 // neither is there. A value that is not an object is a 400.
 const webrpcFormStruct = (form, part, payload, name) => {
-  const arg = payload[name]
+  // An own property only: payload.constructor is Object's otherwise.
+  const arg = globalThis.Object.hasOwn(payload, name) ? payload[name] : undefined
   if (arg != null && !webrpcIsObject(arg)) {
     throw new WebrpcBadRequestError({ cause: `invalid argument: ${name}` })
   }

@@ -35,6 +35,10 @@ const service = {
   getUser: async (ctx, { userId }) => ({ user: await db.user(userId) }),
 }
 
+// A client that disconnects mid-response rejects the response pipeline with a
+// premature close or a socket error: nothing to report.
+const disconnectCodes = new Set(['ERR_STREAM_PREMATURE_CLOSE', 'ECONNRESET', 'EPIPE'])
+
 // The Request constructor throws on CONNECT, TRACE and TRACK: answer them first.
 const forbiddenMethods = new Set(['CONNECT', 'TRACE', 'TRACK'])
 
@@ -66,10 +70,14 @@ const handle = async (req, res, ctx) => {
   const response = await serveExampleRpc(service, ctx, request)
   if (response === null) return false
   res.writeHead(response.status, Object.fromEntries(response.headers))
-  // Stream the body, such as a file download, without buffering it. A client
-  // disconnect rejects the pipeline: the response is gone then.
-  if (response.body) await pipeline(Readable.fromWeb(response.body), res).catch(() => {})
-  else res.end()
+  // Stream the body, such as a file download, without buffering it.
+  if (response.body) {
+    await pipeline(Readable.fromWeb(response.body), res).catch((err) => {
+      if (!disconnectCodes.has(err?.code)) console.error(err)
+    })
+  } else {
+    res.end()
+  }
   return true
 }
 
