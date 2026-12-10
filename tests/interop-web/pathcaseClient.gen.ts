@@ -115,6 +115,13 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
       )
     }
     if (!res.ok) {
+      // Only a JSON object can be a webrpc error; null, a number, a string or an array is a bad response.
+      if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+        throw WebrpcBadResponseError.new({
+          status: res.status,
+          cause: `expected a JSON error object: response text: ${text}`},
+        )
+      }
       const code: number = (typeof data.code === 'number') ? data.code : 0
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
