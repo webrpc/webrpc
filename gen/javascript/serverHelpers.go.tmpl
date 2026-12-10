@@ -1,0 +1,141 @@
+{{ define "serverHelpers" }}
+{{- $types := .Types -}}
+{{- $opts := .Opts -}}
+{{- $typeMap := .TypeMap }}
+
+//
+// Server type validation
+//
+
+// webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
+// JavaScript typeof.
+const webrpcCoreTypes = {
+{{- range $name, $jsType := $typeMap }}
+{{- if in $jsType "boolean" "number" "string" }}
+  {{$name}}: '{{$jsType}}',
+{{- end }}
+{{- end }}
+}
+
+// webrpcTypes describes the schema types: an enum's wire values, a struct's
+// fields as [wire name, type, optional], or an alias's underlying type.
+const webrpcTypes = {
+{{- range $_, $type := $types }}
+{{- if isEnumType $type }}
+  {{$type.Name}}: { enum: [{{range $i, $field := $type.Fields}}{{if $i}}, {{end}}{{template "jsString" (ternary (eq $type.Type.Expr "string") $field.Value (enumWireValue $field))}}{{end}}] },
+{{- else if isStructType $type }}
+  {{$type.Name}}: { struct: [
+  {{- $first := true }}
+  {{- range $_, $field := $type.Fields }}
+    {{- $isExportable := true -}}
+    {{- $wire := $field.Name -}}
+    {{- range $meta := $field.Meta -}}
+      {{- if exists $meta "json" -}}
+        {{- if eq (printf "%v" (get $meta "json")) "-" -}}
+          {{- $isExportable = false -}}
+        {{- end -}}
+        {{- $wire = get $meta "json" | split "," | first -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if $isExportable }}{{if not $first}}, {{end}}{{ $first = false }}[{{template "jsString" $wire}}, {{template "jsString" $field.Type}}{{if $field.Optional}}, true{{end}}]{{end}}
+  {{- end -}}
+  ] },
+{{- else if isAliasType $type }}
+  {{$type.Name}}: { alias: {{template "jsString" $type.Type}} },
+{{- end }}
+{{- end }}
+}
+
+// webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
+const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
+
+const webrpcIsObject = (value) => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
+
+// webrpcIsBytes reports whether a list of type elem is a byte list, which JSON
+// carries as a base64 string, as in Go.
+const webrpcIsBytes = (elem) => {
+  while (globalThis.Object.hasOwn(webrpcTypes, elem) && webrpcTypes[elem].alias !== undefined) {
+    elem = webrpcTypes[elem].alias
+  }
+  return elem === 'byte' || elem === 'uint8'
+}
+
+// webrpcDecode checks value against the webrpc type expression type, such as
+// "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
+// values as BigInt and null optional struct fields removed; or webrpcInvalid.
+const webrpcDecode = (type, value) => {
+  if (type.startsWith('[]')) {
+    const elem = type.slice(2)
+    if (typeof value === 'string' && webrpcIsBytes(elem)) {
+      return value
+    }
+    if (!globalThis.Array.isArray(value)) {
+      return webrpcInvalid
+    }
+    for (let i = 0; i < value.length; i++) {
+      const decoded = webrpcDecode(elem, value[i])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      value[i] = decoded
+    }
+    return value
+  }
+  if (type.startsWith('map<')) {
+    if (!webrpcIsObject(value)) {
+      return webrpcInvalid
+    }
+    // Map keys are core types, so the first comma ends the key type.
+    const valueType = type.slice(type.indexOf(',') + 1, -1)
+    for (const key of globalThis.Object.keys(value)) {
+      const decoded = webrpcDecode(valueType, value[key])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (decoded !== value[key]) value[key] = decoded
+    }
+    return value
+  }
+  switch (type) {
+    case 'any':
+      return value
+    case 'null':
+      return value === null ? null : webrpcInvalid
+    case 'bigint':
+      if (typeof value === 'bigint') return value
+      // A signed decimal integer, as Go's BigInt reads it.
+      return typeof value === 'string' && /^-?[0-9]+$/.test(value) ? globalThis.BigInt(value) : webrpcInvalid
+{{- if $opts.fileUpload }}
+    case 'file':
+      return value instanceof globalThis.Blob ? value : webrpcInvalid
+{{- end }}
+  }
+  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
+    return typeof value === webrpcCoreTypes[type] ? value : webrpcInvalid
+  }
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
+    return webrpcInvalid
+  }
+  const schemaType = webrpcTypes[type]
+  if (schemaType.alias !== undefined) {
+    return webrpcDecode(schemaType.alias, value)
+  }
+  if (schemaType.enum !== undefined) {
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : webrpcInvalid
+  }
+  if (!webrpcIsObject(value)) {
+    return webrpcInvalid
+  }
+  for (const [name, fieldType, optional] of schemaType.struct) {
+    if (!globalThis.Object.hasOwn(value, name)) {
+      if (optional) continue
+      return webrpcInvalid
+    }
+    if (optional && value[name] == null) {
+      delete value[name]
+      continue
+    }
+    const decoded = webrpcDecode(fieldType, value[name])
+    if (decoded === webrpcInvalid) return webrpcInvalid
+    value[name] = decoded
+  }
+  return value
+}
+
+{{- end}}

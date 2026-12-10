@@ -1,154 +1,353 @@
-{{define "server"}}
+{{- define "server" -}}
 
 {{- $basepath := .BasePath -}}
 {{- $services := .Services -}}
 {{- $typeMap := .TypeMap -}}
+{{- $opts := .Opts -}}
+{{- $export := "" -}}
+{{- if $opts.exports -}}{{- $export = "export " -}}{{- end -}}
 
 {{- if $services}}
 //
-// Server
+// Server handler
 //
+{{range $_, $service := $services }}
+{{- $prefix := printf "%s%s/" $basepath (ServiceRPCName $service) }}
+// serve{{$service.Name}}Rpc dispatches a web-standard Request to the {{$service.Name}} service
+// and returns a web-standard Response, or null when the request path does not
+// belong to this service (so the caller can try other routes).
+//
+// options.maxBodySize caps JSON request bodies (default 100 KiB) and
+// options.maxUploadSize caps multipart/form-data bodies of file upload methods
+// (default 32 MiB); a larger body is rejected with HTTP 413.
+{{$export}}const serve{{$service.Name}}Rpc = async (service, ctx, request, options = {}) => {
+  const pathname = new globalThis.URL(request.url).pathname
+  const prefix = {{template "jsString" $prefix}}
+  if (!pathname.startsWith(prefix)) return null
+  const method = pathname.slice(prefix.length)
+  if (method === '' || method.includes('/') || !{{firstLetterToLower $service.Name}}Methods.has(method)) return null
 
-class WebRPCError extends Error {
-    constructor(msg = "error", statusCode) {
-        super("webrpc eror: " + msg);
+  if (request.method !== 'POST') {
+    return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
+  }
 
-        this.statusCode = statusCode
-    }
+  try {
+    return await dispatch{{$service.Name}}Request(service, ctx, method, request, options)
+  } catch (err) {
+    return webrpcErrorResponse(err)
+  }
 }
 
-import express from 'express'
+const {{firstLetterToLower $service.Name}}Methods = new globalThis.Set([{{range $i, $method := $service.Methods}}{{if $i}}, {{end}}{{template "jsString" (MethodRPCName $method)}}{{end}}])
 
-    {{- range $_, $service := $services}}
+const dispatch{{$service.Name}}Request = async (service, ctx, method, request, options) => {
+  switch (method) {
+  {{- range $_, $method := $service.Methods}}
+    case {{template "jsString" (MethodRPCName $method)}}: {
+      {{- if MethodHasFileUpload $method }}
+      const form = await webrpcUploadFormData(request, options)
+      const payload = webrpcParseRequestBody(webrpcFormJson(form))
+      {{- range $_, $part := MethodFileParts $method }}
+      {{- if or (eq $part.FieldName "") $method.Succinct }}
+      webrpcFormFile{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, payload)
+      {{- else }}
+      webrpcFormFile{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, webrpcFormStruct(form, {{template "jsString" $part.PartName}}, payload, {{template "jsString" $part.ArgName}}))
+      {{- end }}
+      {{- end }}
+      {{- else }}
+      const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
+      {{- end }}
+      {{- if $method.Succinct }}
+      {{- $input := index $method.Inputs 0 }}
+      webrpcDecodeSuccinct(payload, {{template "jsString" $input.Type}}, {{template "jsString" $input.Name}})
+      {{- else if gt (len $method.Inputs) 0 }}
+      webrpcDecodeArgs(payload, [
+        {{- range $i, $input := $method.Inputs }}{{if $i}}, {{end}}[{{template "jsString" $input.Name}}, {{template "jsString" $input.Type}}{{if $input.Optional}}, true{{end}}]{{end -}}
+      ])
+      {{- end }}
+      const result = await service.{{firstLetterToLower $method.Name}}(ctx, payload)
+      const tagged = webrpcTaggedStatus(result)
+      {{- if MethodHasFileDownload $method }}
+      return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : 200)
+      {{- else }}
+      return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : 200)
+      {{- end }}
+    }
+  {{- end}}
+    default:
+      throw new WebrpcBadRouteError({ cause: 'method not found' })
+  }
+}
+{{end}}
+// The default caps of serve<Service>Rpc's options.maxBodySize and options.maxUploadSize.
+const webrpcDefaultMaxBodySize = 100 << 10
+const webrpcDefaultMaxUploadSize = 32 << 20
 
-        export const create{{$service.Name}}App = (serviceImplementation) => {
-            const app = express();
+const webrpcContentType = (request) =>
+  (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase()
 
-            app.use(express.json({ strict: false }))
+const webrpcUnsupportedContentType = (request, expected) =>
+  new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only ${expected} is allowed)` })
 
-            app.post('/*', async (req, res) => {
-                const requestPath = req.baseUrl + req.path
+// webrpcReadBody reads the request body up to limit bytes, counting while it
+// streams, so a body without Content-Length (chunked) is capped too.
+const webrpcReadBody = async (request, limit) => {
+  const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
+  const contentLength = request.headers.get('Content-Length')
+  if (contentLength !== null && globalThis.Number(contentLength) > limit) {
+    throw tooLarge()
+  }
+  if (request.body === null) {
+    return new globalThis.Uint8Array(0)
+  }
+  const reader = request.body.getReader()
+  const chunks = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > limit) {
+      // Not awaited: cancelling a tee'd (cloned) body waits for its other branch.
+      reader.cancel().catch(() => {})
+      throw tooLarge()
+    }
+    chunks.push(value)
+  }
+  const body = new globalThis.Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return body
+}
 
-                // A client with no arguments may send null.
-                if (req.body === null) {
-                    req.body = {}
-                }
+// webrpcRequestBodyText checks the Content-Type before reading any body (a
+// CSRF guard: a cross-site form post cannot send application/json without a
+// CORS preflight). Only a body known to be empty without reading it (no body,
+// or Content-Length: 0) may omit the header.
+const webrpcRequestBodyText = async (request, options) => {
+  if (request.body === null || request.headers.get('Content-Length') === '0') {
+    return ''
+  }
+  if (webrpcContentType(request) !== 'application/json') {
+    throw webrpcUnsupportedContentType(request, 'application/json')
+  }
+  const body = await webrpcReadBody(request, options.maxBodySize ?? webrpcDefaultMaxBodySize)
+  return new globalThis.TextDecoder().decode(body)
+}
 
-                if (typeof req.body !== "object") {
-                    res.status(400).send("webrpc error: request body must be a JSON object");
+// webrpcParseRequestBody parses the JSON arguments. An empty body, or null, is
+// read as {}, like Go's encoding/json unmarshal into a struct.
+const webrpcParseRequestBody = (body) => {
+  if (body.trim() === '') {
+    return {}
+  }
+  let data
+  try {
+    data = globalThis.JSON.parse(body)
+  } catch (err) {
+    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  }
+  if (data === null) {
+    return {}
+  }
+  if (!webrpcIsObject(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
+}
 
-                    return
-                }
+// webrpcDecodeArgs validates the arguments of a method against their schema
+// types, in place: an absent or null optional argument is removed, and bigint
+// values, also nested, become BigInt.
+const webrpcDecodeArgs = (payload, args) => {
+  for (const [name, type, optional] of args) {
+    if (!globalThis.Object.hasOwn(payload, name)) {
+      if (optional) continue
+      throw new WebrpcBadRequestError({ cause: `missing argument \`${name}\`` })
+    }
+    if (optional && payload[name] == null) {
+      delete payload[name]
+      continue
+    }
+    const value = webrpcDecode(type, payload[name])
+    if (value === webrpcInvalid) {
+      throw new WebrpcBadRequestError({ cause: `invalid argument: ${name}` })
+    }
+    payload[name] = value
+  }
+}
 
-                switch(requestPath) {
-                    {{range $_, $method := $service.Methods}}
+// webrpcDecodeSuccinct validates the request struct of a succinct method.
+const webrpcDecodeSuccinct = (payload, type, name) => {
+  if (webrpcDecode(type, payload) === webrpcInvalid) {
+    throw new WebrpcBadRequestError({ cause: `invalid argument: ${name}` })
+  }
+}
 
-                    case "{{MethodRPCPath $method}}": {                        
-                        try {
-                            {{ range $_, $input := $method.Inputs }}
-                                {{- if not $input.Optional}}
-                                    if (!("{{ $input.Name }}" in req.body)) {
-                                        throw new WebRPCError("Missing Argument `{{ $input.Name }}`")
-                                    }
+// JsonEncode encodes a response as JSON, with BigInt values as decimal strings.
+const JsonEncode = (obj) => {
+  return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
+}
 
-                                    {{template "jsArgCheck" dict "Type" $input.Type "TypeMap" $typeMap "Name" $input.Name "Prefix" ""}}
-                                {{- else }}
-                                    if ("{{ $input.Name }}" in req.body) {
-                                        if (req.body["{{$input.Name}}"] == null) {
-                                            delete req.body["{{$input.Name}}"]
-                                        } {{template "jsArgCheck" dict "Type" $input.Type "TypeMap" $typeMap "Name" $input.Name "Prefix" "else "}}
-                                    }
-                                {{- end }}
-                            {{end}}
+const webrpcJsonResponse = (data, status = 200) => {
+  return new globalThis.Response(JsonEncode(data), {
+    status,
+    headers: { [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
+  })
+}
 
-                            const response = await serviceImplementation["{{$method.Name}}"](req.body);
+// A status that carries no body: the Response constructor throws on one.
+const webrpcNullBodyStatus = (status) => status === 204 || status === 205 || status === 304
 
-                            {{ range $_, $output := .Outputs}}
-                                if (!("{{ $output.Name }}" in response)) {
-                                    throw new WebRPCError("internal", 500);
-                                }
-                            {{end}}
+// A method result tagged with withStatus sets the success status.
+const webrpcSuccessResponse = (data, status = 200) => {
+  if (webrpcNullBodyStatus(status)) {
+    // Bodyless: the Go server sends no Content-Type here either.
+    return new globalThis.Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
+  }
+  return webrpcJsonResponse(data, status)
+}
 
-                            res.status(200).json(response);
-                        } catch (err) {
-                            if (err instanceof WebRPCError) {
-                                const statusCode = err.statusCode || 400
-                                const message = err.message
+// webrpcStatusKey tags a withStatus wrapper; being module-local, it can never
+// collide with a real payload field.
+const webrpcStatusKey = globalThis.Symbol('webrpcStatus')
 
-                                res.status(statusCode).json({
-                                    msg: message,
-                                    status: statusCode,
-                                    code: ""
-                                });
+// withStatus tags a method result with an explicit success status, which the
+// dispatcher uses instead of 200: the JavaScript counterpart of the Go
+// server's handler-written status via ResponseWriterFromContext(ctx).WriteHeader(code).
+// Advisory: the status is not validated.
+{{$export}}const withStatus = (status, result) => ({ [webrpcStatusKey]: status, result })
 
-                                return
-                            }
+// webrpcTaggedStatus splits a withStatus wrapper; null when the result is untagged.
+const webrpcTaggedStatus = (result) =>
+  result !== null && typeof result === 'object' && webrpcStatusKey in result
+    ? { status: result[webrpcStatusKey], result: result.result }
+    : null
 
-                            if (err.message) {
-                                res.status(400).send(err.message);
+const webrpcErrorResponse = (err, headers) => {
+  const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof globalThis.Error ? err.message : globalThis.String(err) })
+  const body = { error: rpcErr.name, code: rpcErr.code, msg: rpcErr.message, status: rpcErr.status }
+  if (rpcErr.cause !== undefined) {
+    body['cause'] = globalThis.String(rpcErr.cause)
+  }
+  return new globalThis.Response(globalThis.JSON.stringify(body), {
+    status: rpcErr.status || 400,
+    headers: { ...headers, [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
+  })
+}
 
-                                return;
-                            }
+{{- if $opts.fileUpload}}
+{{"\n"}}
+// webrpcUploadFormData reads a multipart/form-data body up to
+// options.maxUploadSize, checking the Content-Type before reading it.
+const webrpcUploadFormData = async (request, options) => {
+  if (webrpcContentType(request) !== 'multipart/form-data') {
+    throw webrpcUnsupportedContentType(request, 'multipart/form-data')
+  }
+  const body = await webrpcReadBody(request, options.maxUploadSize ?? webrpcDefaultMaxUploadSize)
+  try {
+    return await new globalThis.Response(body, { headers: { 'Content-Type': request.headers.get('Content-Type') } }).formData()
+  } catch (err) {
+    throw new WebrpcBadRequestError({ cause: `failed to parse multipart form: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  }
+}
 
-                            res.status(400).end();
-                        }
-                    }
+// webrpcFormStruct returns the struct argument name that carries the file
+// field of the named part, as an object to set the file on: {} when the
+// argument is absent or null but the part is sent, or a throwaway object when
+// neither is there. A value that is not an object is a 400.
+const webrpcFormStruct = (form, part, payload, name) => {
+  // An own property only: payload.constructor is Object's otherwise.
+  const arg = globalThis.Object.hasOwn(payload, name) ? payload[name] : undefined
+  if (arg != null && !webrpcIsObject(arg)) {
+    throw new WebrpcBadRequestError({ cause: `invalid argument: ${name}` })
+  }
+  if (arg == null) {
+    if (!form.has(part)) return {}
+    payload[name] = {}
+  }
+  return payload[name]
+}
 
-                    return;
-                    {{end}}
+// webrpcFormJson returns the "json" part: at most one, and a text field.
+const webrpcFormJson = (form) => {
+  const parts = form.getAll('json')
+  if (parts.length > 1 || (parts.length === 1 && typeof parts[0] !== 'string')) {
+    throw new WebrpcBadRequestError({ cause: 'multipart part "json" must be a single text field' })
+  }
+  return parts.length === 1 ? parts[0] : ''
+}
 
-                    default: {
-                        res.status(404).end()
-                    }
-                }
-            });
+{{- if $opts.fileUploadSingle}}
 
-            return app;
-        };
-    {{- end}}
+// webrpcFormFile sets the named file argument from its multipart part, or
+// removes the argument when the part is absent. The part must be a file, and
+// appear at most once.
+const webrpcFormFile = (form, name, args) => {
+  const parts = form.getAll(name)
+  if (parts.length > 1 || (parts.length === 1 && !(parts[0] instanceof globalThis.Blob))) {
+    throw new WebrpcBadRequestError({ cause: `multipart part "${name}" must be a single file` })
+  }
+  if (parts.length === 1) {
+    args[name] = parts[0]
+  } else {
+    delete args[name]
+  }
+}
+{{- end}}
+{{- if $opts.fileUploadRepeated}}
+
+// webrpcFormFiles sets the named repeated file argument from all multipart
+// parts of that name; no parts yield an empty array. Every part must be a file.
+const webrpcFormFiles = (form, name, args) => {
+  const parts = form.getAll(name)
+  if (!parts.every((part) => part instanceof globalThis.Blob)) {
+    throw new WebrpcBadRequestError({ cause: `multipart parts "${name}" must be files` })
+  }
+  args[name] = parts
+}
+{{- end}}
+{{- end}}
+
+{{- if $opts.fileDownload}}
+{{"\n"}}
+// webrpcFileResponse streams the file returned by a download method as the
+// raw response body, with the file's metadata carried in the headers. The
+// inline Content-Disposition lets browsers preview the file in place; its
+// filename still names the file on save-as.
+const webrpcFileResponse = (file, status = 200) => {
+  if (!(file instanceof globalThis.Blob)) {
+    return webrpcErrorResponse(new WebrpcBadResponseError({ cause: 'download method did not return a file' }))
+  }
+  if (webrpcNullBodyStatus(status)) {
+    return new globalThis.Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
+  }
+  const headers = new globalThis.Headers({
+    [WebrpcHeader]: WebrpcHeaderValue,
+    'Content-Type': file.type || 'application/octet-stream',
+    'Content-Length': globalThis.String(file.size),
+    'X-Content-Type-Options': 'nosniff',
+  })
+  if (file instanceof globalThis.File && file.name !== '') {
+    headers.set('Content-Disposition', webrpcContentDisposition(file.name))
+  }
+  return new globalThis.Response(file, { status, headers })
+}
+
+// webrpcContentDisposition formats the inline Content-Disposition header,
+// escaping the filename per RFC 6266 / RFC 5987.
+const webrpcContentDisposition = (filename) => {
+  if (/^[\x20-\x21\x23-\x5b\x5d-\x7e]*$/.test(filename)) {
+    return `inline; filename="${filename}"`
+  }
+  if (/^[\x20-\x7e]*$/.test(filename)) {
+    return `inline; filename="${filename.replace(/([\\"])/g, '\\$1')}"`
+  }
+  return `inline; filename*=utf-8''${encodeURIComponent(filename)}`
+}
+{{- end}}
 {{end -}}
 {{end}}
-
-{{- define "jsArgCheck" -}}
-{{- $type := .Type -}}
-{{- $typeMap := .TypeMap -}}
-{{- $name := .Name -}}
-{{- $prefix := .Prefix -}}
-{{- if isAliasType $type -}}
-{{- template "jsArgCheck" dict "Type" $type.Alias.Type.Type "TypeMap" $typeMap "Name" $name "Prefix" $prefix -}}
-{{- else if or (isMapType $type) (isStructType $type) -}}
-{{$prefix}}if (req.body["{{$name}}"] === null || typeof req.body["{{$name}}"] !== "object" || Array.isArray(req.body["{{$name}}"])) {
-                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected object", 400);
-                                    }
-{{- else if isListType $type -}}
-{{- template "jsListCheck" dict "Elem" (listElemType $type) "Name" $name "Prefix" $prefix -}}
-{{- else if isEnumType $type -}}
-{{$prefix}}if (typeof req.body["{{$name}}"] !== "string") {
-                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected string", 400);
-                                    }
-{{- else if isCoreType $type -}}
-{{- $t := get $typeMap $type -}}
-{{- if in $t "boolean" "number" "string" -}}
-{{$prefix}}if (typeof req.body["{{$name}}"] !== "{{$t}}") {
-                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected {{$t}}", 400);
-                                    }
-{{- end -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "jsListCheck" -}}
-{{- $elem := .Elem -}}
-{{- $name := .Name -}}
-{{- $prefix := .Prefix -}}
-{{- if isAliasType $elem -}}
-{{- template "jsListCheck" dict "Elem" $elem.Alias.Type.Type "Name" $name "Prefix" $prefix -}}
-{{- else if or (eq (printf "%v" $elem) "byte") (eq (printf "%v" $elem) "uint8") -}}
-{{$prefix}}if (typeof req.body["{{$name}}"] !== "string" && !Array.isArray(req.body["{{$name}}"])) {
-                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected string or array", 400);
-                                    }
-{{- else -}}
-{{$prefix}}if (!Array.isArray(req.body["{{$name}}"])) {
-                                        throw new WebRPCError("Invalid arg: {{$name}}, got type " + typeof req.body["{{$name}}"] + " expected array", 400);
-                                    }
-{{- end -}}
-{{- end -}}

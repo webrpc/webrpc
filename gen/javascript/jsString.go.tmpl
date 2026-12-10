@@ -1,0 +1,4 @@
+{{- define "jsString" -}}
+{{- /* A schema string as a single-quoted JavaScript string literal. */ -}}
+'{{ replaceAll (replaceAll (replaceAll (replaceAll (printf "%v" .) "\\" "\\\\") "'" "\\'") "\n" "\\n") "\r" "\\r" }}'
+{{- end -}}

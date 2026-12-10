@@ -59,22 +59,17 @@
 {{- end -}}
 
 {{- /* Scan the schema for methods using the file core type, and remember which
-       file helpers the client will need. The generated Express server cannot
-       parse multipart/form-data bodies or stream raw file responses without
-       new dependencies, so -server fails loudly on file methods rather than
-       emit broken code. */ -}}
+       file helpers the client and the server will need. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if or (MethodHasFileUpload $method) (MethodHasFileDownload $method) -}}
-      {{- if $opts.server -}}
-        {{- stderrPrintf "%s generator error: the JavaScript Express server does not support file upload/download endpoints yet (%s.%s uses the file type); generate the JavaScript client only (-client), or use the golang or typescript target to generate the server\n" $.WebrpcTarget $service.Name $method.Name -}}
-        {{- exit 1 -}}
-      {{- end -}}
       {{- if MethodHasFileUpload $method -}}
         {{- set $opts "fileUpload" true -}}
         {{- range $_, $part := MethodFileParts $method -}}
           {{- if $part.Repeated -}}
             {{- set $opts "fileUploadRepeated" true -}}
+          {{- else -}}
+            {{- set $opts "fileUploadSingle" true -}}
           {{- end -}}
         {{- end -}}
       {{- end -}}
@@ -83,6 +78,98 @@
       {{- end -}}
     {{- end -}}
   {{- end -}}
+{{- end -}}
+
+{{- /* A schema enum or struct becomes a binding of the generated module: one
+       named like another binding the module emits would redeclare it (a
+       SyntaxError). Platform globals are reached through globalThis, and
+       schema type names start with an upper case letter, so only the
+       generated upper case bindings can collide. Aliases emit no binding. */ -}}
+{{- $declared := dict -}}
+{{- if $opts.schemaHash -}}
+  {{- range $_, $name := (array "WebRPCVersion" "WebRPCSchemaVersion" "WebRPCSchemaHash") -}}
+    {{- set $declared $name "a generated constant" -}}
+  {{- end -}}
+{{- end -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- set $declared $service.Name (printf "the client class of service %s" $service.Name) -}}
+  {{- end -}}
+{{- end -}}
+{{- if $opts.server -}}
+  {{- range $_, $name := (array "WebrpcError" "WebrpcErrorCodes" "WebrpcHeader" "WebrpcHeaderValue" "JsonEncode") -}}
+    {{- set $declared $name "a generated name" -}}
+  {{- end -}}
+  {{- range $_, $error := .WebrpcErrors -}}
+    {{- set $declared (printf "%sError" $error.Name) (printf "the class of webrpc error %s" $error.Name) -}}
+  {{- end -}}
+  {{- range $_, $error := .Errors -}}
+    {{- set $declared (printf "%sError" $error.Name) (printf "the class of schema error %s" $error.Name) -}}
+  {{- end -}}
+{{- end -}}
+{{- /* Without exports (-exports=false) the output is a classic script, whose
+       top-level bindings are globals: an enum's var replaces the platform
+       global of the same name, for the generated code and for every other
+       script on the page. So any enum named like a standard ECMAScript or web
+       global is rejected then, whichever code is emitted; over-rejecting is
+       fine. With exports, the output is a module and its bindings are local. */ -}}
+{{- if not $opts.exports -}}
+  {{- /* ECMAScript globals, current and near-term. NaN, Infinity and undefined
+         are non-writable: an enum of that name silently keeps the value. */ -}}
+  {{- $platformGlobals := array
+    "Infinity" "NaN" "undefined" "AggregateError" "Array" "ArrayBuffer" "AsyncDisposableStack" "AsyncIterator" "Atomics"
+    "BigInt" "BigInt64Array" "BigUint64Array" "Boolean" "DataView" "Date" "DisposableStack"
+    "Error" "EvalError" "FinalizationRegistry" "Float16Array" "Float32Array" "Float64Array"
+    "Function" "Int8Array" "Int16Array" "Int32Array" "Intl" "Iterator" "JSON" "Map" "Math"
+    "Number" "Object" "Promise" "Proxy" "RangeError" "ReferenceError" "Reflect" "RegExp" "Set"
+    "ShadowRealm" "SharedArrayBuffer" "String" "SuppressedError" "Symbol" "SyntaxError"
+    "Temporal" "TypeError" "URIError" "Uint8Array" "Uint8ClampedArray" "Uint16Array"
+    "Uint32Array" "WeakMap" "WeakRef" "WeakSet" "globalThis" -}}
+  {{- /* Web and runtime globals. */ -}}
+  {{- $platformGlobals = concat $platformGlobals (array
+    "AbortController" "AbortSignal" "Blob" "BroadcastChannel" "ByteLengthQueuingStrategy"
+    "CompressionStream" "CountQueuingStrategy" "Crypto" "CustomEvent" "DecompressionStream"
+    "Document" "DOMException" "Element" "Event" "EventSource" "EventTarget" "File" "FileReader"
+    "FormData" "Headers" "History" "Image" "Location" "MessageChannel" "MessageEvent"
+    "MessagePort" "Navigator" "Node" "Performance" "ReadableStream" "Request" "Response"
+    "Storage" "TextDecoder" "TextEncoder" "TransformStream" "URL" "URLSearchParams"
+    "WebAssembly" "WebSocket" "Window" "Worker" "WritableStream" "XMLHttpRequest"
+    "clearInterval" "clearTimeout" "console" "crypto" "document" "fetch" "location" "navigator"
+    "performance" "queueMicrotask" "self" "setInterval" "setTimeout" "structuredClone" "window") -}}
+  {{- range $_, $type := .Types -}}
+    {{- if and (isEnumType $type) (has $type.Name $platformGlobals) -}}
+      {{- stderrPrintf "%s generator error: schema enum %s would replace the platform global %s in a classic script (-exports=false); rename the type\n" $.WebrpcTarget $type.Name $type.Name -}}
+      {{- exit 1 -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- range $_, $type := .Types -}}
+  {{- if and (not (isAliasType $type)) (exists $declared $type.Name) -}}
+    {{- stderrPrintf "%s generator error: schema type %s collides with %s; rename the type\n" $.WebrpcTarget $type.Name (get $declared $type.Name) -}}
+    {{- exit 1 -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* Multipart parts are looked up by name: the "json" part carries the other
+       arguments, and every file part needs a name of its own. Types-only
+       output has no multipart code. */ -}}
+{{- if or $opts.client $opts.server -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- $parts := dict -}}
+    {{- range $_, $part := MethodFileParts $method -}}
+      {{- if eq $part.PartName "json" -}}
+        {{- stderrPrintf "%s generator error: the file argument json of %s.%s collides with the multipart \"json\" part; rename it\n" $.WebrpcTarget $service.Name $method.Name -}}
+        {{- exit 1 -}}
+      {{- end -}}
+      {{- if exists $parts $part.PartName -}}
+        {{- stderrPrintf "%s generator error: %s.%s has two multipart file parts named %s (from arguments %s and %s); rename one of the file fields\n" $.WebrpcTarget $service.Name $method.Name $part.PartName (get $parts $part.PartName) $part.ArgName -}}
+        {{- exit 1 -}}
+      {{- end -}}
+      {{- set $parts $part.PartName $part.ArgName -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{- /* Map webrpc core types to JS. */ -}}
@@ -96,7 +183,7 @@
 {{- set $typeMap "uint16" "number" -}}
 {{- set $typeMap "uint32" "number" -}}
 {{- set $typeMap "uint64" "number" -}}
-{{- set $typeMap "bigint" "string" -}}
+{{- set $typeMap "bigint" "bigint" -}}
 {{- set $typeMap "int" "number" -}}
 {{- set $typeMap "int8" "number" -}}
 {{- set $typeMap "int16" "number" -}}
@@ -135,5 +222,14 @@
 {{- end}}
 {{- if $opts.server}}
   {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap}}
+  {{template "serverHelpers" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
+{{template "errors" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts}}
+//
+// Webrpc
+//
+
+{{if $opts.exports}}export {{end}}const WebrpcHeader = "Webrpc"
+
+{{if $opts.exports}}export {{end}}const WebrpcHeaderValue = "{{ .WebrpcHeader }}"
 {{- end}}
 {{- end}}

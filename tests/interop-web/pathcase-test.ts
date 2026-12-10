@@ -11,7 +11,7 @@ import { servePathCaseRpc, type PathCaseServer } from './pathcaseServer.gen'
 // @ts-expect-error generated JS client has no declaration file
 import { PathCase as JsPathCaseClient } from './pathcaseClient.gen.mjs'
 // @ts-expect-error generated JS server has no declaration file
-import { createPathCaseApp } from './pathcaseServer.gen.mjs'
+import { servePathCaseRpc as servePathCaseRpcJs } from './pathcaseServer.gen.mjs'
 import { servePathCaseRestRpc, type PathCaseRestServer } from './pathcaseRestServer.gen'
 
 const freePort = async (): Promise<number> => {
@@ -193,11 +193,7 @@ const main = async () => {
     console.log('    OK')
 
     console.log('==> Go client -> JavaScript server (pathcase)')
-    const jsApp = createPathCaseApp({
-      GetUser: async (req: { id: number }) => ({ name: `user-${req.id}` }),
-      Ping: async () => ({}),
-    })
-    const jsServer = http.createServer(jsApp)
+    const jsServer = createHttpServer((req) => servePathCaseRpcJs(pathCaseService, null, req))
     jsServer.listen(0, '127.0.0.1')
     await once(jsServer, 'listening')
     const jsAddr = jsServer.address() as import('node:net').AddressInfo

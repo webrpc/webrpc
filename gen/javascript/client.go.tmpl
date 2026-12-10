@@ -23,7 +23,7 @@
   {{firstLetterToLower .Name}} = ({{if len .Inputs}}args, {{end}}headers) => {
     {{- if MethodHasFileUpload .}}
     {{- $succinct := .Succinct}}
-    const form = new FormData()
+    const form = new globalThis.FormData()
     form.append('json', jsonEncodeUploadArgs(args))
     {{- range $_, $part := MethodFileParts .}}
     appendFilePart{{if $part.Repeated}}s{{end}}(form, '{{$part.PartName}}', args.{{if and (ne $part.FieldName "") (not $succinct)}}{{$part.ArgName}}?.{{end}}{{$part.PartName}})

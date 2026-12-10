@@ -1,0 +1,17 @@
+webrpc = v1
+
+name = node-js
+version = v1.0.0
+basepath = /rpc
+
+service Example
+  - Ping() => ()
+
+  # GetUser returns a user by ID.
+  - GetUser(userId: uint64) => (user: User)
+
+struct User
+  - id: uint64
+  - username: string
+
+error 1000 UserNotFound "user not found" HTTP 404

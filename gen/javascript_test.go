@@ -27,7 +27,7 @@ basepath = /rpc
 service Chat
   - SendMessage(username: string, text: string)
 `,
-			wantRoute: `case "/rpc/Chat/SendMessage":`,
+			wantRoute: `const prefix = '/rpc/Chat/'`,
 		},
 		{
 			name: "custom basepath",
@@ -41,7 +41,7 @@ basepath = /v1
 service Chat
   - SendMessage(username: string, text: string)
 `,
-			wantRoute: `case "/v1/Chat/SendMessage":`,
+			wantRoute: `const prefix = '/v1/Chat/'`,
 		},
 	}
 
@@ -63,9 +63,59 @@ service Chat
 	}
 }
 
+// The JavaScript server is web-standard (Request in, Response out): it imports
+// nothing, so it runs on node:http, express, Bun or Deno with no dependencies,
+// and it serves file upload and download methods.
+func TestJavaScriptServerNoImports(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = files
+version = v1.0.0
+basepath = /rpc
+
+struct Item
+  - id: uint64
+  - big: bigint
+
+service Files
+  - Get(id: uint64) => (item: Item)
+  - Upload(data: file, more: []file) => (size: uint64)
+  - Download(id: uint64) => (data: file)
+`
+	for _, opts := range []map[string]interface{}{
+		{"server": ""},
+		{"server": "", "client": ""},
+	} {
+		out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(out.Code, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "import ") || strings.Contains(line, "require(") {
+				t.Errorf("opts %v: generated JS server imports a module: %q", opts, line)
+			}
+		}
+		if strings.Contains(out.Code, "'express'") || strings.Contains(out.Code, "\"express\"") {
+			t.Errorf("opts %v: generated JS server mentions express", opts)
+		}
+		for _, want := range []string{
+			"export const serveFilesRpc = async (service, ctx, request, options = {}) =>",
+			"service.upload(ctx, ",
+			"service.download(ctx, ",
+			"export const withStatus = ",
+			"export class WebrpcError extends globalThis.Error",
+		} {
+			if !strings.Contains(out.Code, want) {
+				t.Errorf("opts %v: expected generated JS server to contain %q", opts, want)
+			}
+		}
+	}
+}
+
 // The templates exit the process on unsupported input, so the error cases run
 // in a subprocess of the test binary.
-func TestJavaScriptStreamErrors(t *testing.T) {
+func TestJavaScriptGenerationErrors(t *testing.T) {
 	if opts := os.Getenv("WEBRPC_TEST_JS_OPTS"); opts != "" {
 		var templateOptions map[string]interface{}
 		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
@@ -101,6 +151,104 @@ service Chat
 		{name: "stream output server", method: output, opts: map[string]interface{}{"server": ""}, err: outputErr},
 		{name: "stream input", method: input, opts: map[string]interface{}{"client": "", "server": ""}, err: inputErr},
 		{name: "bidirectional stream", method: "  - stream Watch(seq: uint32) => stream (n: uint32)\n", opts: map[string]interface{}{"client": ""}, err: inputErr},
+		{
+			name:   "struct named like an error class",
+			method: "  - Get(id: uint64) => (u: UserNotFoundError)\n\nstruct UserNotFoundError\n  - id: uint64\n\nerror 1000 UserNotFound \"nope\" HTTP 404\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    "javascript generator error: schema type UserNotFoundError collides with the class of schema error UserNotFound; rename the type",
+		},
+		{
+			name:   "enum named like a webrpc error class",
+			method: "\nenum WebrpcBadRequestError: uint32\n  - A\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    "javascript generator error: schema type WebrpcBadRequestError collides with the class of webrpc error WebrpcBadRequest; rename the type",
+		},
+		{
+			name:   "struct named like the webrpc base error class",
+			method: "\nstruct WebrpcError\n  - id: uint64\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    "javascript generator error: schema type WebrpcError collides with a generated name; rename the type",
+		},
+		{
+			name:   "file argument named json",
+			method: "  - Upload(json: file) => ()\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    "javascript generator error: the file argument json of Chat.Upload collides with the multipart \"json\" part; rename it",
+		},
+		{
+			name:   "struct named like the client class",
+			method: "\nstruct Chat\n  - id: uint64\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    "javascript generator error: schema type Chat collides with the client class of service Chat; rename the type",
+		},
+		{
+			name:   "enum named like a global the server uses, without exports",
+			method: "\nenum JSON: uint32\n  - A\n",
+			opts:   map[string]interface{}{"server": "", "exports": "false"},
+			err:    "javascript generator error: schema enum JSON would replace the platform global JSON in a classic script (-exports=false); rename the type",
+		},
+		{
+			name:   "enum named like a global the client uses, without exports",
+			method: "\nenum FormData: uint32\n  - A\n",
+			opts:   map[string]interface{}{"client": "", "exports": "false"},
+			err:    "javascript generator error: schema enum FormData would replace the platform global FormData in a classic script (-exports=false); rename the type",
+		},
+		{
+			name:   "types only: enum named like a platform global, without exports",
+			method: "\nenum JSON: uint32\n  - A\n",
+			opts:   map[string]interface{}{"exports": "false"},
+			err:    "javascript generator error: schema enum JSON would replace the platform global JSON in a classic script (-exports=false); rename the type",
+		},
+		{
+			name:   "types only: enum Temporal, without exports",
+			method: "\nenum Temporal: uint32\n  - A\n",
+			opts:   map[string]interface{}{"exports": "false"},
+			err:    "javascript generator error: schema enum Temporal would replace the platform global Temporal in a classic script (-exports=false); rename the type",
+		},
+		{
+			name:   "enum NaN, without exports",
+			method: "\nenum NaN: uint32\n  - A\n",
+			opts:   map[string]interface{}{"client": "", "exports": "false"},
+			err:    "javascript generator error: schema enum NaN would replace the platform global NaN in a classic script (-exports=false); rename the type",
+		},
+		{
+			name:   "enum named like a global no helper uses, without exports",
+			method: "\nenum Intl: uint32\n  - A\n",
+			opts:   map[string]interface{}{"server": "", "exports": "false"},
+			err:    "javascript generator error: schema enum Intl would replace the platform global Intl in a classic script (-exports=false); rename the type",
+		},
+		{
+			name:   "two file parts with one name",
+			method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    "javascript generator error: Chat.Upload has two multipart file parts named data (from arguments a and b); rename one of the file fields",
+		},
+	}
+
+	// Names the output for the given options neither declares nor references.
+	for _, tc := range []struct {
+		name   string
+		method string
+		opts   map[string]interface{}
+	}{
+		{name: "enum JSON with exports", method: "\nenum JSON: uint32\n  - A\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "client enum FormData with exports", method: "  - Upload(data: file) => ()\n\nenum FormData: uint32\n  - A\n", opts: map[string]interface{}{"client": ""}},
+		{name: "struct JSON without exports", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": "", "exports": "false"}},
+		{name: "types only: file argument named json", method: "  - Upload(json: file) => ()\n", opts: map[string]interface{}{}},
+		{name: "types only: two file parts with one name", method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n", opts: map[string]interface{}{}},
+		{name: "struct Math", method: "\nstruct Math\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "struct Blob", method: "\nstruct Blob\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "struct JSON", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "struct FormData", method: "  - Upload(data: file) => ()\n\nstruct FormData\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "struct WebrpcError on the client", method: "\nstruct WebrpcError\n  - id: uint64\n", opts: map[string]interface{}{"client": ""}},
+		{name: "struct Chat on the server", method: "\nstruct Chat\n  - id: uint64\n", opts: map[string]interface{}{"server": ""}},
+		{name: "webrpc error class name on the client", method: "\nenum WebrpcBadRequestError: uint32\n  - A\n", opts: map[string]interface{}{"client": ""}},
+	} {
+		t.Run("no collision: "+tc.name, func(t *testing.T) {
+			if _, err := Generate(parseCSharpTestSchema(t, ridl+tc.method), "javascript", &Config{TemplateOptions: tc.opts}); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 
 	t.Run("types only", func(t *testing.T) {
@@ -118,7 +266,7 @@ service Chat
 			if err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestJavaScriptStreamErrors$")
+			cmd := exec.Command(os.Args[0], "-test.run=^TestJavaScriptGenerationErrors$")
 			cmd.Env = append(os.Environ(), "WEBRPC_TEST_JS_OPTS="+string(opts), "WEBRPC_TEST_JS_SCHEMA="+ridl+tc.method)
 			out, err := cmd.CombinedOutput()
 

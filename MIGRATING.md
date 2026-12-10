@@ -2,6 +2,113 @@
 
 Breaking changes per release, newest first. Each entry starts with the error you see after regenerating with the new `webrpc-gen`, so you can search this page for it.
 
+## Unreleased
+
+### JavaScript server: `serve<Service>Rpc` replaces the Express app
+
+**Error**
+
+```
+SyntaxError: The requested module './example.gen.mjs' does not provide an export named 'createExampleApp'
+```
+
+**Fix**
+
+The JavaScript server (`-target=javascript -server`) no longer imports `express` or builds an Express app. It now generates `serve<Service>Rpc(service, ctx, request)`, like the TypeScript server: it takes a web-standard `Request` and returns a `Response`, or `null` when the path is not one of the service's methods. The generated code has no imports, so it runs on `node:http`, express, Bun or Deno.
+
+Method handlers are now camelCase and take your context first:
+
+```js
+// Before
+const app = createExampleApp({
+  GetUser: async ({ userId }) => ({ user: await db.user(userId) }),
+})
+app.listen(4242)
+
+// After: a web-standard Request in, a Response out.
+import http from 'node:http'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { serveExampleRpc } from './example.gen.mjs'
+
+const service = {
+  getUser: async (ctx, { userId }) => ({ user: await db.user(userId) }),
+}
+
+// A client that disconnects mid-response rejects the response pipeline with a
+// premature close or a socket error: nothing to report.
+const disconnectCodes = new Set(['ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_UNABLE_TO_PIPE', 'ECONNRESET', 'EPIPE'])
+
+// The Request constructor throws on CONNECT, TRACE and TRACK: answer them first.
+const forbiddenMethods = new Set(['CONNECT', 'TRACE', 'TRACK'])
+
+// Node hands every request a stream; only one with Content-Length or
+// Transfer-Encoding has a body.
+const hasBody = (req) => req.method !== 'GET' && req.method !== 'HEAD' &&
+  (req.headers['content-length'] !== undefined || req.headers['transfer-encoding'] !== undefined)
+
+const toRequest = (req) => new Request(`http://${req.headers.host}${req.originalUrl ?? req.url}`, {
+  method: req.method,
+  headers: req.headers,
+  body: hasBody(req) ? Readable.toWeb(req) : undefined,
+  duplex: 'half',
+})
+
+// handle returns false when the request is not one of the service's methods.
+const handle = async (req, res, ctx) => {
+  if (forbiddenMethods.has(req.method)) {
+    res.writeHead(405, { Allow: 'POST' }).end()
+    return true
+  }
+  let request
+  try {
+    request = toRequest(req)
+  } catch {
+    res.writeHead(400).end()
+    return true
+  }
+  const response = await serveExampleRpc(service, ctx, request)
+  if (response === null) return false
+  res.writeHead(response.status, Object.fromEntries(response.headers))
+  // Stream the body, such as a file download, without buffering it.
+  if (response.body && res.destroyed) {
+    // The client is gone already: release the body, such as an open file.
+    await response.body.cancel().catch(() => {})
+  } else if (response.body) {
+    await pipeline(Readable.fromWeb(response.body), res).catch((err) => {
+      if (!disconnectCodes.has(err?.code)) console.error(err)
+    })
+  } else {
+    res.end()
+  }
+  return true
+}
+
+// On node:http
+http.createServer(async (req, res) => {
+  try {
+    if (!(await handle(req, res, {}))) res.writeHead(404).end()
+  } catch (err) {
+    console.error(err)
+    if (!res.headersSent) res.writeHead(500)
+    res.end()
+  }
+}).listen(4242)
+
+// On express: mount it before any body parser, as it reads the body itself.
+app.use(async (req, res, next) => {
+  try {
+    if (!(await handle(req, res, { user: req.user }))) next()
+  } catch (err) {
+    next(err)
+  }
+})
+```
+
+Errors use the webrpc error JSON that every webrpc client reads: `{"error", "code", "msg", "cause", "status"}`. Previously, the server wrote `{"msg", "status"}` or plain text. Throw the generated error classes, such as `new UserNotFoundError({ cause: 'no user 42' })`, for schema errors; any other exception becomes a 400 `WebrpcEndpoint` error whose `cause` is the exception message, as in the TypeScript server.
+
+The server checks requests before your handlers run. It accepts only `POST`, and a request with a body must declare `Content-Type: application/json`, checked before the body is read; only a request known to have no body (`Content-Length: 0`) may omit it, and is read as `{}`. A body that is not a JSON object is a 400. Arguments are validated against their schema types, including nested structs, lists, maps and aliases, and `bigint` values become `BigInt`. JSON bodies are capped at 100 KiB, like Express's default, and upload bodies at 32 MiB, like the Go server's; a larger body is a 413. Raise the caps with `serveExampleRpc(service, ctx, request, { maxBodySize, maxUploadSize })`. The server no longer checks that the result has every output field. Return `withStatus(201, result)` for a custom HTTP status. File upload and download methods are now supported.
+
 ## v0.58.0
 
 ### TypeScript method interfaces and schema types must have distinct names
