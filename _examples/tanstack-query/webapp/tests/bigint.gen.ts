@@ -67,11 +67,15 @@ export class Accounts implements AccountsClient {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
-    getBalance: (req: GetBalanceRequest, headers?: object) => ({
-      queryKey: this.queryKey.getBalance(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetBalanceResponse> => this.getBalance(req, headers, signal),
-    }),
+    getBalance: (req: GetBalanceRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetBalanceRequest>(JsonEncode(req), 'GetBalanceRequest')
+      return {
+        queryKey: this.queryKey.getBalance(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetBalanceResponse> => this.getBalance(snapshot, headers, signal),
+      }
+    },
   }
 
   // mutationOptions.<method>() is a TanStack Query mutation options object:

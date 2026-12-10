@@ -12,9 +12,19 @@
 //
 
 {{- "\n" -}}{{- range $serviceIndex, $service := $services}}
+{{- /* Stream methods get neither helper. A method that uploads a file is a mutation only. */}}
+{{- $hasQuery := false }}
+{{- $hasMutation := false }}
+{{- range $_, $method := $service.Methods }}
+  {{- if not (or $method.StreamInput $method.StreamOutput) }}
+    {{- $hasMutation = true }}
+    {{- if not (MethodHasFileUpload $method) }}{{ $hasQuery = true }}{{ end }}
+  {{- end }}
+{{- end }}
+{{- /* A method named after a helper that this class has would replace it. */}}
 {{- range $_, $method := $service.Methods }}
   {{- $member := firstLetterToLower $method.Name }}
-  {{- if in $member "queryKey" "queryOptions" "mutationOptions" }}
+  {{- if or (eq $member "queryKey") (and $hasQuery (eq $member "queryOptions")) (and $hasMutation (eq $member "mutationOptions")) }}
     {{- fail (printf "typescript generator error: the method %s.%s collides with the %s helper of the generated client; rename the method" $service.Name $method.Name $member) }}
   {{- end }}
 {{- end }}
@@ -49,26 +59,28 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     {{firstLetterToLower .Name}}: ({{if .Inputs | len}}req: {{ $methodReqName}}{{end}}) => ['{{$service.Name}}', '{{firstWordToLower .Name}}'{{if .Inputs | len}}, {{if $usesBigInts}}queryKeyReq(req){{else}}req{{end}}{{end}}] as const,
   {{- end}}
   }
-  {{- /* Stream methods get neither helper. A method that uploads a file is a mutation only. */}}
-  {{- $hasQuery := false }}
-  {{- $hasMutation := false }}
-  {{- range $_, $method := $service.Methods }}
-    {{- if not (or $method.StreamInput $method.StreamOutput) }}
-      {{- $hasMutation = true }}
-      {{- if not (MethodHasFileUpload $method) }}{{ $hasQuery = true }}{{ end }}
-    {{- end }}
-  {{- end }}
   {{- if $hasQuery }}
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
   {{- range $_, $method := $service.Methods}}
   {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method)) }}
-    {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts}}{{if $method.Inputs | len}}, {{end}}headers?: object) => ({
-      queryKey: this.queryKey.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req{{end}}),
-      queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req, {{end}}headers, signal),
+  {{- if $method.Inputs | len }}
+    {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts}}, headers?: object) => {
+      const snapshot = JsonDecode<{{template "methodReqType" dict "Method" $method "Opts" $opts}}>(JsonEncode(req), '{{template "methodReqType" dict "Method" $method "Opts" $opts}}')
+      return {
+        queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}(snapshot, headers, signal),
+      }
+    },
+  {{- else }}
+    {{firstLetterToLower $method.Name}}: (headers?: object) => ({
+      queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(),
+      queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}(headers, signal),
     }),
+  {{- end }}
   {{- end }}
   {{- end}}
   }

@@ -71,11 +71,15 @@ export class PathCase implements PathCaseClient {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
-    getUser: (req: GetUserRequest, headers?: object) => ({
-      queryKey: this.queryKey.getUser(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(req, headers, signal),
-    }),
+    getUser: (req: GetUserRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      return {
+        queryKey: this.queryKey.getUser(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
+      }
+    },
     ping: (headers?: object) => ({
       queryKey: this.queryKey.ping(),
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),

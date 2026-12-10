@@ -271,8 +271,9 @@ service Users
 	}
 	for _, want := range []string{
 		"    ping: (headers?: object) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),",
-		"    getUser: (req: GetUserRequest, headers?: object) => ({\n      queryKey: this.queryKey.getUser(req),\n      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(req, headers, signal),",
-		"queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.download(req, headers, signal),",
+		// The key and the request share one copy of req.
+		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),",
+		"queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.download(snapshot, headers, signal),",
 		"    getUser: (headers?: object) => ({\n      mutationKey: ['Users', 'getUser'] as const,\n      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),",
 		"mutationFn: (): Promise<PingResponse> => this.ping(headers),",
 		// An upload is a mutation, not a query.
@@ -309,11 +310,31 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	assert.Contains(t, out.Code, "getBalance: (req: GetBalanceRequest) => ['Accounts', 'getBalance', queryKeyReq(req)] as const,")
 	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))")
 	// The request itself keeps its BigInt values.
-	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetBalanceResponse> => this.getBalance(req, headers, signal),")
+	// The request copy keeps its BigInt values: JsonDecode restores them by type.
+	assert.Contains(t, out.Code, "const snapshot = JsonDecode<GetBalanceRequest>(JsonEncode(req), 'GetBalanceRequest')")
+	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetBalanceResponse> => this.getBalance(snapshot, headers, signal),")
 
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
 	require.NoError(t, err)
 	assert.NotContains(t, out.Code, "queryKeyReq")
+
+	// No key takes a request here, so the helper would be an unused local.
+	outputOnly := parseTypeScriptTestSchema(t, "webrpc = v1\nname = totals\nversion = v1\nbasepath = /rpc\nservice Totals\n  - GetTotal() => (total: bigint)\n")
+	out, err = Generate(outputOnly, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "BIG_INT_FIELDS")
+	assert.NotContains(t, out.Code, "queryKeyReq")
+	assert.NotContains(t, out.Code, "WebrpcQueryKeyReq")
+
+	// A schema type can't take the name of the emitted helper type. The schema
+	// rejects a type named queryKeyReq itself: type names start with upper case.
+	taken := parseTypeScriptTestSchema(t, ridl+"struct WebrpcQueryKeyReq\n  - id: uint64\n")
+	_, err = Generate(taken, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.ErrorContains(t, err, "typescript generator error: the schema struct WebrpcQueryKeyReq collides with a helper of the generated client; rename it")
+	// Without the helper, the name is free.
+	free := parseTypeScriptTestSchema(t, "webrpc = v1\nname = free\nversion = v1\nbasepath = /rpc\nstruct WebrpcQueryKeyReq\n  - id: uint64\nservice Items\n  - Get(id: uint64)\n")
+	_, err = Generate(free, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
 }
 
 // A method named after a helper of the client class would replace it.
@@ -335,4 +356,28 @@ func TestTypeScriptClientHelperNameCollisions(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+
+	// A service of stream methods gets no queryOptions or mutationOptions, so those names are free.
+	// queryKey is always there.
+	for method, wantErr := range map[string]bool{"QueryOptions": false, "MutationOptions": false, "QueryKey": true} {
+		t.Run("stream only/"+method, func(t *testing.T) {
+			s := parseTypeScriptTestSchema(t, header+method+"() => stream (id: uint64)\n")
+			out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+			if wantErr {
+				require.ErrorContains(t, err, "the method Items."+method+" collides with the queryKey helper")
+				return
+			}
+			require.NoError(t, err)
+			assert.NotContains(t, out.Code, "queryOptions = {")
+			assert.NotContains(t, out.Code, "mutationOptions = {")
+		})
+	}
+
+	// An upload-only service has mutationOptions but no queryOptions.
+	s := parseTypeScriptTestSchema(t, header+"QueryOptions(data: file)\n")
+	_, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	s = parseTypeScriptTestSchema(t, header+"MutationOptions(data: file)\n")
+	_, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.ErrorContains(t, err, "the method Items.MutationOptions collides with the mutationOptions helper")
 }

@@ -149,39 +149,64 @@ export class ParamRest implements ParamRestClient {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
-    probe: (req: ProbeRequest, headers?: object) => ({
-      queryKey: this.queryKey.probe(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<ProbeResponse> => this.probe(req, headers, signal),
-    }),
-    make: (req: MakeRequest, headers?: object) => ({
-      queryKey: this.queryKey.make(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<MakeResponse> => this.make(req, headers, signal),
-    }),
-    tag: (req: TagRequest, headers?: object) => ({
-      queryKey: this.queryKey.tag(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<TagResponse> => this.tag(req, headers, signal),
-    }),
-    numbers: (req: NumbersRequest, headers?: object) => ({
-      queryKey: this.queryKey.numbers(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<NumbersResponse> => this.numbers(req, headers, signal),
-    }),
-    search: (req: SearchRequest, headers?: object) => ({
-      queryKey: this.queryKey.search(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<SearchResponse> => this.search(req, headers, signal),
-    }),
-    legacy: (req: LegacyRequest, headers?: object) => ({
-      queryKey: this.queryKey.legacy(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<LegacyResponse> => this.legacy(req, headers, signal),
-    }),
-    both: (req: BothRequest, headers?: object) => ({
-      queryKey: this.queryKey.both(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<BothResponse> => this.both(req, headers, signal),
-    }),
-    wild: (req: WildRequest, headers?: object) => ({
-      queryKey: this.queryKey.wild(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<WildResponse> => this.wild(req, headers, signal),
-    }),
+    probe: (req: ProbeRequest, headers?: object) => {
+      const snapshot = JsonDecode<ProbeRequest>(JsonEncode(req), 'ProbeRequest')
+      return {
+        queryKey: this.queryKey.probe(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<ProbeResponse> => this.probe(snapshot, headers, signal),
+      }
+    },
+    make: (req: MakeRequest, headers?: object) => {
+      const snapshot = JsonDecode<MakeRequest>(JsonEncode(req), 'MakeRequest')
+      return {
+        queryKey: this.queryKey.make(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<MakeResponse> => this.make(snapshot, headers, signal),
+      }
+    },
+    tag: (req: TagRequest, headers?: object) => {
+      const snapshot = JsonDecode<TagRequest>(JsonEncode(req), 'TagRequest')
+      return {
+        queryKey: this.queryKey.tag(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<TagResponse> => this.tag(snapshot, headers, signal),
+      }
+    },
+    numbers: (req: NumbersRequest, headers?: object) => {
+      const snapshot = JsonDecode<NumbersRequest>(JsonEncode(req), 'NumbersRequest')
+      return {
+        queryKey: this.queryKey.numbers(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<NumbersResponse> => this.numbers(snapshot, headers, signal),
+      }
+    },
+    search: (req: SearchRequest, headers?: object) => {
+      const snapshot = JsonDecode<SearchRequest>(JsonEncode(req), 'SearchRequest')
+      return {
+        queryKey: this.queryKey.search(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<SearchResponse> => this.search(snapshot, headers, signal),
+      }
+    },
+    legacy: (req: LegacyRequest, headers?: object) => {
+      const snapshot = JsonDecode<LegacyRequest>(JsonEncode(req), 'LegacyRequest')
+      return {
+        queryKey: this.queryKey.legacy(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<LegacyResponse> => this.legacy(snapshot, headers, signal),
+      }
+    },
+    both: (req: BothRequest, headers?: object) => {
+      const snapshot = JsonDecode<BothRequest>(JsonEncode(req), 'BothRequest')
+      return {
+        queryKey: this.queryKey.both(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<BothResponse> => this.both(snapshot, headers, signal),
+      }
+    },
+    wild: (req: WildRequest, headers?: object) => {
+      const snapshot = JsonDecode<WildRequest>(JsonEncode(req), 'WildRequest')
+      return {
+        queryKey: this.queryKey.wild(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<WildResponse> => this.wild(snapshot, headers, signal),
+      }
+    },
   }
 
   // mutationOptions.<method>() is a TanStack Query mutation options object:

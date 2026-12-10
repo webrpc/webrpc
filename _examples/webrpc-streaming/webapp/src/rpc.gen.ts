@@ -81,11 +81,15 @@ export class Chat implements ChatClient {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
-    sendMessage: (req: SendMessageRequest, headers?: object) => ({
-      queryKey: this.queryKey.sendMessage(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<SendMessageResponse> => this.sendMessage(req, headers, signal),
-    }),
+    sendMessage: (req: SendMessageRequest, headers?: object) => {
+      const snapshot = JsonDecode<SendMessageRequest>(JsonEncode(req), 'SendMessageRequest')
+      return {
+        queryKey: this.queryKey.sendMessage(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<SendMessageResponse> => this.sendMessage(snapshot, headers, signal),
+      }
+    },
   }
 
   // mutationOptions.<method>() is a TanStack Query mutation options object:

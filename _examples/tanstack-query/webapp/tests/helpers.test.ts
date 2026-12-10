@@ -93,3 +93,21 @@ test('query keys hold BigInt values as decimal strings', async () => {
   expect(bodies).toEqual(['{"accountId":"18446744073709551616","filter":{"minAmounts":["1"]}}'])
   expect(queryClient.getQueryData(key)).toEqual({ balance: 7n })
 })
+
+test('the key and the request share one copy of req', async () => {
+  const bodies: string[] = []
+  const fetchLocal: typeof fetch = async (_input, init) => {
+    bodies.push(String(init?.body))
+    return new Response('{"balance":"7"}', { headers: { 'Content-Type': 'application/json' } })
+  }
+  const api = new Accounts('http://localhost', fetchLocal)
+  const req = { accountId: 1n, filter: { minAmounts: [1n] } }
+  const options = api.queryOptions.getBalance(req)
+
+  // Changing req after the options exist reaches neither the key nor the request.
+  req.accountId = 2n
+  req.filter.minAmounts.push(5n)
+  await new QueryClient().query(options)
+  expect(options.queryKey).toEqual(['Accounts', 'getBalance', { accountId: '1', filter: { minAmounts: ['1'] } }])
+  expect(bodies).toEqual(['{"accountId":"1","filter":{"minAmounts":["1"]}}'])
+})

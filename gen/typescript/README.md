@@ -42,7 +42,8 @@ function UserProfile({ userId }: { userId: number }) {
 ```
 
 * `client.queryOptions.<method>(req, headers?)` returns `{ queryKey, queryFn }`. The `queryFn`
-  passes TanStack's `AbortSignal` to the request, so cancelled queries abort it.
+  passes TanStack's `AbortSignal` to the request, so cancelled queries abort it. The key and the
+  request share one copy of `req`, taken when you call it, so changing `req` later affects neither.
 * `client.mutationOptions.<method>(headers?)` returns `{ mutationKey, mutationFn }`; call
   `mutate(req)`. Spread it to add `onSuccess` and other options.
 * `client.queryKey.<method>(req)` is the query's key, `[ServiceName, methodName, req]`; mutation
@@ -61,8 +62,9 @@ function UserProfile({ userId }: { userId: number }) {
   `queryOptions(client.queryOptions.getUser(req))`.
 * Stream methods have no options objects. A method with a `file` input has `mutationOptions`
   only: an upload is not a query.
-* A method can't be named `QueryKey`, `QueryOptions` or `MutationOptions`: it would replace the
-  helper on the client, so `webrpc-gen` reports an error. Rename the method.
+* A method can't be named `QueryKey`, nor `QueryOptions` or `MutationOptions` in a service that
+  gets that helper: it would replace the helper on the client, so `webrpc-gen` reports an error.
+  Rename the method.
 
 See [_examples/tanstack-query](../../_examples/tanstack-query) for a React app.
 

@@ -148,23 +148,36 @@ export class Example implements ExampleClient {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
-    ping: (req: PingRequest, headers?: object) => ({
-      queryKey: this.queryKey.ping(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(req, headers, signal),
-    }),
-    getUser: (req: GetUserRequest, headers?: object) => ({
-      queryKey: this.queryKey.getUser(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(req, headers, signal),
-    }),
-    getArticle: (req: GetArticleRequest, headers?: object) => ({
-      queryKey: this.queryKey.getArticle(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetArticleResponse> => this.getArticle(req, headers, signal),
-    }),
-    downloadAvatar: (req: DownloadAvatarRequest, headers?: object) => ({
-      queryKey: this.queryKey.downloadAvatar(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.downloadAvatar(req, headers, signal),
-    }),
+    ping: (req: PingRequest, headers?: object) => {
+      const snapshot = JsonDecode<PingRequest>(JsonEncode(req), 'PingRequest')
+      return {
+        queryKey: this.queryKey.ping(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(snapshot, headers, signal),
+      }
+    },
+    getUser: (req: GetUserRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      return {
+        queryKey: this.queryKey.getUser(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
+      }
+    },
+    getArticle: (req: GetArticleRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetArticleRequest>(JsonEncode(req), 'GetArticleRequest')
+      return {
+        queryKey: this.queryKey.getArticle(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetArticleResponse> => this.getArticle(snapshot, headers, signal),
+      }
+    },
+    downloadAvatar: (req: DownloadAvatarRequest, headers?: object) => {
+      const snapshot = JsonDecode<DownloadAvatarRequest>(JsonEncode(req), 'DownloadAvatarRequest')
+      return {
+        queryKey: this.queryKey.downloadAvatar(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.downloadAvatar(snapshot, headers, signal),
+      }
+    },
   }
 
   // mutationOptions.<method>() is a TanStack Query mutation options object:

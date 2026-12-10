@@ -99,19 +99,26 @@ export class Todos implements TodosClient {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
     listTodos: (headers?: object) => ({
       queryKey: this.queryKey.listTodos(),
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<ListTodosResponse> => this.listTodos(headers, signal),
     }),
-    addTodo: (req: AddTodoRequest, headers?: object) => ({
-      queryKey: this.queryKey.addTodo(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<AddTodoResponse> => this.addTodo(req, headers, signal),
-    }),
-    setDone: (req: SetDoneRequest, headers?: object) => ({
-      queryKey: this.queryKey.setDone(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<SetDoneResponse> => this.setDone(req, headers, signal),
-    }),
+    addTodo: (req: AddTodoRequest, headers?: object) => {
+      const snapshot = JsonDecode<AddTodoRequest>(JsonEncode(req), 'AddTodoRequest')
+      return {
+        queryKey: this.queryKey.addTodo(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<AddTodoResponse> => this.addTodo(snapshot, headers, signal),
+      }
+    },
+    setDone: (req: SetDoneRequest, headers?: object) => {
+      const snapshot = JsonDecode<SetDoneRequest>(JsonEncode(req), 'SetDoneRequest')
+      return {
+        queryKey: this.queryKey.setDone(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<SetDoneResponse> => this.setDone(snapshot, headers, signal),
+      }
+    },
   }
 
   // mutationOptions.<method>() is a TanStack Query mutation options object:

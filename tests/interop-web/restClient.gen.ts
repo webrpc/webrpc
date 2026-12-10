@@ -311,75 +311,121 @@ export class TestApiRest implements TestApiRestClient {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
-    getItem: (req: GetItemRequest, headers?: object) => ({
-      queryKey: this.queryKey.getItem(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetItemResponse> => this.getItem(req, headers, signal),
-    }),
-    listItems: (req: ListItemsRequest, headers?: object) => ({
-      queryKey: this.queryKey.listItems(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<ListItemsResponse> => this.listItems(req, headers, signal),
-    }),
-    createItem: (req: CreateItemRequest, headers?: object) => ({
-      queryKey: this.queryKey.createItem(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<CreateItemResponse> => this.createItem(req, headers, signal),
-    }),
-    updateItem: (req: UpdateItemRequest, headers?: object) => ({
-      queryKey: this.queryKey.updateItem(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<UpdateItemResponse> => this.updateItem(req, headers, signal),
-    }),
-    patchItem: (req: PatchItemRequest, headers?: object) => ({
-      queryKey: this.queryKey.patchItem(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PatchItemResponse> => this.patchItem(req, headers, signal),
-    }),
-    upsertItem: (req: UpsertItemRequest, headers?: object) => ({
-      queryKey: this.queryKey.upsertItem(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<UpsertItemResponse> => this.upsertItem(req, headers, signal),
-    }),
-    deleteItem: (req: DeleteItemRequest, headers?: object) => ({
-      queryKey: this.queryKey.deleteItem(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<DeleteItemResponse> => this.deleteItem(req, headers, signal),
-    }),
+    getItem: (req: GetItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetItemRequest>(JsonEncode(req), 'GetItemRequest')
+      return {
+        queryKey: this.queryKey.getItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetItemResponse> => this.getItem(snapshot, headers, signal),
+      }
+    },
+    listItems: (req: ListItemsRequest, headers?: object) => {
+      const snapshot = JsonDecode<ListItemsRequest>(JsonEncode(req), 'ListItemsRequest')
+      return {
+        queryKey: this.queryKey.listItems(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<ListItemsResponse> => this.listItems(snapshot, headers, signal),
+      }
+    },
+    createItem: (req: CreateItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<CreateItemRequest>(JsonEncode(req), 'CreateItemRequest')
+      return {
+        queryKey: this.queryKey.createItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<CreateItemResponse> => this.createItem(snapshot, headers, signal),
+      }
+    },
+    updateItem: (req: UpdateItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<UpdateItemRequest>(JsonEncode(req), 'UpdateItemRequest')
+      return {
+        queryKey: this.queryKey.updateItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<UpdateItemResponse> => this.updateItem(snapshot, headers, signal),
+      }
+    },
+    patchItem: (req: PatchItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<PatchItemRequest>(JsonEncode(req), 'PatchItemRequest')
+      return {
+        queryKey: this.queryKey.patchItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<PatchItemResponse> => this.patchItem(snapshot, headers, signal),
+      }
+    },
+    upsertItem: (req: UpsertItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<UpsertItemRequest>(JsonEncode(req), 'UpsertItemRequest')
+      return {
+        queryKey: this.queryKey.upsertItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<UpsertItemResponse> => this.upsertItem(snapshot, headers, signal),
+      }
+    },
+    deleteItem: (req: DeleteItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<DeleteItemRequest>(JsonEncode(req), 'DeleteItemRequest')
+      return {
+        queryKey: this.queryKey.deleteItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<DeleteItemResponse> => this.deleteItem(snapshot, headers, signal),
+      }
+    },
     purgeItems: (headers?: object) => ({
       queryKey: this.queryKey.purgeItems(),
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<PurgeItemsResponse> => this.purgeItems(headers, signal),
     }),
-    queryItems: (req: QueryItemsRequest, headers?: object) => ({
-      queryKey: this.queryKey.queryItems(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<QueryItemsResponse> => this.queryItems(req, headers, signal),
-    }),
-    echoParams: (req: EchoParamsRequest, headers?: object) => ({
-      queryKey: this.queryKey.echoParams(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<EchoParamsResponse> => this.echoParams(req, headers, signal),
-    }),
-    getChild: (req: GetChildRequest, headers?: object) => ({
-      queryKey: this.queryKey.getChild(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetChildResponse> => this.getChild(req, headers, signal),
-    }),
-    getItemStatus: (req: GetItemStatusRequest, headers?: object) => ({
-      queryKey: this.queryKey.getItemStatus(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetItemStatusResponse> => this.getItemStatus(req, headers, signal),
-    }),
+    queryItems: (req: QueryItemsRequest, headers?: object) => {
+      const snapshot = JsonDecode<QueryItemsRequest>(JsonEncode(req), 'QueryItemsRequest')
+      return {
+        queryKey: this.queryKey.queryItems(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<QueryItemsResponse> => this.queryItems(snapshot, headers, signal),
+      }
+    },
+    echoParams: (req: EchoParamsRequest, headers?: object) => {
+      const snapshot = JsonDecode<EchoParamsRequest>(JsonEncode(req), 'EchoParamsRequest')
+      return {
+        queryKey: this.queryKey.echoParams(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<EchoParamsResponse> => this.echoParams(snapshot, headers, signal),
+      }
+    },
+    getChild: (req: GetChildRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetChildRequest>(JsonEncode(req), 'GetChildRequest')
+      return {
+        queryKey: this.queryKey.getChild(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetChildResponse> => this.getChild(snapshot, headers, signal),
+      }
+    },
+    getItemStatus: (req: GetItemStatusRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetItemStatusRequest>(JsonEncode(req), 'GetItemStatusRequest')
+      return {
+        queryKey: this.queryKey.getItemStatus(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetItemStatusResponse> => this.getItemStatus(snapshot, headers, signal),
+      }
+    },
     resetItems: (headers?: object) => ({
       queryKey: this.queryKey.resetItems(),
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<ResetItemsResponse> => this.resetItems(headers, signal),
     }),
-    lookupItem: (req: LookupItemRequest, headers?: object) => ({
-      queryKey: this.queryKey.lookupItem(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<LookupItemResponse> => this.lookupItem(req, headers, signal),
-    }),
-    findItems: (req: FindItemsRequest, headers?: object) => ({
-      queryKey: this.queryKey.findItems(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindItemsResponse> => this.findItems(req, headers, signal),
-    }),
-    echoBigInt: (req: EchoBigIntRequest, headers?: object) => ({
-      queryKey: this.queryKey.echoBigInt(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<EchoBigIntResponse> => this.echoBigInt(req, headers, signal),
-    }),
-    rpcMethod: (req: RpcMethodRequest, headers?: object) => ({
-      queryKey: this.queryKey.rpcMethod(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<RpcMethodResponse> => this.rpcMethod(req, headers, signal),
-    }),
+    lookupItem: (req: LookupItemRequest, headers?: object) => {
+      const snapshot = JsonDecode<LookupItemRequest>(JsonEncode(req), 'LookupItemRequest')
+      return {
+        queryKey: this.queryKey.lookupItem(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<LookupItemResponse> => this.lookupItem(snapshot, headers, signal),
+      }
+    },
+    findItems: (req: FindItemsRequest, headers?: object) => {
+      const snapshot = JsonDecode<FindItemsRequest>(JsonEncode(req), 'FindItemsRequest')
+      return {
+        queryKey: this.queryKey.findItems(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindItemsResponse> => this.findItems(snapshot, headers, signal),
+      }
+    },
+    echoBigInt: (req: EchoBigIntRequest, headers?: object) => {
+      const snapshot = JsonDecode<EchoBigIntRequest>(JsonEncode(req), 'EchoBigIntRequest')
+      return {
+        queryKey: this.queryKey.echoBigInt(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<EchoBigIntResponse> => this.echoBigInt(snapshot, headers, signal),
+      }
+    },
+    rpcMethod: (req: RpcMethodRequest, headers?: object) => {
+      const snapshot = JsonDecode<RpcMethodRequest>(JsonEncode(req), 'RpcMethodRequest')
+      return {
+        queryKey: this.queryKey.rpcMethod(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<RpcMethodResponse> => this.rpcMethod(snapshot, headers, signal),
+      }
+    },
   }
 
   // mutationOptions.<method>() is a TanStack Query mutation options object:

@@ -110,19 +110,26 @@ export class Example implements ExampleClient {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
   queryOptions = {
     ping: (headers?: object) => ({
       queryKey: this.queryKey.ping(),
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),
     }),
-    getUser: (req: GetUserRequest, headers?: object) => ({
-      queryKey: this.queryKey.getUser(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(req, headers, signal),
-    }),
-    findUsers: (req: FindUsersRequest, headers?: object) => ({
-      queryKey: this.queryKey.findUsers(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindUsersResponse> => this.findUsers(req, headers, signal),
-    }),
+    getUser: (req: GetUserRequest, headers?: object) => {
+      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      return {
+        queryKey: this.queryKey.getUser(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
+      }
+    },
+    findUsers: (req: FindUsersRequest, headers?: object) => {
+      const snapshot = JsonDecode<FindUsersRequest>(JsonEncode(req), 'FindUsersRequest')
+      return {
+        queryKey: this.queryKey.findUsers(snapshot),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindUsersResponse> => this.findUsers(snapshot, headers, signal),
+      }
+    },
   }
 
   // mutationOptions.<method>() is a TanStack Query mutation options object:

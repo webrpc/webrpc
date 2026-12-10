@@ -4,6 +4,23 @@
 {{- $opts := .Opts -}}
 {{- $usesBigInts := .UsesBigInts -}}
 
+{{- /* queryKeyReq is used by the query key of each method with inputs. */ -}}
+{{- $keyReq := false -}}
+{{- if and $usesBigInts $opts.client -}}
+  {{- range $_, $service := $services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if $method.Inputs | len -}}{{- $keyReq = true -}}{{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if $keyReq -}}
+  {{- range $_, $type := $schema.Types -}}
+    {{- if eq $type.Name "WebrpcQueryKeyReq" -}}
+      {{- fail (printf "typescript generator error: the schema %s %s collides with a helper of the generated client; rename it" $type.Kind $type.Name) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- if $usesBigInts}}
 //
 // BigInt helpers
@@ -80,7 +97,7 @@ export const JsonEncode = <T = any>(obj: T): string => {
   )
 }
 
-{{ if $opts.client -}}
+{{ if $keyReq -}}
 // The form of a request inside a query key: BigInt values are decimal strings.
 export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
 
