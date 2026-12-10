@@ -111,6 +111,18 @@ test('a response body that fails to read is a WebrpcError', async () => {
     expect(error).toBeInstanceOf(WebrpcBadResponseError)
     expect(error).toMatchObject({ status, cause: 'res.text(): terminated' })
   }
+
+  // A transport error that arrives after an abort is still a failed read, not the abort.
+  const api = new Catalog('http://catalog.test', async (_input, init) => new Response(new ReadableStream({
+    start(controller) {
+      init?.signal?.addEventListener('abort', () => controller.error(new TypeError('terminated')))
+    },
+  })))
+  const abort = new AbortController()
+  const result = api.count(undefined, abort.signal).catch((error: unknown) => error)
+  await new Promise(resolve => setTimeout(resolve))
+  abort.abort()
+  expect(await result).toBeInstanceOf(WebrpcBadResponseError)
 })
 
 test('an abort during the body read stays the caller\'s abort', async () => {

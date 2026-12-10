@@ -10,8 +10,21 @@ const sseResponse = async (
         try {
             await buildResponse(res)
         } catch (error) {
-            // @ts-ignore
-            onError(error, retryFetch)
+            if (error instanceof WebrpcError) {
+                onError(error, retryFetch)
+            } else {
+                // buildResponse passes an abort through as it is; onError takes a WebrpcError.
+                onError(
+                    WebrpcClientAbortedError.new({
+                        message: "AbortError",
+                        status: res.status,
+                        cause: `AbortError: ${error instanceof Error ? error.message : String(error)}`,
+                    }),
+                    () => {
+                        throw new Error("Abort signal cannot be used to reconnect")
+                    }
+                )
+            }
         }
         return;
     }

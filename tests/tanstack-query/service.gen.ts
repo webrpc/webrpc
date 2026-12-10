@@ -383,8 +383,21 @@ const sseResponse = async (
         try {
             await buildResponse(res)
         } catch (error) {
-            // @ts-ignore
-            onError(error, retryFetch)
+            if (error instanceof WebrpcError) {
+                onError(error, retryFetch)
+            } else {
+                // buildResponse passes an abort through as it is; onError takes a WebrpcError.
+                onError(
+                    WebrpcClientAbortedError.new({
+                        message: "AbortError",
+                        status: res.status,
+                        cause: `AbortError: ${error instanceof Error ? error.message : String(error)}`,
+                    }),
+                    () => {
+                        throw new Error("Abort signal cannot be used to reconnect")
+                    }
+                )
+            }
         }
         return;
     }
@@ -528,8 +541,9 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     }
     return data
   }, (error) => {
-    // An abort is the caller's own doing: it passes through unchanged.
-    if (signal?.aborted || error?.name === 'AbortError') throw error
+    // An abort is the caller's own doing: it passes through unchanged. Another error
+    // that happens to arrive after an abort is still a failed read.
+    if (error?.name === 'AbortError' || (signal?.aborted && error === signal.reason)) throw error
     // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,
