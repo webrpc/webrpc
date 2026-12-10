@@ -16,13 +16,13 @@ export const WebRPCSchemaHash = "31c664e07a4f637982fece7e22fa37155f283d29"
 // Types
 //
 
-// type Amount = bigint
+/** @typedef {bigint} Amount */
 
-// type Amounts = []Amount
+/** @typedef {Amount[]} Amounts */
 
-// type Nothing = null
+/** @typedef {null} Nothing */
 
-// type ItemAlias = Item
+/** @typedef {Item} ItemAlias */
 
 export var Tier;
 (function (Tier) {
@@ -88,7 +88,9 @@ export class Alpha {
     let hostnameEnd = hostname.length
     while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
-    this.fetch = (input, init) => fetch(input, init)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input, init) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
     this.path = '/rpc/Alpha/'
   }
 
@@ -236,7 +238,9 @@ export class Beta {
     let hostnameEnd = hostname.length
     while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
-    this.fetch = (input, init) => fetch(input, init)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input, init) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
     this.path = '/rpc/Beta/'
   }
 
@@ -260,8 +264,20 @@ export class Beta {
 }
 
   
+// webrpcHeaders merges the caller's headers with the ones the client sets. A
+// caller's entry for one of those, in any letter case, is dropped rather than
+// sent alongside it.
+const webrpcHeaders = (headers, own) => {
+  const ownNames = globalThis.Object.keys(own).map((name) => name.toLowerCase())
+  const merged = {}
+  for (const [name, value] of globalThis.Object.entries(headers ?? {})) {
+    if (!ownNames.includes(name.toLowerCase())) merged[name] = value
+  }
+  return { ...merged, ...own }
+}
+
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
-  const reqHeaders = { ...headers, 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue }
+  const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
@@ -291,6 +307,13 @@ const buildResponse = (res, emptyOk = false, signal = null) => {
       }
       const code = (typeof data.code === 'number') ? data.code : 0
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
+    }
+    // A webrpc response is a JSON object of the method's outputs.
+    if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
+      throw WebrpcBadResponseError.new({
+        status: res.status,
+        cause: `expected a JSON object: response text: ${text}`},
+      )
     }
     return data
   }, (error) => {
@@ -333,7 +356,7 @@ const JsonEncodeUploadArgs = (obj) => {
 const createHttpUploadRequest = (form, headers = {}, signal = null) => {
   // NOTE: no explicit Content-Type header; fetch() derives the multipart
   // boundary from the FormData body.
-  const reqHeaders = { ...headers, [WebrpcHeader]: WebrpcHeaderValue }
+  const reqHeaders = webrpcHeaders(headers, { [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body: form, signal }
 }
 
@@ -985,13 +1008,13 @@ export const JsonDecode = (data, type = 'any') => {
 }
 
 // webrpcDecodeResult converts the bigint values of a method's outputs, given
-// as [name, type], to BigInt.
+// as [name, type, optional], to BigInt. buildResponse has checked that data is
+// a JSON object. A required output that is null is decoded too, so a required
+// bigint that is null is a bad response.
 const webrpcDecodeResult = (data, outputs) => {
-  if (!webrpcIsObject(data)) {
-    throw WebrpcBadResponseError.new({ cause: `expected a JSON object with the method's outputs, got: ${globalThis.JSON.stringify(data)}` })
-  }
-  for (const [name, type] of outputs) {
-    if (globalThis.Object.hasOwn(data, name) && data[name] != null) data[name] = webrpcDecode(type, data[name], true)
+  for (const [name, type, optional] of outputs) {
+    if (!globalThis.Object.hasOwn(data, name) || (optional && data[name] == null)) continue
+    data[name] = webrpcDecode(type, data[name], true)
   }
   return data
 }

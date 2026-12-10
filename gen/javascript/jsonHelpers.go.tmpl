@@ -24,13 +24,13 @@
 {{- if .DecodeResult }}
 
 // webrpcDecodeResult converts the bigint values of a method's outputs, given
-// as [name, type], to BigInt.
+// as [name, type, optional], to BigInt. buildResponse has checked that data is
+// a JSON object. A required output that is null is decoded too, so a required
+// bigint that is null is a bad response.
 const webrpcDecodeResult = (data, outputs) => {
-  if (!webrpcIsObject(data)) {
-    throw WebrpcBadResponseError.new({ cause: `expected a JSON object with the method's outputs, got: ${globalThis.JSON.stringify(data)}` })
-  }
-  for (const [name, type] of outputs) {
-    if (globalThis.Object.hasOwn(data, name) && data[name] != null) data[name] = webrpcDecode(type, data[name], true)
+  for (const [name, type, optional] of outputs) {
+    if (!globalThis.Object.hasOwn(data, name) || (optional && data[name] == null)) continue
+    data[name] = webrpcDecode(type, data[name], true)
   }
   return data
 }

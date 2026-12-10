@@ -281,6 +281,41 @@ const errorSuite = async (client: typeof tsClient) => {
   })
 }
 
+// jsClientSuite checks the JavaScript client's own guards, with a stub fetch.
+const jsClientSuite = async (client: any) => {
+  // A success body must be a JSON object of the method's outputs, also without bigint.
+  for (const body of ['null', '[1]', '5', '"text"']) {
+    const api = new client.Example('http://localhost', async () => new Response(body, { status: 200 }))
+    await assert.rejects(api.getUserV2({ userId: 1, prefs: {} }), (err: any) => {
+      assert.ok(err instanceof client.WebrpcBadResponseError, `body ${body}: ${err}`)
+      assert.equal(err.cause, `expected a JSON object: response text: ${body}`)
+      return true
+    })
+  }
+
+  // A caller's header named like one the client sets, in any letter case, is
+  // dropped rather than sent alongside it; other headers pass through.
+  const sent: Headers[] = []
+  const recording = new client.Example('http://localhost', async (_input: string, init: RequestInit) => {
+    sent.push(new Headers(init.headers))
+    return new Response('{}', { status: 200 })
+  })
+  const callerHeaders = { webrpc: 'custom', 'content-type': 'text/plain', 'X-Trace': 'abc' }
+  await recording.ping(callerHeaders)
+  await recording.uploadAvatar({ userId: 1, avatar: new Blob(['x']) }, callerHeaders)
+  for (const headers of sent) {
+    assert.equal(headers.get('webrpc'), client.WebrpcHeaderValue)
+    assert.equal(headers.get('x-trace'), 'abc')
+  }
+  assert.equal(sent.length, 2)
+  assert.equal(sent[0]!.get('content-type'), 'application/json')
+
+  // A fetch that throws synchronously is a failed request too.
+  const throwing = new client.Example('http://localhost', () => { throw new TypeError('sync failure') })
+  await assert.rejects(throwing.ping(), (err: any) =>
+    err instanceof client.WebrpcRequestFailedError && err.cause === 'fetch(): sync failure')
+}
+
 const main = async () => {
   // The generated plain-JavaScript client, running the same suites. It ships
   // without type declarations, hence the dynamic import.
@@ -291,6 +326,7 @@ const main = async () => {
   await hostnameNormalizationSuite(jsClient.Example)
   await errorSuite(tsClient)
   await errorSuite(jsClient)
+  await jsClientSuite(jsClient)
 
   // 1. + 2. TypeScript and JavaScript clients vs the Go example server.
   const goServer = spawn('go', ['run', '.'], {

@@ -221,6 +221,9 @@ service Chat
 		err    string
 	}{
 		{name: "stream output client", method: output, opts: map[string]interface{}{"client": ""}, err: outputErr},
+		{name: "service named like a generated binding", method: "\nservice JsonEncode\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncode collides with a generated name; rename the service"},
+		{name: "service named like an error class", method: "\nservice UserNotFoundError\n  - Ping()\n\nerror 1000 UserNotFound \"nope\" HTTP 404\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service UserNotFoundError collides with the class of schema error UserNotFound; rename the service"},
+		{name: "service named like the upload helper", method: "  - Up(data: file)\n\nservice JsonEncodeUploadArgs\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncodeUploadArgs collides with a generated name; rename the service"},
 		{name: "stream output server", method: output, opts: map[string]interface{}{"server": ""}, err: outputErr},
 		{name: "stream input", method: input, opts: map[string]interface{}{"client": "", "server": ""}, err: inputErr},
 		{name: "bidirectional stream", method: "  - stream Watch(seq: uint32) => stream (n: uint32)\n", opts: map[string]interface{}{"client": ""}, err: inputErr},
@@ -307,6 +310,9 @@ service Chat
 		opts   map[string]interface{}
 	}{
 		{name: "enum JSON with exports", method: "\nenum JSON: uint32\n  - A\n", opts: both},
+		// The server emits no class per service, and the upload helper exists only with uploads.
+		{name: "server service JsonEncode", method: "\nservice JsonEncode\n  - Ping()\n", opts: map[string]interface{}{"server": ""}},
+		{name: "service JsonEncodeUploadArgs without uploads", method: "\nservice JsonEncodeUploadArgs\n  - Ping()\n", opts: map[string]interface{}{"client": ""}},
 		{name: "client enum FormData with exports", method: "  - Upload(data: file) => ()\n\nenum FormData: uint32\n  - A\n", opts: map[string]interface{}{"client": ""}},
 		{name: "struct JSON without exports", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": "", "exports": "false"}},
 		{name: "types only: file argument named json", method: "  - Upload(json: file) => ()\n", opts: map[string]interface{}{}},
@@ -396,5 +402,38 @@ service Evil
 	}
 	if msg, err := exec.Command(node, "--check", path).CombinedOutput(); err != nil {
 		t.Errorf("node --check: %v\n%s", err, msg)
+	}
+}
+
+// The client documents every schema type: aliases get a @typedef, and a byte
+// list, which travels as a base64 string, is typed as such.
+func TestJavaScriptClientTypedefs(t *testing.T) {
+	const ridl = "webrpc = v1\nname = docs\nversion = v1\nbasepath = /rpc\n\n" +
+		"type Amount: bigint\ntype Bytes: []byte\n\n" +
+		"struct Doc\n  - data: []byte\n  - parts: [][]uint8\n  - amount: Amount\n  - raw: Bytes\n\n" +
+		"service Docs\n  - Get(id: uint64) => (doc: Doc, total: bigint, extra?: bigint)\n"
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"/** @typedef {bigint} Amount */",
+		"/** @typedef {(string | number[])} Bytes */",
+		" * @property {(string | number[])} data\n",
+		" * @property {(string | number[])[]} parts\n",
+		" * @property {Amount} amount\n",
+		// A required output is decoded also when null; an optional one may be null.
+		"webrpcDecodeResult(_data, [['doc', 'Doc'], ['total', 'bigint'], ['extra', 'bigint', true]])",
+		// A synchronous throw from the injected fetch becomes a rejection.
+		"this.fetch = (input, init) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))",
+		// The caller's headers can't duplicate the ones the client sets.
+		"webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
+	}
+	if strings.Contains(out.Code, "// type Amount") {
+		t.Errorf("an alias is a comment instead of a @typedef")
 	}
 }

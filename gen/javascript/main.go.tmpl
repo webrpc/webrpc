@@ -92,11 +92,6 @@
     {{- set $declared $name "a generated constant" -}}
   {{- end -}}
 {{- end -}}
-{{- if $opts.client -}}
-  {{- range $_, $service := .Services -}}
-    {{- set $declared $service.Name (printf "the client class of service %s" $service.Name) -}}
-  {{- end -}}
-{{- end -}}
 {{- if or $opts.client $opts.server -}}
   {{- range $_, $name := (array "WebrpcError" "WebrpcErrorCodes" "WebrpcHeader" "WebrpcHeaderValue" "VersionFromHeader" "JsonEncode" "JsonDecode") -}}
     {{- set $declared $name "a generated name" -}}
@@ -106,6 +101,21 @@
   {{- end -}}
   {{- range $_, $error := .Errors -}}
     {{- set $declared (printf "%sError" $error.Name) (printf "the class of schema error %s" $error.Name) -}}
+  {{- end -}}
+{{- end -}}
+{{- if and $opts.client $opts.fileUpload -}}
+  {{- set $declared "JsonEncodeUploadArgs" "a generated name" -}}
+{{- end -}}
+{{- /* A client class is a binding too: a service named like another one, such
+       as JsonEncode, would redeclare it. Service names start with an upper
+       case letter, like the bindings above. */ -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- if exists $declared $service.Name -}}
+      {{- stderrPrintf "%s generator error: schema service %s collides with %s; rename the service\n" $.WebrpcTarget $service.Name (get $declared $service.Name) -}}
+      {{- exit 1 -}}
+    {{- end -}}
+    {{- set $declared $service.Name (printf "the client class of service %s" $service.Name) -}}
   {{- end -}}
 {{- end -}}
 {{- /* Without exports (-exports=false) the output is a classic script, whose

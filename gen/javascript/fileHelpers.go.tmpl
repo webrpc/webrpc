@@ -22,7 +22,7 @@ const JsonEncodeUploadArgs = (obj) => {
 const createHttpUploadRequest = (form, headers = {}, signal = null) => {
   // NOTE: no explicit Content-Type header; fetch() derives the multipart
   // boundary from the FormData body.
-  const reqHeaders = { ...headers{{- if $opts.webrpcHeader }}, [WebrpcHeader]: WebrpcHeaderValue{{ end }} }
+  const reqHeaders = webrpcHeaders(headers, { {{- if $opts.webrpcHeader }} [WebrpcHeader]: WebrpcHeaderValue {{- end }} })
   return { method: 'POST', headers: reqHeaders, body: form, signal }
 }
 

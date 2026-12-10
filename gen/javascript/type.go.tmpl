@@ -9,7 +9,13 @@
 
 {{- else if isListType $type -}}
 
+    {{- $elem := printf "%v" (listElemType $type) -}}
+    {{- /* A byte list travels as a base64 string; a number array is accepted too. */ -}}
+    {{- if or (eq $elem "byte") (eq $elem "uint8") -}}
+    (string | number[])
+    {{- else -}}
     {{template "type" dict "Type" (listElemType $type) "TypeMap" $typeMap}}[]
+    {{- end -}}
 
 {{- else if isCoreType $type -}}
 

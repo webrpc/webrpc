@@ -72,7 +72,8 @@ try {
 }
 ```
 
-* Structs are plain objects, documented with a JSDoc `@typedef` each. `bigint` values are sent
+* Structs are plain objects, documented with a JSDoc `@typedef` each, as are aliases. A byte
+  list (`[]byte`) travels as a base64 string and is typed `string | number[]`. `bigint` values are sent
   as decimal strings and read back as `BigInt` at any depth: in lists, maps, aliases and nested
   structs. A response `bigint` that is not a decimal string, such as a JSON number that has
   already lost precision, is a `WebrpcBadResponseError`.
@@ -80,12 +81,15 @@ try {
   `Error`). An error object's numeric `code` maps to its class, such as
   `UserNotFoundError` for a schema error or `WebrpcBadRequestError` for a webrpc error; an
   object without a numeric `code` is a `WebrpcEndpointError` (code 0), and a code that no error
-  declares is the base `WebrpcError`. A response body that is not a webrpc error object, or that fails
-  to read (`cause` starts with `res.text():`), is a `WebrpcBadResponseError`, and a `fetch`
-  that throws, also on abort, is a `WebrpcRequestFailedError`. An abort while the body is read
+  declares is the base `WebrpcError`. An error body that is not a webrpc error object, a
+  success body that is not a JSON object, and a body that fails to read (`cause` starts with
+  `res.text():`) are a `WebrpcBadResponseError`; a `fetch` that throws or rejects, also
+  synchronously or on abort, is a `WebrpcRequestFailedError`. An abort while the body is read
   rejects with the abort reason itself.
 * Requests carry the `Webrpc` header, which names the generator and schema versions; turn it off
-  with `-webrpcHeader=false`. `VersionFromHeader(response.headers)` reads a server's header.
+  with `-webrpcHeader=false`. A header of yours with the name of one the client sets
+  (`Webrpc`, or `Content-Type` on JSON requests), in any letter case, is dropped.
+  `VersionFromHeader(response.headers)` reads a server's header.
 * `client.queryKey.<method>(req)` returns a cache key for libraries like TanStack Query.
 
 ## Server

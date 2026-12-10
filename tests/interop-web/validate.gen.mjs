@@ -16,9 +16,9 @@ export const WebRPCSchemaHash = "69401bc53075335f9f78ed39bdee2c37c6727e59"
 // Types
 //
 
-// type ItemAlias = Item
+/** @typedef {Item} ItemAlias */
 
-// type Octet = byte
+/** @typedef {number} Octet */
 
 export var Empty;
 (function (Empty) {

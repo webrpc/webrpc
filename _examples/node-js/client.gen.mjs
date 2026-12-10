@@ -32,7 +32,9 @@ export class Example {
     let hostnameEnd = hostname.length
     while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
-    this.fetch = (input, init) => fetch(input, init)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input, init) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
     this.path = '/rpc/Example/'
   }
 
@@ -70,8 +72,20 @@ export class Example {
 }
 
   
+// webrpcHeaders merges the caller's headers with the ones the client sets. A
+// caller's entry for one of those, in any letter case, is dropped rather than
+// sent alongside it.
+const webrpcHeaders = (headers, own) => {
+  const ownNames = globalThis.Object.keys(own).map((name) => name.toLowerCase())
+  const merged = {}
+  for (const [name, value] of globalThis.Object.entries(headers ?? {})) {
+    if (!ownNames.includes(name.toLowerCase())) merged[name] = value
+  }
+  return { ...merged, ...own }
+}
+
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
-  const reqHeaders = { ...headers, 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue }
+  const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
@@ -101,6 +115,13 @@ const buildResponse = (res, emptyOk = false, signal = null) => {
       }
       const code = (typeof data.code === 'number') ? data.code : 0
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
+    }
+    // A webrpc response is a JSON object of the method's outputs.
+    if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
+      throw WebrpcBadResponseError.new({
+        status: res.status,
+        cause: `expected a JSON object: response text: ${text}`},
+      )
     }
     return data
   }, (error) => {

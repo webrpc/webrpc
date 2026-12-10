@@ -25,7 +25,7 @@
 {{end -}}
 
 {{- if isAliasType $type }}
-// type {{$type.Name}} = {{$type.Type}}
+/** @typedef {{"{"}}{{template "type" dict "Type" $type.Type "TypeMap" $typeMap}}{{"}"}} {{$type.Name}} */
 {{end -}}
 
 {{- if isStructType $type }}

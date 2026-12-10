@@ -53,7 +53,9 @@ const malformedSuite = async () => {
     [JSON.stringify({ id: '1', ids: ['1', 2], ledger }), 'invalid bigint value: 2'],
     [JSON.stringify({ id: '1', ids: [], ledger: { ...ledger, balance: null } }), 'invalid bigint value: null'],
     [JSON.stringify({ id: '1', ids: [], ledger: { ...ledger, entries: [{ amount: true, memo: 'a' }] } }), 'invalid bigint value: true'],
-    ['null', 'expected a JSON object with the method\'s outputs, got: null'],
+    ['null', 'expected a JSON object: response text: null'],
+    // A required bigint output that is null is a bad response.
+    [JSON.stringify({ id: null, ids: [], ledger }), 'invalid bigint value: null'],
   ]
   for (const [body, cause] of cases) {
     await assert.rejects(respond(body), (err: any) => {
@@ -62,6 +64,9 @@ const malformedSuite = async () => {
       return true
     })
   }
+  // An optional bigint output may be null.
+  const withNullNote = await respond(JSON.stringify({ id: '1', ids: [], ledger, note: null }))
+  assert.equal(withNullNote.note, null)
   console.log('    JavaScript client: malformed bigint responses rejected')
 }
 

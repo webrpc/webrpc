@@ -16,7 +16,9 @@
     let hostnameEnd = hostname.length
     while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
-    this.fetch = (input, init) => fetch(input, init)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input, init) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
     this.path = {{template "jsString" (printf "%s%s/" $basepath (ServiceRPCName $service))}}
   }
 
@@ -93,6 +95,6 @@
 {{- if and .UsesBigInt $method.Succinct -}}
 .then((_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true))
 {{- else if and .UsesBigInt $method.Outputs -}}
-.then((_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}]{{end}}]))
+.then((_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]))
 {{- end -}}
 {{- end -}}
