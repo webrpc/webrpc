@@ -9,13 +9,26 @@
 class WebrpcError extends Error {
     WebrpcError._({
         required this.id,
+        required this.code,
         required this.name,
         required this.message,
         this.cause,
         required this.httpStatus,
     });
 
-    factory WebrpcError.fromCode(
+    /// Constructs a generic [WebrpcError] for a well-formed error envelope whose
+    /// numeric [code] is not declared in this client's schema.
+    WebrpcError.unknown({
+        required this.code,
+        String? name,
+        String? message,
+        this.cause,
+        required this.httpStatus,
+    })  : id = null,
+          name = (name != null && name.isNotEmpty) ? name : 'WebrpcError',
+          message = (message != null && message.isNotEmpty) ? message : 'unknown error';
+
+    static WebrpcError? tryFromCode(
         int code, {
         String? name,
         String? message,
@@ -29,6 +42,7 @@ class WebrpcError extends Error {
             case {{.Code}}:
                 return WebrpcError._(
                     id: ErrorId.{{firstLetterToLower .Name}},
+                    code: {{.Code}},
                     name: (name != null && name.isNotEmpty) ? name : '{{.Name}}',
                     message: (message != null && message.isNotEmpty) ? message : '{{.Message}}',
                     cause: cause,
@@ -43,6 +57,7 @@ class WebrpcError extends Error {
             case {{.Code}}:
                 return WebrpcError._(
                     id: ErrorId.{{firstLetterToLower .Name}},
+                    code: {{.Code}},
                     name: (name != null && name.isNotEmpty) ? name : '{{.Name}}',
                     message: (message != null && message.isNotEmpty) ? message : '{{.Message}}',
                     cause: cause,
@@ -51,12 +66,32 @@ class WebrpcError extends Error {
             {{end -}}
             {{end}}
             default:
-                throw ArgumentError.value(code, "code", "Unrecognized");
+                return null;
         }
     }
 
-    final ErrorId id;
-    int get code => id.code;
+    factory WebrpcError.fromCode(
+        int code, {
+        String? name,
+        String? message,
+        String? cause,
+        int? httpStatus,
+    }) {
+        final WebrpcError? err = tryFromCode(
+            code,
+            name: name,
+            message: message,
+            cause: cause,
+            httpStatus: httpStatus,
+        );
+        if (err == null) {
+            throw ArgumentError.value(code, "code", "Unrecognized");
+        }
+        return err;
+    }
+
+    final ErrorId? id;
+    final int code;
     final String name;
     final String message;
     final String? cause;
@@ -72,13 +107,26 @@ class WebrpcError extends Error {
 class WebrpcException implements Exception {
     WebrpcException._({
         required this.id,
+        required this.code,
         required this.name,
         required this.message,
         this.cause,
         required this.httpStatus,
     });
 
-    factory WebrpcException.fromCode(
+    /// Constructs a generic [WebrpcException] for a well-formed error envelope
+    /// whose numeric [code] is not declared in this client's schema.
+    WebrpcException.unknown({
+        required this.code,
+        String? name,
+        String? message,
+        this.cause,
+        required this.httpStatus,
+    })  : id = null,
+          name = (name != null && name.isNotEmpty) ? name : 'WebrpcException',
+          message = (message != null && message.isNotEmpty) ? message : 'unknown error';
+
+    static WebrpcException? tryFromCode(
         int code, {
         String? name,
         String? message,
@@ -92,6 +140,7 @@ class WebrpcException implements Exception {
             case {{.Code}}:
                 return WebrpcException._(
                     id: ErrorId.{{firstLetterToLower .Name}},
+                    code: {{.Code}},
                     name: (name != null && name.isNotEmpty) ? name : '{{.Name}}',
                     message: (message != null && message.isNotEmpty) ? message : '{{.Message}}',
                     cause: cause,
@@ -106,6 +155,7 @@ class WebrpcException implements Exception {
             case {{.Code}}:
                 return WebrpcException._(
                     id: ErrorId.{{firstLetterToLower .Name}},
+                    code: {{.Code}},
                     name: (name != null && name.isNotEmpty) ? name : '{{.Name}}',
                     message: (message != null && message.isNotEmpty) ? message : '{{.Message}}',
                     cause: cause,
@@ -114,12 +164,32 @@ class WebrpcException implements Exception {
             {{end -}}
             {{end}}
             default:
-                throw ArgumentError.value(code, "code", "Unrecognized code $code");
+                return null;
         }
     }
 
-    final ErrorId id;
-    int get code => id.code;
+    factory WebrpcException.fromCode(
+        int code, {
+        String? name,
+        String? message,
+        String? cause,
+        int? httpStatus,
+    }) {
+        final WebrpcException? err = tryFromCode(
+            code,
+            name: name,
+            message: message,
+            cause: cause,
+            httpStatus: httpStatus,
+        );
+        if (err == null) {
+            throw ArgumentError.value(code, "code", "Unrecognized code $code");
+        }
+        return err;
+    }
+
+    final ErrorId? id;
+    final int code;
     final String name;
     final String message;
     final String? cause;

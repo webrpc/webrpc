@@ -33,18 +33,19 @@ service Example
 		t.Fatalf("generate: %v", err)
 	}
 
-	// Both WebrpcError (< 500) and WebrpcException (>= 500) expose the full
-	// error envelope fields and accept optional overrides in fromCode.
+	// Both WebrpcError (< 500) and WebrpcException (>= 500) expose full
+	// envelope fields, tryFromCode, fromCode, and unknown constructors.
 	for _, want := range []string{
+		"WebrpcError.unknown({",
+		"WebrpcException.unknown({",
+		"static WebrpcError? tryFromCode(",
+		"static WebrpcException? tryFromCode(",
 		"factory WebrpcError.fromCode(",
 		"factory WebrpcException.fromCode(",
-		"String? name,",
-		"String? message,",
-		"String? cause,",
-		"int? httpStatus,",
+		"final ErrorId? id;",
+		"final int code;",
 		"final String name;",
 		"final String? cause;",
-		"int get code => id.code;",
 		"case 1000:",
 		"case 2000:",
 		// _handleResponse reads error, code, msg, cause, status from the envelope.
@@ -52,9 +53,7 @@ service Example
 		"decoded['msg'] is String ? decoded['msg'] as String : null",
 		"decoded['cause'] is String ? decoded['cause'] as String : null",
 		"decoded['status'] is int ? decoded['status'] as int : response.statusCode",
-		"WebrpcException.fromCode(rawCode, name: name, message: message, cause: cause, httpStatus: httpStatus)",
-		"WebrpcError.fromCode(rawCode, name: name, message: message, cause: cause, httpStatus: httpStatus)",
-		// Non-JSON or non-object error bodies map to WebrpcBadResponse (-5).
+		// Non-JSON, non-object, or non-int-code error bodies map to WebrpcBadResponse (-5).
 		"on FormatException catch (e)",
 		"if (decoded is! Map<String, dynamic>)",
 		"if (rawCode is! int)",
@@ -62,5 +61,36 @@ service Example
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("generated Dart client missing %q", want)
 		}
+	}
+
+	// Verify exact dispatch order inside _handleResponse:
+	// 1. Lookup by code via WebrpcError.tryFromCode (regardless of httpStatus,
+	//    so an OnError status override crossing 500 still returns UserNotFound).
+	// 2. Lookup by code via WebrpcException.tryFromCode.
+	// 3. Unknown numeric code falls back to WebrpcException.unknown / WebrpcError.unknown
+	//    preserving code, name, message, cause and httpStatus (not collapsing to -5).
+	handleIdx := strings.Index(out.Code, "Future<void> _handleResponse(")
+	if handleIdx < 0 {
+		t.Fatal("missing _handleResponse")
+	}
+	handleBody := out.Code[handleIdx:]
+	if endIdx := strings.Index(handleBody, "\n}"); endIdx > 0 {
+		handleBody = handleBody[:endIdx]
+	}
+
+	errLookup := strings.Index(handleBody, "WebrpcError.tryFromCode(")
+	excLookup := strings.Index(handleBody, "WebrpcException.tryFromCode(")
+	statusBranch := strings.Index(handleBody, "if (httpStatus >= 500)")
+	unknownExc := strings.Index(handleBody, "WebrpcException.unknown(")
+	unknownErr := strings.Index(handleBody, "WebrpcError.unknown(")
+
+	if errLookup < 0 || excLookup < 0 || statusBranch < 0 || unknownExc < 0 || unknownErr < 0 {
+		t.Fatalf("missing expected dispatch branches in _handleResponse:\n%s", handleBody)
+	}
+	if !(errLookup < excLookup && excLookup < statusBranch && statusBranch < unknownExc && unknownExc < unknownErr) {
+		t.Errorf("_handleResponse must look up by code (WebrpcError then WebrpcException) before branching on httpStatus >= 500 for unknown codes:\n%s", handleBody)
+	}
+	if strings.Contains(handleBody, "on ArgumentError") {
+		t.Errorf("_handleResponse should not catch ArgumentError and collapse unknown codes to -5:\n%s", handleBody)
 	}
 }

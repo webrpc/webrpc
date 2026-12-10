@@ -175,15 +175,47 @@ class {{.Name}}Impl implements {{.Name}} {
             final String? message = decoded['msg'] is String ? decoded['msg'] as String : null;
             final String? cause = decoded['cause'] is String ? decoded['cause'] as String : null;
             final int httpStatus = decoded['status'] is int ? decoded['status'] as int : response.statusCode;
-            try {
-                if (httpStatus >= 500) {
-                    throw WebrpcException.fromCode(rawCode, name: name, message: message, cause: cause, httpStatus: httpStatus);
-                } else {
-                    throw WebrpcError.fromCode(rawCode, name: name, message: message, cause: cause, httpStatus: httpStatus);
-                }
-            } on ArgumentError catch (_) {
-                // https://github.com/webrpc/webrpc/blob/master/gen/errors.go
-                throw WebrpcException.fromCode(-5, name: name, message: message, cause: cause, httpStatus: httpStatus);
+            // Pick the known error class by code (not HTTP status), so a server
+            // OnError hook that overrides HTTP status across the 500 boundary
+            // preserves the schema error and carries the envelope's status.
+            final WebrpcError? knownError = WebrpcError.tryFromCode(
+                rawCode,
+                name: name,
+                message: message,
+                cause: cause,
+                httpStatus: httpStatus,
+            );
+            if (knownError != null) {
+                throw knownError;
+            }
+            final WebrpcException? knownException = WebrpcException.tryFromCode(
+                rawCode,
+                name: name,
+                message: message,
+                cause: cause,
+                httpStatus: httpStatus,
+            );
+            if (knownException != null) {
+                throw knownException;
+            }
+            // Well-formed envelope with an unknown numeric code: preserve its
+            // fields instead of collapsing to WebrpcBadResponse (-5).
+            if (httpStatus >= 500) {
+                throw WebrpcException.unknown(
+                    code: rawCode,
+                    name: name,
+                    message: message,
+                    cause: cause,
+                    httpStatus: httpStatus,
+                );
+            } else {
+                throw WebrpcError.unknown(
+                    code: rawCode,
+                    name: name,
+                    message: message,
+                    cause: cause,
+                    httpStatus: httpStatus,
+                );
             }
         }
     }
