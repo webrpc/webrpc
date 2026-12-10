@@ -498,7 +498,7 @@ export class Example {
   }
   
   uploadAvatar = (args, headers) => {
-    const form = new FormData()
+    const form = new globalThis.FormData()
     form.append('json', jsonEncodeUploadArgs(args))
     appendFilePart(form, 'avatar', args.avatar)
     return this.fetch(
@@ -527,7 +527,7 @@ const createHTTPRequest = (body = {}, headers = {}) => {
   return {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body || {})
+    body: globalThis.JSON.stringify(body || {})
   }
 }
 
@@ -535,7 +535,7 @@ const buildResponse = (res) => {
   return res.text().then(text => {
     let data
     try {
-      data = JSON.parse(text)
+      data = globalThis.JSON.parse(text)
     } catch(err) {
       throw { code: 'unknown', msg: `expecting JSON, got: ${text}`, status: res.status }
     }
@@ -555,8 +555,8 @@ const buildResponse = (res) => {
 // "json" multipart part. File (Blob) values are serialized as null: their
 // content travels in the dedicated multipart file parts instead.
 const jsonEncodeUploadArgs = (obj = {}) => {
-  return JSON.stringify(obj || {}, (_key, value) => {
-    return value instanceof Blob ? null : value
+  return globalThis.JSON.stringify(obj || {}, (_key, value) => {
+    return value instanceof globalThis.Blob ? null : value
   })
 }
 
@@ -570,7 +570,7 @@ const appendFilePart = (form, name, file) => {
   if (file == null) {
     return
   }
-  const filename = file instanceof File && file.name !== '' ? file.name : name
+  const filename = file instanceof globalThis.File && file.name !== '' ? file.name : name
   form.append(name, file, filename)
 }
 
@@ -602,9 +602,9 @@ const buildFileResponse = (res) => {
   }
   const contentLength = res.headers.get('Content-Length')
   if (contentLength !== null && /^\d+$/.test(contentLength)) {
-    file.size = Number(contentLength)
+    file.size = globalThis.Number(contentLength)
   }
-  return Promise.resolve(file)
+  return globalThis.Promise.resolve(file)
 }
 
 const fileNameFromContentDisposition = (header) => {
@@ -615,7 +615,7 @@ const fileNameFromContentDisposition = (header) => {
   const extended = header.match(/filename\*=utf-8''([^;]*)/i)
   if (extended && extended[1]) {
     try {
-      return decodeURIComponent(extended[1].trim())
+      return globalThis.decodeURIComponent(extended[1].trim())
     } catch (err) {}
   }
   const quoted = header.match(/filename="((?:[^"\\]|\\.)*)"/)

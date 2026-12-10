@@ -49,12 +49,12 @@ const webrpcTypes = {
 // webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
 const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
 
-const webrpcIsObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const webrpcIsObject = (value) => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
 
 // webrpcIsBytes reports whether a list of type elem is a byte list, which JSON
 // carries as a base64 string, as in Go.
 const webrpcIsBytes = (elem) => {
-  while (Object.hasOwn(webrpcTypes, elem) && webrpcTypes[elem].alias !== undefined) {
+  while (globalThis.Object.hasOwn(webrpcTypes, elem) && webrpcTypes[elem].alias !== undefined) {
     elem = webrpcTypes[elem].alias
   }
   return elem === 'byte' || elem === 'uint8'
@@ -69,7 +69,7 @@ const webrpcDecode = (type, value) => {
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
       return value
     }
-    if (!Array.isArray(value)) {
+    if (!globalThis.Array.isArray(value)) {
       return webrpcInvalid
     }
     for (let i = 0; i < value.length; i++) {
@@ -85,7 +85,7 @@ const webrpcDecode = (type, value) => {
     }
     // Map keys are core types, so the first comma ends the key type.
     const valueType = type.slice(type.indexOf(',') + 1, -1)
-    for (const key of Object.keys(value)) {
+    for (const key of globalThis.Object.keys(value)) {
       const decoded = webrpcDecode(valueType, value[key])
       if (decoded === webrpcInvalid) return webrpcInvalid
       if (decoded !== value[key]) value[key] = decoded
@@ -106,10 +106,10 @@ const webrpcDecode = (type, value) => {
       return value instanceof globalThis.Blob ? value : webrpcInvalid
 {{- end }}
   }
-  if (Object.hasOwn(webrpcCoreTypes, type)) {
+  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
     return typeof value === webrpcCoreTypes[type] ? value : webrpcInvalid
   }
-  if (!Object.hasOwn(webrpcTypes, type)) {
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
     return webrpcInvalid
   }
   const schemaType = webrpcTypes[type]
@@ -123,7 +123,7 @@ const webrpcDecode = (type, value) => {
     return webrpcInvalid
   }
   for (const [name, fieldType, optional] of schemaType.struct) {
-    if (!Object.hasOwn(value, name)) {
+    if (!globalThis.Object.hasOwn(value, name)) {
       if (optional) continue
       return webrpcInvalid
     }

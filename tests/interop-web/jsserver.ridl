@@ -35,9 +35,16 @@ struct A
 struct B
   - a?: A
 
-# Named like the platform's Response.
+struct Doc
+  - title?: string
+  - data?: file
+
+# Named like the platform's Response and FormData.
 struct Response
   - ok: bool
+
+struct FormData
+  - id: uint64
 
 error 1000 Odd "it's a `tick` and ${x}" HTTP 418
 
@@ -51,6 +58,7 @@ service Alpha
   - Fail() => ()
   - Upload(data: file, files: []file) => (size: uint64)
   - Download(status: uint32) => (data: file)
+  - Attach(doc?: Doc) => (size: uint64)
 
 # Beta.Get shares Alpha.Get's request name, with another bigint shape.
 service Beta

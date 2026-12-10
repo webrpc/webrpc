@@ -38,10 +38,15 @@ const service = {
 // The Request constructor throws on CONNECT, TRACE and TRACK: answer them first.
 const forbiddenMethods = new Set(['CONNECT', 'TRACE', 'TRACK'])
 
+// Node hands every request a stream; only one with Content-Length or
+// Transfer-Encoding has a body.
+const hasBody = (req) => req.method !== 'GET' && req.method !== 'HEAD' &&
+  (req.headers['content-length'] !== undefined || req.headers['transfer-encoding'] !== undefined)
+
 const toRequest = (req) => new Request(`http://${req.headers.host}${req.originalUrl ?? req.url}`, {
   method: req.method,
   headers: req.headers,
-  body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Readable.toWeb(req),
+  body: hasBody(req) ? Readable.toWeb(req) : undefined,
   duplex: 'half',
 })
 
@@ -61,15 +66,22 @@ const handle = async (req, res, ctx) => {
   const response = await serveExampleRpc(service, ctx, request)
   if (response === null) return false
   res.writeHead(response.status, Object.fromEntries(response.headers))
-  // Stream the body, such as a file download, without buffering it.
-  if (response.body) await pipeline(Readable.fromWeb(response.body), res)
+  // Stream the body, such as a file download, without buffering it. A client
+  // disconnect rejects the pipeline: the response is gone then.
+  if (response.body) await pipeline(Readable.fromWeb(response.body), res).catch(() => {})
   else res.end()
   return true
 }
 
 // On node:http
 http.createServer(async (req, res) => {
-  if (!(await handle(req, res, {}))) res.writeHead(404).end()
+  try {
+    if (!(await handle(req, res, {}))) res.writeHead(404).end()
+  } catch (err) {
+    console.error(err)
+    if (!res.headersSent) res.writeHead(500)
+    res.end()
+  }
 }).listen(4242)
 
 // On express: mount it before any body parser, as it reads the body itself.

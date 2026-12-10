@@ -92,7 +92,7 @@ const createHTTPRequest = (body = {}, headers = {}) => {
   return {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body || {})
+    body: globalThis.JSON.stringify(body || {})
   }
 }
 
@@ -100,7 +100,7 @@ const buildResponse = (res) => {
   return res.text().then(text => {
     let data
     try {
-      data = JSON.parse(text)
+      data = globalThis.JSON.parse(text)
     } catch(err) {
       throw { code: 'unknown', msg: `expecting JSON, got: ${text}`, status: res.status }
     }

@@ -20,6 +20,17 @@ try {
   assert.equal(trace.statusCode, 405)
   assert.equal(trace.headers.allow, 'POST')
   trace.resume()
+
+  // A POST without Content-Length or Transfer-Encoding has no body: {}.
+  const { connect } = await import('node:net')
+  const raw = await new Promise((resolve, reject) => {
+    const socket = connect(server.address().port, '127.0.0.1', () => {
+      socket.write('POST /rpc/Example/Ping HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n')
+    })
+    let data = ''
+    socket.on('data', (chunk) => (data += chunk)).on('end', () => resolve(data)).on('error', reject)
+  })
+  assert.match(raw, /^HTTP\/1\.1 200 /, 'bodyless POST')
   console.log('ok')
 } finally {
   server.close()

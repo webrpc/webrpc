@@ -4,7 +4,7 @@
 // not break the generated code.
 import assert from 'node:assert/strict'
 // @ts-expect-error generated JS server has no declaration file
-import { serveAlphaRpc, serveBetaRpc, withStatus, OddError } from './jsserver.gen.mjs'
+import { Alpha, serveAlphaRpc, serveBetaRpc, withStatus, OddError } from './jsserver.gen.mjs'
 
 type Serve = (service: object, ctx: null, request: Request, options?: object) => Promise<Response | null>
 
@@ -31,6 +31,7 @@ const alpha = {
     throw new OddError()
   },
   upload: async (_ctx: null, { data, files }: { data: Blob; files: Blob[] }) => ({ size: data.size + files.length }),
+  attach: async (_ctx: null, { doc }: { doc?: { data?: Blob } }) => ({ size: doc?.data?.size ?? 0 }),
   download: async (_ctx: null, { status }: { status: number }) => withStatus(status, new File(['hi'], 'hi.txt', { type: 'text/plain' })),
 }
 const beta = {
@@ -79,6 +80,17 @@ const bodySuite = async () => {
   assert.equal(await status(call('Get', { headers: json, body: stream([big.slice(0, 60000), big.slice(60000)]), duplex: 'half' })), 413, 'chunked body over the cap')
   assert.equal(await status(post('Get', { n: '1', pad: 'x'.repeat(200) }, { maxBodySize: 100 })), 413, 'options.maxBodySize')
   assert.equal(await status(post('Get', { n: '1', pad: 'x'.repeat(200 << 10) }, { maxBodySize: 1 << 20 })), 200, 'a raised maxBodySize')
+
+  // An oversized cloned request: cancelling one branch of a tee'd body must
+  // not wait for the other.
+  const endless = new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new Uint8Array(1000)) }, { highWaterMark: 0 })
+  const cloned = new Request('http://localhost/rpc/Alpha/Get', { method: 'POST', headers: json, body: endless, duplex: 'half' } as RequestInit)
+  cloned.clone()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('cloned request hangs')), 2000)))
+  const clonedRes = (await Promise.race([serveAlphaRpc(alpha, null, cloned, { maxBodySize: 100 }), timeout])) as Response
+  clearTimeout(timer)
+  assert.equal(clonedRes.status, 413)
 
   // Upload bodies are capped by options.maxUploadSize.
   const form = () => {
@@ -169,6 +181,27 @@ const multipartSuite = async () => {
   assert.equal(await status(upload((f) => { f.append('data', new Blob(['a'])); f.append('files', 'text') })), 400, 'a text part among repeated files')
   assert.equal(await status(upload((f) => { f.append('json', new Blob(['{}'])); f.append('data', new Blob(['a'])) })), 400, 'a file as the json part')
   assert.equal(await status(upload((f) => { f.append('json', '{}'); f.append('json', '{}'); f.append('data', new Blob(['a'])) })), 400, 'two json parts')
+
+  // A file field of a struct argument.
+  const attach = async (json: string | null, file?: Blob) => {
+    const form = new FormData()
+    if (json !== null) form.append('json', json)
+    if (file) form.append('data', file)
+    return call('Attach', { body: form })
+  }
+  assert.deepEqual(await (await attach('{"doc":{"title":"t"}}', new Blob(['abc']))).json(), { size: 3 })
+  assert.deepEqual(await (await attach(null, new Blob(['ab']))).json(), { size: 2 }, 'struct synthesized for its file part')
+  assert.deepEqual(await (await attach('{"doc":null}', new Blob(['a']))).json(), { size: 1 }, 'null struct synthesized for its file part')
+  assert.deepEqual(await (await attach('{}')).json(), { size: 0 }, 'neither struct nor part')
+  const notObject = await attach('{"doc":42}', new Blob(['a']))
+  assert.equal(notObject.status, 400, 'a non-object struct argument with a file part')
+  assert.match((await errorJson(notObject)).cause, /invalid argument: doc/)
+
+  // The generated client uploads through the platform FormData, although a
+  // schema struct is named FormData too.
+  const client = new Alpha('http://localhost', (input: RequestInfo, init?: RequestInit) =>
+    serveAlphaRpc(alpha, null, new Request(input, init)).then((res: Response | null) => res ?? new Response(null, { status: 404 })))
+  assert.deepEqual(await client.upload({ data: new Blob(['abc']), files: [new Blob(['d'])] }), { size: 4 })
 }
 
 const main = async () => {

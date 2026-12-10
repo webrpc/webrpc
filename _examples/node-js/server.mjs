@@ -34,7 +34,10 @@ export const server = http.createServer(async (req, res) => {
     }
     let request
     try {
-      const hasBody = req.method !== 'GET' && req.method !== 'HEAD'
+      // Node hands every request a stream; only one with Content-Length or
+      // Transfer-Encoding has a body (RFC 9112).
+      const hasBody = req.method !== 'GET' && req.method !== 'HEAD' &&
+        (req.headers['content-length'] !== undefined || req.headers['transfer-encoding'] !== undefined)
       request = new Request(`http://${req.headers.host}${req.url}`, {
         method: req.method,
         headers: req.headers,
@@ -53,8 +56,9 @@ export const server = http.createServer(async (req, res) => {
     }
     res.writeHead(response.status, Object.fromEntries(response.headers))
     if (response.body) {
-      // Streams the body, such as a file download, without buffering it.
-      await pipeline(Readable.fromWeb(response.body), res)
+      // Streams the body, such as a file download, without buffering it. A
+      // client disconnect rejects the pipeline: the response is gone then.
+      await pipeline(Readable.fromWeb(response.body), res).catch(() => {})
     } else {
       res.end()
     }

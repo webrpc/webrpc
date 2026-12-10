@@ -17,7 +17,7 @@
     this.message = error.message || `endpoint error`
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
   // payload is the error JSON (error, code, msg, cause, status), or the params of an error built locally.
@@ -37,7 +37,7 @@
     this.message = error.message || {{template "jsString" $error.Message}}
     this.status = typeof error.status === 'number' ? error.status : {{$error.HTTPStatus}}
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
+    globalThis.Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
   }
 }
 {{ end }}
@@ -54,12 +54,12 @@
     this.message = error.message || {{template "jsString" $error.Message}}
     this.status = typeof error.status === 'number' ? error.status : {{$error.HTTPStatus}}
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
+    globalThis.Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
   }
 }
 {{ end }}
 
-{{$export}}const errors = Object.freeze({
+{{$export}}const errors = globalThis.Object.freeze({
 {{- range $_, $error := $webrpcErrors}}
   {{$error.Name}}: '{{$error.Name}}',
 {{- end}}
@@ -68,7 +68,7 @@
 {{- end}}
 })
 
-{{$export}}const WebrpcErrorCodes = Object.freeze({
+{{$export}}const WebrpcErrorCodes = globalThis.Object.freeze({
 {{- range $_, $error := $webrpcErrors}}
   {{$error.Name}}: {{$error.Code}},
 {{- end }}

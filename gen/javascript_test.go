@@ -160,14 +160,14 @@ service Chat
 		{
 			name:   "enum named like a webrpc error class",
 			method: "\nenum WebrpcBadRequestError: uint32\n  - A\n",
-			opts:   map[string]interface{}{"client": ""},
+			opts:   map[string]interface{}{"server": ""},
 			err:    "javascript generator error: schema type WebrpcBadRequestError collides with the class of webrpc error WebrpcBadRequest; rename the type",
 		},
 		{
-			name:   "struct named JSON",
-			method: "\nstruct JSON\n  - id: uint64\n",
+			name:   "struct named like the webrpc base error class",
+			method: "\nstruct WebrpcError\n  - id: uint64\n",
 			opts:   map[string]interface{}{"server": ""},
-			err:    "javascript generator error: schema type JSON collides with a name the generated code uses; rename the type",
+			err:    "javascript generator error: schema type WebrpcError collides with a generated name; rename the type",
 		},
 		{
 			name:   "file argument named json",
@@ -175,6 +175,39 @@ service Chat
 			opts:   map[string]interface{}{"server": ""},
 			err:    "javascript generator error: the file argument json of Chat.Upload collides with the multipart \"json\" part; rename it",
 		},
+		{
+			name:   "struct named like the client class",
+			method: "\nstruct Chat\n  - id: uint64\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    "javascript generator error: schema type Chat collides with the client class of service Chat; rename the type",
+		},
+		{
+			name:   "two file parts with one name",
+			method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n",
+			opts:   map[string]interface{}{"server": ""},
+			err:    "javascript generator error: Chat.Upload has two multipart file parts named data (from arguments a and b); rename one of the file fields",
+		},
+	}
+
+	// Names the output for the given options neither declares nor references.
+	for _, tc := range []struct {
+		name   string
+		method string
+		opts   map[string]interface{}
+	}{
+		{name: "struct Math", method: "\nstruct Math\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "struct Blob", method: "\nstruct Blob\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "struct JSON", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "struct FormData", method: "  - Upload(data: file) => ()\n\nstruct FormData\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "struct WebrpcError on the client", method: "\nstruct WebrpcError\n  - id: uint64\n", opts: map[string]interface{}{"client": ""}},
+		{name: "struct Chat on the server", method: "\nstruct Chat\n  - id: uint64\n", opts: map[string]interface{}{"server": ""}},
+		{name: "webrpc error class name on the client", method: "\nenum WebrpcBadRequestError: uint32\n  - A\n", opts: map[string]interface{}{"client": ""}},
+	} {
+		t.Run("no collision: "+tc.name, func(t *testing.T) {
+			if _, err := Generate(parseCSharpTestSchema(t, ridl+tc.method), "javascript", &Config{TemplateOptions: tc.opts}); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 
 	t.Run("types only", func(t *testing.T) {

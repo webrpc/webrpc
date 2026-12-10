@@ -80,13 +80,25 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* Names the generated module declares: a schema type with one of them
-       would redeclare it (a SyntaxError), or shadow a global the generated
-       code uses. */ -}}
-{{- if or $opts.client $opts.server -}}
-  {{- $declared := dict -}}
-  {{- range $_, $name := (array "Object" "Array" "JSON" "String" "Number" "Boolean" "Promise" "Math" "Reflect" "WebrpcError" "WebrpcHeader" "WebrpcHeaderValue" "WebrpcErrorCodes") -}}
-    {{- set $declared $name "a name the generated code uses" -}}
+{{- /* A schema enum or struct becomes a binding of the generated module: one
+       named like another binding the module emits would redeclare it (a
+       SyntaxError). Platform globals are reached through globalThis, and
+       schema type names start with an upper case letter, so only the
+       generated upper case bindings can collide. Aliases emit no binding. */ -}}
+{{- $declared := dict -}}
+{{- if $opts.schemaHash -}}
+  {{- range $_, $name := (array "WebRPCVersion" "WebRPCSchemaVersion" "WebRPCSchemaHash") -}}
+    {{- set $declared $name "a generated constant" -}}
+  {{- end -}}
+{{- end -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- set $declared $service.Name (printf "the client class of service %s" $service.Name) -}}
+  {{- end -}}
+{{- end -}}
+{{- if $opts.server -}}
+  {{- range $_, $name := (array "WebrpcError" "WebrpcErrorCodes" "WebrpcHeader" "WebrpcHeaderValue" "JsonEncode") -}}
+    {{- set $declared $name "a generated name" -}}
   {{- end -}}
   {{- range $_, $error := .WebrpcErrors -}}
     {{- set $declared (printf "%sError" $error.Name) (printf "the class of webrpc error %s" $error.Name) -}}
@@ -94,20 +106,29 @@
   {{- range $_, $error := .Errors -}}
     {{- set $declared (printf "%sError" $error.Name) (printf "the class of schema error %s" $error.Name) -}}
   {{- end -}}
-  {{- range $_, $type := .Types -}}
-    {{- if and (not (isAliasType $type)) (exists $declared $type.Name) -}}
-      {{- stderrPrintf "%s generator error: schema type %s collides with %s; rename the type\n" $.WebrpcTarget $type.Name (get $declared $type.Name) -}}
-      {{- exit 1 -}}
-    {{- end -}}
+{{- end -}}
+{{- range $_, $type := .Types -}}
+  {{- if and (not (isAliasType $type)) (exists $declared $type.Name) -}}
+    {{- stderrPrintf "%s generator error: schema type %s collides with %s; rename the type\n" $.WebrpcTarget $type.Name (get $declared $type.Name) -}}
+    {{- exit 1 -}}
   {{- end -}}
-  {{- range $_, $service := .Services -}}
-    {{- range $_, $method := $service.Methods -}}
-      {{- range $_, $part := MethodFileParts $method -}}
-        {{- if eq $part.PartName "json" -}}
-          {{- stderrPrintf "%s generator error: the file argument json of %s.%s collides with the multipart \"json\" part; rename it\n" $.WebrpcTarget $service.Name $method.Name -}}
-          {{- exit 1 -}}
-        {{- end -}}
+{{- end -}}
+
+{{- /* Multipart parts are looked up by name: the "json" part carries the other
+       arguments, and every file part needs a name of its own. */ -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- $parts := dict -}}
+    {{- range $_, $part := MethodFileParts $method -}}
+      {{- if eq $part.PartName "json" -}}
+        {{- stderrPrintf "%s generator error: the file argument json of %s.%s collides with the multipart \"json\" part; rename it\n" $.WebrpcTarget $service.Name $method.Name -}}
+        {{- exit 1 -}}
       {{- end -}}
+      {{- if exists $parts $part.PartName -}}
+        {{- stderrPrintf "%s generator error: %s.%s has two multipart file parts named %s (from arguments %s and %s); rename one of the file fields\n" $.WebrpcTarget $service.Name $method.Name $part.PartName (get $parts $part.PartName) $part.ArgName -}}
+        {{- exit 1 -}}
+      {{- end -}}
+      {{- set $parts $part.PartName $part.ArgName -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

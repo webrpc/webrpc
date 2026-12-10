@@ -51,10 +51,7 @@ const dispatch{{$service.Name}}Request = async (service, ctx, method, request, o
       {{- if or (eq $part.FieldName "") $method.Succinct }}
       webrpcFormFile{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, payload)
       {{- else }}
-      if (webrpcIsObject(payload[{{template "jsString" $part.ArgName}}]) || form.has({{template "jsString" $part.PartName}})) {
-        if (!webrpcIsObject(payload[{{template "jsString" $part.ArgName}}])) payload[{{template "jsString" $part.ArgName}}] = {}
-        webrpcFormFile{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, payload[{{template "jsString" $part.ArgName}}])
-      }
+      webrpcFormFile{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, webrpcFormStruct(form, {{template "jsString" $part.PartName}}, payload, {{template "jsString" $part.ArgName}}))
       {{- end }}
       {{- end }}
       {{- else }}
@@ -97,7 +94,7 @@ const webrpcUnsupportedContentType = (request, expected) =>
 const webrpcReadBody = async (request, limit) => {
   const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
   const contentLength = request.headers.get('Content-Length')
-  if (contentLength !== null && Number(contentLength) > limit) {
+  if (contentLength !== null && globalThis.Number(contentLength) > limit) {
     throw tooLarge()
   }
   if (request.body === null) {
@@ -111,7 +108,8 @@ const webrpcReadBody = async (request, limit) => {
     if (done) break
     size += value.byteLength
     if (size > limit) {
-      await reader.cancel().catch(() => {})
+      // Not awaited: cancelling a tee'd (cloned) body waits for its other branch.
+      reader.cancel().catch(() => {})
       throw tooLarge()
     }
     chunks.push(value)
@@ -148,9 +146,9 @@ const webrpcParseRequestBody = (body) => {
   }
   let data
   try {
-    data = JSON.parse(body)
+    data = globalThis.JSON.parse(body)
   } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : String(err)}` })
+    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
   if (data === null) {
     return {}
@@ -166,7 +164,7 @@ const webrpcParseRequestBody = (body) => {
 // values, also nested, become BigInt.
 const webrpcDecodeArgs = (payload, args) => {
   for (const [name, type, optional] of args) {
-    if (!Object.hasOwn(payload, name)) {
+    if (!globalThis.Object.hasOwn(payload, name)) {
       if (optional) continue
       throw new WebrpcBadRequestError({ cause: `missing argument \`${name}\`` })
     }
@@ -191,7 +189,7 @@ const webrpcDecodeSuccinct = (payload, type, name) => {
 
 // JsonEncode encodes a response as JSON, with BigInt values as decimal strings.
 const JsonEncode = (obj) => {
-  return JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
+  return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
 }
 
 const webrpcJsonResponse = (data, status = 200) => {
@@ -230,12 +228,12 @@ const webrpcTaggedStatus = (result) =>
     : null
 
 const webrpcErrorResponse = (err, headers) => {
-  const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof globalThis.Error ? err.message : String(err) })
+  const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof globalThis.Error ? err.message : globalThis.String(err) })
   const body = { error: rpcErr.name, code: rpcErr.code, msg: rpcErr.message, status: rpcErr.status }
   if (rpcErr.cause !== undefined) {
-    body['cause'] = String(rpcErr.cause)
+    body['cause'] = globalThis.String(rpcErr.cause)
   }
-  return new globalThis.Response(JSON.stringify(body), {
+  return new globalThis.Response(globalThis.JSON.stringify(body), {
     status: rpcErr.status || 400,
     headers: { ...headers, [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
   })
@@ -253,8 +251,24 @@ const webrpcUploadFormData = async (request, options) => {
   try {
     return await new globalThis.Response(body, { headers: { 'Content-Type': request.headers.get('Content-Type') } }).formData()
   } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to parse multipart form: ${err instanceof globalThis.Error ? err.message : String(err)}` })
+    throw new WebrpcBadRequestError({ cause: `failed to parse multipart form: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
+}
+
+// webrpcFormStruct returns the struct argument name that carries the file
+// field of the named part, as an object to set the file on: {} when the
+// argument is absent or null but the part is sent, or a throwaway object when
+// neither is there. A value that is not an object is a 400.
+const webrpcFormStruct = (form, part, payload, name) => {
+  const arg = payload[name]
+  if (arg != null && !webrpcIsObject(arg)) {
+    throw new WebrpcBadRequestError({ cause: `invalid argument: ${name}` })
+  }
+  if (arg == null) {
+    if (!form.has(part)) return {}
+    payload[name] = {}
+  }
+  return payload[name]
 }
 
 // webrpcFormJson returns the "json" part: at most one, and a text field.
@@ -313,7 +327,7 @@ const webrpcFileResponse = (file, status = 200) => {
   const headers = new globalThis.Headers({
     [WebrpcHeader]: WebrpcHeaderValue,
     'Content-Type': file.type || 'application/octet-stream',
-    'Content-Length': String(file.size),
+    'Content-Length': globalThis.String(file.size),
     'X-Content-Type-Options': 'nosniff',
   })
   if (file instanceof globalThis.File && file.name !== '') {
