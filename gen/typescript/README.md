@@ -63,7 +63,10 @@ function UserProfile({ userId }: { userId: number }) {
   code can throw something else, so narrow it before you read the webrpc fields:
 
   ```typescript
-  if (query.error instanceof WebrpcError) console.log(query.error.code, query.error.status)
+  import { WebrpcError } from './client.gen'
+
+  const { error } = useQuery(client.queryOptions.getUser({ userId }))
+  if (error instanceof WebrpcError) console.log(error.code, error.status)
   ```
 * The plain objects don't tag the key with the data type, so `queryClient.getQueryData(key)` needs
   a type argument. To get it inferred, wrap them in TanStack's `queryOptions()`:

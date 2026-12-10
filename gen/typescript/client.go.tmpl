@@ -171,9 +171,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       this.url('{{MethodRPCName .}}'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
       {{- if MethodHasFileDownload $method }}
-      return buildFileResponse(res)
+      return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}).then(_data => {
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal).then(_data => {
         return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
       })
       {{- end }}
@@ -188,7 +188,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- else }}
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
-      return buildFileResponse(res)
+      return buildFileResponse(res, signal)
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
     })
@@ -205,7 +205,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
       {{- end }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}).then(_data => {
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal).then(_data => {
         return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
       })
     }, (error) => {

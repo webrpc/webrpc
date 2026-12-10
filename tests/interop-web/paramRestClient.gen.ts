@@ -277,7 +277,7 @@ export class ParamRest implements ParamRestClient {
   probe = async (req: ProbeRequest, headers?: object, signal?: AbortSignal): Promise<ProbeResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<ProbeResponse>(_data, 'ProbeResponse')
       })
     }, (error) => {
@@ -288,7 +288,7 @@ export class ParamRest implements ParamRestClient {
   make = async (req: MakeRequest, headers?: object, signal?: AbortSignal): Promise<MakeResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/params/make', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<MakeResponse>(_data, 'MakeResponse')
       })
     }, (error) => {
@@ -299,7 +299,7 @@ export class ParamRest implements ParamRestClient {
   tag = async (req: TagRequest, headers?: object, signal?: AbortSignal): Promise<TagResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/tags/{name}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<TagResponse>(_data, 'TagResponse')
       })
     }, (error) => {
@@ -310,7 +310,7 @@ export class ParamRest implements ParamRestClient {
   numbers = async (req: NumbersRequest, headers?: object, signal?: AbortSignal): Promise<NumbersResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/numbers', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<NumbersResponse>(_data, 'NumbersResponse')
       })
     }, (error) => {
@@ -321,7 +321,7 @@ export class ParamRest implements ParamRestClient {
   search = async (req: SearchRequest, headers?: object, signal?: AbortSignal): Promise<SearchResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/search', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<SearchResponse>(_data, 'SearchResponse')
       })
     }, (error) => {
@@ -332,7 +332,7 @@ export class ParamRest implements ParamRestClient {
   legacy = async (req: LegacyRequest, headers?: object, signal?: AbortSignal): Promise<LegacyResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/legacy', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<LegacyResponse>(_data, 'LegacyResponse')
       })
     }, (error) => {
@@ -343,7 +343,7 @@ export class ParamRest implements ParamRestClient {
   both = async (req: BothRequest, headers?: object, signal?: AbortSignal): Promise<BothResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/both', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<BothResponse>(_data, 'BothResponse')
       })
     }, (error) => {
@@ -354,7 +354,7 @@ export class ParamRest implements ParamRestClient {
   wild = async (req: WildRequest, headers?: object, signal?: AbortSignal): Promise<WildResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/ParamRest/{x}', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<WildResponse>(_data, 'WildResponse')
       })
     }, (error) => {
@@ -401,7 +401,7 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
   return [hostname + path + (qs ? '?' + qs : ''), { method, headers: reqHeaders, body: hasBody ? JsonEncode(req) : undefined, signal }]
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -428,7 +428,9 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     }
     return data
   }, (error) => {
-    // The body could not be read, for example because the connection dropped.
+    // An abort is the caller's own doing: it passes through unchanged.
+    if (signal?.aborted || error?.name === 'AbortError') throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,
       cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},

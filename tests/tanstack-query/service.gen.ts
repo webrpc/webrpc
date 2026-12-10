@@ -215,7 +215,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Count'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<CountResponse>(_data, 'CountResponse')
       })
     }, (error) => {
@@ -227,7 +227,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Lookup'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<LookupResponse>(_data, 'LookupResponse')
       })
     }, (error) => {
@@ -239,7 +239,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Save'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<SaveResponse>(_data, 'SaveResponse')
       })
     }, (error) => {
@@ -254,7 +254,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Upload'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<UploadResponse>(_data, 'UploadResponse')
       })
     }, (error) => {
@@ -266,7 +266,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Download'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildFileResponse(res)
+      return buildFileResponse(res, signal)
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof Error ? error.message : String(error)}` })
     })
@@ -276,7 +276,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Ingest'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, true).then(_data => {
+      return buildResponse(res, true, signal).then(_data => {
         return JsonDecode<IngestResponse>(_data, 'IngestResponse')
       })
     }, (error) => {
@@ -501,7 +501,7 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -528,7 +528,9 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     }
     return data
   }, (error) => {
-    // The body could not be read, for example because the connection dropped.
+    // An abort is the caller's own doing: it passes through unchanged.
+    if (signal?.aborted || error?.name === 'AbortError') throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,
       cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},
@@ -1092,9 +1094,9 @@ export interface WebrpcFile {
   blob(): Promise<Blob>
 }
 
-const buildFileResponse = async (res: Response): Promise<WebrpcFile> => {
+const buildFileResponse = async (res: Response, signal?: AbortSignal | null): Promise<WebrpcFile> => {
   if (!res.ok) {
-    await buildResponse(res) // throws the decoded webrpc error
+    await buildResponse(res, false, signal) // throws the decoded webrpc error
     throw WebrpcBadResponseError.new({ status: res.status, cause: `expected file response, got status: ${res.status}` })
   }
   const file: WebrpcFile = {

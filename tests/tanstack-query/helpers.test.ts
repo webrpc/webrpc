@@ -113,6 +113,43 @@ test('a response body that fails to read is a WebrpcError', async () => {
   }
 })
 
+test('an abort during the body read stays the caller\'s abort', async () => {
+  // Like fetch, the body fails with the signal's reason once the request is aborted.
+  const opened = () => {
+    const started = Promise.withResolvers<void>()
+    const api = new Catalog('http://catalog.test', async (_input, init) => new Response(new ReadableStream({
+      start(controller) {
+        init?.signal?.addEventListener('abort', () => controller.error(init.signal!.reason))
+        started.resolve()
+      },
+    })))
+    return { api, started: started.promise }
+  }
+
+  // Called directly: the AbortError, or the caller's own reason, comes back unchanged.
+  for (const reason of [undefined, new Error('stop')]) {
+    const { api, started } = opened()
+    const abort = new AbortController()
+    const result = api.count(undefined, abort.signal).catch((error: unknown) => error)
+    await started
+    abort.abort(reason)
+    const error = await result
+    expect(error).not.toBeInstanceOf(WebrpcError)
+    expect(error).toBe(abort.signal.reason)
+    expect(error).toMatchObject(reason ? { message: 'stop' } : { name: 'AbortError' })
+  }
+
+  // Through TanStack Query: cancelling mid-body is a cancellation, not a failed query.
+  const { api, started } = opened()
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const options = api.queryOptions.count()
+  const result = cache.fetchQuery(options).catch((error: unknown) => error)
+  await started
+  await cache.cancelQueries({ queryKey: options.queryKey })
+  expect(isCancelledError(await result)).toBe(true)
+  expect(cache.getQueryState(options.queryKey)?.status).toBe('pending')
+})
+
 test('file uploads and downloads run as mutations', async () => {
   const { api, cache } = setup()
   const upload = new MutationObserver(cache, api.mutationOptions.upload())

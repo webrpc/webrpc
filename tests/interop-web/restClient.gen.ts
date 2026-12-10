@@ -553,7 +553,7 @@ export class TestApiRest implements TestApiRestClient {
   getItem = async (req: GetItemRequest, headers?: object, signal?: AbortSignal): Promise<GetItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetItemResponse>(_data, 'GetItemResponse')
       })
     }, (error) => {
@@ -564,7 +564,7 @@ export class TestApiRest implements TestApiRestClient {
   listItems = async (req: ListItemsRequest, headers?: object, signal?: AbortSignal): Promise<ListItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<ListItemsResponse>(_data, 'ListItemsResponse')
       })
     }, (error) => {
@@ -575,7 +575,7 @@ export class TestApiRest implements TestApiRestClient {
   createItem = async (req: CreateItemRequest, headers?: object, signal?: AbortSignal): Promise<CreateItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<CreateItemResponse>(_data, 'CreateItemResponse')
       })
     }, (error) => {
@@ -586,7 +586,7 @@ export class TestApiRest implements TestApiRestClient {
   updateItem = async (req: UpdateItemRequest, headers?: object, signal?: AbortSignal): Promise<UpdateItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{id}', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<UpdateItemResponse>(_data, 'UpdateItemResponse')
       })
     }, (error) => {
@@ -597,7 +597,7 @@ export class TestApiRest implements TestApiRestClient {
   patchItem = async (req: PatchItemRequest, headers?: object, signal?: AbortSignal): Promise<PatchItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PATCH', '/rpc/items/{id}', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<PatchItemResponse>(_data, 'PatchItemResponse')
       })
     }, (error) => {
@@ -608,7 +608,7 @@ export class TestApiRest implements TestApiRestClient {
   upsertItem = async (req: UpsertItemRequest, headers?: object, signal?: AbortSignal): Promise<UpsertItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<UpsertItemResponse>(_data, 'UpsertItemResponse')
       })
     }, (error) => {
@@ -619,7 +619,7 @@ export class TestApiRest implements TestApiRestClient {
   deleteItem = async (req: DeleteItemRequest, headers?: object, signal?: AbortSignal): Promise<DeleteItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'DELETE', '/rpc/items/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, true).then(_data => {
+      return buildResponse(res, true, signal).then(_data => {
         return JsonDecode<DeleteItemResponse>(_data, 'DeleteItemResponse')
       })
     }, (error) => {
@@ -630,7 +630,7 @@ export class TestApiRest implements TestApiRestClient {
   purgeItems = async (headers?: object, signal?: AbortSignal): Promise<PurgeItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/purge', true, {}, headers, signal)).then((res) => {
-      return buildResponse(res, true).then(_data => {
+      return buildResponse(res, true, signal).then(_data => {
         return JsonDecode<PurgeItemsResponse>(_data, 'PurgeItemsResponse')
       })
     }, (error) => {
@@ -641,7 +641,7 @@ export class TestApiRest implements TestApiRestClient {
   queryItems = async (req: QueryItemsRequest, headers?: object, signal?: AbortSignal): Promise<QueryItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'QUERY', '/rpc/items/search', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<QueryItemsResponse>(_data, 'QueryItemsResponse')
       })
     }, (error) => {
@@ -652,7 +652,7 @@ export class TestApiRest implements TestApiRestClient {
   echoParams = async (req: EchoParamsRequest, headers?: object, signal?: AbortSignal): Promise<EchoParamsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/echo/params', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<EchoParamsResponse>(_data, 'EchoParamsResponse')
       })
     }, (error) => {
@@ -663,7 +663,7 @@ export class TestApiRest implements TestApiRestClient {
   getChild = async (req: GetChildRequest, headers?: object, signal?: AbortSignal): Promise<GetChildResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/children/{childId}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetChildResponse>(_data, 'GetChildResponse')
       })
     }, (error) => {
@@ -674,7 +674,7 @@ export class TestApiRest implements TestApiRestClient {
   getItemStatus = async (req: GetItemStatusRequest, headers?: object, signal?: AbortSignal): Promise<GetItemStatusResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/status/latest', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetItemStatusResponse>(_data, 'GetItemStatusResponse')
       })
     }, (error) => {
@@ -685,7 +685,7 @@ export class TestApiRest implements TestApiRestClient {
   resetItems = async (headers?: object, signal?: AbortSignal): Promise<ResetItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/reset', true, {}, headers, signal)).then((res) => {
-      return buildResponse(res, true).then(_data => {
+      return buildResponse(res, true, signal).then(_data => {
         return JsonDecode<ResetItemsResponse>(_data, 'ResetItemsResponse')
       })
     }, (error) => {
@@ -696,7 +696,7 @@ export class TestApiRest implements TestApiRestClient {
   lookupItem = async (req: LookupItemRequest, headers?: object, signal?: AbortSignal): Promise<LookupItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/lookup/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<LookupItemResponse>(_data, 'LookupItemResponse')
       })
     }, (error) => {
@@ -707,7 +707,7 @@ export class TestApiRest implements TestApiRestClient {
   findItems = async (req: FindItemsRequest, headers?: object, signal?: AbortSignal): Promise<FindItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/find', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<FindItemsResponse>(_data, 'FindItemsResponse')
       })
     }, (error) => {
@@ -718,7 +718,7 @@ export class TestApiRest implements TestApiRestClient {
   echoBigInt = async (req: EchoBigIntRequest, headers?: object, signal?: AbortSignal): Promise<EchoBigIntResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/big/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<EchoBigIntResponse>(_data, 'EchoBigIntResponse')
       })
     }, (error) => {
@@ -730,7 +730,7 @@ export class TestApiRest implements TestApiRestClient {
     return this.fetch(
       this.url('RpcMethod'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<RpcMethodResponse>(_data, 'RpcMethodResponse')
       })
     }, (error) => {
@@ -777,7 +777,7 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
   return [hostname + path + (qs ? '?' + qs : ''), { method, headers: reqHeaders, body: hasBody ? JsonEncode(req) : undefined, signal }]
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -804,7 +804,9 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     }
     return data
   }, (error) => {
-    // The body could not be read, for example because the connection dropped.
+    // An abort is the caller's own doing: it passes through unchanged.
+    if (signal?.aborted || error?.name === 'AbortError') throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,
       cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},

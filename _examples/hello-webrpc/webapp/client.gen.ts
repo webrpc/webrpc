@@ -163,7 +163,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('Ping'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<PingResponse>(_data, 'PingResponse')
       })
     }, (error) => {
@@ -175,7 +175,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<GetUserResponse>(_data, 'GetUserResponse')
       })
     }, (error) => {
@@ -187,7 +187,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('FindUsers'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false).then(_data => {
+      return buildResponse(res, false, signal).then(_data => {
         return JsonDecode<FindUsersResponse>(_data, 'FindUsersResponse')
       })
     }, (error) => {
@@ -202,7 +202,7 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> => {
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -229,7 +229,9 @@ const buildResponse = (res: Response, emptyOk: boolean = false): Promise<any> =>
     }
     return data
   }, (error) => {
-    // The body could not be read, for example because the connection dropped.
+    // An abort is the caller's own doing: it passes through unchanged.
+    if (signal?.aborted || error?.name === 'AbortError') throw error
+    // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,
       cause: `res.text(): ${error instanceof Error ? error.message : String(error)}`},
