@@ -148,7 +148,7 @@ service Users
 		" * @typedef {object} User",
 		" * @property {bigint} balance",
 		"   * GetUser returns a user.\n   *\n   * @deprecated Use GetUserV2.\n   */\n  getUser = (req, headers, signal) => {",
-		"getUser: (req) => ['Users', 'getUser', req],",
+		"getUser: (req) => req === undefined ? ['Users', 'getUser'] : ['Users', 'getUser', queryKeyReq(req)],",
 		".then((_data) => webrpcDecodeResult(_data, [['user', 'User']]))",
 		"User: { struct: [['id', 'uint64'], ['balance', 'bigint']] },",
 		"export const JsonDecode = (data, type = 'any') =>",
@@ -221,6 +221,12 @@ service Chat
 		err    string
 	}{
 		{name: "stream output client", method: output, opts: map[string]interface{}{"client": ""}, err: outputErr},
+		{name: "method named QueryKey", method: "  - QueryKey()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.QueryKey collides with the queryKey helper of the generated client; rename the method"},
+		{name: "method named QueryOptions", method: "  - QueryOptions()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.QueryOptions collides with the queryOptions helper of the generated client; rename the method"},
+		{name: "method named queryOptions", method: "  - queryOptions()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.queryOptions collides with the queryOptions helper of the generated client; rename the method"},
+		{name: "method named MutationOptions", method: "  - MutationOptions()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.MutationOptions collides with the mutationOptions helper of the generated client; rename the method"},
+		// A service of file methods has mutationOptions only.
+		{name: "upload method named MutationOptions", method: "\nservice Files\n  - MutationOptions(data: file)\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Files.MutationOptions collides with the mutationOptions helper of the generated client; rename the method"},
 		{name: "service named like a generated binding", method: "\nservice JsonEncode\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncode collides with a generated name; rename the service"},
 		{name: "service named like an error class", method: "\nservice UserNotFoundError\n  - Ping()\n\nerror 1000 UserNotFound \"nope\" HTTP 404\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service UserNotFoundError collides with the class of schema error UserNotFound; rename the service"},
 		{name: "service named like the upload helper", method: "  - Up(data: file)\n\nservice JsonEncodeUploadArgs\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncodeUploadArgs collides with a generated name; rename the service"},
@@ -310,6 +316,9 @@ service Chat
 		opts   map[string]interface{}
 	}{
 		{name: "enum JSON with exports", method: "\nenum JSON: uint32\n  - A\n", opts: both},
+		// The server has no client helpers, and a service of file methods has no queryOptions.
+		{name: "server method QueryKey", method: "  - QueryKey()\n", opts: map[string]interface{}{"server": ""}},
+		{name: "upload method named QueryOptions", method: "\nservice Files\n  - QueryOptions(data: file)\n", opts: map[string]interface{}{"client": ""}},
 		// The server emits no class per service, and the upload helper exists only with uploads.
 		{name: "server service JsonEncode", method: "\nservice JsonEncode\n  - Ping()\n", opts: map[string]interface{}{"server": ""}},
 		{name: "service JsonEncodeUploadArgs without uploads", method: "\nservice JsonEncodeUploadArgs\n  - Ping()\n", opts: map[string]interface{}{"client": ""}},
@@ -461,5 +470,103 @@ func TestJavaScriptClientWireSchema(t *testing.T) {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated JS client to contain %q", want)
 		}
+	}
+}
+
+// queryOptions and mutationOptions cover the unary methods; a method with a
+// file input or output is a mutation only. They carry JSDoc types.
+func TestJavaScriptQueryOptions(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = users
+version = v1.0.0
+basepath = /rpc
+
+struct User
+  - id: uint64
+
+service Users
+  - Ping()
+  - GetUser(id: uint64, name?: string) => (user: User)
+  - Download(id: uint64) => (data: file)
+  - Upload(name: string, data: file) => (id: uint64)
+`
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"    ping: (headers) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }) => this.ping(headers, signal),",
+		// The key and the request share one copy of req.
+		"    getUser: (req, headers) => {\n      const snapshot = globalThis.structuredClone(req)\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }) => this.getUser(snapshot, headers, signal),",
+		"     * @param {{ id: number, name?: string }} req\n     * @param {object} [headers]\n     * @returns {{ queryKey: readonly ['Users', 'getUser', { id: number, name?: string }], queryFn: (context: { signal: AbortSignal }) => Promise<{ user: User }> }}",
+		"    getUser: (headers) => ({\n      mutationKey: ['Users', 'getUser'],\n      mutationFn: (req) => this.getUser(req, headers),",
+		"mutationFn: () => this.ping(headers),",
+		// A file method is a mutation, not a query: a downloaded body can be read once.
+		"mutationFn: (req) => this.upload(req, headers),",
+		"mutationFn: (req: { name: string, data: Blob }) => Promise<{ id: number }> }}",
+		"mutationFn: (req) => this.download(req, headers),",
+		// Without req, the key is the prefix of every query of the method. Without a
+		// bigint in the schema, the key holds the request itself.
+		"    /** @type {{ (): readonly ['Users', 'getUser'], (req: { id: number, name?: string }): readonly ['Users', 'getUser', { id: number, name?: string }] }} */\n    getUser: (req) => req === undefined ? ['Users', 'getUser'] : ['Users', 'getUser', req],",
+		"    ping: () => ['Users', 'ping'],",
+		// A method that uploads a file has only the prefix key.
+		"    upload: () => ['Users', 'upload'],",
+		// Thrown values become error causes through errorText, which can't throw.
+		"cause: `fetch(): ${errorText(error)}`",
+		"cause: `res.text(): ${errorText(error)}`",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
+	}
+	for _, absent := range []string{
+		"upload: (req, headers) => {", "download: (req, headers) => {",
+		"queryKeyReq", "\nimport ", "<no value>",
+	} {
+		if strings.Contains(out.Code, absent) {
+			t.Errorf("generated JS client contains %q", absent)
+		}
+	}
+}
+
+// A query key must survive JSON.stringify, which TanStack Query hashes it with,
+// so a schema with bigints converts them in the key; the request snapshot keeps
+// its BigInt values.
+func TestJavaScriptQueryKeyBigInt(t *testing.T) {
+	const ridl = "webrpc = v1\nname = accounts\nversion = v1\nbasepath = /rpc\n" +
+		"struct Filter\n  - ids: []bigint\n" +
+		"service Accounts\n  - Ping()\n  - GetBalance(accountId: bigint) => (balance: bigint)\n  - Find(Filter) => (Filter)\n"
+	gen := func(ridl string, opts map[string]interface{}) string {
+		t.Helper()
+		out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Code
+	}
+	client := map[string]interface{}{"client": ""}
+	code := gen(ridl, client)
+	for _, want := range []string{
+		"    ping: () => ['Accounts', 'ping'],",
+		"    getBalance: (req) => req === undefined ? ['Accounts', 'getBalance'] : ['Accounts', 'getBalance', queryKeyReq(req)],",
+		"(req: { accountId: bigint }): readonly ['Accounts', 'getBalance', object] }} */",
+		"const queryKeyReq = (req) => globalThis.JSON.parse(JsonEncode(req))",
+		// The request copy keeps its BigInt values.
+		"const snapshot = globalThis.structuredClone(req)",
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
+	}
+	// When uploads are the only methods with inputs, no key uses queryKeyReq.
+	uploadOnly := gen("webrpc = v1\nname = files\nversion = v1\nbasepath = /rpc\nservice Files\n  - Upload(id: bigint, data: file)\n", client)
+	if !strings.Contains(uploadOnly, "    upload: () => ['Files', 'upload'],") || strings.Contains(uploadOnly, "queryKeyReq") {
+		t.Errorf("upload-only client: expected a prefix key and no queryKeyReq")
+	}
+	// The server has no client helpers.
+	if server := gen(ridl, map[string]interface{}{"server": ""}); strings.Contains(server, "queryKeyReq") || strings.Contains(server, "errorText") {
+		t.Errorf("generated JS server contains client helpers")
 	}
 }

@@ -42,9 +42,62 @@ export class Example {
     return this.hostname + this.path + name
   }
 
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
+    /** @returns {readonly ['Example', 'ping']} */
     ping: () => ['Example', 'ping'],
-    getUser: (req) => ['Example', 'getUser', req],
+    /** @type {{ (): readonly ['Example', 'getUser'], (req: { userId: number }): readonly ['Example', 'getUser', { userId: number }] }} */
+    getUser: (req) => req === undefined ? ['Example', 'getUser'] : ['Example', 'getUser', req],
+  }
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is a structuredClone: it keeps BigInt values as they are.
+  queryOptions = {
+    /**
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Example', 'ping'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     */
+    ping: (headers) => ({
+      queryKey: this.queryKey.ping(),
+      queryFn: ({ signal }) => this.ping(headers, signal),
+    }),
+    /**
+     * @param {{ userId: number }} req
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Example', 'getUser', { userId: number }], queryFn: (context: { signal: AbortSignal }) => Promise<{ user: User }> }}
+     */
+    getUser: (req, headers) => {
+      const snapshot = globalThis.structuredClone(req)
+      return {
+        queryKey: this.queryKey.getUser(snapshot),
+        queryFn: ({ signal }) => this.getUser(snapshot, headers, signal),
+      }
+    },
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Example', 'ping'], mutationFn: () => Promise<{}> }}
+     */
+    ping: (headers) => ({
+      mutationKey: ['Example', 'ping'],
+      mutationFn: () => this.ping(headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Example', 'getUser'], mutationFn: (req: { userId: number }) => Promise<{ user: User }> }}
+     */
+    getUser: (headers) => ({
+      mutationKey: ['Example', 'getUser'],
+      mutationFn: (req) => this.getUser(req, headers),
+    }),
   }
 
   ping = (headers, signal) => {
@@ -53,7 +106,7 @@ export class Example {
       createHttpRequest('{}', headers, signal)).then((res) => {
       return buildResponse(res, true, signal)
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -66,7 +119,7 @@ export class Example {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 }
@@ -83,6 +136,16 @@ const webrpcHeaders = (headers, own) => {
     if (!ownNames.includes(name.toLowerCase())) merged[name] = value
   }
   return { ...merged, ...own }
+}
+
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error) => {
+  if (error instanceof globalThis.Error) return error.message
+  try {
+    return globalThis.String(error)
+  } catch {
+    return 'unknown error'
+  }
 }
 
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
@@ -104,7 +167,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -134,15 +197,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
       throw error
     }
     // The body could not be read, for example because the connection dropped.
-    // Formatting the rejection may throw itself (String of an object without a
-    // prototype, or a throwing toString), so it falls back to a fixed text.
-    let detail
-    try {
-      detail = error instanceof globalThis.Error ? error.message : globalThis.String(error)
-    } catch {
-      detail = 'unknown error'
-    }
-    throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${detail}` })
+    throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${errorText(error)}` })
   })
 }
 

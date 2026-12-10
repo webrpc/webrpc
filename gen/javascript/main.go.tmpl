@@ -49,6 +49,33 @@
   {{- end -}}
 {{- end -}}
 
+{{- /* The TanStack Query helpers of each client class: stream methods get
+       neither, and a method that uploads or downloads a file is a mutation only.
+       A method named after a helper the class has would replace it, so it is
+       rejected: queryKey always, queryOptions and mutationOptions when the class
+       has them. */ -}}
+{{- $helpers := dict -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- $hasQuery := false -}}
+    {{- $hasMutation := false -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if not (or $method.StreamInput $method.StreamOutput) -}}
+        {{- $hasMutation = true -}}
+        {{- if not (or (MethodHasFileUpload $method) (MethodHasFileDownload $method)) -}}{{- $hasQuery = true -}}{{- end -}}
+      {{- end -}}
+    {{- end -}}
+    {{- set $helpers $service.Name (dict "query" $hasQuery "mutation" $hasMutation) -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- $member := firstLetterToLower $method.Name -}}
+      {{- if or (eq $member "queryKey") (and $hasQuery (eq $member "queryOptions")) (and $hasMutation (eq $member "mutationOptions")) -}}
+        {{- stderrPrintf "%s generator error: the method %s.%s collides with the %s helper of the generated client; rename the method\n" $.WebrpcTarget $service.Name $method.Name $member -}}
+        {{- exit 1 -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
@@ -203,6 +230,17 @@
   {{- end -}}
 {{- end -}}
 
+{{- /* Whether a query key holds a request with bigint values, which the client
+       converts with queryKeyReq: any method with inputs, except uploads. */ -}}
+{{- $keyReq := false -}}
+{{- if and $usesBigInt $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if and ($method.Inputs | len) (not (MethodHasFileUpload $method)) -}}{{- $keyReq = true -}}{{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- /* Map webrpc core types to JS. */ -}}
 {{- $typeMap := dict }}
 {{- set $typeMap "null" "null" -}}
@@ -245,8 +283,8 @@
 
 {{template "types" dict "Services" .Services "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
 {{- if $opts.client}}
-  {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "UsesBigInt" $usesBigInt}}
-  {{template "client_helpers" dict "Opts" $opts}}
+  {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "UsesBigInt" $usesBigInt "TypeMap" $typeMap "Helpers" $helpers}}
+  {{template "client_helpers" dict "Opts" $opts "KeyReq" $keyReq}}
   {{- if or $opts.fileUpload $opts.fileDownload}}
 {{template "fileHelpers" dict "Opts" $opts}}
   {{- end}}
