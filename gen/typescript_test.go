@@ -243,3 +243,44 @@ service Events
 		assert.NotContains(t, out.Code, "Record<string, never>")
 	})
 }
+
+// queryOptions and mutationOptions cover the unary methods, not stream methods,
+// and the client still imports nothing.
+func TestTypeScriptQueryOptions(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = users
+version = v1.0.0
+basepath = /rpc
+
+struct User
+  - id: uint64
+
+service Users
+  - Ping()
+  - GetUser(id: uint64) => (user: User)
+  - Download(id: uint64) => (data: file)
+  - Watch(id: uint64) => stream (user: User)
+`
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"    ping: (headers?: object) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),",
+		"    getUser: (req: GetUserRequest, headers?: object) => ({\n      queryKey: this.queryKey.getUser(req),\n      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(req, headers, signal),",
+		"queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.download(req, headers, signal),",
+		"    getUser: (headers?: object) => ({\n      mutationKey: ['Users', 'getUser'] as const,\n      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),",
+		"mutationFn: (): Promise<PingResponse> => this.ping(headers),",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated TS client to contain %q", want)
+		}
+	}
+	for _, absent := range []string{"watch: (req: WatchRequest, headers?: object)", "watch: (headers?: object)", "\nimport "} {
+		if strings.Contains(out.Code, absent) {
+			t.Errorf("generated TS client contains %q", absent)
+		}
+	}
+}

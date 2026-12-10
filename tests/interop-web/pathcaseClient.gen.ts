@@ -69,6 +69,32 @@ export class PathCase implements PathCaseClient {
     ping: () => ['PathCase', 'ping'] as const,
   }
 
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  queryOptions = {
+    getUser: (req: GetUserRequest, headers?: object) => ({
+      queryKey: this.queryKey.getUser(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(req, headers, signal),
+    }),
+    ping: (headers?: object) => ({
+      queryKey: this.queryKey.ping(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),
+    }),
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    getUser: (headers?: object) => ({
+      mutationKey: ['PathCase', 'getUser'] as const,
+      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),
+    }),
+    ping: (headers?: object) => ({
+      mutationKey: ['PathCase', 'ping'] as const,
+      mutationFn: (): Promise<PingResponse> => this.ping(headers),
+    }),
+  }
+
   getUser = (req: GetUserRequest, headers?: object, signal?: AbortSignal): Promise<GetUserResponse> => {
     return this.fetch(
       this.url('getUser'),

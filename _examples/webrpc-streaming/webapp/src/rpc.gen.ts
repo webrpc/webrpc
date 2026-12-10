@@ -79,6 +79,24 @@ export class Chat implements ChatClient {
     subscribeMessages: (req: SubscribeMessagesRequest) => ['Chat', 'subscribeMessages', req] as const,
   }
 
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  queryOptions = {
+    sendMessage: (req: SendMessageRequest, headers?: object) => ({
+      queryKey: this.queryKey.sendMessage(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<SendMessageResponse> => this.sendMessage(req, headers, signal),
+    }),
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    sendMessage: (headers?: object) => ({
+      mutationKey: ['Chat', 'sendMessage'] as const,
+      mutationFn: (req: SendMessageRequest): Promise<SendMessageResponse> => this.sendMessage(req, headers),
+    }),
+  }
+
   sendMessage = (req: SendMessageRequest, headers?: object, signal?: AbortSignal): Promise<SendMessageResponse> => {
     return this.fetch(
       this.url('SendMessage'),

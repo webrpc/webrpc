@@ -1,0 +1,4 @@
+# esbuild's postinstall only checks the platform binary that its optional
+# dependencies already install; pnpm fails on unreviewed build scripts.
+allowBuilds:
+  esbuild: false

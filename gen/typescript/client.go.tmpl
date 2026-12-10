@@ -42,6 +42,36 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     {{firstLetterToLower .Name}}: ({{if .Inputs | len}}req: {{ $methodReqName}}{{end}}) => ['{{$service.Name}}', '{{firstWordToLower .Name}}'{{if .Inputs | len}}, req{{end}}] as const,
   {{- end}}
   }
+  {{- $unary := false }}
+  {{- range $_, $method := $service.Methods }}{{ if not $method.StreamOutput }}{{ $unary = true }}{{ end }}{{ end }}
+  {{- if $unary }}
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  queryOptions = {
+  {{- range $_, $method := $service.Methods}}
+  {{- if not $method.StreamOutput }}
+    {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts}}{{if $method.Inputs | len}}, {{end}}headers?: object) => ({
+      queryKey: this.queryKey.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req{{end}}),
+      queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req, {{end}}headers, signal),
+    }),
+  {{- end }}
+  {{- end}}
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+  {{- range $_, $method := $service.Methods}}
+  {{- if not $method.StreamOutput }}
+    {{firstLetterToLower $method.Name}}: (headers?: object) => ({
+      mutationKey: ['{{$service.Name}}', '{{firstWordToLower $method.Name}}'] as const,
+      mutationFn: ({{template "methodReq" dict "Method" $method "Opts" $opts}}): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req, {{end}}headers),
+    }),
+  {{- end }}
+  {{- end}}
+  }
+  {{- end }}
 
   {{- "\n" -}}{{- range $_, $method := $service.Methods}}
   {{- $methodReqName := "" -}}

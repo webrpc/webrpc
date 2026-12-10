@@ -65,6 +65,7 @@ test-examples:
 	make -C _examples/webrpc-streaming test
 	cd _examples/webrpc-streaming/webapp && pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm exec vitest run
 	cd _examples/hello-webrpc/webapp && pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm exec parcel build --no-cache --dist-dir "$$(mktemp -d)" index.html
+	make -C _examples/tanstack-query test
 	cd _examples/golang-basics && go test ./...
 	cd _examples/golang-api-acl && go test ./...
 

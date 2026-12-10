@@ -309,6 +309,152 @@ export class TestApiRest implements TestApiRestClient {
     rpcMethod: (req: RpcMethodRequest) => ['TestApiRest', 'rpcMethod', req] as const,
   }
 
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  queryOptions = {
+    getItem: (req: GetItemRequest, headers?: object) => ({
+      queryKey: this.queryKey.getItem(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetItemResponse> => this.getItem(req, headers, signal),
+    }),
+    listItems: (req: ListItemsRequest, headers?: object) => ({
+      queryKey: this.queryKey.listItems(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<ListItemsResponse> => this.listItems(req, headers, signal),
+    }),
+    createItem: (req: CreateItemRequest, headers?: object) => ({
+      queryKey: this.queryKey.createItem(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<CreateItemResponse> => this.createItem(req, headers, signal),
+    }),
+    updateItem: (req: UpdateItemRequest, headers?: object) => ({
+      queryKey: this.queryKey.updateItem(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<UpdateItemResponse> => this.updateItem(req, headers, signal),
+    }),
+    patchItem: (req: PatchItemRequest, headers?: object) => ({
+      queryKey: this.queryKey.patchItem(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PatchItemResponse> => this.patchItem(req, headers, signal),
+    }),
+    upsertItem: (req: UpsertItemRequest, headers?: object) => ({
+      queryKey: this.queryKey.upsertItem(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<UpsertItemResponse> => this.upsertItem(req, headers, signal),
+    }),
+    deleteItem: (req: DeleteItemRequest, headers?: object) => ({
+      queryKey: this.queryKey.deleteItem(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<DeleteItemResponse> => this.deleteItem(req, headers, signal),
+    }),
+    purgeItems: (headers?: object) => ({
+      queryKey: this.queryKey.purgeItems(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PurgeItemsResponse> => this.purgeItems(headers, signal),
+    }),
+    queryItems: (req: QueryItemsRequest, headers?: object) => ({
+      queryKey: this.queryKey.queryItems(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<QueryItemsResponse> => this.queryItems(req, headers, signal),
+    }),
+    echoParams: (req: EchoParamsRequest, headers?: object) => ({
+      queryKey: this.queryKey.echoParams(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<EchoParamsResponse> => this.echoParams(req, headers, signal),
+    }),
+    getChild: (req: GetChildRequest, headers?: object) => ({
+      queryKey: this.queryKey.getChild(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetChildResponse> => this.getChild(req, headers, signal),
+    }),
+    getItemStatus: (req: GetItemStatusRequest, headers?: object) => ({
+      queryKey: this.queryKey.getItemStatus(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetItemStatusResponse> => this.getItemStatus(req, headers, signal),
+    }),
+    resetItems: (headers?: object) => ({
+      queryKey: this.queryKey.resetItems(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<ResetItemsResponse> => this.resetItems(headers, signal),
+    }),
+    lookupItem: (req: LookupItemRequest, headers?: object) => ({
+      queryKey: this.queryKey.lookupItem(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<LookupItemResponse> => this.lookupItem(req, headers, signal),
+    }),
+    findItems: (req: FindItemsRequest, headers?: object) => ({
+      queryKey: this.queryKey.findItems(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindItemsResponse> => this.findItems(req, headers, signal),
+    }),
+    echoBigInt: (req: EchoBigIntRequest, headers?: object) => ({
+      queryKey: this.queryKey.echoBigInt(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<EchoBigIntResponse> => this.echoBigInt(req, headers, signal),
+    }),
+    rpcMethod: (req: RpcMethodRequest, headers?: object) => ({
+      queryKey: this.queryKey.rpcMethod(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<RpcMethodResponse> => this.rpcMethod(req, headers, signal),
+    }),
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    getItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'getItem'] as const,
+      mutationFn: (req: GetItemRequest): Promise<GetItemResponse> => this.getItem(req, headers),
+    }),
+    listItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'listItems'] as const,
+      mutationFn: (req: ListItemsRequest): Promise<ListItemsResponse> => this.listItems(req, headers),
+    }),
+    createItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'createItem'] as const,
+      mutationFn: (req: CreateItemRequest): Promise<CreateItemResponse> => this.createItem(req, headers),
+    }),
+    updateItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'updateItem'] as const,
+      mutationFn: (req: UpdateItemRequest): Promise<UpdateItemResponse> => this.updateItem(req, headers),
+    }),
+    patchItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'patchItem'] as const,
+      mutationFn: (req: PatchItemRequest): Promise<PatchItemResponse> => this.patchItem(req, headers),
+    }),
+    upsertItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'upsertItem'] as const,
+      mutationFn: (req: UpsertItemRequest): Promise<UpsertItemResponse> => this.upsertItem(req, headers),
+    }),
+    deleteItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'deleteItem'] as const,
+      mutationFn: (req: DeleteItemRequest): Promise<DeleteItemResponse> => this.deleteItem(req, headers),
+    }),
+    purgeItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'purgeItems'] as const,
+      mutationFn: (): Promise<PurgeItemsResponse> => this.purgeItems(headers),
+    }),
+    queryItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'queryItems'] as const,
+      mutationFn: (req: QueryItemsRequest): Promise<QueryItemsResponse> => this.queryItems(req, headers),
+    }),
+    echoParams: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'echoParams'] as const,
+      mutationFn: (req: EchoParamsRequest): Promise<EchoParamsResponse> => this.echoParams(req, headers),
+    }),
+    getChild: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'getChild'] as const,
+      mutationFn: (req: GetChildRequest): Promise<GetChildResponse> => this.getChild(req, headers),
+    }),
+    getItemStatus: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'getItemStatus'] as const,
+      mutationFn: (req: GetItemStatusRequest): Promise<GetItemStatusResponse> => this.getItemStatus(req, headers),
+    }),
+    resetItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'resetItems'] as const,
+      mutationFn: (): Promise<ResetItemsResponse> => this.resetItems(headers),
+    }),
+    lookupItem: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'lookupItem'] as const,
+      mutationFn: (req: LookupItemRequest): Promise<LookupItemResponse> => this.lookupItem(req, headers),
+    }),
+    findItems: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'findItems'] as const,
+      mutationFn: (req: FindItemsRequest): Promise<FindItemsResponse> => this.findItems(req, headers),
+    }),
+    echoBigInt: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'echoBigInt'] as const,
+      mutationFn: (req: EchoBigIntRequest): Promise<EchoBigIntResponse> => this.echoBigInt(req, headers),
+    }),
+    rpcMethod: (headers?: object) => ({
+      mutationKey: ['TestApiRest', 'rpcMethod'] as const,
+      mutationFn: (req: RpcMethodRequest): Promise<RpcMethodResponse> => this.rpcMethod(req, headers),
+    }),
+  }
+
   getItem = async (req: GetItemRequest, headers?: object, signal?: AbortSignal): Promise<GetItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}', false, req, headers, signal)).then((res) => {

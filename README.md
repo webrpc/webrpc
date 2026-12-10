@@ -348,6 +348,7 @@ Charts and the latest results: [webrpc.io/#benchmarks](https://webrpc.io/#benchm
 | [python-basics](./_examples/python-basics)         | Python server <=> Python client, stdlib only       |
 | [python-frameworks](./_examples/python-frameworks) | Python server hosted by web frameworks, async client |
 | [rust-basics](./_examples/rust-basics)             | Rust server <=> Rust client                        |
+| [tanstack-query](./_examples/tanstack-query)       | TypeScript client with TanStack Query (React)      |
 | [webrpc-streaming](./_examples/webrpc-streaming)   | Go chat server <=> TypeScript webapp, streaming    |
 
 More walkthroughs are on the [examples](https://webrpc.io/docs/getting-started/examples) page.

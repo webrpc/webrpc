@@ -108,6 +108,40 @@ export class Example implements ExampleClient {
     findUsers: (req: FindUsersRequest) => ['Example', 'findUsers', req] as const,
   }
 
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  queryOptions = {
+    ping: (headers?: object) => ({
+      queryKey: this.queryKey.ping(),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),
+    }),
+    getUser: (req: GetUserRequest, headers?: object) => ({
+      queryKey: this.queryKey.getUser(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(req, headers, signal),
+    }),
+    findUsers: (req: FindUsersRequest, headers?: object) => ({
+      queryKey: this.queryKey.findUsers(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindUsersResponse> => this.findUsers(req, headers, signal),
+    }),
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    ping: (headers?: object) => ({
+      mutationKey: ['Example', 'ping'] as const,
+      mutationFn: (): Promise<PingResponse> => this.ping(headers),
+    }),
+    getUser: (headers?: object) => ({
+      mutationKey: ['Example', 'getUser'] as const,
+      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),
+    }),
+    findUsers: (headers?: object) => ({
+      mutationKey: ['Example', 'findUsers'] as const,
+      mutationFn: (req: FindUsersRequest): Promise<FindUsersResponse> => this.findUsers(req, headers),
+    }),
+  }
+
   ping = (headers?: object, signal?: AbortSignal): Promise<PingResponse> => {
     return this.fetch(
       this.url('Ping'),

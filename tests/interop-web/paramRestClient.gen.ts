@@ -147,6 +147,80 @@ export class ParamRest implements ParamRestClient {
     wild: (req: WildRequest) => ['ParamRest', 'wild', req] as const,
   }
 
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  queryOptions = {
+    probe: (req: ProbeRequest, headers?: object) => ({
+      queryKey: this.queryKey.probe(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<ProbeResponse> => this.probe(req, headers, signal),
+    }),
+    make: (req: MakeRequest, headers?: object) => ({
+      queryKey: this.queryKey.make(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<MakeResponse> => this.make(req, headers, signal),
+    }),
+    tag: (req: TagRequest, headers?: object) => ({
+      queryKey: this.queryKey.tag(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<TagResponse> => this.tag(req, headers, signal),
+    }),
+    numbers: (req: NumbersRequest, headers?: object) => ({
+      queryKey: this.queryKey.numbers(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<NumbersResponse> => this.numbers(req, headers, signal),
+    }),
+    search: (req: SearchRequest, headers?: object) => ({
+      queryKey: this.queryKey.search(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<SearchResponse> => this.search(req, headers, signal),
+    }),
+    legacy: (req: LegacyRequest, headers?: object) => ({
+      queryKey: this.queryKey.legacy(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<LegacyResponse> => this.legacy(req, headers, signal),
+    }),
+    both: (req: BothRequest, headers?: object) => ({
+      queryKey: this.queryKey.both(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<BothResponse> => this.both(req, headers, signal),
+    }),
+    wild: (req: WildRequest, headers?: object) => ({
+      queryKey: this.queryKey.wild(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<WildResponse> => this.wild(req, headers, signal),
+    }),
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    probe: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'probe'] as const,
+      mutationFn: (req: ProbeRequest): Promise<ProbeResponse> => this.probe(req, headers),
+    }),
+    make: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'make'] as const,
+      mutationFn: (req: MakeRequest): Promise<MakeResponse> => this.make(req, headers),
+    }),
+    tag: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'tag'] as const,
+      mutationFn: (req: TagRequest): Promise<TagResponse> => this.tag(req, headers),
+    }),
+    numbers: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'numbers'] as const,
+      mutationFn: (req: NumbersRequest): Promise<NumbersResponse> => this.numbers(req, headers),
+    }),
+    search: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'search'] as const,
+      mutationFn: (req: SearchRequest): Promise<SearchResponse> => this.search(req, headers),
+    }),
+    legacy: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'legacy'] as const,
+      mutationFn: (req: LegacyRequest): Promise<LegacyResponse> => this.legacy(req, headers),
+    }),
+    both: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'both'] as const,
+      mutationFn: (req: BothRequest): Promise<BothResponse> => this.both(req, headers),
+    }),
+    wild: (headers?: object) => ({
+      mutationKey: ['ParamRest', 'wild'] as const,
+      mutationFn: (req: WildRequest): Promise<WildResponse> => this.wild(req, headers),
+    }),
+  }
+
   probe = async (req: ProbeRequest, headers?: object, signal?: AbortSignal): Promise<ProbeResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, req, headers, signal)).then((res) => {

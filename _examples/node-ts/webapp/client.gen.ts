@@ -146,6 +146,56 @@ export class Example implements ExampleClient {
     downloadAvatar: (req: DownloadAvatarRequest) => ['Example', 'downloadAvatar', req] as const,
   }
 
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  queryOptions = {
+    ping: (req: PingRequest, headers?: object) => ({
+      queryKey: this.queryKey.ping(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(req, headers, signal),
+    }),
+    getUser: (req: GetUserRequest, headers?: object) => ({
+      queryKey: this.queryKey.getUser(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(req, headers, signal),
+    }),
+    getArticle: (req: GetArticleRequest, headers?: object) => ({
+      queryKey: this.queryKey.getArticle(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetArticleResponse> => this.getArticle(req, headers, signal),
+    }),
+    uploadAvatar: (req: UploadAvatarRequest, headers?: object) => ({
+      queryKey: this.queryKey.uploadAvatar(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<UploadAvatarResponse> => this.uploadAvatar(req, headers, signal),
+    }),
+    downloadAvatar: (req: DownloadAvatarRequest, headers?: object) => ({
+      queryKey: this.queryKey.downloadAvatar(req),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.downloadAvatar(req, headers, signal),
+    }),
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    ping: (headers?: object) => ({
+      mutationKey: ['Example', 'ping'] as const,
+      mutationFn: (req: PingRequest): Promise<PingResponse> => this.ping(req, headers),
+    }),
+    getUser: (headers?: object) => ({
+      mutationKey: ['Example', 'getUser'] as const,
+      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),
+    }),
+    getArticle: (headers?: object) => ({
+      mutationKey: ['Example', 'getArticle'] as const,
+      mutationFn: (req: GetArticleRequest): Promise<GetArticleResponse> => this.getArticle(req, headers),
+    }),
+    uploadAvatar: (headers?: object) => ({
+      mutationKey: ['Example', 'uploadAvatar'] as const,
+      mutationFn: (req: UploadAvatarRequest): Promise<UploadAvatarResponse> => this.uploadAvatar(req, headers),
+    }),
+    downloadAvatar: (headers?: object) => ({
+      mutationKey: ['Example', 'downloadAvatar'] as const,
+      mutationFn: (req: DownloadAvatarRequest): Promise<WebrpcFile> => this.downloadAvatar(req, headers),
+    }),
+  }
+
   ping = (req: PingRequest, headers?: object, signal?: AbortSignal): Promise<PingResponse> => {
     return this.fetch(
       this.url('Ping'),

@@ -1,0 +1,23 @@
+webrpc = v1
+
+name = todos
+version = v1.0.0
+basepath = /rpc
+
+service Todos
+  # ListTodos returns every todo, oldest first.
+  - ListTodos() => (todos: []Todo)
+
+  # AddTodo creates a todo.
+  - AddTodo(title: string) => (todo: Todo)
+
+  # SetDone marks a todo done or not done.
+  - SetDone(id: uint64, done: bool) => (todo: Todo)
+
+struct Todo
+  - id: uint64
+  - title: string
+  - done: bool
+
+error 1000 TodoNotFound "todo not found" HTTP 404
+error 1001 EmptyTitle   "title is empty" HTTP 400

@@ -16,27 +16,45 @@ This generator, from a webrpc schema/design file will code-generate:
 
 ## Features
 
-### Query Keys for React Query / SWR
+### TanStack Query: `queryOptions` and `mutationOptions`
 
-The generated client includes a `queryKey` property with type-safe query key generators for each endpoint. This makes it easy to use with popular data-fetching libraries:
+The generated client has ready-made options objects for [TanStack Query](https://tanstack.com/query)
+v5, with no imports: they are plain objects, so they work with React, Vue, Solid, Svelte and
+Angular Query, and with `QueryClient` methods.
 
 ```typescript
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Example } from './client.gen'
 
 const client = new Example('http://localhost:3000', fetch)
 
-function UserProfile({ userId }) {
-  const { data } = useQuery({
-    queryKey: client.queryKey.getUser({ userId }),
-    queryFn: ({ signal }) => client.getUser({ userId }, undefined, signal)
+function UserProfile({ userId }: { userId: number }) {
+  const queryClient = useQueryClient()
+  const { data } = useQuery(client.queryOptions.getUser({ userId }))
+
+  const rename = useMutation({
+    ...client.mutationOptions.updateUser(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: client.queryKey.getUser({ userId }) }),
   })
 
-  return <div>{data?.user.name}</div>
+  return <button onClick={() => rename.mutate({ userId, name: 'alice' })}>{data?.user.name}</button>
 }
 ```
 
-The query keys follow the pattern `[ServiceName, methodName, request?]` and are fully type-safe with `as const` assertions.
+* `client.queryOptions.<method>(req, headers?)` returns `{ queryKey, queryFn }`. The `queryFn`
+  passes TanStack's `AbortSignal` to the request, so cancelled queries abort it.
+* `client.mutationOptions.<method>(headers?)` returns `{ mutationKey, mutationFn }`; call
+  `mutate(req)`. Spread it to add `onSuccess` and other options.
+* `client.queryKey.<method>(req)` is the query's key, `[ServiceName, methodName, req]`; mutation
+  keys are `[ServiceName, methodName]`. Invalidate one query by its key, or a whole service with
+  `{ queryKey: ['Example'] }`. Headers are not part of the key.
+* Errors are the generated error classes, such as `UserNotFoundError`.
+* The plain objects don't tag the key with the data type, so `queryClient.getQueryData(key)` needs
+  a type argument. To get it inferred, wrap them in TanStack's `queryOptions()`:
+  `queryOptions(client.queryOptions.getUser(req))`.
+* Stream methods have no options objects.
+
+See [_examples/tanstack-query](../../_examples/tanstack-query) for a React app.
 
 ### Enum style: `enum` vs `union`
 
