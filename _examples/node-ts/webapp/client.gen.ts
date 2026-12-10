@@ -425,7 +425,7 @@ export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => 
 // Errors
 //
 
-type WebrpcErrorParams = { name?: string, code?: number, message?: string, status?: number, cause?: string }
+type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined }
 
 export class WebrpcError extends Error {
   code: number
