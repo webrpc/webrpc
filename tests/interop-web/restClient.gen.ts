@@ -290,23 +290,23 @@ export class TestApiRest implements TestApiRestClient {
   }
   
   queryKey = {
-    getItem: (req: GetItemRequest) => ['TestApiRest', 'getItem', req] as const,
-    listItems: (req: ListItemsRequest) => ['TestApiRest', 'listItems', req] as const,
-    createItem: (req: CreateItemRequest) => ['TestApiRest', 'createItem', req] as const,
-    updateItem: (req: UpdateItemRequest) => ['TestApiRest', 'updateItem', req] as const,
-    patchItem: (req: PatchItemRequest) => ['TestApiRest', 'patchItem', req] as const,
-    upsertItem: (req: UpsertItemRequest) => ['TestApiRest', 'upsertItem', req] as const,
-    deleteItem: (req: DeleteItemRequest) => ['TestApiRest', 'deleteItem', req] as const,
+    getItem: (req: GetItemRequest) => ['TestApiRest', 'getItem', queryKeyReq(req)] as const,
+    listItems: (req: ListItemsRequest) => ['TestApiRest', 'listItems', queryKeyReq(req)] as const,
+    createItem: (req: CreateItemRequest) => ['TestApiRest', 'createItem', queryKeyReq(req)] as const,
+    updateItem: (req: UpdateItemRequest) => ['TestApiRest', 'updateItem', queryKeyReq(req)] as const,
+    patchItem: (req: PatchItemRequest) => ['TestApiRest', 'patchItem', queryKeyReq(req)] as const,
+    upsertItem: (req: UpsertItemRequest) => ['TestApiRest', 'upsertItem', queryKeyReq(req)] as const,
+    deleteItem: (req: DeleteItemRequest) => ['TestApiRest', 'deleteItem', queryKeyReq(req)] as const,
     purgeItems: () => ['TestApiRest', 'purgeItems'] as const,
-    queryItems: (req: QueryItemsRequest) => ['TestApiRest', 'queryItems', req] as const,
-    echoParams: (req: EchoParamsRequest) => ['TestApiRest', 'echoParams', req] as const,
-    getChild: (req: GetChildRequest) => ['TestApiRest', 'getChild', req] as const,
-    getItemStatus: (req: GetItemStatusRequest) => ['TestApiRest', 'getItemStatus', req] as const,
+    queryItems: (req: QueryItemsRequest) => ['TestApiRest', 'queryItems', queryKeyReq(req)] as const,
+    echoParams: (req: EchoParamsRequest) => ['TestApiRest', 'echoParams', queryKeyReq(req)] as const,
+    getChild: (req: GetChildRequest) => ['TestApiRest', 'getChild', queryKeyReq(req)] as const,
+    getItemStatus: (req: GetItemStatusRequest) => ['TestApiRest', 'getItemStatus', queryKeyReq(req)] as const,
     resetItems: () => ['TestApiRest', 'resetItems'] as const,
-    lookupItem: (req: LookupItemRequest) => ['TestApiRest', 'lookupItem', req] as const,
-    findItems: (req: FindItemsRequest) => ['TestApiRest', 'findItems', req] as const,
-    echoBigInt: (req: EchoBigIntRequest) => ['TestApiRest', 'echoBigInt', req] as const,
-    rpcMethod: (req: RpcMethodRequest) => ['TestApiRest', 'rpcMethod', req] as const,
+    lookupItem: (req: LookupItemRequest) => ['TestApiRest', 'lookupItem', queryKeyReq(req)] as const,
+    findItems: (req: FindItemsRequest) => ['TestApiRest', 'findItems', queryKeyReq(req)] as const,
+    echoBigInt: (req: EchoBigIntRequest) => ['TestApiRest', 'echoBigInt', queryKeyReq(req)] as const,
+    rpcMethod: (req: RpcMethodRequest) => ['TestApiRest', 'rpcMethod', queryKeyReq(req)] as const,
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:
@@ -781,6 +781,14 @@ export const JsonEncode = <T = any>(obj: T): string => {
     typeof value === 'bigint' ? value.toString() : value
   )
 }
+
+// The form of a request inside a query key: BigInt values are decimal strings.
+export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
+
+// queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
+// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))
 
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
 export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {

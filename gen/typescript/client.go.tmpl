@@ -4,6 +4,7 @@
 {{- $services := .Services -}}
 {{- $typeMap := .TypeMap -}}
 {{- $opts := .Opts -}}
+{{- $usesBigInts := .UsesBigInts -}}
 
 {{- if .Services}}
 //
@@ -11,6 +12,12 @@
 //
 
 {{- "\n" -}}{{- range $serviceIndex, $service := $services}}
+{{- range $_, $method := $service.Methods }}
+  {{- $member := firstLetterToLower $method.Name }}
+  {{- if in $member "queryKey" "queryOptions" "mutationOptions" }}
+    {{- fail (printf "typescript generator error: the method %s.%s collides with the %s helper of the generated client; rename the method" $service.Name $method.Name $member) }}
+  {{- end }}
+{{- end }}
 export class {{$service.Name}} implements {{$service.Name}}Client {
   protected hostname: string
   protected fetch: Fetch
@@ -39,18 +46,25 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
         {{- $methodReqName = printf "%sRequest" $method.Name -}}
       {{- end -}}
     {{- end}}
-    {{firstLetterToLower .Name}}: ({{if .Inputs | len}}req: {{ $methodReqName}}{{end}}) => ['{{$service.Name}}', '{{firstWordToLower .Name}}'{{if .Inputs | len}}, req{{end}}] as const,
+    {{firstLetterToLower .Name}}: ({{if .Inputs | len}}req: {{ $methodReqName}}{{end}}) => ['{{$service.Name}}', '{{firstWordToLower .Name}}'{{if .Inputs | len}}, {{if $usesBigInts}}queryKeyReq(req){{else}}req{{end}}{{end}}] as const,
   {{- end}}
   }
-  {{- $unary := false }}
-  {{- range $_, $method := $service.Methods }}{{ if not $method.StreamOutput }}{{ $unary = true }}{{ end }}{{ end }}
-  {{- if $unary }}
+  {{- /* Stream methods get neither helper. A method that uploads a file is a mutation only. */}}
+  {{- $hasQuery := false }}
+  {{- $hasMutation := false }}
+  {{- range $_, $method := $service.Methods }}
+    {{- if not (or $method.StreamInput $method.StreamOutput) }}
+      {{- $hasMutation = true }}
+      {{- if not (MethodHasFileUpload $method) }}{{ $hasQuery = true }}{{ end }}
+    {{- end }}
+  {{- end }}
+  {{- if $hasQuery }}
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   queryOptions = {
   {{- range $_, $method := $service.Methods}}
-  {{- if not $method.StreamOutput }}
+  {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method)) }}
     {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts}}{{if $method.Inputs | len}}, {{end}}headers?: object) => ({
       queryKey: this.queryKey.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req{{end}}),
       queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req, {{end}}headers, signal),
@@ -58,12 +72,14 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   {{- end }}
   {{- end}}
   }
+  {{- end }}
+  {{- if $hasMutation }}
 
   // mutationOptions.<method>() is a TanStack Query mutation options object:
   // useMutation(client.mutationOptions.updateUser()), then mutate(req).
   mutationOptions = {
   {{- range $_, $method := $service.Methods}}
-  {{- if not $method.StreamOutput }}
+  {{- if not (or $method.StreamInput $method.StreamOutput) }}
     {{firstLetterToLower $method.Name}}: (headers?: object) => ({
       mutationKey: ['{{$service.Name}}', '{{firstWordToLower $method.Name}}'] as const,
       mutationFn: ({{template "methodReq" dict "Method" $method "Opts" $opts}}): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req, {{end}}headers),

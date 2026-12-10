@@ -261,7 +261,9 @@ service Users
   - Ping()
   - GetUser(id: uint64) => (user: User)
   - Download(id: uint64) => (data: file)
+  - Upload(name: string, data: file) => (id: uint64)
   - Watch(id: uint64) => stream (user: User)
+  - stream Feed(id: uint64) => (count: uint64)
 `
 	out, err := Generate(parseCSharpTestSchema(t, ridl), "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	if err != nil {
@@ -273,14 +275,64 @@ service Users
 		"queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.download(req, headers, signal),",
 		"    getUser: (headers?: object) => ({\n      mutationKey: ['Users', 'getUser'] as const,\n      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),",
 		"mutationFn: (): Promise<PingResponse> => this.ping(headers),",
+		// An upload is a mutation, not a query.
+		"mutationFn: (req: UploadRequest): Promise<UploadResponse> => this.upload(req, headers),",
+		// Without a bigint in the schema, the key holds the request itself.
+		"getUser: (req: GetUserRequest) => ['Users', 'getUser', req] as const,",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated TS client to contain %q", want)
 		}
 	}
-	for _, absent := range []string{"watch: (req: WatchRequest, headers?: object)", "watch: (headers?: object)", "\nimport "} {
+	for _, absent := range []string{
+		"watch: (req: WatchRequest, headers?: object)", "watch: (headers?: object)",
+		"feed: (req: FeedRequest, headers?: object)", "feed: (headers?: object)",
+		"upload: (req: UploadRequest, headers?: object)",
+		"queryKeyReq", "\nimport ",
+	} {
 		if strings.Contains(out.Code, absent) {
 			t.Errorf("generated TS client contains %q", absent)
 		}
+	}
+}
+
+// A query key must survive JSON.stringify, which TanStack Query hashes it with,
+// so a schema with bigints converts them in the key.
+func TestTypeScriptQueryKeyBigInt(t *testing.T) {
+	const ridl = "webrpc = v1\nname = accounts\nversion = v1\nbasepath = /rpc\n" +
+		"service Accounts\n  - Ping()\n  - GetBalance(accountId: bigint) => (balance: bigint)\n"
+	s := parseTypeScriptTestSchema(t, ridl)
+
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "ping: () => ['Accounts', 'ping'] as const,")
+	assert.Contains(t, out.Code, "getBalance: (req: GetBalanceRequest) => ['Accounts', 'getBalance', queryKeyReq(req)] as const,")
+	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))")
+	// The request itself keeps its BigInt values.
+	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetBalanceResponse> => this.getBalance(req, headers, signal),")
+
+	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	require.NoError(t, err)
+	assert.NotContains(t, out.Code, "queryKeyReq")
+}
+
+// A method named after a helper of the client class would replace it.
+func TestTypeScriptClientHelperNameCollisions(t *testing.T) {
+	const header = "webrpc = v1\nname = names\nversion = v1\nbasepath = /rpc\nservice Items\n  - "
+	for method, helper := range map[string]string{
+		"QueryKey":        "queryKey",
+		"QueryOptions":    "queryOptions",
+		"MutationOptions": "mutationOptions",
+		"queryOptions":    "queryOptions",
+	} {
+		t.Run(method, func(t *testing.T) {
+			s := parseTypeScriptTestSchema(t, header+method+"()\n")
+			_, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+			require.ErrorContains(t, err, "typescript generator error: the method Items."+method+" collides with the "+helper+" helper of the generated client; rename the method")
+
+			// The server has no such helpers.
+			_, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+			require.NoError(t, err)
+		})
 	}
 }

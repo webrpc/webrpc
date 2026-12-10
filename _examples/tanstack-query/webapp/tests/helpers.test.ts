@@ -6,6 +6,7 @@ import { expect, test } from 'vitest'
 import { EmptyTitleError, type ListTodosResponse, Todos, WebrpcRequestFailedError } from '../src/client.gen'
 import { serveTodosRpc } from '../src/server.gen'
 import { createTodosService } from '../src/service'
+import { Accounts } from './bigint.gen'
 
 const setup = () => {
   const service = createTodosService()
@@ -68,4 +69,27 @@ test("TanStack's queryOptions() accepts the helpers and types the key", async ()
   // Typed as ListTodosResponse | undefined, with no type argument.
   const data = queryClient.getQueryData(options.queryKey)
   expect(data?.todos).toHaveLength(1)
+})
+
+test('query keys hold BigInt values as decimal strings', async () => {
+  const bodies: string[] = []
+  const fetchLocal: typeof fetch = async (_input, init) => {
+    bodies.push(String(init?.body))
+    return new Response('{"balance":"7"}', { headers: { 'Content-Type': 'application/json' } })
+  }
+  const api = new Accounts('http://localhost', fetchLocal)
+  const queryClient = new QueryClient()
+  const req = { accountId: 2n ** 64n, filter: { minAmounts: [1n] } }
+
+  // TanStack hashes a key with JSON.stringify, which throws on a BigInt.
+  const key = api.queryKey.getBalance(req)
+  expect(key).toEqual(['Accounts', 'getBalance', { accountId: '18446744073709551616', filter: { minAmounts: ['1'] } }])
+  expect(() => JSON.stringify(key)).not.toThrow()
+
+  // The request and the response keep their BigInt values.
+  const { balance } = await queryClient.query(api.queryOptions.getBalance(req))
+  expect(balance).toBe(7n)
+  expect(req.accountId).toBe(2n ** 64n)
+  expect(bodies).toEqual(['{"accountId":"18446744073709551616","filter":{"minAmounts":["1"]}}'])
+  expect(queryClient.getQueryData(key)).toEqual({ balance: 7n })
 })

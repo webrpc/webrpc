@@ -14,8 +14,9 @@ export const App = () => {
 
   const addTodo = useMutation({
     ...api.mutationOptions.addTodo(),
-    onSuccess: () => {
-      setTitle('')
+    onSuccess: (_data, added) => {
+      // Clear the input, unless the user has typed something new since submitting.
+      setTitle((current) => (current === added.title ? '' : current))
       return refetchTodos()
     },
   })

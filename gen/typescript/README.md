@@ -47,12 +47,22 @@ function UserProfile({ userId }: { userId: number }) {
   `mutate(req)`. Spread it to add `onSuccess` and other options.
 * `client.queryKey.<method>(req)` is the query's key, `[ServiceName, methodName, req]`; mutation
   keys are `[ServiceName, methodName]`. Invalidate one query by its key, or a whole service with
-  `{ queryKey: ['Example'] }`. Headers are not part of the key.
+  `{ queryKey: ['Example'] }`.
+* Headers are not part of the key, so two accounts or tenants that send different headers share
+  a cache entry. Use one `QueryClient` per account, or prefix the key with a scope that is not a
+  secret, such as an account ID: `{ ...options, queryKey: [accountId, ...options.queryKey] }`.
+  Never put a token in a key.
+* In a schema with `bigint` fields, the key holds a copy of the request with each `BigInt` as a
+  decimal string, because TanStack Query hashes keys with `JSON.stringify`. The request that is
+  sent keeps its `BigInt` values.
 * Errors are the generated error classes, such as `UserNotFoundError`.
 * The plain objects don't tag the key with the data type, so `queryClient.getQueryData(key)` needs
   a type argument. To get it inferred, wrap them in TanStack's `queryOptions()`:
   `queryOptions(client.queryOptions.getUser(req))`.
-* Stream methods have no options objects.
+* Stream methods have no options objects. A method with a `file` input has `mutationOptions`
+  only: an upload is not a query.
+* A method can't be named `QueryKey`, `QueryOptions` or `MutationOptions`: it would replace the
+  helper on the client, so `webrpc-gen` reports an error. Rename the method.
 
 See [_examples/tanstack-query](../../_examples/tanstack-query) for a React app.
 

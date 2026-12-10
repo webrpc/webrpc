@@ -11,20 +11,25 @@ const webrpcServer = (): Plugin => ({
   name: 'webrpc-server',
   configureServer(server) {
     const service = createTodosService()
-    server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-      const request = new Request(`http://${req.headers.host}${req.url}`, {
-        method: req.method ?? 'GET',
-        headers: req.headers as Record<string, string>,
-        body: req.method === 'GET' || req.method === 'HEAD' ? null : (Readable.toWeb(req) as ReadableStream),
-        duplex: 'half',
-      } as RequestInit)
-      const response = await serveTodosRpc(service, null, request)
-      if (response === null) {
-        next()
-        return
+    server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) => {
+      try {
+        const request = new Request(`http://${req.headers.host}${req.url}`, {
+          method: req.method ?? 'GET',
+          headers: req.headers as Record<string, string>,
+          body: req.method === 'GET' || req.method === 'HEAD' ? null : (Readable.toWeb(req) as ReadableStream),
+          duplex: 'half',
+        } as RequestInit)
+        const response = await serveTodosRpc(service, null, request)
+        if (response === null) {
+          next()
+          return
+        }
+        res.writeHead(response.status, Object.fromEntries(response.headers))
+        res.end(Buffer.from(await response.arrayBuffer()))
+      } catch (err) {
+        // A bad request line or a failing handler goes to Vite's error handler, not an unhandled rejection.
+        next(err)
       }
-      res.writeHead(response.status, Object.fromEntries(response.headers))
-      res.end(Buffer.from(await response.arrayBuffer()))
     })
   },
 })

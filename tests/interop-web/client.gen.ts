@@ -243,10 +243,6 @@ export class Example implements ExampleClient {
       queryKey: this.queryKey.countIntents(req),
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<CountIntentsResponse> => this.countIntents(req, headers, signal),
     }),
-    uploadAvatar: (req: UploadAvatarRequest, headers?: object) => ({
-      queryKey: this.queryKey.uploadAvatar(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<UploadAvatarResponse> => this.uploadAvatar(req, headers, signal),
-    }),
     downloadAvatar: (req: DownloadAvatarRequest, headers?: object) => ({
       queryKey: this.queryKey.downloadAvatar(req),
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<WebrpcFile> => this.downloadAvatar(req, headers, signal),

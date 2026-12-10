@@ -7,6 +7,7 @@ all:
 generate:
 	webrpc-gen -schema=service.ridl -target=typescript -client -out=./webapp/src/client.gen.ts
 	webrpc-gen -schema=service.ridl -target=typescript -server -out=./webapp/src/server.gen.ts
+	webrpc-gen -schema=webapp/tests/bigint.ridl -target=typescript -client -out=./webapp/tests/bigint.gen.ts
 
 run:
 	cd webapp && pnpm install && pnpm dev

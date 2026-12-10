@@ -139,11 +139,11 @@ export class Example implements ExampleClient {
   }
   
   queryKey = {
-    ping: (req: PingRequest) => ['Example', 'ping', req] as const,
-    getUser: (req: GetUserRequest) => ['Example', 'getUser', req] as const,
-    getArticle: (req: GetArticleRequest) => ['Example', 'getArticle', req] as const,
-    uploadAvatar: (req: UploadAvatarRequest) => ['Example', 'uploadAvatar', req] as const,
-    downloadAvatar: (req: DownloadAvatarRequest) => ['Example', 'downloadAvatar', req] as const,
+    ping: (req: PingRequest) => ['Example', 'ping', queryKeyReq(req)] as const,
+    getUser: (req: GetUserRequest) => ['Example', 'getUser', queryKeyReq(req)] as const,
+    getArticle: (req: GetArticleRequest) => ['Example', 'getArticle', queryKeyReq(req)] as const,
+    uploadAvatar: (req: UploadAvatarRequest) => ['Example', 'uploadAvatar', queryKeyReq(req)] as const,
+    downloadAvatar: (req: DownloadAvatarRequest) => ['Example', 'downloadAvatar', queryKeyReq(req)] as const,
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:
@@ -160,10 +160,6 @@ export class Example implements ExampleClient {
     getArticle: (req: GetArticleRequest, headers?: object) => ({
       queryKey: this.queryKey.getArticle(req),
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetArticleResponse> => this.getArticle(req, headers, signal),
-    }),
-    uploadAvatar: (req: UploadAvatarRequest, headers?: object) => ({
-      queryKey: this.queryKey.uploadAvatar(req),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<UploadAvatarResponse> => this.uploadAvatar(req, headers, signal),
     }),
     downloadAvatar: (req: DownloadAvatarRequest, headers?: object) => ({
       queryKey: this.queryKey.downloadAvatar(req),
@@ -458,6 +454,14 @@ export const JsonEncode = <T = any>(obj: T): string => {
     typeof value === 'bigint' ? value.toString() : value
   )
 }
+
+// The form of a request inside a query key: BigInt values are decimal strings.
+export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
+
+// queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
+// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))
 
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
 export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {
