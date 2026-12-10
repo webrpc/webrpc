@@ -19,21 +19,20 @@ const connectionStatus = signal<
   "connected" | "connecting" | "disconnected" | "finished"
 >("connecting");
 
+// The chat and the log each keep their last maxEntries lines.
+const maxEntries = 1000;
+
 type Log = { type: "error" | "info" | "warn" | "debug"; log: string };
 const log = signal<Log[]>([]);
 const appendLog = (logValue: Log) => {
-  log.value = [...log.value, logValue];
+  log.value = [...log.value.slice(-(maxEntries - 1)), logValue];
 };
 
 // Create message handlers
 const onMessage = (message: SubscribeMessagesResponse) => {
   lastMessageId = message.message.id;
 
-  if (messages.value.length >= 1000) {
-    messages.value = [...messages.value.slice(-999), message.message];
-  } else {
-    messages.value = [...messages.value, message.message];
-  }
+  messages.value = [...messages.value.slice(-(maxEntries - 1)), message.message];
 };
 
 let retryCount = 0;
@@ -83,7 +82,7 @@ const onClose = () => {
 const username = randomUsername();
 const usernameEl = document.querySelector("#username");
 if (usernameEl) {
-  usernameEl.innerHTML = username;
+  usernameEl.textContent = username;
 }
 
 // const controller = new AbortController();
@@ -114,27 +113,33 @@ function connect() {
 
 connect();
 
+// el builds an element with plain text content. Usernames, messages and error
+// text come from the server, so they are never parsed as HTML.
+function el(tag: string, className: string, text: string) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = text;
+  return node;
+}
+
 // Update chatbox
 const chatbox = document.querySelector("#chat");
 
 effect(() => {
   if (chatbox) {
-    chatbox.innerHTML = `
-      ${messages.value
-        .map(
-          (message) => `
-          <li>
-          <div class="name">
-            <span>${message.username}</span>
-					</div>
-          <div class="message">
-            ${message.text}
-          </div>
-          <div class="msg-time">${formatTime(message.createdAt)}</div>
-          </li>`
-        )
-        .join("")}
-  `;
+    const list = document.createDocumentFragment();
+    for (const message of messages.value) {
+      const name = el("div", "name", "");
+      name.append(el("span", "", message.username));
+      const li = document.createElement("li");
+      li.append(
+        name,
+        el("div", "message", message.text),
+        el("div", "msg-time", formatTime(message.createdAt))
+      );
+      list.append(li);
+    }
+    chatbox.replaceChildren(list);
     chatbox.scrollTo(0, chatbox.scrollHeight);
   }
 });
@@ -169,11 +174,11 @@ const logEl = document.querySelector("#log");
 
 effect(() => {
   if (logEl) {
-    logEl.innerHTML = `
-      ${log.value
-        .map((log) => `<div class=${log.type}>${log.log}</div>`)
-        .join("")}
-  `;
+    const lines = document.createDocumentFragment();
+    for (const entry of log.value) {
+      lines.append(el("div", entry.type, entry.log));
+    }
+    logEl.replaceChildren(lines);
     logEl.scrollTo(0, logEl.scrollHeight);
   }
 });

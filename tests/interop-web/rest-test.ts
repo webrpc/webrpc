@@ -20,7 +20,7 @@ import http from 'node:http'
 import { once } from 'node:events'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { TestApiRest, Status, WebrpcBadRequestError, WebrpcBadResponseError, WebrpcEndpointError } from './restClient.gen'
+import { TestApiRest, Status, UnexpectedValueError as ClientUnexpectedValueError, WebrpcBadRequestError, WebrpcBadResponseError, WebrpcEndpointError, WebrpcError } from './restClient.gen'
 import { TestApiRestServer, Item, UnexpectedValueError, serveTestApiRestRpc, withStatus } from './restServer.gen'
 import { ParamRest, WebrpcBadRequestError as ParamBadRequestError } from './paramRestClient.gen'
 import { ParamRestServer, serveParamRestRpc } from './paramRestServer.gen'
@@ -606,6 +606,58 @@ const restSuite = async (addr: string, server: 'typescript' | 'go') => {
   )
 }
 
+// errorEnvelopeSuite checks that the client reads every field of the webrpc
+// error JSON (error, code, msg, cause, status), so a server's own message
+// reaches err.message (#669).
+const errorEnvelopeSuite = async () => {
+  const service = createRestService()
+  service.getItem = async () => {
+    throw new UnexpectedValueError({ message: 'item 7 is archived', cause: 'archived on 2026-01-01' })
+  }
+  const server = createHttpServer((request) => serveTestApiRestRpc(service, null, request))
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const { port } = server.address() as import('node:net').AddressInfo
+  try {
+    const api = new TestApiRest(`http://127.0.0.1:${port}`, fetch)
+    await assert.rejects(api.getItem({ id: 7 }), (err: any) => {
+      assert.ok(err instanceof ClientUnexpectedValueError, `expected UnexpectedValueError, got ${err}`)
+      assert.equal(err.message, 'item 7 is archived', 'err.message must be the server msg')
+      assert.equal(err.name, 'UnexpectedValue')
+      assert.equal(err.code, 8)
+      assert.equal(err.cause, 'archived on 2026-01-01')
+      assert.equal(err.status, 400)
+      return true
+    })
+  } finally {
+    server.close()
+  }
+
+  // An unknown code keeps the server's name and message on the base class.
+  const body = '{"error":"Teapot","code":9999,"msg":"short and stout","cause":"brewing","status":418}'
+  const unknownApi = new TestApiRest('http://127.0.0.1:1', async () => new Response(body, { status: 418 }))
+  await assert.rejects(unknownApi.getItem({ id: 7 }), (err: any) => {
+    assert.ok(err instanceof WebrpcError, `expected WebrpcError, got ${err}`)
+    assert.equal(err.name, 'Teapot')
+    assert.equal(err.message, 'short and stout')
+    assert.equal(err.code, 9999)
+    assert.equal(err.cause, 'brewing')
+    assert.equal(err.status, 418)
+    return true
+  })
+
+  // A name or message that is not a string is ignored, so the class defaults apply.
+  const badTypes = '{"error":1,"msg":2,"name":7,"message":9,"code":9999}'
+  const badTypesApi = new TestApiRest('http://127.0.0.1:1', async () => new Response(badTypes, { status: 400 }))
+  await assert.rejects(badTypesApi.getItem({ id: 7 }), (err: any) => {
+    assert.ok(err instanceof WebrpcError, `expected WebrpcError, got ${err}`)
+    assert.equal(err.name, 'WebrpcEndpointError')
+    assert.equal(err.message, 'endpoint error')
+    assert.equal(err.code, 9999)
+    return true
+  })
+}
+
 // paramSuite covers the param parsing rules of the Go server: bool spellings,
 // sized integer bounds, and field names that shadow Object.prototype members.
 const paramSuite = async (addr: string) => {
@@ -818,6 +870,10 @@ const main = async () => {
     console.log('    OK')
     console.log('==> TypeScript client -> TypeScript server (REST param parsing)')
     await paramSuite(`http://127.0.0.1:${paramAddr.port}`)
+    console.log('    OK')
+
+    console.log('==> TypeScript client -> TypeScript server (error JSON fields)')
+    await errorEnvelopeSuite()
     console.log('    OK')
 
     console.log('==> TypeScript client -> TypeScript server (REST aliases)')
