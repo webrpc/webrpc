@@ -64,7 +64,7 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if $method.Succinct}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
       {{- end }}
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
@@ -76,7 +76,7 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if $method.Succinct}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
       {{- end }}
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })

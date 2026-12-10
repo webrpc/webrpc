@@ -409,8 +409,8 @@ service Evil
 // list, which travels as a base64 string, is typed as such.
 func TestJavaScriptClientTypedefs(t *testing.T) {
 	const ridl = "webrpc = v1\nname = docs\nversion = v1\nbasepath = /rpc\n\n" +
-		"type Amount: bigint\ntype Bytes: []byte\n\n" +
-		"struct Doc\n  - data: []byte\n  - parts: [][]uint8\n  - amount: Amount\n  - raw: Bytes\n\n" +
+		"type Amount: bigint\ntype Bytes: []byte\ntype Byte: byte\ntype Octet: Byte\ntype ByteList: []Octet\n\n" +
+		"struct Doc\n  - data: []byte\n  - parts: [][]uint8\n  - amount: Amount\n  - raw: Bytes\n  - more: []Byte\n\n" +
 		"service Docs\n  - Get(id: uint64) => (doc: Doc, total: bigint, extra?: bigint)\n"
 	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	if err != nil {
@@ -422,6 +422,10 @@ func TestJavaScriptClientTypedefs(t *testing.T) {
 		" * @property {(string | number[])} data\n",
 		" * @property {(string | number[])[]} parts\n",
 		" * @property {Amount} amount\n",
+		// An alias of byte, also through another alias, is a byte.
+		" * @property {(string | number[])} more\n",
+		"/** @typedef {(string | number[])} ByteList */",
+		"/** @typedef {number} Byte */",
 		// A required output is decoded also when null; an optional one may be null.
 		"webrpcDecodeResult(_data, [['doc', 'Doc'], ['total', 'bigint'], ['extra', 'bigint', true]])",
 		// A synchronous throw from the injected fetch becomes a rejection.
@@ -435,5 +439,27 @@ func TestJavaScriptClientTypedefs(t *testing.T) {
 	}
 	if strings.Contains(out.Code, "// type Amount") {
 		t.Errorf("an alias is a comment instead of a @typedef")
+	}
+}
+
+// The Rust interop wire schema covers byte lists through an alias of byte, and
+// a succinct method, whose body passes through as is (null included).
+func TestJavaScriptClientWireSchema(t *testing.T) {
+	ridl, err := os.ReadFile("../tests/interop-rust/wire.ridl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Generate(parseCSharpTestSchema(t, string(ridl)), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		" * @property {(string | number[])} byteAliasList\n",
+		"return buildResponse(res, false, signal, true).then((_data) => webrpcDecode('EchoOutput', _data, true))",
+		"return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['wire', 'WireTypes']]))",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
 	}
 }

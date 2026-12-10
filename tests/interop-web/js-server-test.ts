@@ -35,6 +35,7 @@ const alpha = {
   attach: async (_ctx: null, { doc }: { doc?: { data?: Blob } }) => ({ size: doc?.data?.size ?? 0 }),
   attachCtor: async (_ctx: null, args: { constructor?: { data?: Blob } }) =>
     ({ size: Object.hasOwn(args, 'constructor') ? (args.constructor?.data?.size ?? 0) : -1 }),
+  echoNote: async (_ctx: null, note: { text: string; amount?: bigint }) => note,
   download: async (_ctx: null, { status }: { status: number }) => withStatus(status, new File(['hi'], 'hi.txt', { type: 'text/plain' })),
 }
 const beta = {
@@ -282,6 +283,16 @@ const clientSuite = async () => {
     await assert.rejects(odd.get({ n: 1n }), (err: any) =>
       err instanceof WebrpcBadResponseError && err.cause === 'res.text(): unknown error')
   }
+  // A succinct method's body is its output struct as is, null included, as in the
+  // TypeScript client; a method with named outputs needs a JSON object.
+  const nullBody = new Alpha('http://localhost', async () => new Response('null', { status: 200 }))
+  assert.equal(await nullBody.echoNote({ text: 'a' }), null)
+  await assert.rejects(nullBody.respond(), (err: any) =>
+    err instanceof WebrpcBadResponseError && err.cause === 'expected a JSON object: response text: null')
+  const served = new Alpha('http://localhost', async (input: RequestInfo, init?: RequestInit) =>
+    (await serveAlphaRpc(alpha, null, new Request(input, init))) ?? new Response(null, { status: 404 }))
+  assert.deepEqual(await served.echoNote({ text: 'b', amount: 2n ** 70n }), { text: 'b', amount: 2n ** 70n })
+
 }
 
 const main = async () => {

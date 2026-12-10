@@ -40,6 +40,11 @@ struct Doc
   - data?: file
 
 # Named like the platform's Response and FormData.
+# Note is a succinct method's input and output.
+struct Note
+  - text: string
+  - amount?: bigint
+
 struct Response
   - ok: bool
 
@@ -60,6 +65,7 @@ service Alpha
   - Download(status: uint32) => (data: file)
   - Attach(doc?: Doc) => (size: uint64)
   - AttachCtor(constructor?: Doc) => (size: uint64)
+  - EchoNote(Note) => (Note)
 
 # Beta.Get shares Alpha.Get's request name, with another bigint shape.
 service Beta

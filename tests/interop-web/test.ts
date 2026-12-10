@@ -283,24 +283,31 @@ const errorSuite = async (client: typeof tsClient) => {
 
 // jsClientSuite checks the JavaScript client's own guards, with a stub fetch.
 const jsClientSuite = async (client: any) => {
-  // A success body must be a JSON object of the method's outputs, also without bigint.
+  // A method with named outputs needs a JSON object body, also without bigint. A
+  // succinct method's body is its output struct as is, null included.
   for (const body of ['null', '[1]', '5', '"text"']) {
     const api = new client.Example('http://localhost', async () => new Response(body, { status: 200 }))
-    await assert.rejects(api.getUserV2({ userId: 1, prefs: {} }), (err: any) => {
+    await assert.rejects(api.status(), (err: any) => {
       assert.ok(err instanceof client.WebrpcBadResponseError, `body ${body}: ${err}`)
       assert.equal(err.cause, `expected a JSON object: response text: ${body}`)
       return true
     })
   }
 
+  const succinct = new client.Example('http://localhost', async () => new Response('null', { status: 200 }))
+  assert.equal(await succinct.getUserV2({ userId: 1, prefs: {} }), null)
+
   // A caller's header named like one the client sets, in any letter case, is
   // dropped rather than sent alongside it; other headers pass through.
   const sent: Headers[] = []
+  const raw: Record<string, string>[] = []
   const recording = new client.Example('http://localhost', async (_input: string, init: RequestInit) => {
+    raw.push(init.headers as Record<string, string>)
     sent.push(new Headers(init.headers))
     return new Response('{}', { status: 200 })
   })
-  const callerHeaders = { webrpc: 'custom', 'content-type': 'text/plain', 'X-Trace': 'abc' }
+  // A header named __proto__ is an entry like any other.
+  const callerHeaders = { webrpc: 'custom', 'content-type': 'text/plain', 'X-Trace': 'abc', ['__proto__']: 'proto' }
   await recording.ping(callerHeaders)
   await recording.uploadAvatar({ userId: 1, avatar: new Blob(['x']) }, callerHeaders)
   for (const headers of sent) {
@@ -308,6 +315,11 @@ const jsClientSuite = async (client: any) => {
     assert.equal(headers.get('x-trace'), 'abc')
   }
   assert.equal(sent.length, 2)
+  // Checked on the object passed to fetch: Node's Headers itself skips a __proto__ key.
+  for (const headers of raw) {
+    assert.ok(Object.hasOwn(headers, '__proto__'))
+    assert.equal(headers['__proto__'], 'proto')
+  }
   assert.equal(sent[0]!.get('content-type'), 'application/json')
 
   // A fetch that throws synchronously is a failed request too.

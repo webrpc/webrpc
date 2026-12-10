@@ -9,8 +9,13 @@
 
 {{- else if isListType $type -}}
 
-    {{- $elem := printf "%v" (listElemType $type) -}}
-    {{- /* A byte list travels as a base64 string; a number array is accepted too. */ -}}
+    {{- /* A byte list travels as a base64 string; a number array is accepted too.
+           An alias of byte is a byte too, so the element's aliases are resolved. */ -}}
+    {{- $resolved := listElemType $type -}}
+    {{- range $_ := array 1 2 3 4 5 6 7 8 -}}
+      {{- if isAliasType $resolved -}}{{- $resolved = $resolved.Alias.Type.Type -}}{{- end -}}
+    {{- end -}}
+    {{- $elem := printf "%v" $resolved -}}
     {{- if or (eq $elem "byte") (eq $elem "uint8") -}}
     (string | number[])
     {{- else -}}

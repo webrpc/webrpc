@@ -178,7 +178,7 @@ export class Example {
     return this.fetch(
       this.url('GetUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal, true)
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
@@ -188,7 +188,7 @@ export class Example {
     return this.fetch(
       this.url('GetUserV2'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal, true)
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
@@ -231,7 +231,7 @@ export class Example {
     return this.fetch(
       this.url('UploadAvatar'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal, true)
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
@@ -251,10 +251,11 @@ export class Example {
   
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
-// sent alongside it.
+// sent alongside it. merged has no prototype, so a header named __proto__ is
+// kept as an entry like any other.
 const webrpcHeaders = (headers, own) => {
   const ownNames = globalThis.Object.keys(own).map((name) => name.toLowerCase())
-  const merged = {}
+  const merged = globalThis.Object.create(null)
   for (const [name, value] of globalThis.Object.entries(headers ?? {})) {
     if (!ownNames.includes(name.toLowerCase())) merged[name] = value
   }
@@ -268,7 +269,8 @@ const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
 
 // buildResponse reads a webrpc response. signal is the request's AbortSignal:
 // an abort while reading the body rejects with the abort error or reason itself.
-const buildResponse = (res, emptyOk = false, signal = null) => {
+// A succinct method's body is its output struct's value, passed through as is.
+const buildResponse = (res, emptyOk = false, signal = null, succinct = false) => {
   return res.text().then(text => {
     let data
     try {
@@ -293,8 +295,8 @@ const buildResponse = (res, emptyOk = false, signal = null) => {
       const code = (typeof data.code === 'number') ? data.code : 0
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
-    // A webrpc response is a JSON object of the method's outputs.
-    if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
+    // A method with named outputs responds with a JSON object of them.
+    if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
       throw WebrpcBadResponseError.new({
         status: res.status,
         cause: `expected a JSON object: response text: ${text}`},
