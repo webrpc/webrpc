@@ -83,7 +83,7 @@ const onClose = () => {
 const username = randomUsername();
 const usernameEl = document.querySelector("#username");
 if (usernameEl) {
-  usernameEl.innerHTML = username;
+  usernameEl.textContent = username;
 }
 
 // const controller = new AbortController();
@@ -114,27 +114,33 @@ function connect() {
 
 connect();
 
+// el builds an element with plain text content. Usernames, messages and error
+// text come from the server, so they are never parsed as HTML.
+function el(tag: string, className: string, text: string) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = text;
+  return node;
+}
+
 // Update chatbox
 const chatbox = document.querySelector("#chat");
 
 effect(() => {
   if (chatbox) {
-    chatbox.innerHTML = `
-      ${messages.value
-        .map(
-          (message) => `
-          <li>
-          <div class="name">
-            <span>${message.username}</span>
-					</div>
-          <div class="message">
-            ${message.text}
-          </div>
-          <div class="msg-time">${formatTime(message.createdAt)}</div>
-          </li>`
-        )
-        .join("")}
-  `;
+    chatbox.replaceChildren(
+      ...messages.value.map((message) => {
+        const name = el("div", "name", "");
+        name.append(el("span", "", message.username));
+        const li = document.createElement("li");
+        li.append(
+          name,
+          el("div", "message", message.text),
+          el("div", "msg-time", formatTime(message.createdAt))
+        );
+        return li;
+      })
+    );
     chatbox.scrollTo(0, chatbox.scrollHeight);
   }
 });
@@ -169,11 +175,9 @@ const logEl = document.querySelector("#log");
 
 effect(() => {
   if (logEl) {
-    logEl.innerHTML = `
-      ${log.value
-        .map((log) => `<div class=${log.type}>${log.log}</div>`)
-        .join("")}
-  `;
+    logEl.replaceChildren(
+      ...log.value.map((entry) => el("div", entry.type, entry.log))
+    );
     logEl.scrollTo(0, logEl.scrollHeight);
   }
 });
