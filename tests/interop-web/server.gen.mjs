@@ -41,341 +41,72 @@ export var Country;
   Country["CA"] = 'Canada'
 })(Country || (Country = {}))
 
-export class Empty {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-    }
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} Empty
+ */
 
-export class User {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['id'] = _data['id']
-      this._data['USERNAME'] = _data['USERNAME']
-      this._data['role'] = _data['role']
-      this._data['kind'] = _data['kind']
-      this._data['intent'] = _data['intent']
-    }
-  }
-  
-  get id() {
-    return this._data['id']
-  }
-  set id(value) {
-    this._data['id'] = value
-  }
-  
-  get USERNAME() {
-    return this._data['USERNAME']
-  }
-  set USERNAME(value) {
-    this._data['USERNAME'] = value
-  }
-  
-  get role() {
-    return this._data['role']
-  }
-  set role(value) {
-    this._data['role'] = value
-  }
-  
-  get kind() {
-    return this._data['kind']
-  }
-  set kind(value) {
-    this._data['kind'] = value
-  }
-  
-  get intent() {
-    return this._data['intent']
-  }
-  set intent(value) {
-    this._data['intent'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} User
+ * @property {number} id
+ * @property {string} USERNAME
+ * @property {string} role
+ * @property {Kind} kind
+ * @property {Intent} intent
+ */
 
-export class SearchFilter {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['q'] = _data['q']
-    }
-  }
-  
-  get q() {
-    return this._data['q']
-  }
-  set q(value) {
-    this._data['q'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} SearchFilter
+ * @property {string} q
+ */
 
-export class Version {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['webrpcVersion'] = _data['webrpcVersion']
-      this._data['schemaVersion'] = _data['schemaVersion']
-      this._data['schemaHash'] = _data['schemaHash']
-    }
-  }
-  
-  get webrpcVersion() {
-    return this._data['webrpcVersion']
-  }
-  set webrpcVersion(value) {
-    this._data['webrpcVersion'] = value
-  }
-  
-  get schemaVersion() {
-    return this._data['schemaVersion']
-  }
-  set schemaVersion(value) {
-    this._data['schemaVersion'] = value
-  }
-  
-  get schemaHash() {
-    return this._data['schemaHash']
-  }
-  set schemaHash(value) {
-    this._data['schemaHash'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} Version
+ * @property {string} webrpcVersion
+ * @property {string} schemaVersion
+ * @property {string} schemaHash
+ */
 
-export class ComplexType {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['meta'] = _data['meta']
-      this._data['metaNestedExample'] = _data['metaNestedExample']
-      this._data['namesList'] = _data['namesList']
-      this._data['numsList'] = _data['numsList']
-      this._data['doubleArray'] = _data['doubleArray']
-      this._data['listOfMaps'] = _data['listOfMaps']
-      this._data['listOfUsers'] = _data['listOfUsers']
-      this._data['mapOfUsers'] = _data['mapOfUsers']
-      this._data['user'] = _data['user']
-    }
-  }
-  
-  get meta() {
-    return this._data['meta']
-  }
-  set meta(value) {
-    this._data['meta'] = value
-  }
-  
-  get metaNestedExample() {
-    return this._data['metaNestedExample']
-  }
-  set metaNestedExample(value) {
-    this._data['metaNestedExample'] = value
-  }
-  
-  get namesList() {
-    return this._data['namesList']
-  }
-  set namesList(value) {
-    this._data['namesList'] = value
-  }
-  
-  get numsList() {
-    return this._data['numsList']
-  }
-  set numsList(value) {
-    this._data['numsList'] = value
-  }
-  
-  get doubleArray() {
-    return this._data['doubleArray']
-  }
-  set doubleArray(value) {
-    this._data['doubleArray'] = value
-  }
-  
-  get listOfMaps() {
-    return this._data['listOfMaps']
-  }
-  set listOfMaps(value) {
-    this._data['listOfMaps'] = value
-  }
-  
-  get listOfUsers() {
-    return this._data['listOfUsers']
-  }
-  set listOfUsers(value) {
-    this._data['listOfUsers'] = value
-  }
-  
-  get mapOfUsers() {
-    return this._data['mapOfUsers']
-  }
-  set mapOfUsers(value) {
-    this._data['mapOfUsers'] = value
-  }
-  
-  get user() {
-    return this._data['user']
-  }
-  set user(value) {
-    this._data['user'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} ComplexType
+ * @property {object} meta
+ * @property {object} metaNestedExample
+ * @property {string[]} namesList
+ * @property {number[]} numsList
+ * @property {string[][]} doubleArray
+ * @property {object[]} listOfMaps
+ * @property {User[]} listOfUsers
+ * @property {object} mapOfUsers
+ * @property {User} user
+ */
 
-export class GetUserRequest {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['userId'] = _data['userId']
-      this._data['prefs'] = _data['prefs']
-    }
-  }
-  
-  get userId() {
-    return this._data['userId']
-  }
-  set userId(value) {
-    this._data['userId'] = value
-  }
-  
-  get prefs() {
-    return this._data['prefs']
-  }
-  set prefs(value) {
-    this._data['prefs'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} GetUserRequest
+ * @property {number} userId
+ * @property {object} prefs
+ */
 
-export class GetUserResponse {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['code'] = _data['code']
-      this._data['user'] = _data['user']
-      this._data['profile'] = _data['profile']
-    }
-  }
-  
-  get code() {
-    return this._data['code']
-  }
-  set code(value) {
-    this._data['code'] = value
-  }
-  
-  get user() {
-    return this._data['user']
-  }
-  set user(value) {
-    this._data['user'] = value
-  }
-  
-  get profile() {
-    return this._data['profile']
-  }
-  set profile(value) {
-    this._data['profile'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} GetUserResponse
+ * @property {number} code
+ * @property {User} user
+ * @property {string} profile
+ */
 
-export class UploadAvatarRequest {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['userId'] = _data['userId']
-      this._data['avatar'] = _data['avatar']
-    }
-  }
-  
-  get userId() {
-    return this._data['userId']
-  }
-  set userId(value) {
-    this._data['userId'] = value
-  }
-  
-  get avatar() {
-    return this._data['avatar']
-  }
-  set avatar(value) {
-    this._data['avatar'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} UploadAvatarRequest
+ * @property {number} userId
+ * @property {Blob} avatar
+ */
 
-export class UploadAvatarResponse {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['size'] = _data['size']
-    }
-  }
-  
-  get size() {
-    return this._data['size']
-  }
-  set size(value) {
-    this._data['size'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} UploadAvatarResponse
+ * @property {number} size
+ */
 
-export class DownloadAvatarRequest {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['userId'] = _data['userId']
-    }
-  }
-  
-  get userId() {
-    return this._data['userId']
-  }
-  set userId(value) {
-    this._data['userId'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} DownloadAvatarRequest
+ * @property {number} userId
+ */
 
   
 //
@@ -592,11 +323,6 @@ const webrpcDecodeSuccinct = (payload, type, name) => {
   }
 }
 
-// JsonEncode encodes a response as JSON, with BigInt values as decimal strings.
-const JsonEncode = (obj) => {
-  return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
-}
-
 const webrpcJsonResponse = (data, status = 200) => {
   return new globalThis.Response(JsonEncode(data), {
     status,
@@ -739,7 +465,7 @@ const webrpcContentDisposition = (filename) => {
   
 
 //
-// Server type validation
+// Schema type table
 //
 
 // webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
@@ -799,17 +525,20 @@ const webrpcIsBytes = (elem) => {
 // webrpcDecode checks value against the webrpc type expression type, such as
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
 // values as BigInt and null optional struct fields removed; or webrpcInvalid.
-const webrpcDecode = (type, value) => {
+// Lenient, for responses, it only converts bigint values, leaving any other
+// mismatch as is, and throws WebrpcBadResponseError on a malformed bigint.
+const webrpcDecode = (type, value, lenient = false) => {
+  const invalid = lenient ? value : webrpcInvalid
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
       return value
     }
     if (!globalThis.Array.isArray(value)) {
-      return webrpcInvalid
+      return invalid
     }
     for (let i = 0; i < value.length; i++) {
-      const decoded = webrpcDecode(elem, value[i])
+      const decoded = webrpcDecode(elem, value[i], lenient)
       if (decoded === webrpcInvalid) return webrpcInvalid
       value[i] = decoded
     }
@@ -817,12 +546,12 @@ const webrpcDecode = (type, value) => {
   }
   if (type.startsWith('map<')) {
     if (!webrpcIsObject(value)) {
-      return webrpcInvalid
+      return invalid
     }
     // Map keys are core types, so the first comma ends the key type.
     const valueType = type.slice(type.indexOf(',') + 1, -1)
     for (const key of globalThis.Object.keys(value)) {
-      const decoded = webrpcDecode(valueType, value[key])
+      const decoded = webrpcDecode(valueType, value[key], lenient)
       if (decoded === webrpcInvalid) return webrpcInvalid
       if (decoded !== value[key]) value[key] = decoded
     }
@@ -832,45 +561,77 @@ const webrpcDecode = (type, value) => {
     case 'any':
       return value
     case 'null':
-      return value === null ? null : webrpcInvalid
+      return value === null ? null : invalid
     case 'bigint':
       if (typeof value === 'bigint') return value
       // A signed decimal integer, as Go's BigInt reads it.
-      return typeof value === 'string' && /^-?[0-9]+$/.test(value) ? globalThis.BigInt(value) : webrpcInvalid
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      if (lenient) {
+        // A response's bigint is a decimal string: anything else, such as a JSON
+        // number that has already lost precision, is a bad response.
+        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+      }
+      return invalid
     case 'file':
-      return value instanceof globalThis.Blob ? value : webrpcInvalid
+      return value instanceof globalThis.Blob ? value : invalid
   }
   if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
-    return typeof value === webrpcCoreTypes[type] ? value : webrpcInvalid
+    return typeof value === webrpcCoreTypes[type] ? value : invalid
   }
   if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
-    return webrpcInvalid
+    return invalid
   }
   const schemaType = webrpcTypes[type]
   if (schemaType.alias !== undefined) {
-    return webrpcDecode(schemaType.alias, value)
+    return webrpcDecode(schemaType.alias, value, lenient)
   }
   if (schemaType.enum !== undefined) {
-    return typeof value === 'string' && schemaType.enum.includes(value) ? value : webrpcInvalid
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : invalid
   }
   if (!webrpcIsObject(value)) {
-    return webrpcInvalid
+    return invalid
   }
   for (const [name, fieldType, optional] of schemaType.struct) {
     if (!globalThis.Object.hasOwn(value, name)) {
-      if (optional) continue
+      if (optional || lenient) continue
       return webrpcInvalid
     }
     if (optional && value[name] == null) {
-      delete value[name]
+      if (!lenient) delete value[name]
       continue
     }
-    const decoded = webrpcDecode(fieldType, value[name])
+    const decoded = webrpcDecode(fieldType, value[name], lenient)
     if (decoded === webrpcInvalid) return webrpcInvalid
     value[name] = decoded
   }
   return value
 }
+  
+//
+// JSON helpers
+//
+
+// JsonEncode encodes a value as JSON, with BigInt values as decimal strings.
+export const JsonEncode = (obj) => {
+  return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
+}
+
+// JsonDecode parses JSON (or takes an already parsed value) and converts
+// the bigint values of the webrpc type expression type, such as 'User' or
+// '[]User', to BigInt.
+export const JsonDecode = (data, type = 'any') => {
+  return webrpcDecode(type, jsonParse(data), true)
+}
+
+const jsonParse = (data) => {
+  if (typeof data !== 'string') return data
+  try {
+    return globalThis.JSON.parse(data)
+  } catch (err) {
+    throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  }
+}
+
 //
 // Errors
 //
@@ -888,8 +649,9 @@ export class WebrpcError extends globalThis.Error {
 
   // payload is the error JSON (error, code, msg, cause, status), or the params of an error built locally.
   static new(payload) {
-    const name = typeof payload.error === 'string' ? payload.error : payload.name
-    const message = typeof payload.msg === 'string' ? payload.msg : payload.message
+    const str = (v) => (typeof v === 'string' ? v : undefined)
+    const name = str(payload.error) ?? str(payload.name)
+    const message = str(payload.msg) ?? str(payload.message)
     return new this({ name, message, code: payload.code, status: payload.status, cause: payload.cause })
   }
 }
@@ -1128,3 +890,43 @@ export const webrpcErrorByCode = {
 export const WebrpcHeader = "Webrpc"
 
 export const WebrpcHeaderValue = "webrpc;javascript;example@v1.0.0"
+
+export function VersionFromHeader(headers) {
+  const headerValue = headers.get(WebrpcHeader)
+  if (!headerValue) {
+    return {
+      WebrpcGenVersion: "",
+      codeGenName: "",
+      codeGenVersion: "",
+      schemaName: "",
+      schemaVersion: "",
+    }
+  }
+
+  return parseWebrpcGenVersions(headerValue)
+}
+
+function parseWebrpcGenVersions(header) {
+  const versions = header.split(";")
+  if (versions.length < 3) {
+    return {
+      WebrpcGenVersion: "",
+      codeGenName: "",
+      codeGenVersion: "",
+      schemaName: "",
+      schemaVersion: "",
+    }
+  }
+
+  const [_, WebrpcGenVersion] = versions[0].split("@")
+  const [codeGenName, codeGenVersion] = versions[1].split("@")
+  const [schemaName, schemaVersion] = versions[2].split("@")
+
+  return {
+    WebrpcGenVersion: WebrpcGenVersion ?? "",
+    codeGenName: codeGenName ?? "",
+    codeGenVersion: codeGenVersion ?? "",
+    schemaName: schemaName ?? "",
+    schemaVersion: schemaVersion ?? "",
+  }
+}

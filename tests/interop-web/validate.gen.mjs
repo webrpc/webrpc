@@ -16,9 +16,9 @@ export const WebRPCSchemaHash = "69401bc53075335f9f78ed39bdee2c37c6727e59"
 // Types
 //
 
-// type ItemAlias = Item
+/** @typedef {Item} ItemAlias */
 
-// type Octet = byte
+/** @typedef {number} Octet */
 
 export var Empty;
 (function (Empty) {
@@ -36,113 +36,26 @@ export var Tier;
   Tier["Pro"] = 'pro'
 })(Tier || (Tier = {}))
 
-export class Item {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['id'] = _data['id']
-      this._data['note'] = _data['note']
-    }
-  }
-  
-  get id() {
-    return this._data['id']
-  }
-  set id(value) {
-    this._data['id'] = value
-  }
-  
-  get note() {
-    return this._data['note']
-  }
-  set note(value) {
-    this._data['note'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} Item
+ * @property {number} id
+ * @property {string} [note]
+ */
 
-export class CheckRequest {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['kinds'] = _data['kinds']
-      this._data['tiers'] = _data['tiers']
-      this._data['matrix'] = _data['matrix']
-      this._data['maps'] = _data['maps']
-      this._data['items'] = _data['items']
-      this._data['anything'] = _data['anything']
-    }
-  }
-  
-  get kinds() {
-    return this._data['kinds']
-  }
-  set kinds(value) {
-    this._data['kinds'] = value
-  }
-  
-  get tiers() {
-    return this._data['tiers']
-  }
-  set tiers(value) {
-    this._data['tiers'] = value
-  }
-  
-  get matrix() {
-    return this._data['matrix']
-  }
-  set matrix(value) {
-    this._data['matrix'] = value
-  }
-  
-  get maps() {
-    return this._data['maps']
-  }
-  set maps(value) {
-    this._data['maps'] = value
-  }
-  
-  get items() {
-    return this._data['items']
-  }
-  set items(value) {
-    this._data['items'] = value
-  }
-  
-  get anything() {
-    return this._data['anything']
-  }
-  set anything(value) {
-    this._data['anything'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} CheckRequest
+ * @property {Kind[]} kinds
+ * @property {Tier[]} tiers
+ * @property {string[][]} matrix
+ * @property {object[]} maps
+ * @property {Item[]} items
+ * @property {any} anything
+ */
 
-export class CheckResponse {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['ok'] = _data['ok']
-    }
-  }
-  
-  get ok() {
-    return this._data['ok']
-  }
-  set ok(value) {
-    this._data['ok'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} CheckResponse
+ * @property {boolean} ok
+ */
 
   
 //
@@ -326,11 +239,6 @@ const webrpcDecodeSuccinct = (payload, type, name) => {
   }
 }
 
-// JsonEncode encodes a response as JSON, with BigInt values as decimal strings.
-const JsonEncode = (obj) => {
-  return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
-}
-
 const webrpcJsonResponse = (data, status = 200) => {
   return new globalThis.Response(JsonEncode(data), {
     status,
@@ -381,7 +289,7 @@ const webrpcErrorResponse = (err, headers) => {
   
 
 //
-// Server type validation
+// Schema type table
 //
 
 // webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
@@ -435,17 +343,20 @@ const webrpcIsBytes = (elem) => {
 // webrpcDecode checks value against the webrpc type expression type, such as
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
 // values as BigInt and null optional struct fields removed; or webrpcInvalid.
-const webrpcDecode = (type, value) => {
+// Lenient, for responses, it only converts bigint values, leaving any other
+// mismatch as is, and throws WebrpcBadResponseError on a malformed bigint.
+const webrpcDecode = (type, value, lenient = false) => {
+  const invalid = lenient ? value : webrpcInvalid
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
       return value
     }
     if (!globalThis.Array.isArray(value)) {
-      return webrpcInvalid
+      return invalid
     }
     for (let i = 0; i < value.length; i++) {
-      const decoded = webrpcDecode(elem, value[i])
+      const decoded = webrpcDecode(elem, value[i], lenient)
       if (decoded === webrpcInvalid) return webrpcInvalid
       value[i] = decoded
     }
@@ -453,12 +364,12 @@ const webrpcDecode = (type, value) => {
   }
   if (type.startsWith('map<')) {
     if (!webrpcIsObject(value)) {
-      return webrpcInvalid
+      return invalid
     }
     // Map keys are core types, so the first comma ends the key type.
     const valueType = type.slice(type.indexOf(',') + 1, -1)
     for (const key of globalThis.Object.keys(value)) {
-      const decoded = webrpcDecode(valueType, value[key])
+      const decoded = webrpcDecode(valueType, value[key], lenient)
       if (decoded === webrpcInvalid) return webrpcInvalid
       if (decoded !== value[key]) value[key] = decoded
     }
@@ -468,43 +379,75 @@ const webrpcDecode = (type, value) => {
     case 'any':
       return value
     case 'null':
-      return value === null ? null : webrpcInvalid
+      return value === null ? null : invalid
     case 'bigint':
       if (typeof value === 'bigint') return value
       // A signed decimal integer, as Go's BigInt reads it.
-      return typeof value === 'string' && /^-?[0-9]+$/.test(value) ? globalThis.BigInt(value) : webrpcInvalid
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      if (lenient) {
+        // A response's bigint is a decimal string: anything else, such as a JSON
+        // number that has already lost precision, is a bad response.
+        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+      }
+      return invalid
   }
   if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
-    return typeof value === webrpcCoreTypes[type] ? value : webrpcInvalid
+    return typeof value === webrpcCoreTypes[type] ? value : invalid
   }
   if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
-    return webrpcInvalid
+    return invalid
   }
   const schemaType = webrpcTypes[type]
   if (schemaType.alias !== undefined) {
-    return webrpcDecode(schemaType.alias, value)
+    return webrpcDecode(schemaType.alias, value, lenient)
   }
   if (schemaType.enum !== undefined) {
-    return typeof value === 'string' && schemaType.enum.includes(value) ? value : webrpcInvalid
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : invalid
   }
   if (!webrpcIsObject(value)) {
-    return webrpcInvalid
+    return invalid
   }
   for (const [name, fieldType, optional] of schemaType.struct) {
     if (!globalThis.Object.hasOwn(value, name)) {
-      if (optional) continue
+      if (optional || lenient) continue
       return webrpcInvalid
     }
     if (optional && value[name] == null) {
-      delete value[name]
+      if (!lenient) delete value[name]
       continue
     }
-    const decoded = webrpcDecode(fieldType, value[name])
+    const decoded = webrpcDecode(fieldType, value[name], lenient)
     if (decoded === webrpcInvalid) return webrpcInvalid
     value[name] = decoded
   }
   return value
 }
+  
+//
+// JSON helpers
+//
+
+// JsonEncode encodes a value as JSON, with BigInt values as decimal strings.
+export const JsonEncode = (obj) => {
+  return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
+}
+
+// JsonDecode parses JSON (or takes an already parsed value) and converts
+// the bigint values of the webrpc type expression type, such as 'User' or
+// '[]User', to BigInt.
+export const JsonDecode = (data, type = 'any') => {
+  return webrpcDecode(type, jsonParse(data), true)
+}
+
+const jsonParse = (data) => {
+  if (typeof data !== 'string') return data
+  try {
+    return globalThis.JSON.parse(data)
+  } catch (err) {
+    throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  }
+}
+
 //
 // Errors
 //
@@ -522,8 +465,9 @@ export class WebrpcError extends globalThis.Error {
 
   // payload is the error JSON (error, code, msg, cause, status), or the params of an error built locally.
   static new(payload) {
-    const name = typeof payload.error === 'string' ? payload.error : payload.name
-    const message = typeof payload.msg === 'string' ? payload.msg : payload.message
+    const str = (v) => (typeof v === 'string' ? v : undefined)
+    const name = str(payload.error) ?? str(payload.name)
+    const message = str(payload.msg) ?? str(payload.message)
     return new this({ name, message, code: payload.code, status: payload.status, cause: payload.cause })
   }
 }
@@ -717,3 +661,43 @@ export const webrpcErrorByCode = {
 export const WebrpcHeader = "Webrpc"
 
 export const WebrpcHeaderValue = "webrpc;javascript;validate@v1.0.0"
+
+export function VersionFromHeader(headers) {
+  const headerValue = headers.get(WebrpcHeader)
+  if (!headerValue) {
+    return {
+      WebrpcGenVersion: "",
+      codeGenName: "",
+      codeGenVersion: "",
+      schemaName: "",
+      schemaVersion: "",
+    }
+  }
+
+  return parseWebrpcGenVersions(headerValue)
+}
+
+function parseWebrpcGenVersions(header) {
+  const versions = header.split(";")
+  if (versions.length < 3) {
+    return {
+      WebrpcGenVersion: "",
+      codeGenName: "",
+      codeGenVersion: "",
+      schemaName: "",
+      schemaVersion: "",
+    }
+  }
+
+  const [_, WebrpcGenVersion] = versions[0].split("@")
+  const [codeGenName, codeGenVersion] = versions[1].split("@")
+  const [schemaName, schemaVersion] = versions[2].split("@")
+
+  return {
+    WebrpcGenVersion: WebrpcGenVersion ?? "",
+    codeGenName: codeGenName ?? "",
+    codeGenVersion: codeGenVersion ?? "",
+    schemaName: schemaName ?? "",
+    schemaVersion: schemaVersion ?? "",
+  }
+}

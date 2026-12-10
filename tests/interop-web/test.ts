@@ -25,6 +25,7 @@ import { once } from 'node:events'
 import http from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import * as tsClient from './client.gen'
 import { Example, WebrpcFile } from './client.gen'
 import { ExampleServer, Intent, Kind, UserNotFoundError, serveExampleRpc } from './server.gen'
 // @ts-expect-error generated JS server has no declaration file
@@ -63,7 +64,7 @@ const clientSuite = async (client: Example, userId: number) => {
   // file download methods.
   await assert.rejects(
     client.downloadAvatar({ userId: 999999 }),
-    (err: unknown) => (err as { code?: number }).code === 1000, // UserNotFound
+    (err: unknown) => err instanceof Error && err.name === 'UserNotFound' && (err as { code?: number }).code === 1000 && (err as { status?: number }).status === 404,
     'expected UserNotFound error for a missing avatar',
   )
 }
@@ -190,7 +191,9 @@ const stopGoServer = async (child: ChildProcess) => {
   }
 }
 
-const hostnameNormalizationSuite = async () => {
+// hostnameNormalizationSuite runs against the TypeScript client class, or the
+// JavaScript one with the same call surface.
+const hostnameNormalizationSuite = async (Example: ExampleClass) => {
   const requested: string[] = []
   const recordingFetch: typeof fetch = async (input) => {
     requested.push(String(input))
@@ -211,13 +214,131 @@ const hostnameNormalizationSuite = async () => {
   assert.equal(requested.pop(), 'https://example.com/v1/Example/Ping')
 }
 
-const main = async () => {
-  await hostnameNormalizationSuite()
+type ExampleClass = new (hostname: string, fetch: typeof globalThis.fetch) => Example
 
-  // The generated plain-JavaScript client, running the same suite. It ships
+// errorSuite checks how a client reads failed responses, with a stub fetch:
+// webrpc error objects map to error classes by code, any other body is a bad
+// response, and a fetch that throws is a failed request. It runs against the
+// TypeScript client module, or the JavaScript one, which must behave the same.
+const errorSuite = async (client: typeof tsClient) => {
+  const call = (status: number, body: string) =>
+    new client.Example('http://localhost', async () => new Response(body, { status })).getUserV2({ userId: 1, prefs: {} })
+
+  for (const body of ['null', '5', '[1]', '"text"', 'not json']) {
+    await assert.rejects(call(500, body), (err: unknown) => {
+      assert.ok(err instanceof client.WebrpcBadResponseError, `body ${body}: ${err}`)
+      assert.equal(err.status, 500)
+      return true
+    })
+  }
+  await assert.rejects(call(404, JSON.stringify({ error: 'UserNotFound', code: 1000, msg: 'User not found', cause: 'no 1', status: 404 })), (err: unknown) => {
+    assert.ok(err instanceof client.UserNotFoundError)
+    assert.ok(err instanceof client.WebrpcError)
+    assert.deepEqual([err.name, err.code, err.message, err.status, err.cause], ['UserNotFound', 1000, 'User not found', 404, 'no 1'])
+    return true
+  })
+  await assert.rejects(call(418, JSON.stringify({ error: 'Teapot', code: 7777, status: 418 })), (err: unknown) => {
+    assert.equal(Object.getPrototypeOf(err), client.WebrpcError.prototype, 'an unknown code is the base WebrpcError')
+    assert.deepEqual([(err as InstanceType<typeof client.WebrpcError>).code, (err as InstanceType<typeof client.WebrpcError>).status], [7777, 418])
+    return true
+  })
+  await assert.rejects(call(400, JSON.stringify({ msg: 'no code', status: 400 })), client.WebrpcEndpointError)
+  // An object without a numeric code is an endpoint error (code 0), as in the TypeScript client.
+  for (const body of [{ unexpected: true }, { code: '7' }]) {
+    await assert.rejects(call(500, JSON.stringify(body)), (err: unknown) => {
+      assert.ok(err instanceof client.WebrpcEndpointError, `${JSON.stringify(body)}: ${err}`)
+      // The status comes from the error object; without one, it is the class default.
+      assert.deepEqual([err.name, err.code, err.status], ['WebrpcEndpoint', 0, 400])
+      return true
+    })
+  }
+  await assert.rejects(
+    new client.Example('http://localhost', async () => { throw new TypeError('network down') }).ping(),
+    (err: unknown) => err instanceof client.WebrpcRequestFailedError && String(err.cause).includes('network down'),
+  )
+
+  // Every request carries the Webrpc header; an empty body is the zero result of a method without outputs.
+  let sent: Headers | undefined
+  await new client.Example('http://localhost', async (_input, init) => {
+    sent = new Headers(init?.headers)
+    return new Response('', { status: 200 })
+  }).ping()
+  assert.equal(sent?.get(client.WebrpcHeader), client.WebrpcHeaderValue)
+
+  // The server's msg and error fields win; non-string names and messages fall
+  // back to the error class defaults.
+  const callPing = (body: object) =>
+    new client.Example('http://localhost', async () => new Response(JSON.stringify(body), { status: 404 })).ping()
+  await assert.rejects(callPing({ error: 'UserNotFound', code: 1000, msg: 'custom message', status: 404 }), (err: unknown) => {
+    assert.ok(err instanceof client.UserNotFoundError)
+    assert.deepEqual([err.name, err.message], ['UserNotFound', 'custom message'])
+    return true
+  })
+  await assert.rejects(callPing({ name: 7, message: 9, error: false, msg: null, code: 1000 }), (err: unknown) => {
+    assert.ok(err instanceof client.UserNotFoundError)
+    assert.deepEqual([err.name, err.message], ['UserNotFound', 'User not found'])
+    return true
+  })
+}
+
+// jsClientSuite checks the JavaScript client's own guards, with a stub fetch.
+const jsClientSuite = async (client: any) => {
+  // A method with named outputs needs a JSON object body, also without bigint. A
+  // succinct method's body is its output struct as is, null included.
+  for (const body of ['null', '[1]', '5', '"text"']) {
+    const api = new client.Example('http://localhost', async () => new Response(body, { status: 200 }))
+    await assert.rejects(api.status(), (err: any) => {
+      assert.ok(err instanceof client.WebrpcBadResponseError, `body ${body}: ${err}`)
+      assert.equal(err.cause, `expected a JSON object: response text: ${body}`)
+      return true
+    })
+  }
+
+  const succinct = new client.Example('http://localhost', async () => new Response('null', { status: 200 }))
+  assert.equal(await succinct.getUserV2({ userId: 1, prefs: {} }), null)
+
+  // A caller's header named like one the client sets, in any letter case, is
+  // dropped rather than sent alongside it; other headers pass through.
+  const sent: Headers[] = []
+  const raw: Record<string, string>[] = []
+  const recording = new client.Example('http://localhost', async (_input: string, init: RequestInit) => {
+    raw.push(init.headers as Record<string, string>)
+    sent.push(new Headers(init.headers))
+    return new Response('{}', { status: 200 })
+  })
+  // A header named __proto__ is an entry like any other.
+  const callerHeaders = { webrpc: 'custom', 'content-type': 'text/plain', 'X-Trace': 'abc', ['__proto__']: 'proto' }
+  await recording.ping(callerHeaders)
+  await recording.uploadAvatar({ userId: 1, avatar: new Blob(['x']) }, callerHeaders)
+  for (const headers of sent) {
+    assert.equal(headers.get('webrpc'), client.WebrpcHeaderValue)
+    assert.equal(headers.get('x-trace'), 'abc')
+  }
+  assert.equal(sent.length, 2)
+  // Checked on the object passed to fetch: Node's Headers itself skips a __proto__ key.
+  for (const headers of raw) {
+    assert.ok(Object.hasOwn(headers, '__proto__'))
+    assert.equal(headers['__proto__'], 'proto')
+  }
+  assert.equal(sent[0]!.get('content-type'), 'application/json')
+
+  // A fetch that throws synchronously is a failed request too.
+  const throwing = new client.Example('http://localhost', () => { throw new TypeError('sync failure') })
+  await assert.rejects(throwing.ping(), (err: any) =>
+    err instanceof client.WebrpcRequestFailedError && err.cause === 'fetch(): sync failure')
+}
+
+const main = async () => {
+  // The generated plain-JavaScript client, running the same suites. It ships
   // without type declarations, hence the dynamic import.
   // @ts-expect-error client.gen.mjs has no type declarations
   const jsClient = await import('./client.gen.mjs')
+
+  await hostnameNormalizationSuite(Example)
+  await hostnameNormalizationSuite(jsClient.Example)
+  await errorSuite(tsClient)
+  await errorSuite(jsClient)
+  await jsClientSuite(jsClient)
 
   // 1. + 2. TypeScript and JavaScript clients vs the Go example server.
   const goServer = spawn('go', ['run', '.'], {

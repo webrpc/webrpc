@@ -1,0 +1,16 @@
+webrpc = v1
+
+name = bigint
+version = v1.0.0
+basepath = /rpc
+
+service BigIntApi
+  - Echo(id: bigint, ids: []bigint, ledger: Ledger, note?: bigint) => (id: bigint, ids: []bigint, ledger: Ledger, note?: bigint)
+
+struct Ledger
+  - balance: bigint
+  - entries: []Entry
+
+struct Entry
+  - amount: bigint
+  - memo: string

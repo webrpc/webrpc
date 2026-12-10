@@ -1,86 +1,100 @@
-{{define "client"}}
+{{- define "client" -}}
 
 {{- $basepath := .BasePath -}}
 {{- $services := .Services -}}
 {{- $opts := .Opts -}}
+{{- $export := "" -}}
+{{- if $opts.exports -}}{{- $export = "export " -}}{{- end -}}
 
 {{- if $services }}
 //
 // Client
 //
-{{ range $services }}
-{{if $opts.exports}}export {{end}}class {{.Name}} {
+{{ range $_, $service := $services }}
+{{$export}}class {{$service.Name}} {
   constructor(hostname, fetch) {
-    this.path = '{{$basepath}}{{ServiceRPCName .}}/'
-    this.hostname = hostname
-    this.fetch = (input, init) => fetch(input, init)
+    let hostnameEnd = hostname.length
+    while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
+    this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input, init) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
+    this.path = {{template "jsString" (printf "%s%s/" $basepath (ServiceRPCName $service))}}
   }
 
   url(name) {
     return this.hostname + this.path + name
   }
-  {{range .Methods}}
-  {{firstLetterToLower .Name}} = ({{if len .Inputs}}args, {{end}}headers) => {
-    {{- if MethodHasFileUpload .}}
-    {{- $succinct := .Succinct}}
-    const form = new globalThis.FormData()
-    form.append('json', jsonEncodeUploadArgs(args))
-    {{- range $_, $part := MethodFileParts .}}
-    appendFilePart{{if $part.Repeated}}s{{end}}(form, '{{$part.PartName}}', args.{{if and (ne $part.FieldName "") (not $succinct)}}{{$part.ArgName}}?.{{end}}{{$part.PartName}})
-    {{- end}}
-    return this.fetch(
-      this.url('{{MethodRPCName .}}'),
-      createHTTPUploadRequest(form, headers)
-    ).then((res) => {
-      {{- if MethodHasFileDownload .}}
-      return buildFileResponse(res)
-      {{- else if $succinct}}
-      return buildResponse(res).then(_data => {
-        return new {{(index .Outputs 0).Type}}(_data)
-      })
-      {{- else}}
-      return buildResponse(res).then(_data => {
-        return {
-        {{- range $i, $output := .Outputs}}
-          {{if gt $i 0}}, {{end}}{{$output.Name}}: {{if isStructType $output.Type}}new {{$output.Type}}{{end}}(_data.{{$output.Name}})
-        {{- end}}
-        }
-      })
-      {{- end}}
-    })
-    {{- else if MethodHasFileDownload .}}
-    return this.fetch(
-      this.url('{{MethodRPCName .}}'),
-      {{- if .Inputs | len}}
-      createHTTPRequest(args, headers)
-      {{- else}}
-      createHTTPRequest({}, headers)
-      {{- end}}
-    ).then((res) => {
-      return buildFileResponse(res)
-    })
-    {{- else}}
-    return this.fetch(
-      this.url('{{MethodRPCName .}}'),
-      {{- if .Inputs | len}}
-      createHTTPRequest(args, headers)
-      {{- else}}
-      createHTTPRequest({}, headers)
-      {{- end}}
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return {
-        {{- $outputsCount := .Outputs|len -}}
-        {{- range $i, $output := .Outputs}}
-          {{if gt $i 0}}, {{end}}{{$output.Name}}: {{if isStructType $output.Type}}new {{$output.Type}}{{end}}(_data.{{$output.Name}})
-        {{- end}}
-        }
-      })
-    })
-    {{- end}}
+
+  queryKey = {
+  {{- range $_, $method := $service.Methods}}
+    {{firstLetterToLower $method.Name}}: ({{if $method.Inputs | len}}req{{end}}) => ['{{$service.Name}}', '{{firstWordToLower $method.Name}}'{{if $method.Inputs | len}}, req{{end}}],
+  {{- end}}
   }
-  {{end}}
+  {{- range $_, $method := $service.Methods}}
+  {{- $deprecated := index $method.Annotations "deprecated" }}
+  {{- /* Schema text goes into a block comment, so a star-slash in it, which
+         would end the comment early, is written with an escaped slash. */}}
+  {{- if or (gt (len $method.Comments) 0) $deprecated }}
+
+  /**
+    {{- range $_, $comment := $method.Comments }}
+   * {{ replaceAll $comment "*/" "*\\/" }}
+    {{- end }}
+    {{- if $deprecated }}
+    {{- if gt (len $method.Comments) 0 }}
+   *
+    {{- end }}
+   * @deprecated {{ replaceAll $deprecated.Value "*/" "*\\/" }}
+    {{- end }}
+   */
+  {{- else }}
+{{""}}
+  {{- end }}
+  {{firstLetterToLower $method.Name}} = ({{if $method.Inputs | len}}req, {{end}}headers, signal) => {
+  {{- if MethodHasFileUpload $method }}
+    const form = new globalThis.FormData()
+    form.append('json', JsonEncodeUploadArgs(req))
+    {{- range $_, $part := MethodFileParts $method }}
+    appendFilePart{{if $part.Repeated}}s{{end}}(form, '{{$part.PartName}}', req.{{if and (ne $part.FieldName "") (not $method.Succinct)}}{{$part.ArgName}}?.{{end}}{{$part.PartName}})
+    {{- end }}
+    return this.fetch(
+      this.url({{template "jsString" (MethodRPCName $method)}}),
+      createHttpUploadRequest(form, headers, signal)).then((res) => {
+      {{- if MethodHasFileDownload $method }}
+      return buildFileResponse(res, signal)
+      {{- else }}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if $method.Succinct}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
+      {{- end }}
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+    })
+  {{- else }}
+    return this.fetch(
+      this.url({{template "jsString" (MethodRPCName $method)}}),
+      createHttpRequest({{if $method.Inputs | len}}JsonEncode(req){{else}}'{}'{{end}}, headers, signal)).then((res) => {
+      {{- if MethodHasFileDownload $method }}
+      return buildFileResponse(res, signal)
+      {{- else }}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if $method.Succinct}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
+      {{- end }}
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+    })
+  {{- end }}
+  }
+  {{- end}}
 }
 {{end -}}
 {{end -}}
-{{end}}
+{{end -}}
+
+{{- define "clientDecode" -}}
+{{- /* Converts the bigint values of a method's response data to BigInt. */ -}}
+{{- $method := .Method -}}
+{{- if and .UsesBigInt $method.Succinct -}}
+.then((_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true))
+{{- else if and .UsesBigInt $method.Outputs -}}
+.then((_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]))
+{{- end -}}
+{{- end -}}

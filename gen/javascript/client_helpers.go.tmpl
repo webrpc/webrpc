@@ -1,24 +1,78 @@
-{{define "client_helpers"}}
-const createHTTPRequest = (body = {}, headers = {}) => {
-  return {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: globalThis.JSON.stringify(body || {})
+{{- define "client_helpers" -}}
+{{- $opts := .Opts -}}
+
+{{- "\n" -}}
+// webrpcHeaders merges the caller's headers with the ones the client sets. A
+// caller's entry for one of those, in any letter case, is dropped rather than
+// sent alongside it. merged has no prototype, so a header named __proto__ is
+// kept as an entry like any other.
+const webrpcHeaders = (headers, own) => {
+  const ownNames = globalThis.Object.keys(own).map((name) => name.toLowerCase())
+  const merged = globalThis.Object.create(null)
+  for (const [name, value] of globalThis.Object.entries(headers ?? {})) {
+    if (!ownNames.includes(name.toLowerCase())) merged[name] = value
   }
+  return { ...merged, ...own }
 }
 
-const buildResponse = (res) => {
+const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
+  const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json' {{- if $opts.webrpcHeader }}, [WebrpcHeader]: WebrpcHeaderValue{{ end }} })
+  return { method: 'POST', headers: reqHeaders, body, signal }
+}
+
+// buildResponse reads a webrpc response. signal is the request's AbortSignal:
+// an abort while reading the body rejects with the abort error or reason itself.
+// A succinct method's body is its output struct's value, passed through as is.
+const buildResponse = (res, emptyOk = false, signal = null, succinct = false) => {
   return res.text().then(text => {
     let data
     try {
+      if (text.trim() === '' && emptyOk && res.ok) {
+        return {} // empty body on an empty-response method: the zero result
+      }
       data = globalThis.JSON.parse(text)
-    } catch(err) {
-      throw { code: 'unknown', msg: `expecting JSON, got: ${text}`, status: res.status }
+    } catch(error) {
+      throw WebrpcBadResponseError.new({
+        status: res.status,
+        cause: `JSON.parse(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}: response text: ${text}`},
+      )
     }
     if (!res.ok) {
-      throw data // webrpc error response
+      // Only a JSON object can be a webrpc error; null, a number, a string or an array is a bad response.
+      if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
+        throw WebrpcBadResponseError.new({
+          status: res.status,
+          cause: `expected a JSON error object: response text: ${text}`},
+        )
+      }
+      const code = (typeof data.code === 'number') ? data.code : 0
+      throw (webrpcErrorByCode[code] || WebrpcError).new(data)
+    }
+    // A method with named outputs responds with a JSON object of them.
+    if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
+      throw WebrpcBadResponseError.new({
+        status: res.status,
+        cause: `expected a JSON object: response text: ${text}`},
+      )
     }
     return data
+  }, (error) => {
+    // An abort reaches the caller unchanged: an AbortError, or the reason the
+    // request's signal was aborted with. Any other failure, also one that
+    // races an abort, is a bad response.
+    if (error?.name === 'AbortError' || (signal?.aborted && globalThis.Object.is(error, signal.reason))) {
+      throw error
+    }
+    // The body could not be read, for example because the connection dropped.
+    // Formatting the rejection may throw itself (String of an object without a
+    // prototype, or a throwing toString), so it falls back to a fixed text.
+    let detail
+    try {
+      detail = error instanceof globalThis.Error ? error.message : globalThis.String(error)
+    } catch {
+      detail = 'unknown error'
+    }
+    throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${detail}` })
   })
 }
 {{end}}

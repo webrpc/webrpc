@@ -5,21 +5,25 @@
 // File helpers
 //
 
-{{- if $opts.fileUpload}}
+{{- if and $opts.client $opts.fileUpload}}
 {{"\n"}}
-// jsonEncodeUploadArgs JSON-encodes upload method arguments for the leading
+// JsonEncodeUploadArgs JSON-encodes upload method arguments for the leading
 // "json" multipart part. File (Blob) values are serialized as null: their
 // content travels in the dedicated multipart file parts instead.
-const jsonEncodeUploadArgs = (obj = {}) => {
-  return globalThis.JSON.stringify(obj || {}, (_key, value) => {
+const JsonEncodeUploadArgs = (obj) => {
+  return globalThis.JSON.stringify(obj, (_key, value) => {
+    if (typeof value === 'bigint') {
+      return value.toString()
+    }
     return value instanceof globalThis.Blob ? null : value
   })
 }
 
-const createHTTPUploadRequest = (form, headers = {}) => {
+const createHttpUploadRequest = (form, headers = {}, signal = null) => {
   // NOTE: no explicit Content-Type header; fetch() derives the multipart
   // boundary from the FormData body.
-  return { method: 'POST', headers: { ...headers }, body: form }
+  const reqHeaders = webrpcHeaders(headers, { {{- if $opts.webrpcHeader }} [WebrpcHeader]: WebrpcHeaderValue {{- end }} })
+  return { method: 'POST', headers: reqHeaders, body: form, signal }
 }
 
 const appendFilePart = (form, name, file) => {
@@ -32,17 +36,17 @@ const appendFilePart = (form, name, file) => {
 {{- if $opts.fileUploadRepeated}}
 
 const appendFileParts = (form, name, files) => {
-  for (const file of files || []) {
+  for (const file of files ?? []) {
     appendFilePart(form, name, file)
   }
 }
 {{- end}}
 {{- end}}
 
-{{- if $opts.fileDownload}}
+{{- if and $opts.client $opts.fileDownload}}
 {{"\n"}}
-// buildFileResponse reconstructs a file downloaded from a webrpc method as a
-// plain object from the raw HTTP response:
+// buildFileResponse reads a file downloaded from a webrpc method from the raw
+// HTTP response, as a plain object:
 //
 //   {
 //     name,        // filename from the Content-Disposition header, if any
@@ -51,16 +55,15 @@ const appendFileParts = (form, name, files) => {
 //     body,        // raw response body stream (ReadableStream), or null
 //     blob()       // buffers the entire body and resolves to a Blob
 //   }
-const buildFileResponse = (res) => {
+const buildFileResponse = async (res, signal = null) => {
   if (!res.ok) {
-    return buildResponse(res).then(() => {
-      throw { code: 'unknown', msg: `expected file response, got status: ${res.status}`, status: res.status }
-    })
+    await buildResponse(res, false, signal) // throws the decoded webrpc error
+    throw WebrpcBadResponseError.new({ status: res.status, cause: `expected file response, got status: ${res.status}` })
   }
   const file = {
     contentType: res.headers.get('Content-Type') || 'application/octet-stream',
     body: res.body,
-    blob: () => res.blob()
+    blob: () => res.blob(),
   }
   const name = fileNameFromContentDisposition(res.headers.get('Content-Disposition'))
   if (name !== undefined) {
@@ -70,7 +73,7 @@ const buildFileResponse = (res) => {
   if (contentLength !== null && /^\d+$/.test(contentLength)) {
     file.size = globalThis.Number(contentLength)
   }
-  return globalThis.Promise.resolve(file)
+  return file
 }
 
 const fileNameFromContentDisposition = (header) => {
@@ -79,17 +82,17 @@ const fileNameFromContentDisposition = (header) => {
   }
   // RFC 5987 extended parameter, e.g. filename*=utf-8''na%C3%AFve.png
   const extended = header.match(/filename\*=utf-8''([^;]*)/i)
-  if (extended && extended[1]) {
+  if (extended?.[1]) {
     try {
       return globalThis.decodeURIComponent(extended[1].trim())
-    } catch (err) {}
+    } catch {}
   }
   const quoted = header.match(/filename="((?:[^"\\]|\\.)*)"/)
-  if (quoted && quoted[1]) {
+  if (quoted?.[1]) {
     return quoted[1].replace(/\\(.)/g, '$1')
   }
   const plain = header.match(/filename=([^;]+)/)
-  if (plain && plain[1]) {
+  if (plain?.[1]) {
     return plain[1].trim()
   }
   return undefined

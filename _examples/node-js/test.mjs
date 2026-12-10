@@ -8,7 +8,8 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 try {
   const { user, err } = await run(`http://127.0.0.1:${server.address().port}`)
-  assert.deepEqual(user.toJSON(), { id: 1, username: 'alice' })
+  assert.deepEqual(user, { id: 1, username: 'alice' })
+  assert.equal(err.name, 'UserNotFound')
   assert.equal(err.code, 1000)
   assert.equal(err.status, 404)
 

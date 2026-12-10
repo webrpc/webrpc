@@ -1,10 +1,11 @@
 // The generated JavaScript server (jsserver.ridl), in-process: request body
 // caps, Content-Type before the body, validation and bigint decoding at any
 // depth, withStatus, multipart parts, and schema strings and names that must
-// not break the generated code.
+// not break the generated code. The JavaScript client decodes bigint values at
+// any depth too.
 import assert from 'node:assert/strict'
 // @ts-expect-error generated JS server has no declaration file
-import { Alpha, serveAlphaRpc, serveBetaRpc, withStatus, OddError } from './jsserver.gen.mjs'
+import { Alpha, serveAlphaRpc, serveBetaRpc, withStatus, OddError, WebrpcBadResponseError } from './jsserver.gen.mjs'
 
 type Serve = (service: object, ctx: null, request: Request, options?: object) => Promise<Response | null>
 
@@ -34,6 +35,7 @@ const alpha = {
   attach: async (_ctx: null, { doc }: { doc?: { data?: Blob } }) => ({ size: doc?.data?.size ?? 0 }),
   attachCtor: async (_ctx: null, args: { constructor?: { data?: Blob } }) =>
     ({ size: Object.hasOwn(args, 'constructor') ? (args.constructor?.data?.size ?? 0) : -1 }),
+  echoNote: async (_ctx: null, note: { text: string; amount?: bigint }) => note,
   download: async (_ctx: null, { status }: { status: number }) => withStatus(status, new File(['hi'], 'hi.txt', { type: 'text/plain' })),
 }
 const beta = {
@@ -214,11 +216,91 @@ const multipartSuite = async () => {
   assert.deepEqual(await client.upload({ data: new Blob(['abc']), files: [new Blob(['d'])] }), { size: 4 })
 }
 
+const clientSuite = async () => {
+  const serverFetch = (service: object) => (input: RequestInfo, init?: RequestInit) =>
+    serveAlphaRpc(service, null, new Request(input, init)).then((res: Response | null) => res ?? new Response(null, { status: 404 }))
+  const client = new Alpha('http://localhost', serverFetch(alpha))
+
+  const shapes = { byKey: { a: 1n }, grid: [[], [2n, 3n]], amounts: [4n], counts: { a: 1 }, items: { x: { id: 1 } }, nothing: null }
+  const { shapes: got } = await client.shapes({ shapes })
+  assert.deepEqual(got, shapes, 'nested bigint shapes round-trip as BigInt')
+
+  const { c } = await client.cycle({ c: { a: { id: 1n, b: { a: { id: 2n } } } } })
+  assert.equal(c.a.b.a.id, 2n, 'bigint inside a recursive struct')
+
+  // A malformed bigint in a response is a WebrpcBadResponseError.
+  const bad = new Alpha('http://localhost', serverFetch({ ...alpha, get: async () => ({ n: '0x10' }) }))
+  await assert.rejects(bad.get({ n: 1n }), (err: unknown) => err instanceof WebrpcBadResponseError)
+
+  // A body that fails to read is a WebrpcBadResponseError, not the native error.
+  const broken = new Alpha('http://localhost', async () =>
+    new Response(new ReadableStream({ start: (c) => c.error(new Error('connection reset')) }), { status: 200 }))
+  await assert.rejects(broken.get({ n: 1n }), (err: any) =>
+    err instanceof WebrpcBadResponseError && err.status === 200 && err.cause === 'res.text(): connection reset')
+
+  // An abort while reading the body reaches the caller unchanged: an AbortError
+  // by name, or any reason when the request's signal is aborted.
+  const abortError = new DOMException('The operation was aborted.', 'AbortError')
+  const aborting = new Alpha('http://localhost', async () =>
+    new Response(new ReadableStream({ start: (c) => c.error(abortError) }), { status: 200 }))
+  await assert.rejects(aborting.get({ n: 1n }), (err: unknown) => err === abortError)
+
+  const reason = new Error('user navigated away')
+  const controller = new AbortController()
+  const slow = new Alpha('http://localhost', async (_input: RequestInfo, init?: RequestInit) =>
+    new Response(new ReadableStream({ start: (c) => init?.signal?.addEventListener('abort', () => c.error(init.signal?.reason)) }), { status: 200 }))
+  const pending = slow.get({ n: 1n }, {}, controller.signal)
+  controller.abort(reason)
+  await assert.rejects(pending, (err: unknown) => err === reason)
+
+  // Any abort reason passes through, NaN included (compared with Object.is).
+  const nanController = new AbortController()
+  const nanCall = slow.get({ n: 1n }, {}, nanController.signal)
+  nanController.abort(NaN)
+  await assert.rejects(nanCall, (err: unknown) => Number.isNaN(err))
+
+  // A transport failure that races an abort is still a bad response.
+  const racing = new AbortController()
+  const torn = new Alpha('http://localhost', async (_input: RequestInfo, init?: RequestInit) =>
+    new Response(new ReadableStream({ start: (c) => init?.signal?.addEventListener('abort', () => c.error(new TypeError('terminated'))) }), { status: 200 }))
+  const racingCall = torn.get({ n: 1n }, {}, racing.signal)
+  racing.abort(new Error('cancelled'))
+  await assert.rejects(racingCall, (err: any) =>
+    err instanceof WebrpcBadResponseError && err.cause === 'res.text(): terminated')
+
+  // A rejection with undefined or null is wrapped too.
+  for (const value of [undefined, null]) {
+    const odd = new Alpha('http://localhost', async () =>
+      new Response(new ReadableStream({ start: (c) => c.error(value) }), { status: 200 }))
+    await assert.rejects(odd.get({ n: 1n }), (err: any) =>
+      err instanceof WebrpcBadResponseError && err.cause === `res.text(): ${value}`)
+  }
+
+  // A rejection that can't be turned into a string is still wrapped.
+  for (const value of [Object.create(null), { toString: () => { throw new Error('no') } }]) {
+    const odd = new Alpha('http://localhost', async () =>
+      new Response(new ReadableStream({ start: (c) => c.error(value) }), { status: 200 }))
+    await assert.rejects(odd.get({ n: 1n }), (err: any) =>
+      err instanceof WebrpcBadResponseError && err.cause === 'res.text(): unknown error')
+  }
+  // A succinct method's body is its output struct as is, null included, as in the
+  // TypeScript client; a method with named outputs needs a JSON object.
+  const nullBody = new Alpha('http://localhost', async () => new Response('null', { status: 200 }))
+  assert.equal(await nullBody.echoNote({ text: 'a' }), null)
+  await assert.rejects(nullBody.respond(), (err: any) =>
+    err instanceof WebrpcBadResponseError && err.cause === 'expected a JSON object: response text: null')
+  const served = new Alpha('http://localhost', async (input: RequestInfo, init?: RequestInit) =>
+    (await serveAlphaRpc(alpha, null, new Request(input, init))) ?? new Response(null, { status: 404 }))
+  assert.deepEqual(await served.echoNote({ text: 'b', amount: 2n ** 70n }), { text: 'b', amount: 2n ** 70n })
+
+}
+
 const main = async () => {
   await bodySuite()
   await validationSuite()
   await statusSuite()
   await multipartSuite()
+  await clientSuite()
   console.log('All JavaScript server tests passed.')
 }
 
