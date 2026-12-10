@@ -8,21 +8,31 @@
 /// failure in the core of Webrpc (i.e. a bug).
 class WebrpcError extends Error {
     WebrpcError._({
-        required this.id, 
-        required this.message, 
+        required this.id,
+        required this.name,
+        required this.message,
+        this.cause,
         required this.httpStatus,
     });
-    
-    factory WebrpcError.fromCode(int code) {
+
+    factory WebrpcError.fromCode(
+        int code, {
+        String? name,
+        String? message,
+        String? cause,
+        int? httpStatus,
+    }) {
         switch (code) {
             {{- range $_, $_ := $rpcErrors}}
             {{- $isError := (lt .HTTPStatus 500)}}
             {{- if $isError}}
             case {{.Code}}:
                 return WebrpcError._(
-                    id: ErrorId.{{firstLetterToLower .Name}}, 
-                    message: '{{.Message}}',
-                    httpStatus: {{.HTTPStatus}},
+                    id: ErrorId.{{firstLetterToLower .Name}},
+                    name: (name != null && name.isNotEmpty) ? name : '{{.Name}}',
+                    message: (message != null && message.isNotEmpty) ? message : '{{.Message}}',
+                    cause: cause,
+                    httpStatus: httpStatus ?? {{.HTTPStatus}},
                 );
             {{end -}}
             {{end -}}
@@ -32,9 +42,11 @@ class WebrpcError extends Error {
             {{- if $isError}}
             case {{.Code}}:
                 return WebrpcError._(
-                    id: ErrorId.{{firstLetterToLower .Name}}, 
-                    message: '{{.Message}}',
-                    httpStatus: {{.HTTPStatus}},
+                    id: ErrorId.{{firstLetterToLower .Name}},
+                    name: (name != null && name.isNotEmpty) ? name : '{{.Name}}',
+                    message: (message != null && message.isNotEmpty) ? message : '{{.Message}}',
+                    cause: cause,
+                    httpStatus: httpStatus ?? {{.HTTPStatus}},
                 );
             {{end -}}
             {{end}}
@@ -44,29 +56,46 @@ class WebrpcError extends Error {
     }
 
     final ErrorId id;
+    int get code => id.code;
+    final String name;
     final String message;
+    final String? cause;
     final int httpStatus;
+
+    @override
+    String toString() =>
+        (cause != null && cause!.isNotEmpty) ? '$name ($code): $message ($cause)' : '$name ($code): $message';
 }
 
 /// Recoverable errors that should generally be caught, representing a
 /// bad state or temporary failure.
 class WebrpcException implements Exception {
     WebrpcException._({
-        required this.id, 
-        required this.message, 
+        required this.id,
+        required this.name,
+        required this.message,
+        this.cause,
         required this.httpStatus,
     });
-    
-    factory WebrpcException.fromCode(int code) {
+
+    factory WebrpcException.fromCode(
+        int code, {
+        String? name,
+        String? message,
+        String? cause,
+        int? httpStatus,
+    }) {
         switch (code) {
             {{- range $_, $_ := $rpcErrors}}
             {{- $isError := (lt .HTTPStatus 500)}}
             {{- if (not $isError)}}
             case {{.Code}}:
                 return WebrpcException._(
-                    id: ErrorId.{{firstLetterToLower .Name}}, 
-                    message: '{{.Message}}',
-                    httpStatus: {{.HTTPStatus}},
+                    id: ErrorId.{{firstLetterToLower .Name}},
+                    name: (name != null && name.isNotEmpty) ? name : '{{.Name}}',
+                    message: (message != null && message.isNotEmpty) ? message : '{{.Message}}',
+                    cause: cause,
+                    httpStatus: httpStatus ?? {{.HTTPStatus}},
                 );
             {{end -}}
             {{end -}}
@@ -76,9 +105,11 @@ class WebrpcException implements Exception {
             {{- if (not $isError)}}
             case {{.Code}}:
                 return WebrpcException._(
-                    id: ErrorId.{{firstLetterToLower .Name}}, 
-                    message: '{{.Message}}',
-                    httpStatus: {{.HTTPStatus}},
+                    id: ErrorId.{{firstLetterToLower .Name}},
+                    name: (name != null && name.isNotEmpty) ? name : '{{.Name}}',
+                    message: (message != null && message.isNotEmpty) ? message : '{{.Message}}',
+                    cause: cause,
+                    httpStatus: httpStatus ?? {{.HTTPStatus}},
                 );
             {{end -}}
             {{end}}
@@ -88,8 +119,15 @@ class WebrpcException implements Exception {
     }
 
     final ErrorId id;
+    int get code => id.code;
+    final String name;
     final String message;
+    final String? cause;
     final int httpStatus;
+
+    @override
+    String toString() =>
+        (cause != null && cause!.isNotEmpty) ? '$name ($code): $message ($cause)' : '$name ($code): $message';
 }
 
 /// Unique ID of a custom schema error or base Webrpc error.

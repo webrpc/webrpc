@@ -157,18 +157,33 @@ class {{.Name}}Impl implements {{.Name}} {
 
     Future<void> _handleResponse(WebrpcHttpResponse response) async {
         if (response.statusCode >= 400) {
+            final dynamic decoded;
             try {
-                final Map<String, dynamic> json = jsonDecode(response.body);
-                final int webrpcErrorCode = json['code'];
-                if (response.statusCode >= 500) {
-                    throw WebrpcException.fromCode(webrpcErrorCode);
-
+                decoded = jsonDecode(response.body);
+            } on FormatException catch (e) {
+                // https://github.com/webrpc/webrpc/blob/master/gen/errors.go
+                throw WebrpcException.fromCode(-5, cause: e.message, httpStatus: response.statusCode);
+            }
+            if (decoded is! Map<String, dynamic>) {
+                throw WebrpcException.fromCode(-5, cause: 'expected JSON object error body', httpStatus: response.statusCode);
+            }
+            final dynamic rawCode = decoded['code'];
+            if (rawCode is! int) {
+                throw WebrpcException.fromCode(-5, cause: 'missing or non-integer error code', httpStatus: response.statusCode);
+            }
+            final String? name = decoded['error'] is String ? decoded['error'] as String : null;
+            final String? message = decoded['msg'] is String ? decoded['msg'] as String : null;
+            final String? cause = decoded['cause'] is String ? decoded['cause'] as String : null;
+            final int httpStatus = decoded['status'] is int ? decoded['status'] as int : response.statusCode;
+            try {
+                if (httpStatus >= 500) {
+                    throw WebrpcException.fromCode(rawCode, name: name, message: message, cause: cause, httpStatus: httpStatus);
                 } else {
-                    throw WebrpcError.fromCode(webrpcErrorCode);
+                    throw WebrpcError.fromCode(rawCode, name: name, message: message, cause: cause, httpStatus: httpStatus);
                 }
             } on ArgumentError catch (_) {
                 // https://github.com/webrpc/webrpc/blob/master/gen/errors.go
-                throw WebrpcException.fromCode(-5);
+                throw WebrpcException.fromCode(-5, name: name, message: message, cause: cause, httpStatus: httpStatus);
             }
         }
     }
