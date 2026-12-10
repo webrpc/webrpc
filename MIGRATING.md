@@ -109,6 +109,56 @@ Errors use the webrpc error JSON that every webrpc client reads: `{"error", "cod
 
 The server checks requests before your handlers run. It accepts only `POST`, and a request with a body must declare `Content-Type: application/json`, checked before the body is read; only a request known to have no body (`Content-Length: 0`) may omit it, and is read as `{}`. A body that is not a JSON object is a 400. Arguments are validated against their schema types, including nested structs, lists, maps and aliases, and `bigint` values become `BigInt`. JSON bodies are capped at 100 KiB, like Express's default, and upload bodies at 32 MiB, like the Go server's; a larger body is a 413. Raise the caps with `serveExampleRpc(service, ctx, request, { maxBodySize, maxUploadSize })`. The server no longer checks that the result has every output field. Return `withStatus(201, result)` for a custom HTTP status. File upload and download methods are now supported.
 
+### JavaScript client: plain objects, error classes, BigInt and the Webrpc header
+
+**Error**
+
+```
+TypeError: user.toJSON is not a function
+```
+
+**Fix**
+
+The JavaScript client (`-target=javascript -client`) now behaves like the TypeScript client.
+
+Structs are plain objects. The client no longer generates a class per struct, so `new User(...)`, `user.toJSON()` and `user instanceof User` no longer work. Reading and writing fields, such as `user.id`, still works, and nested structs are now plain objects too:
+
+```js
+// Before
+const { user } = await api.getUser({ userId: 1 })
+send(user.toJSON())
+const draft = new User({ id: 1, username: 'alice' })
+
+// After
+const { user } = await api.getUser({ userId: 1 })
+send(user)
+const draft = { id: 1, username: 'alice' }
+```
+
+Errors are instances of the generated error classes instead of the parsed error JSON. Read `err.message` instead of `err.msg`, and `err.name` instead of `err.error`; `code`, `status` and `cause` keep their names. A response that is not a webrpc error object, such as a `null` body or an HTML error page, is a `WebrpcBadResponseError` instead of a thrown `null` or `{code: 'unknown'}`, and a failed `fetch` is a `WebrpcRequestFailedError`:
+
+```js
+// Before
+try {
+  await api.getUser({ userId: 2 })
+} catch (err) {
+  if (err.error === 'UserNotFound') console.log(err.msg)
+}
+
+// After
+import { UserNotFoundError } from './example.gen.mjs'
+
+try {
+  await api.getUser({ userId: 2 })
+} catch (err) {
+  if (err instanceof UserNotFoundError) console.log(err.message)
+}
+```
+
+`bigint` values are read as `BigInt` instead of strings at any depth, including in lists, maps and nested structs, and `BigInt` arguments are sent as decimal strings instead of throwing `TypeError: Do not know how to serialize a BigInt`. Compare with `10n`, not `'10'`, and convert with `String(value)` where you need a string.
+
+Requests now carry the `Webrpc` header, as the TypeScript client's do. If your server or proxy answers CORS preflights with an allowlist of request headers, add `Webrpc` to it, or generate the client with `-webrpcHeader=false`.
+
 ## v0.58.0
 
 ### TypeScript method interfaces and schema types must have distinct names

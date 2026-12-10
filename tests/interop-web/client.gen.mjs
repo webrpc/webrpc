@@ -41,341 +41,72 @@ export var Country;
   Country["CA"] = 'Canada'
 })(Country || (Country = {}))
 
-export class Empty {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-    }
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} Empty
+ */
 
-export class User {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['id'] = _data['id']
-      this._data['USERNAME'] = _data['USERNAME']
-      this._data['role'] = _data['role']
-      this._data['kind'] = _data['kind']
-      this._data['intent'] = _data['intent']
-    }
-  }
-  
-  get id() {
-    return this._data['id']
-  }
-  set id(value) {
-    this._data['id'] = value
-  }
-  
-  get USERNAME() {
-    return this._data['USERNAME']
-  }
-  set USERNAME(value) {
-    this._data['USERNAME'] = value
-  }
-  
-  get role() {
-    return this._data['role']
-  }
-  set role(value) {
-    this._data['role'] = value
-  }
-  
-  get kind() {
-    return this._data['kind']
-  }
-  set kind(value) {
-    this._data['kind'] = value
-  }
-  
-  get intent() {
-    return this._data['intent']
-  }
-  set intent(value) {
-    this._data['intent'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} User
+ * @property {number} id
+ * @property {string} USERNAME
+ * @property {string} role
+ * @property {Kind} kind
+ * @property {Intent} intent
+ */
 
-export class SearchFilter {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['q'] = _data['q']
-    }
-  }
-  
-  get q() {
-    return this._data['q']
-  }
-  set q(value) {
-    this._data['q'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} SearchFilter
+ * @property {string} q
+ */
 
-export class Version {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['webrpcVersion'] = _data['webrpcVersion']
-      this._data['schemaVersion'] = _data['schemaVersion']
-      this._data['schemaHash'] = _data['schemaHash']
-    }
-  }
-  
-  get webrpcVersion() {
-    return this._data['webrpcVersion']
-  }
-  set webrpcVersion(value) {
-    this._data['webrpcVersion'] = value
-  }
-  
-  get schemaVersion() {
-    return this._data['schemaVersion']
-  }
-  set schemaVersion(value) {
-    this._data['schemaVersion'] = value
-  }
-  
-  get schemaHash() {
-    return this._data['schemaHash']
-  }
-  set schemaHash(value) {
-    this._data['schemaHash'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} Version
+ * @property {string} webrpcVersion
+ * @property {string} schemaVersion
+ * @property {string} schemaHash
+ */
 
-export class ComplexType {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['meta'] = _data['meta']
-      this._data['metaNestedExample'] = _data['metaNestedExample']
-      this._data['namesList'] = _data['namesList']
-      this._data['numsList'] = _data['numsList']
-      this._data['doubleArray'] = _data['doubleArray']
-      this._data['listOfMaps'] = _data['listOfMaps']
-      this._data['listOfUsers'] = _data['listOfUsers']
-      this._data['mapOfUsers'] = _data['mapOfUsers']
-      this._data['user'] = _data['user']
-    }
-  }
-  
-  get meta() {
-    return this._data['meta']
-  }
-  set meta(value) {
-    this._data['meta'] = value
-  }
-  
-  get metaNestedExample() {
-    return this._data['metaNestedExample']
-  }
-  set metaNestedExample(value) {
-    this._data['metaNestedExample'] = value
-  }
-  
-  get namesList() {
-    return this._data['namesList']
-  }
-  set namesList(value) {
-    this._data['namesList'] = value
-  }
-  
-  get numsList() {
-    return this._data['numsList']
-  }
-  set numsList(value) {
-    this._data['numsList'] = value
-  }
-  
-  get doubleArray() {
-    return this._data['doubleArray']
-  }
-  set doubleArray(value) {
-    this._data['doubleArray'] = value
-  }
-  
-  get listOfMaps() {
-    return this._data['listOfMaps']
-  }
-  set listOfMaps(value) {
-    this._data['listOfMaps'] = value
-  }
-  
-  get listOfUsers() {
-    return this._data['listOfUsers']
-  }
-  set listOfUsers(value) {
-    this._data['listOfUsers'] = value
-  }
-  
-  get mapOfUsers() {
-    return this._data['mapOfUsers']
-  }
-  set mapOfUsers(value) {
-    this._data['mapOfUsers'] = value
-  }
-  
-  get user() {
-    return this._data['user']
-  }
-  set user(value) {
-    this._data['user'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} ComplexType
+ * @property {object} meta
+ * @property {object} metaNestedExample
+ * @property {string[]} namesList
+ * @property {number[]} numsList
+ * @property {string[][]} doubleArray
+ * @property {object[]} listOfMaps
+ * @property {User[]} listOfUsers
+ * @property {object} mapOfUsers
+ * @property {User} user
+ */
 
-export class GetUserRequest {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['userId'] = _data['userId']
-      this._data['prefs'] = _data['prefs']
-    }
-  }
-  
-  get userId() {
-    return this._data['userId']
-  }
-  set userId(value) {
-    this._data['userId'] = value
-  }
-  
-  get prefs() {
-    return this._data['prefs']
-  }
-  set prefs(value) {
-    this._data['prefs'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} GetUserRequest
+ * @property {number} userId
+ * @property {object} prefs
+ */
 
-export class GetUserResponse {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['code'] = _data['code']
-      this._data['user'] = _data['user']
-      this._data['profile'] = _data['profile']
-    }
-  }
-  
-  get code() {
-    return this._data['code']
-  }
-  set code(value) {
-    this._data['code'] = value
-  }
-  
-  get user() {
-    return this._data['user']
-  }
-  set user(value) {
-    this._data['user'] = value
-  }
-  
-  get profile() {
-    return this._data['profile']
-  }
-  set profile(value) {
-    this._data['profile'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} GetUserResponse
+ * @property {number} code
+ * @property {User} user
+ * @property {string} profile
+ */
 
-export class UploadAvatarRequest {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['userId'] = _data['userId']
-      this._data['avatar'] = _data['avatar']
-    }
-  }
-  
-  get userId() {
-    return this._data['userId']
-  }
-  set userId(value) {
-    this._data['userId'] = value
-  }
-  
-  get avatar() {
-    return this._data['avatar']
-  }
-  set avatar(value) {
-    this._data['avatar'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} UploadAvatarRequest
+ * @property {number} userId
+ * @property {Blob} avatar
+ */
 
-export class UploadAvatarResponse {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['size'] = _data['size']
-    }
-  }
-  
-  get size() {
-    return this._data['size']
-  }
-  set size(value) {
-    this._data['size'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} UploadAvatarResponse
+ * @property {number} size
+ */
 
-export class DownloadAvatarRequest {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      this._data['userId'] = _data['userId']
-    }
-  }
-  
-  get userId() {
-    return this._data['userId']
-  }
-  set userId(value) {
-    this._data['userId'] = value
-  }
-  
-  toJSON() {
-    return this._data
-  }
-}
+/**
+ * @typedef {object} DownloadAvatarRequest
+ * @property {number} userId
+ */
 
   
 //
@@ -384,165 +115,188 @@ export class DownloadAvatarRequest {
 
 export class Example {
   constructor(hostname, fetch) {
-    this.path = '/v1/Example/'
-    this.hostname = hostname
+    let hostnameEnd = hostname.length
+    while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
+    this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
     this.fetch = (input, init) => fetch(input, init)
+    this.path = '/v1/Example/'
   }
 
   url(name) {
     return this.hostname + this.path + name
   }
-  
-  ping = (headers) => {
+
+  queryKey = {
+    ping: () => ['Example', 'ping'],
+    status: () => ['Example', 'status'],
+    version: () => ['Example', 'version'],
+    getUser: (req) => ['Example', 'getUser', req],
+    getUserV2: (req) => ['Example', 'getUserV2', req],
+    findUser: (req) => ['Example', 'findUser', req],
+    getIntents: () => ['Example', 'getIntents'],
+    countIntents: (req) => ['Example', 'countIntents', req],
+    uploadAvatar: (req) => ['Example', 'uploadAvatar', req],
+    downloadAvatar: (req) => ['Example', 'downloadAvatar', req],
+  }
+
+  ping = (headers, signal) => {
     return this.fetch(
       this.url('Ping'),
-      createHTTPRequest({}, headers)
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return {
-        }
-      })
+      createHttpRequest('{}', headers, signal)).then((res) => {
+      return buildResponse(res, true, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
-  status = (headers) => {
+
+  status = (headers, signal) => {
     return this.fetch(
       this.url('Status'),
-      createHTTPRequest({}, headers)
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return {
-          status: (_data.status)
-        }
-      })
+      createHttpRequest('{}', headers, signal)).then((res) => {
+      return buildResponse(res, false, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
-  version = (headers) => {
+
+  version = (headers, signal) => {
     return this.fetch(
       this.url('Version'),
-      createHTTPRequest({}, headers)
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return {
-          version: new Version(_data.version)
-        }
-      })
+      createHttpRequest('{}', headers, signal)).then((res) => {
+      return buildResponse(res, false, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
-  getUser = (args, headers) => {
+
+  /**
+   * @deprecated Use GetUserV2 instead.
+   */
+  getUser = (req, headers, signal) => {
     return this.fetch(
       this.url('GetUser'),
-      createHTTPRequest(args, headers)
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return {
-          getUserResponse: new GetUserResponse(_data.getUserResponse)
-        }
-      })
+      createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
+      return buildResponse(res, false, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
-  getUserV2 = (args, headers) => {
+
+  getUserV2 = (req, headers, signal) => {
     return this.fetch(
       this.url('GetUserV2'),
-      createHTTPRequest(args, headers)
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return {
-          getUserResponse: new GetUserResponse(_data.getUserResponse)
-        }
-      })
+      createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
+      return buildResponse(res, false, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
-  findUser = (args, headers) => {
+
+  findUser = (req, headers, signal) => {
     return this.fetch(
       this.url('FindUser'),
-      createHTTPRequest(args, headers)
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return {
-          name: (_data.name)
-          , user: new User(_data.user)
-        }
-      })
+      createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
+      return buildResponse(res, false, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
-  getIntents = (headers) => {
+
+  getIntents = (headers, signal) => {
     return this.fetch(
       this.url('GetIntents'),
-      createHTTPRequest({}, headers)
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return {
-          intents: (_data.intents)
-        }
-      })
+      createHttpRequest('{}', headers, signal)).then((res) => {
+      return buildResponse(res, false, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
-  countIntents = (args, headers) => {
+
+  countIntents = (req, headers, signal) => {
     return this.fetch(
       this.url('CountIntents'),
-      createHTTPRequest(args, headers)
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return {
-          count: (_data.count)
-        }
-      })
+      createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
+      return buildResponse(res, false, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
-  uploadAvatar = (args, headers) => {
+
+  uploadAvatar = (req, headers, signal) => {
     const form = new globalThis.FormData()
-    form.append('json', jsonEncodeUploadArgs(args))
-    appendFilePart(form, 'avatar', args.avatar)
+    form.append('json', JsonEncodeUploadArgs(req))
+    appendFilePart(form, 'avatar', req.avatar)
     return this.fetch(
       this.url('UploadAvatar'),
-      createHTTPUploadRequest(form, headers)
-    ).then((res) => {
-      return buildResponse(res).then(_data => {
-        return new UploadAvatarResponse(_data)
-      })
+      createHttpUploadRequest(form, headers, signal)).then((res) => {
+      return buildResponse(res, false, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
-  downloadAvatar = (args, headers) => {
+
+  downloadAvatar = (req, headers, signal) => {
     return this.fetch(
       this.url('DownloadAvatar'),
-      createHTTPRequest(args, headers)
-    ).then((res) => {
-      return buildFileResponse(res)
+      createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
+      return buildFileResponse(res, signal)
+    }, (error) => {
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
     })
   }
-  
 }
 
   
-const createHTTPRequest = (body = {}, headers = {}) => {
-  return {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: globalThis.JSON.stringify(body || {})
-  }
+const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
+  const reqHeaders = { ...headers, 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue }
+  return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-const buildResponse = (res) => {
+// buildResponse reads a webrpc response. signal is the request's AbortSignal:
+// an abort while reading the body rejects with the abort error or reason itself.
+const buildResponse = (res, emptyOk = false, signal = null) => {
   return res.text().then(text => {
     let data
     try {
+      if (text.trim() === '' && emptyOk && res.ok) {
+        return {} // empty body on an empty-response method: the zero result
+      }
       data = globalThis.JSON.parse(text)
-    } catch(err) {
-      throw { code: 'unknown', msg: `expecting JSON, got: ${text}`, status: res.status }
+    } catch(error) {
+      throw WebrpcBadResponseError.new({
+        status: res.status,
+        cause: `JSON.parse(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}: response text: ${text}`},
+      )
     }
     if (!res.ok) {
-      throw data // webrpc error response
+      // Only a JSON object can be a webrpc error; null, a number, a string or an array is a bad response.
+      if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
+        throw WebrpcBadResponseError.new({
+          status: res.status,
+          cause: `expected a JSON error object: response text: ${text}`},
+        )
+      }
+      const code = (typeof data.code === 'number') ? data.code : 0
+      throw (webrpcErrorByCode[code] || WebrpcError).new(data)
     }
     return data
+  }, (error) => {
+    // An abort reaches the caller unchanged: an AbortError, or the reason the
+    // request's signal was aborted with. Any other failure, also one that
+    // races an abort, is a bad response.
+    if (error?.name === 'AbortError' || (signal?.aborted && globalThis.Object.is(error, signal.reason))) {
+      throw error
+    }
+    // The body could not be read, for example because the connection dropped.
+    // Formatting the rejection may throw itself (String of an object without a
+    // prototype, or a throwing toString), so it falls back to a fixed text.
+    let detail
+    try {
+      detail = error instanceof globalThis.Error ? error.message : globalThis.String(error)
+    } catch {
+      detail = 'unknown error'
+    }
+    throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${detail}` })
   })
 }
 
@@ -551,19 +305,23 @@ const buildResponse = (res) => {
 //
 
 
-// jsonEncodeUploadArgs JSON-encodes upload method arguments for the leading
+// JsonEncodeUploadArgs JSON-encodes upload method arguments for the leading
 // "json" multipart part. File (Blob) values are serialized as null: their
 // content travels in the dedicated multipart file parts instead.
-const jsonEncodeUploadArgs = (obj = {}) => {
-  return globalThis.JSON.stringify(obj || {}, (_key, value) => {
+const JsonEncodeUploadArgs = (obj) => {
+  return globalThis.JSON.stringify(obj, (_key, value) => {
+    if (typeof value === 'bigint') {
+      return value.toString()
+    }
     return value instanceof globalThis.Blob ? null : value
   })
 }
 
-const createHTTPUploadRequest = (form, headers = {}) => {
+const createHttpUploadRequest = (form, headers = {}, signal = null) => {
   // NOTE: no explicit Content-Type header; fetch() derives the multipart
   // boundary from the FormData body.
-  return { method: 'POST', headers: { ...headers }, body: form }
+  const reqHeaders = { ...headers, [WebrpcHeader]: WebrpcHeaderValue }
+  return { method: 'POST', headers: reqHeaders, body: form, signal }
 }
 
 const appendFilePart = (form, name, file) => {
@@ -575,8 +333,8 @@ const appendFilePart = (form, name, file) => {
 }
 
 
-// buildFileResponse reconstructs a file downloaded from a webrpc method as a
-// plain object from the raw HTTP response:
+// buildFileResponse reads a file downloaded from a webrpc method from the raw
+// HTTP response, as a plain object:
 //
 //   {
 //     name,        // filename from the Content-Disposition header, if any
@@ -585,16 +343,15 @@ const appendFilePart = (form, name, file) => {
 //     body,        // raw response body stream (ReadableStream), or null
 //     blob()       // buffers the entire body and resolves to a Blob
 //   }
-const buildFileResponse = (res) => {
+const buildFileResponse = async (res, signal = null) => {
   if (!res.ok) {
-    return buildResponse(res).then(() => {
-      throw { code: 'unknown', msg: `expected file response, got status: ${res.status}`, status: res.status }
-    })
+    await buildResponse(res, false, signal) // throws the decoded webrpc error
+    throw WebrpcBadResponseError.new({ status: res.status, cause: `expected file response, got status: ${res.status}` })
   }
   const file = {
     contentType: res.headers.get('Content-Type') || 'application/octet-stream',
     body: res.body,
-    blob: () => res.blob()
+    blob: () => res.blob(),
   }
   const name = fileNameFromContentDisposition(res.headers.get('Content-Disposition'))
   if (name !== undefined) {
@@ -604,7 +361,7 @@ const buildFileResponse = (res) => {
   if (contentLength !== null && /^\d+$/.test(contentLength)) {
     file.size = globalThis.Number(contentLength)
   }
-  return globalThis.Promise.resolve(file)
+  return file
 }
 
 const fileNameFromContentDisposition = (header) => {
@@ -613,18 +370,341 @@ const fileNameFromContentDisposition = (header) => {
   }
   // RFC 5987 extended parameter, e.g. filename*=utf-8''na%C3%AFve.png
   const extended = header.match(/filename\*=utf-8''([^;]*)/i)
-  if (extended && extended[1]) {
+  if (extended?.[1]) {
     try {
       return globalThis.decodeURIComponent(extended[1].trim())
-    } catch (err) {}
+    } catch {}
   }
   const quoted = header.match(/filename="((?:[^"\\]|\\.)*)"/)
-  if (quoted && quoted[1]) {
+  if (quoted?.[1]) {
     return quoted[1].replace(/\\(.)/g, '$1')
   }
   const plain = header.match(/filename=([^;]+)/)
-  if (plain && plain[1]) {
+  if (plain?.[1]) {
     return plain[1].trim()
   }
   return undefined
+}
+
+  
+//
+// JSON helpers
+//
+
+// JsonEncode encodes a value as JSON, with BigInt values as decimal strings.
+export const JsonEncode = (obj) => {
+  return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
+}
+
+// JsonDecode parses JSON (or takes an already parsed value).
+export const JsonDecode = (data, _type = 'any') => {
+  return jsonParse(data)
+}
+
+const jsonParse = (data) => {
+  if (typeof data !== 'string') return data
+  try {
+    return globalThis.JSON.parse(data)
+  } catch (err) {
+    throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  }
+}
+
+//
+// Errors
+//
+
+export class WebrpcError extends globalThis.Error {
+  constructor(error = {}) {
+    super(error.message)
+    this.name = error.name || 'WebrpcEndpointError'
+    this.code = typeof error.code === 'number' ? error.code : 0
+    this.message = error.message || `endpoint error`
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
+  }
+
+  // payload is the error JSON (error, code, msg, cause, status), or the params of an error built locally.
+  static new(payload) {
+    const str = (v) => (typeof v === 'string' ? v : undefined)
+    const name = str(payload.error) ?? str(payload.name)
+    const message = str(payload.msg) ?? str(payload.message)
+    return new this({ name, message, code: payload.code, status: payload.status, cause: payload.cause })
+  }
+}
+
+
+export class WebrpcEndpointError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcEndpoint'
+    this.code = typeof error.code === 'number' ? error.code : 0
+    this.message = error.message || 'endpoint error'
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcEndpointError.prototype)
+  }
+}
+
+export class WebrpcRequestFailedError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcRequestFailed'
+    this.code = typeof error.code === 'number' ? error.code : -1
+    this.message = error.message || 'request failed'
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcRequestFailedError.prototype)
+  }
+}
+
+export class WebrpcBadRouteError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcBadRoute'
+    this.code = typeof error.code === 'number' ? error.code : -2
+    this.message = error.message || 'bad route'
+    this.status = typeof error.status === 'number' ? error.status : 404
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcBadRouteError.prototype)
+  }
+}
+
+export class WebrpcBadMethodError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcBadMethod'
+    this.code = typeof error.code === 'number' ? error.code : -3
+    this.message = error.message || 'bad method'
+    this.status = typeof error.status === 'number' ? error.status : 405
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcBadMethodError.prototype)
+  }
+}
+
+export class WebrpcBadRequestError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcBadRequest'
+    this.code = typeof error.code === 'number' ? error.code : -4
+    this.message = error.message || 'bad request'
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcBadRequestError.prototype)
+  }
+}
+
+export class WebrpcBadResponseError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcBadResponse'
+    this.code = typeof error.code === 'number' ? error.code : -5
+    this.message = error.message || 'bad response'
+    this.status = typeof error.status === 'number' ? error.status : 500
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcBadResponseError.prototype)
+  }
+}
+
+export class WebrpcServerPanicError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcServerPanic'
+    this.code = typeof error.code === 'number' ? error.code : -6
+    this.message = error.message || 'server panic'
+    this.status = typeof error.status === 'number' ? error.status : 500
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcServerPanicError.prototype)
+  }
+}
+
+export class WebrpcInternalErrorError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcInternalError'
+    this.code = typeof error.code === 'number' ? error.code : -7
+    this.message = error.message || 'internal error'
+    this.status = typeof error.status === 'number' ? error.status : 500
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcInternalErrorError.prototype)
+  }
+}
+
+export class WebrpcClientAbortedError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcClientAborted'
+    this.code = typeof error.code === 'number' ? error.code : -8
+    this.message = error.message || 'request aborted by client'
+    this.status = typeof error.status === 'number' ? error.status : 499
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcClientAbortedError.prototype)
+  }
+}
+
+export class WebrpcStreamLostError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcStreamLost'
+    this.code = typeof error.code === 'number' ? error.code : -9
+    this.message = error.message || 'stream lost'
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcStreamLostError.prototype)
+  }
+}
+
+export class WebrpcStreamFinishedError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcStreamFinished'
+    this.code = typeof error.code === 'number' ? error.code : -10
+    this.message = error.message || 'stream finished'
+    this.status = typeof error.status === 'number' ? error.status : 200
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, WebrpcStreamFinishedError.prototype)
+  }
+}
+
+
+//
+// Schema errors
+//
+
+export class UserNotFoundError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'UserNotFound'
+    this.code = typeof error.code === 'number' ? error.code : 1000
+    this.message = error.message || 'User not found'
+    this.status = typeof error.status === 'number' ? error.status : 404
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, UserNotFoundError.prototype)
+  }
+}
+
+export class UnauthorizedError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'Unauthorized'
+    this.code = typeof error.code === 'number' ? error.code : 2000
+    this.message = error.message || 'Unauthorized access'
+    this.status = typeof error.status === 'number' ? error.status : 401
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, UnauthorizedError.prototype)
+  }
+}
+
+export class PermissionDeniedError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'PermissionDenied'
+    this.code = typeof error.code === 'number' ? error.code : 3000
+    this.message = error.message || 'Permission denied'
+    this.status = typeof error.status === 'number' ? error.status : 403
+    if (error.cause !== undefined) this.cause = error.cause
+    globalThis.Object.setPrototypeOf(this, PermissionDeniedError.prototype)
+  }
+}
+
+
+export const errors = globalThis.Object.freeze({
+  WebrpcEndpoint: 'WebrpcEndpoint',
+  WebrpcRequestFailed: 'WebrpcRequestFailed',
+  WebrpcBadRoute: 'WebrpcBadRoute',
+  WebrpcBadMethod: 'WebrpcBadMethod',
+  WebrpcBadRequest: 'WebrpcBadRequest',
+  WebrpcBadResponse: 'WebrpcBadResponse',
+  WebrpcServerPanic: 'WebrpcServerPanic',
+  WebrpcInternalError: 'WebrpcInternalError',
+  WebrpcClientAborted: 'WebrpcClientAborted',
+  WebrpcStreamLost: 'WebrpcStreamLost',
+  WebrpcStreamFinished: 'WebrpcStreamFinished',
+  UserNotFound: 'UserNotFound',
+  Unauthorized: 'Unauthorized',
+  PermissionDenied: 'PermissionDenied',
+})
+
+export const WebrpcErrorCodes = globalThis.Object.freeze({
+  WebrpcEndpoint: 0,
+  WebrpcRequestFailed: -1,
+  WebrpcBadRoute: -2,
+  WebrpcBadMethod: -3,
+  WebrpcBadRequest: -4,
+  WebrpcBadResponse: -5,
+  WebrpcServerPanic: -6,
+  WebrpcInternalError: -7,
+  WebrpcClientAborted: -8,
+  WebrpcStreamLost: -9,
+  WebrpcStreamFinished: -10,
+  UserNotFound: 1000,
+  Unauthorized: 2000,
+  PermissionDenied: 3000,
+})
+
+export const webrpcErrorByCode = {
+  [0]: WebrpcEndpointError,
+  [-1]: WebrpcRequestFailedError,
+  [-2]: WebrpcBadRouteError,
+  [-3]: WebrpcBadMethodError,
+  [-4]: WebrpcBadRequestError,
+  [-5]: WebrpcBadResponseError,
+  [-6]: WebrpcServerPanicError,
+  [-7]: WebrpcInternalErrorError,
+  [-8]: WebrpcClientAbortedError,
+  [-9]: WebrpcStreamLostError,
+  [-10]: WebrpcStreamFinishedError,
+  [1000]: UserNotFoundError,
+  [2000]: UnauthorizedError,
+  [3000]: PermissionDeniedError,
+}
+
+
+//
+// Webrpc
+//
+
+export const WebrpcHeader = "Webrpc"
+
+export const WebrpcHeaderValue = "webrpc;javascript;example@v1.0.0"
+
+export function VersionFromHeader(headers) {
+  const headerValue = headers.get(WebrpcHeader)
+  if (!headerValue) {
+    return {
+      WebrpcGenVersion: "",
+      codeGenName: "",
+      codeGenVersion: "",
+      schemaName: "",
+      schemaVersion: "",
+    }
+  }
+
+  return parseWebrpcGenVersions(headerValue)
+}
+
+function parseWebrpcGenVersions(header) {
+  const versions = header.split(";")
+  if (versions.length < 3) {
+    return {
+      WebrpcGenVersion: "",
+      codeGenName: "",
+      codeGenVersion: "",
+      schemaName: "",
+      schemaVersion: "",
+    }
+  }
+
+  const [_, WebrpcGenVersion] = versions[0].split("@")
+  const [codeGenName, codeGenVersion] = versions[1].split("@")
+  const [schemaName, schemaVersion] = versions[2].split("@")
+
+  return {
+    WebrpcGenVersion: WebrpcGenVersion ?? "",
+    codeGenName: codeGenName ?? "",
+    codeGenVersion: codeGenVersion ?? "",
+    schemaName: schemaName ?? "",
+    schemaVersion: schemaVersion ?? "",
+  }
 }

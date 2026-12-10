@@ -1,0 +1,56 @@
+// bigint over the wire between the TypeScript and JavaScript clients and servers
+// (bigint.ridl): values beyond Number.MAX_SAFE_INTEGER travel as decimal strings
+// and come back as BigInt, also inside lists and nested structs.
+import assert from 'node:assert/strict'
+import { BigIntApi as TsClient } from './bigintClient.gen'
+import { BigIntApiServer, serveBigIntApiRpc } from './bigintServer.gen'
+// @ts-expect-error generated JS client has no declaration file
+import { BigIntApi as JsClient } from './bigintClient.gen.mjs'
+// @ts-expect-error generated JS server has no declaration file
+import { serveBigIntApiRpc as serveBigIntApiRpcJs } from './bigintServer.gen.mjs'
+
+const big = 2n ** 64n + 1n
+
+const service: BigIntApiServer<null> = {
+  echo: async (_ctx, req) => {
+    // The server reads every declared bigint field as BigInt.
+    assert.equal(typeof req.id, 'bigint')
+    assert.ok(req.ids.every((id) => typeof id === 'bigint'))
+    assert.equal(typeof req.ledger.balance, 'bigint')
+    assert.ok(req.ledger.entries.every((e) => typeof e.amount === 'bigint'))
+    return req
+  },
+}
+
+const request = {
+  id: big,
+  ids: [big, -big, 0n],
+  ledger: { balance: -big, entries: [{ amount: big, memo: 'a' }, { amount: 1n, memo: 'b' }] },
+  note: big * 2n,
+}
+
+type Serve = (service: BigIntApiServer<null>, ctx: null, request: Request) => Promise<Response | null>
+type Client = new (hostname: string, fetch: typeof globalThis.fetch) => TsClient
+
+const run = async (name: string, Client: Client, serve: Serve) => {
+  const fetchLocal: typeof fetch = async (input, init) =>
+    (await serve(service, null, new Request(input as string, init))) ?? new Response(null, { status: 404 })
+  const client = new Client('http://localhost', fetchLocal)
+  assert.deepEqual(await client.echo(request), request, name)
+  const { note, ...withoutNote } = request
+  assert.deepEqual(await client.echo(withoutNote), withoutNote, `${name}: optional bigint absent`)
+  console.log(`    ${name}: OK`)
+}
+
+const main = async () => {
+  await run('TypeScript client -> TypeScript server', TsClient, serveBigIntApiRpc)
+  await run('JavaScript client -> TypeScript server', JsClient, serveBigIntApiRpc)
+  await run('TypeScript client -> JavaScript server', TsClient, serveBigIntApiRpcJs)
+  await run('JavaScript client -> JavaScript server', JsClient, serveBigIntApiRpcJs)
+  console.log('All bigint interop tests passed.')
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

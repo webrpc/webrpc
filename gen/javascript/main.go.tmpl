@@ -6,6 +6,7 @@
 {{- set $opts "server" (ternary (in .Opts.server "" "true") true false) -}}
 {{- set $opts "exports" (ternary (in .Opts.exports "false") false true) -}}
 {{- set $opts "schemaHash" (ternary (eq (default .Opts.schemaHash "true") "false") false true) -}}
+{{- set $opts "webrpcHeader" (ternary (eq (default .Opts.webrpcHeader "true") "false") false true) -}}
 
 {{- /* Print help on -help. */ -}}
 {{- if exists .Opts "help" -}}
@@ -80,11 +81,11 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* A schema enum or struct becomes a binding of the generated module: one
-       named like another binding the module emits would redeclare it (a
-       SyntaxError). Platform globals are reached through globalThis, and
-       schema type names start with an upper case letter, so only the
-       generated upper case bindings can collide. Aliases emit no binding. */ -}}
+{{- /* A schema enum becomes a binding of the generated module (structs and
+       aliases are JSDoc only): one named like another binding the module
+       emits would redeclare it (a SyntaxError). Platform globals are reached
+       through globalThis, and schema type names start with an upper case
+       letter, so only the generated upper case bindings can collide. */ -}}
 {{- $declared := dict -}}
 {{- if $opts.schemaHash -}}
   {{- range $_, $name := (array "WebRPCVersion" "WebRPCSchemaVersion" "WebRPCSchemaHash") -}}
@@ -96,8 +97,8 @@
     {{- set $declared $service.Name (printf "the client class of service %s" $service.Name) -}}
   {{- end -}}
 {{- end -}}
-{{- if $opts.server -}}
-  {{- range $_, $name := (array "WebrpcError" "WebrpcErrorCodes" "WebrpcHeader" "WebrpcHeaderValue" "JsonEncode") -}}
+{{- if or $opts.client $opts.server -}}
+  {{- range $_, $name := (array "WebrpcError" "WebrpcErrorCodes" "WebrpcHeader" "WebrpcHeaderValue" "VersionFromHeader" "JsonEncode" "JsonDecode") -}}
     {{- set $declared $name "a generated name" -}}
   {{- end -}}
   {{- range $_, $error := .WebrpcErrors -}}
@@ -144,8 +145,8 @@
   {{- end -}}
 {{- end -}}
 {{- range $_, $type := .Types -}}
-  {{- if and (not (isAliasType $type)) (exists $declared $type.Name) -}}
-    {{- stderrPrintf "%s generator error: schema type %s collides with %s; rename the type\n" $.WebrpcTarget $type.Name (get $declared $type.Name) -}}
+  {{- if and (isEnumType $type) (exists $declared $type.Name) -}}
+    {{- stderrPrintf "%s generator error: schema enum %s collides with %s; rename the type\n" $.WebrpcTarget $type.Name (get $declared $type.Name) -}}
     {{- exit 1 -}}
   {{- end -}}
 {{- end -}}
@@ -172,6 +173,26 @@
 {{- end -}}
 {{- end -}}
 
+{{- /* Whether any type expression of the schema uses bigint: the client then
+       decodes responses with the type table. */ -}}
+{{- $usesBigInt := false -}}
+{{- range $_, $type := .Types -}}
+  {{- if contains "bigint" (printf "%v" $type.Type) -}}{{- $usesBigInt = true -}}{{- end -}}
+  {{- range $_, $field := $type.Fields -}}
+    {{- if contains "bigint" (printf "%v" $field.Type) -}}{{- $usesBigInt = true -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := $service.Methods -}}
+    {{- range $_, $arg := $method.Outputs -}}
+      {{- if contains "bigint" (printf "%v" $arg.Type) -}}{{- $usesBigInt = true -}}{{- end -}}
+    {{- end -}}
+    {{- range $_, $arg := $method.Inputs -}}
+      {{- if contains "bigint" (printf "%v" $arg.Type) -}}{{- $usesBigInt = true -}}{{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- /* Map webrpc core types to JS. */ -}}
 {{- $typeMap := dict }}
 {{- set $typeMap "null" "null" -}}
@@ -193,7 +214,7 @@
 {{- set $typeMap "float64" "number" -}}
 {{- set $typeMap "string" "string" -}}
 {{- set $typeMap "timestamp" "string" -}}
-{{- set $typeMap "file" "object" -}}
+{{- set $typeMap "file" "Blob" -}}
 
 // {{.SchemaName}} {{.SchemaVersion}}{{if $opts.schemaHash}} {{.SchemaHash}}{{end}}
 // --
@@ -212,17 +233,22 @@
 {{if $opts.exports}}export {{end}}const WebRPCSchemaHash = "{{.SchemaHash}}"
 {{- end }}
 
-{{template "types" dict "Services" .Services "Types" .Types "Opts" $opts}}
+{{template "types" dict "Services" .Services "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
 {{- if $opts.client}}
-  {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts}}
-  {{template "client_helpers" .}}
+  {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "UsesBigInt" $usesBigInt}}
+  {{template "client_helpers" dict "Opts" $opts}}
   {{- if or $opts.fileUpload $opts.fileDownload}}
 {{template "fileHelpers" dict "Opts" $opts}}
   {{- end}}
 {{- end}}
 {{- if $opts.server}}
   {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap}}
-  {{template "serverHelpers" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
+{{- end}}
+{{- if or $opts.server (and $opts.client $usesBigInt)}}
+  {{template "typeTable" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
+{{- end}}
+{{- if or $opts.client $opts.server}}
+  {{template "jsonHelpers" dict "Opts" $opts "Decode" (or $opts.server $usesBigInt) "DecodeResult" (and $opts.client $usesBigInt)}}
 {{template "errors" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts}}
 //
 // Webrpc
@@ -231,5 +257,45 @@
 {{if $opts.exports}}export {{end}}const WebrpcHeader = "Webrpc"
 
 {{if $opts.exports}}export {{end}}const WebrpcHeaderValue = "{{ .WebrpcHeader }}"
+
+{{if $opts.exports}}export {{end}}function VersionFromHeader(headers) {
+  const headerValue = headers.get(WebrpcHeader)
+  if (!headerValue) {
+    return {
+      WebrpcGenVersion: "",
+      codeGenName: "",
+      codeGenVersion: "",
+      schemaName: "",
+      schemaVersion: "",
+    }
+  }
+
+  return parseWebrpcGenVersions(headerValue)
+}
+
+function parseWebrpcGenVersions(header) {
+  const versions = header.split(";")
+  if (versions.length < 3) {
+    return {
+      WebrpcGenVersion: "",
+      codeGenName: "",
+      codeGenVersion: "",
+      schemaName: "",
+      schemaVersion: "",
+    }
+  }
+
+  const [_, WebrpcGenVersion] = versions[0].split("@")
+  const [codeGenName, codeGenVersion] = versions[1].split("@")
+  const [schemaName, schemaVersion] = versions[2].split("@")
+
+  return {
+    WebrpcGenVersion: WebrpcGenVersion ?? "",
+    codeGenName: codeGenName ?? "",
+    codeGenVersion: codeGenVersion ?? "",
+    schemaName: schemaName ?? "",
+    schemaVersion: schemaVersion ?? "",
+  }
+}
 {{- end}}
 {{- end}}

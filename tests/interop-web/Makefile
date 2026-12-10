@@ -23,6 +23,10 @@ generate: build
 	webrpc-gen -schema=./jsserver.ridl -target=javascript -client -server -out=./jsserver.gen.mjs
 	webrpc-gen -schema=./validate.ridl -target=golang -client -pkg=main -out=./validateclient/client.gen.go
 	webrpc-gen -schema=./validate-aliases.ridl -target=typescript -server -out=./validateAliases.gen.ts
+	webrpc-gen -schema=./bigint.ridl -target=typescript -client -out=./bigintClient.gen.ts
+	webrpc-gen -schema=./bigint.ridl -target=typescript -server -out=./bigintServer.gen.ts
+	webrpc-gen -schema=./bigint.ridl -target=javascript -client -out=./bigintClient.gen.mjs
+	webrpc-gen -schema=./bigint.ridl -target=javascript -server -out=./bigintServer.gen.mjs
 	webrpc-gen -schema=$(REST_RIDL) -target=typescript -client -service=TestApiRest -out=./restClient.gen.ts
 	webrpc-gen -schema=$(REST_RIDL) -target=typescript -server -service=TestApiRest -out=./restServer.gen.ts
 	webrpc-gen -schema=./rest-params.ridl -target=typescript -client -service=ParamRest -out=./paramRestClient.gen.ts

@@ -1,0 +1,44 @@
+{{- define "jsonHelpers" -}}
+{{- $export := "" -}}
+{{- if .Opts.exports -}}{{- $export = "export " -}}{{- end }}
+//
+// JSON helpers
+//
+
+// JsonEncode encodes a value as JSON, with BigInt values as decimal strings.
+{{$export}}const JsonEncode = (obj) => {
+  return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
+}
+
+// JsonDecode parses JSON (or takes an already parsed value){{if .Decode}} and converts
+// the bigint values of the webrpc type expression type, such as 'User' or
+// '[]User', to BigInt{{end}}.
+{{$export}}const JsonDecode = (data, {{if .Decode}}type{{else}}_type{{end}} = 'any') => {
+  {{- if .Decode }}
+  return webrpcDecode(type, jsonParse(data), true)
+  {{- else }}
+  return jsonParse(data)
+  {{- end }}
+}
+
+{{- if .DecodeResult }}
+
+// webrpcDecodeResult converts the bigint values of a method's outputs, given
+// as [name, type], to BigInt.
+const webrpcDecodeResult = (data, outputs) => {
+  for (const [name, type] of outputs) {
+    if (globalThis.Object.hasOwn(data, name) && data[name] != null) data[name] = webrpcDecode(type, data[name], true)
+  }
+  return data
+}
+{{- end }}
+
+const jsonParse = (data) => {
+  if (typeof data !== 'string') return data
+  try {
+    return globalThis.JSON.parse(data)
+  } catch (err) {
+    throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  }
+}
+{{end -}}

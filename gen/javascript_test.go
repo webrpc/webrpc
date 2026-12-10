@@ -113,6 +113,79 @@ service Files
 	}
 }
 
+// The JavaScript client mirrors the TypeScript client without the types: it
+// returns plain objects, throws generated error classes and sends the Webrpc
+// header unless -webrpcHeader=false.
+func TestJavaScriptClient(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = users
+version = v1.0.0
+basepath = /rpc
+
+struct User
+  - id: uint64
+  - balance: bigint
+
+error 1000 UserNotFound "user not found" HTTP 404
+
+service Users
+  # GetUser returns a user.
+  - GetUser(id: uint64) => (user: User)
+    + @deprecated = "Use GetUserV2."
+`
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(out.Code, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "import ") {
+			t.Errorf("generated JS client imports a module: %q", line)
+		}
+	}
+	for _, want := range []string{
+		" * @typedef {object} User",
+		" * @property {bigint} balance",
+		"   * GetUser returns a user.\n   *\n   * @deprecated Use GetUserV2.\n   */\n  getUser = (req, headers, signal) => {",
+		"getUser: (req) => ['Users', 'getUser', req],",
+		".then((_data) => webrpcDecodeResult(_data, [['user', 'User']]))",
+		"User: { struct: [['id', 'uint64'], ['balance', 'bigint']] },",
+		"export const JsonDecode = (data, type = 'any') =>",
+		"export class UserNotFoundError extends WebrpcError",
+		"[WebrpcHeader]: WebrpcHeaderValue",
+		"export function VersionFromHeader(headers)",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
+	}
+	for _, absent := range []string{"class User {", "_data['", "toJSON()", "BIG_INT_FIELDS", "serveUsersRpc"} {
+		if strings.Contains(out.Code, absent) {
+			t.Errorf("generated JS client contains %q", absent)
+		}
+	}
+
+	out, err = Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": "", "webrpcHeader": "false"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.Code, "[WebrpcHeader]: WebrpcHeaderValue") {
+		t.Error("-webrpcHeader=false: generated JS client still sends the Webrpc header")
+	}
+
+	// Without bigint, the client carries no type table and returns the data as is.
+	out, err = Generate(parseCSharpTestSchema(t, strings.Replace(ridl, "  - balance: bigint\n", "", 1)), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, absent := range []string{"webrpcTypes", "webrpcDecode", ".then((_data)"} {
+		if strings.Contains(out.Code, absent) {
+			t.Errorf("generated JS client without bigint contains %q", absent)
+		}
+	}
+}
+
 // The templates exit the process on unsupported input, so the error cases run
 // in a subprocess of the test binary.
 func TestJavaScriptGenerationErrors(t *testing.T) {
@@ -152,22 +225,22 @@ service Chat
 		{name: "stream input", method: input, opts: map[string]interface{}{"client": "", "server": ""}, err: inputErr},
 		{name: "bidirectional stream", method: "  - stream Watch(seq: uint32) => stream (n: uint32)\n", opts: map[string]interface{}{"client": ""}, err: inputErr},
 		{
-			name:   "struct named like an error class",
-			method: "  - Get(id: uint64) => (u: UserNotFoundError)\n\nstruct UserNotFoundError\n  - id: uint64\n\nerror 1000 UserNotFound \"nope\" HTTP 404\n",
-			opts:   map[string]interface{}{"server": ""},
-			err:    "javascript generator error: schema type UserNotFoundError collides with the class of schema error UserNotFound; rename the type",
+			name:   "enum named like an error class",
+			method: "\nenum UserNotFoundError: uint32\n  - A\n\nerror 1000 UserNotFound \"nope\" HTTP 404\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    "javascript generator error: schema enum UserNotFoundError collides with the class of schema error UserNotFound; rename the type",
 		},
 		{
 			name:   "enum named like a webrpc error class",
 			method: "\nenum WebrpcBadRequestError: uint32\n  - A\n",
 			opts:   map[string]interface{}{"server": ""},
-			err:    "javascript generator error: schema type WebrpcBadRequestError collides with the class of webrpc error WebrpcBadRequest; rename the type",
+			err:    "javascript generator error: schema enum WebrpcBadRequestError collides with the class of webrpc error WebrpcBadRequest; rename the type",
 		},
 		{
-			name:   "struct named like the webrpc base error class",
-			method: "\nstruct WebrpcError\n  - id: uint64\n",
-			opts:   map[string]interface{}{"server": ""},
-			err:    "javascript generator error: schema type WebrpcError collides with a generated name; rename the type",
+			name:   "enum named like the webrpc base error class",
+			method: "\nenum WebrpcError: uint32\n  - A\n",
+			opts:   map[string]interface{}{"client": ""},
+			err:    "javascript generator error: schema enum WebrpcError collides with a generated name; rename the type",
 		},
 		{
 			name:   "file argument named json",
@@ -176,10 +249,10 @@ service Chat
 			err:    "javascript generator error: the file argument json of Chat.Upload collides with the multipart \"json\" part; rename it",
 		},
 		{
-			name:   "struct named like the client class",
-			method: "\nstruct Chat\n  - id: uint64\n",
+			name:   "enum named like the client class",
+			method: "\nenum Chat: uint32\n  - A\n",
 			opts:   map[string]interface{}{"client": ""},
-			err:    "javascript generator error: schema type Chat collides with the client class of service Chat; rename the type",
+			err:    "javascript generator error: schema enum Chat collides with the client class of service Chat; rename the type",
 		},
 		{
 			name:   "enum named like a global the server uses, without exports",
@@ -225,24 +298,26 @@ service Chat
 		},
 	}
 
-	// Names the output for the given options neither declares nor references.
+	// Structs are JSDoc typedefs, and platform globals are reached through
+	// globalThis: none of these declares a clashing binding.
+	both := map[string]interface{}{"client": "", "server": ""}
 	for _, tc := range []struct {
 		name   string
 		method string
 		opts   map[string]interface{}
 	}{
-		{name: "enum JSON with exports", method: "\nenum JSON: uint32\n  - A\n", opts: map[string]interface{}{"client": "", "server": ""}},
+		{name: "enum JSON with exports", method: "\nenum JSON: uint32\n  - A\n", opts: both},
 		{name: "client enum FormData with exports", method: "  - Upload(data: file) => ()\n\nenum FormData: uint32\n  - A\n", opts: map[string]interface{}{"client": ""}},
 		{name: "struct JSON without exports", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": "", "exports": "false"}},
 		{name: "types only: file argument named json", method: "  - Upload(json: file) => ()\n", opts: map[string]interface{}{}},
 		{name: "types only: two file parts with one name", method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n", opts: map[string]interface{}{}},
-		{name: "struct Math", method: "\nstruct Math\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
-		{name: "struct Blob", method: "\nstruct Blob\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
-		{name: "struct JSON", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
-		{name: "struct FormData", method: "  - Upload(data: file) => ()\n\nstruct FormData\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": ""}},
-		{name: "struct WebrpcError on the client", method: "\nstruct WebrpcError\n  - id: uint64\n", opts: map[string]interface{}{"client": ""}},
-		{name: "struct Chat on the server", method: "\nstruct Chat\n  - id: uint64\n", opts: map[string]interface{}{"server": ""}},
-		{name: "webrpc error class name on the client", method: "\nenum WebrpcBadRequestError: uint32\n  - A\n", opts: map[string]interface{}{"client": ""}},
+		{name: "struct Math", method: "\nstruct Math\n  - id: uint64\n", opts: both},
+		{name: "struct Blob", method: "\nstruct Blob\n  - id: uint64\n", opts: both},
+		{name: "struct JSON", method: "\nstruct JSON\n  - id: uint64\n", opts: both},
+		{name: "struct FormData", method: "  - Upload(data: file) => ()\n\nstruct FormData\n  - id: uint64\n", opts: both},
+		{name: "struct WebrpcError", method: "\nstruct WebrpcError\n  - id: uint64\n", opts: both},
+		{name: "struct Chat", method: "\nstruct Chat\n  - id: uint64\n", opts: both},
+		{name: "enum Chat on the server", method: "\nenum Chat: uint32\n  - A\n", opts: map[string]interface{}{"server": ""}},
 	} {
 		t.Run("no collision: "+tc.name, func(t *testing.T) {
 			if _, err := Generate(parseCSharpTestSchema(t, ridl+tc.method), "javascript", &Config{TemplateOptions: tc.opts}); err != nil {

@@ -11,9 +11,8 @@ This generator, from a webrpc schema/design file will code-generate:
 1. Client -- an isomorphic/universal Javascript client to speak to a webrpc server using the
 provided schema. This client is compatible with any webrpc server language (ie. Go, nodejs, etc.).
 As the client is isomorphic, means you can use this within a Web browser or use the client in a 
-server like nodejs -- both without needing any dependencies. I suggest to read the generated TS
-output of the generated code, and you shall see, its nothing fancy, just the sort of thing you'd
-write by hand.
+server like nodejs -- both without needing any dependencies. It behaves like the TypeScript
+client, without the types. See [Client](#client).
 
 2. Server -- a web-standard server handler with no dependencies: `serve<Service>Rpc` takes a
 `Request` and returns a `Response`, so it runs on `node:http`, express, Bun or Deno. See
@@ -45,11 +44,46 @@ Change any of the following values by passing `-option="Value"` CLI flag to `web
 | `-client`            | generate client code       | unset (`false`)            |
 | `-server`            | generate server code       | unset (`false`)            |
 | `-exports=false`     | disable "exports" in code  | enabled (`true`)           |
+| `-webrpcHeader=false` | don't send the `Webrpc` header with client requests | enabled (`true`) |
 
 Example:
 ```
 webrpc-gen -schema=example.ridl -target=javascript -server -client -exports=false -out=./example.gen.js
 ```
+
+## Client
+
+For each service, `-client` generates a class with one method per schema method, in camelCase.
+A method takes the request arguments, optional extra headers and an optional `AbortSignal`, and
+resolves to the response fields as a plain object:
+
+```js
+import { Example, UserNotFoundError, WebrpcError } from './example.gen.mjs'
+
+const api = new Example('http://localhost:4242', fetch)
+
+try {
+  const { user } = await api.getUser({ userId: 1 }, { Authorization: 'Bearer ...' }, AbortSignal.timeout(5000))
+  console.log(user.username)
+} catch (err) {
+  if (err instanceof UserNotFoundError) {
+    // err.name, err.code, err.message, err.status and err.cause come from the server's error JSON.
+  }
+}
+```
+
+* Structs are plain objects, documented with a JSDoc `@typedef` each. `bigint` values are sent
+  as decimal strings and read back as `BigInt` at any depth: in lists, maps, aliases and nested
+  structs. A malformed one in a response is a `WebrpcBadResponseError`.
+* Errors are instances of the generated error classes, all extending `WebrpcError` (and
+  `Error`). A schema error's code maps to its class, such as `UserNotFoundError`; an unknown
+  code is a `WebrpcError`. A response body that is not a webrpc error object, or that fails
+  to read (`cause` starts with `res.text():`), is a `WebrpcBadResponseError`, and a `fetch`
+  that throws, also on abort, is a `WebrpcRequestFailedError`. An abort while the body is read
+  rejects with the abort reason itself.
+* Requests carry the `Webrpc` header, which names the generator and schema versions; turn it off
+  with `-webrpcHeader=false`. `VersionFromHeader(response.headers)` reads a server's header.
+* `client.queryKey.<method>(req)` returns a cache key for libraries like TanStack Query.
 
 ## Server
 
@@ -130,7 +164,7 @@ TypeScript client's behavior (without the types):
   `{ name, contentType, size, body, blob() }` object reconstructed from the
   raw HTTP response: `name`/`contentType`/`size` come from the response
   headers, `body` is the raw `ReadableStream`, and `blob()` buffers the whole
-  body into a `Blob`. Errors still arrive as the webrpc JSON error envelope.
+  body into a `Blob`. Errors are thrown as error classes, as for other methods.
 
 The generated server reads upload methods from the same `multipart/form-data`
 request: file arguments arrive as `File` (or `File[]`) values next to the

@@ -2,6 +2,7 @@
 
 {{- $opts := .Opts -}}
 {{- $types := .Types -}}
+{{- $typeMap := .TypeMap -}}
 
 //
 // Types
@@ -28,51 +29,22 @@
 {{end -}}
 
 {{- if isStructType $type }}
-{{if $opts.exports}}export {{end}}class {{.Name}} {
-  constructor(_data) {
-    this._data = {}
-    if (_data) {
-      {{- range $_, $field := $type.Fields -}}
-      {{- $isExportable := true -}}
-      {{- $wire := $field.Name -}}
-      {{- range $meta := $field.Meta -}}
-        {{- if exists $meta "json" -}}
-          {{- if eq (printf "%v" (get $meta "json")) "-" -}}
-            {{- $isExportable = false}}
-          {{- end -}}
-          {{- $wire = get $meta "json" | split "," | first -}}
-        {{- end -}}
-      {{- end -}}
-      {{- if $isExportable }}
-      this._data[{{template "jsString" $wire}}] = _data[{{template "jsString" $wire}}]
-      {{- end -}}
-      {{end}}
-    }
-  }
-  {{ range $_, $field := $type.Fields -}}
+/**
+ * @typedef {object} {{$type.Name}}
+{{- range $_, $field := $type.Fields }}
   {{- $isExportable := true -}}
-  {{- $wire := $field.Name -}}
   {{- range $meta := $field.Meta -}}
     {{- if exists $meta "json" -}}
       {{- if eq (printf "%v" (get $meta "json")) "-" -}}
         {{- $isExportable = false}}
       {{- end -}}
-      {{- $wire = get $meta "json" | split "," | first -}}
     {{- end -}}
   {{- end }}
   {{- if $isExportable }}
-  get {{$wire}}() {
-    return this._data[{{template "jsString" $wire}}]
-  }
-  set {{$wire}}(value) {
-    this._data[{{template "jsString" $wire}}] = value
-  }
-  {{end}}
+ * @property {{"{"}}{{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{"}"}} {{if $field.Optional}}[{{template "fieldName" dict "Field" $field}}]{{else}}{{template "fieldName" dict "Field" $field}}{{end}}
   {{- end }}
-  toJSON() {
-    return this._data
-  }
-}
+{{- end }}
+ */
 {{end -}}
 {{end -}}
 {{end -}}

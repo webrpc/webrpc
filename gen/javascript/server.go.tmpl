@@ -187,11 +187,6 @@ const webrpcDecodeSuccinct = (payload, type, name) => {
   }
 }
 
-// JsonEncode encodes a response as JSON, with BigInt values as decimal strings.
-const JsonEncode = (obj) => {
-  return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
-}
-
 const webrpcJsonResponse = (data, status = 200) => {
   return new globalThis.Response(JsonEncode(data), {
     status,
