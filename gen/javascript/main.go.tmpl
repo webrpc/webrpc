@@ -59,22 +59,17 @@
 {{- end -}}
 
 {{- /* Scan the schema for methods using the file core type, and remember which
-       file helpers the client will need. The generated Express server cannot
-       parse multipart/form-data bodies or stream raw file responses without
-       new dependencies, so -server fails loudly on file methods rather than
-       emit broken code. */ -}}
+       file helpers the client and the server will need. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if or (MethodHasFileUpload $method) (MethodHasFileDownload $method) -}}
-      {{- if $opts.server -}}
-        {{- stderrPrintf "%s generator error: the JavaScript Express server does not support file upload/download endpoints yet (%s.%s uses the file type); generate the JavaScript client only (-client), or use the golang or typescript target to generate the server\n" $.WebrpcTarget $service.Name $method.Name -}}
-        {{- exit 1 -}}
-      {{- end -}}
       {{- if MethodHasFileUpload $method -}}
         {{- set $opts "fileUpload" true -}}
         {{- range $_, $part := MethodFileParts $method -}}
           {{- if $part.Repeated -}}
             {{- set $opts "fileUploadRepeated" true -}}
+          {{- else -}}
+            {{- set $opts "fileUploadSingle" true -}}
           {{- end -}}
         {{- end -}}
       {{- end -}}
@@ -96,7 +91,7 @@
 {{- set $typeMap "uint16" "number" -}}
 {{- set $typeMap "uint32" "number" -}}
 {{- set $typeMap "uint64" "number" -}}
-{{- set $typeMap "bigint" "string" -}}
+{{- set $typeMap "bigint" "bigint" -}}
 {{- set $typeMap "int" "number" -}}
 {{- set $typeMap "int8" "number" -}}
 {{- set $typeMap "int16" "number" -}}
@@ -135,5 +130,15 @@
 {{- end}}
 {{- if $opts.server}}
   {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap}}
+  {{template "serverHelpers" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
+  {{template "bigintHelpers" dict "Schema" .WebRPCSchema "UsesBigInts" (SchemaBigIntFieldsByType .WebRPCSchema)}}
+{{template "errors" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts}}
+//
+// Webrpc
+//
+
+{{if $opts.exports}}export {{end}}const WebrpcHeader = "Webrpc"
+
+{{if $opts.exports}}export {{end}}const WebrpcHeaderValue = "{{ .WebrpcHeader }}"
 {{- end}}
 {{- end}}

@@ -1,0 +1,94 @@
+{{- define "bigintHelpers" -}}
+{{- $schema := .Schema -}}
+{{- $usesBigInts := .UsesBigInts -}}
+
+{{- if $usesBigInts}}
+//
+// BigInt helpers
+//
+
+const BIG_INT_FIELDS = {
+{{- $big := SchemaBigIntFieldsByType $schema }}
+{{- $n := len $big -}}
+{{- $state := dict "i" 0 -}}
+{{- range $typeName, $entries := $big }}
+  {{$typeName}}: [
+    {{- range $i, $e := $entries -}}
+      {{- if $i}}, {{end -}}
+      {{- if and (not (isString $e)) (eq (len $e) 2) -}}['{{ index $e 0 }}', '{{ index $e 1 }}']{{else}}'{{$e}}'{{end}}
+    {{- end -}}
+  ]{{ $i := index $state "i" }}{{ if lt (add $i 1) $n }},{{ end }}
+  {{- set $state "i" (add $i 1) -}}
+{{- end }}
+}
+
+// Decode in-place: mutate object graph; throw if expected numeric string is invalid.
+function decodeType(typ, obj) {
+  if (obj == null || typeof obj !== 'object') return obj
+  const descs = BIG_INT_FIELDS[typ] || []
+  if (!descs.length) return obj
+  for (const d of descs) {
+    if (Array.isArray(d)) {
+      const [fieldName, nestedType] = d
+      if (fieldName.endsWith('[]')) {
+        const base = fieldName.slice(0, -2)
+        const arr = obj[base]
+        if (Array.isArray(arr)) {
+          for (let i = 0; i < arr.length; i++) arr[i] = decodeType(nestedType, arr[i])
+        }
+      } else if (obj[fieldName]) {
+        // Handle nestedType that might be an array type like 'Message[]'
+        if (nestedType.endsWith('[]')) {
+          const baseType = nestedType.slice(0, -2)
+          const arr = obj[fieldName]
+          if (Array.isArray(arr)) {
+            for (let i = 0; i < arr.length; i++) arr[i] = decodeType(baseType, arr[i])
+          }
+        } else {
+          obj[fieldName] = decodeType(nestedType, obj[fieldName])
+        }
+      }
+      continue
+    }
+    if (d.endsWith('[]')) {
+      const base = d.slice(0, -2)
+      const arr = obj[base]
+      if (Array.isArray(arr)) {
+        for (let i = 0; i < arr.length; i++) {
+          const v = arr[i]
+          if (typeof v === 'string') {
+            try { arr[i] = BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
+          }
+        }
+      }
+      continue
+    }
+    const v = obj[d]
+    if (typeof v === 'string') {
+      try { obj[d] = BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
+    }
+  }
+  return obj
+}
+
+// Encode object to JSON with BigInts converted to decimal strings.
+const JsonEncode = (obj) => {
+  return JSON.stringify(obj, (_key, value) =>
+    typeof value === 'bigint' ? value.toString() : value
+  )
+}
+
+// Decode parsed JSON and convert declared BigInt string fields to BigInt.
+const JsonDecode = (data, typ = '') => {
+  return decodeType(typ, data)
+}
+{{- else}}
+{{- "\n\n" -}}const JsonEncode = (obj) => {
+  return JSON.stringify(obj)
+}
+
+const JsonDecode = (data, _typ = '') => {
+  return data
+}
+{{- end }}
+{{end -}}

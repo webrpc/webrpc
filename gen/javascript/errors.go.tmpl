@@ -1,0 +1,89 @@
+{{- define "errors" -}}
+{{- $webrpcErrors := .WebrpcErrors -}}
+{{- $schemaErrors := .SchemaErrors -}}
+{{- $opts := .Opts -}}
+{{- $export := "" -}}
+{{- if $opts.exports -}}{{- $export = "export " -}}{{- end -}}
+
+//
+// Errors
+//
+
+{{$export}}class WebrpcError extends Error {
+  constructor(error = {}) {
+    super(error.message)
+    this.name = error.name || 'WebrpcEndpointError'
+    this.code = typeof error.code === 'number' ? error.code : 0
+    this.message = error.message || `endpoint error`
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcError.prototype)
+  }
+
+  // payload is the error JSON (error, code, msg, cause, status), or the params of an error built locally.
+  static new(payload) {
+    const name = typeof payload.error === 'string' ? payload.error : payload.name
+    const message = typeof payload.msg === 'string' ? payload.msg : payload.message
+    return new this({ name, message, code: payload.code, status: payload.status, cause: payload.cause })
+  }
+}
+
+{{ range $_, $error := $webrpcErrors}}
+{{$export}}class {{$error.Name}}Error extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || '{{$error.Name}}'
+    this.code = typeof error.code === 'number' ? error.code : {{$error.Code}}
+    this.message = error.message || `{{$error.Message}}`
+    this.status = typeof error.status === 'number' ? error.status : {{$error.HTTPStatus}}
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
+  }
+}
+{{ end }}
+
+//
+// Schema errors
+//
+{{ range $_, $error := $schemaErrors}}
+{{$export}}class {{$error.Name}}Error extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || '{{$error.Name}}'
+    this.code = typeof error.code === 'number' ? error.code : {{$error.Code}}
+    this.message = error.message || `{{$error.Message}}`
+    this.status = typeof error.status === 'number' ? error.status : {{$error.HTTPStatus}}
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
+  }
+}
+{{ end }}
+
+{{$export}}const errors = Object.freeze({
+{{- range $_, $error := $webrpcErrors}}
+  {{$error.Name}}: '{{$error.Name}}',
+{{- end}}
+{{- range $_, $error := $schemaErrors}}
+  {{$error.Name}}: '{{$error.Name}}',
+{{- end}}
+})
+
+{{$export}}const WebrpcErrorCodes = Object.freeze({
+{{- range $_, $error := $webrpcErrors}}
+  {{$error.Name}}: {{$error.Code}},
+{{- end }}
+{{- range $_, $error := $schemaErrors}}
+  {{$error.Name}}: {{$error.Code}},
+{{- end }}
+})
+
+{{$export}}const webrpcErrorByCode = {
+{{- range $_, $error := $webrpcErrors}}
+  [{{$error.Code}}]: {{$error.Name}}Error,
+{{- end }}
+{{- range $_, $error := $schemaErrors}}
+  [{{$error.Code}}]: {{$error.Name}}Error,
+{{- end }}
+}
+
+{{end}}

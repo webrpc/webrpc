@@ -18,130 +18,417 @@ export const WebRPCSchemaHash = "480d19a10efe1bf3bde35df4d12c0445704d1205"
 
   
 //
-// Server
+// Server handler
 //
 
-class WebRPCError extends Error {
-    constructor(msg = "error", statusCode) {
-        super("webrpc eror: " + msg);
+// servePathCaseRpc dispatches a web-standard Request to the PathCase service
+// and returns a web-standard Response, or null when the request path does not
+// belong to this service (so the caller can try other routes).
+export const servePathCaseRpc = async (service, ctx, request) => {
+  const pathname = new URL(request.url).pathname
+  if (!pathname.startsWith('/v1/pathCase/')) return null
+  const method = pathname.slice('/v1/pathCase/'.length)
+  if (method === '' || method.includes('/') || !pathCaseMethods.has(method)) return null
 
-        this.statusCode = statusCode
-    }
+  if (request.method !== 'POST') {
+    return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
+  }
+
+  try {
+    return await dispatchPathCaseRequest(service, ctx, method, request)
+  } catch (err) {
+    return webrpcErrorResponse(err)
+  }
 }
 
-import express from 'express'
+const pathCaseMethods = new globalThis.Set(['getUser', 'ping'])
 
-        export const createPathCaseApp = (serviceImplementation) => {
-            const app = express();
+const dispatchPathCaseRequest = async (service, ctx, method, request) => {
+  switch (method) {
+    case 'getUser': {
+      const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'GetUserRequest')
+      if (!("id" in payload)) {
+        throw new WebrpcBadRequestError({ cause: "missing argument `id`" })
+      }
+      if (!validateType(payload["id"], "number")) {
+        throw new WebrpcBadRequestError({ cause: "invalid argument: id" })
+      }
+      const result = await service.getUser(ctx, payload || {})
+      const tagged = webrpcTaggedStatus(result)
+      return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : 200)
+    }
+  
+    case 'ping': {
+      const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'PingRequest')
+      const result = await service.ping(ctx, payload || {})
+      const tagged = webrpcTaggedStatus(result)
+      return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : 200)
+    }
+  
+    default:
+      throw new WebrpcBadRouteError({ cause: 'method not found' })
+  }
+}
 
-            app.use(express.json({ strict: false }))
+const webrpcRequestBodyText = async (request) => {
+  const contentType = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase()
+  const checkContentType = () => {
+    if (contentType !== 'application/json') {
+      throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
+    }
+  }
+  // Reject a declared body before buffering it: a non-zero Content-Length must
+  // already declare 'application/json' (a CSRF guard forcing a CORS preflight
+  // for cross-site form posts).
+  let checked = false
+  const contentLength = parseInt(request.headers.get('Content-Length') || '0', 10)
+  if (contentLength > 0) {
+    checkContentType()
+    checked = true
+  }
+  const text = await request.text()
+  // Only a zero-byte body is an empty request; whitespace-only counts as a
+  // payload and must still declare 'application/json'.
+  if (text === '') {
+    return ''
+  }
+  if (!checked) {
+    checkContentType()
+  }
+  return text
+}
 
-            app.post('/*', async (req, res) => {
-                const requestPath = req.baseUrl + req.path
+const webrpcParseRequestBody = (body, typ) => {
+  if (typeof body !== 'string' || body.trim() === '') {
+    return {}
+  }
+  let data
+  try {
+    data = JSON.parse(body)
+  } catch (err) {
+    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
+  }
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
+  }
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  try {
+    return JsonDecode(data, typ) ?? {}
+  } catch (err) {
+    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? String(err.cause ?? err.message) : err instanceof Error ? err.message : String(err)}` })
+  }
+}
 
-                // A client with no arguments may send null.
-                if (req.body === null) {
-                    req.body = {}
-                }
+const webrpcJsonResponse = (data, status = 200) => {
+  return new Response(JsonEncode(data), {
+    status,
+    headers: { [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
+  })
+}
 
-                if (typeof req.body !== "object") {
-                    res.status(400).send("webrpc error: request body must be a JSON object");
+// A method result tagged with withStatus sets the success status; 204/205
+// carry no body, and the Response constructor throws on one.
+const webrpcSuccessResponse = (data, status = 200) => {
+  if (status === 204 || status === 205) {
+    // Bodyless: the Go server sends no Content-Type here either.
+    return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
+  }
+  return webrpcJsonResponse(data, status)
+}
 
-                    return
-                }
+// webrpcStatusKey tags a withStatus wrapper; being module-local, it can never
+// collide with a real payload field.
+const webrpcStatusKey = Symbol('webrpcStatus')
 
-                switch(requestPath) {
-                    
+// withStatus tags a method result with an explicit success status, which the
+// dispatcher uses instead of 200: the JavaScript counterpart of the Go
+// server's handler-written status via ResponseWriterFromContext(ctx).WriteHeader(code).
+// Advisory: the status is not validated.
+export const withStatus = (status, result) => ({ [webrpcStatusKey]: status, result })
 
-                    case "/v1/pathCase/getUser": {                        
-                        try {
-                            
-                                    if (!("id" in req.body)) {
-                                        throw new WebRPCError("Missing Argument `id`")
-                                    }
+// webrpcTaggedStatus splits a withStatus wrapper; null when the result is untagged.
+const webrpcTaggedStatus = (result) =>
+  result !== null && typeof result === 'object' && webrpcStatusKey in result
+    ? { status: result[webrpcStatusKey], result: result.result }
+    : null
 
-                                    if (typeof req.body["id"] !== "number") {
-                                        throw new WebRPCError("Invalid arg: id, got type " + typeof req.body["id"] + " expected number", 400);
-                                    }
-                            
+const webrpcErrorResponse = (err, headers) => {
+  const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof Error ? err.message : String(err) })
+  const body = { error: rpcErr.name, code: rpcErr.code, msg: rpcErr.message, status: rpcErr.status }
+  if (rpcErr.cause !== undefined) {
+    body['cause'] = String(rpcErr.cause)
+  }
+  return new Response(JSON.stringify(body), {
+    status: rpcErr.status || 400,
+    headers: { ...headers, [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
+  })
+}
 
-                            const response = await serviceImplementation["GetUser"](req.body);
+  
 
-                            
-                                if (!("name" in response)) {
-                                    throw new WebRPCError("internal", 500);
-                                }
-                            
+//
+// Server type validators
+//
 
-                            res.status(200).json(response);
-                        } catch (err) {
-                            if (err instanceof WebRPCError) {
-                                const statusCode = err.statusCode || 400
-                                const message = err.message
+const JS_TYPES = [
+    "bigint",
+    "boolean",
+    "function",
+    "number",
+    "object",
+    "string",
+    "symbol",
+    "undefined"
+]
 
-                                res.status(statusCode).json({
-                                    msg: message,
-                                    status: statusCode,
-                                    code: ""
-                                });
+const TYPE_VALIDATORS = {
+}
 
-                                return
-                            }
+const validateType = (value, type) => {
+  if (type === "any") {
+    return true;
+  }
+  if (type === "bytes") {
+    return typeof value === "string" || (Array.isArray(value) && value.every((elem) => typeof elem === "number"));
+  }
+  if (type.endsWith("[]")) {
+    const elemType = type.slice(0, -2);
+    return Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
+  }
+  if (JS_TYPES.indexOf(type) > -1) {
+    if (type === "object") {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+    return typeof value === type;
+  }
+  const validator = TYPE_VALIDATORS[type];
+  if (!validator) {
+    return false;
+  }
+  return validator(value)
+}
+  
 
-                            if (err.message) {
-                                res.status(400).send(err.message);
+const JsonEncode = (obj) => {
+  return JSON.stringify(obj)
+}
 
-                                return;
-                            }
+const JsonDecode = (data, _typ = '') => {
+  return data
+}
 
-                            res.status(400).end();
-                        }
-                    }
+//
+// Errors
+//
 
-                    return;
-                    
+export class WebrpcError extends Error {
+  constructor(error = {}) {
+    super(error.message)
+    this.name = error.name || 'WebrpcEndpointError'
+    this.code = typeof error.code === 'number' ? error.code : 0
+    this.message = error.message || `endpoint error`
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcError.prototype)
+  }
 
-                    case "/v1/pathCase/ping": {                        
-                        try {
-                            
+  // payload is the error JSON (error, code, msg, cause, status), or the params of an error built locally.
+  static new(payload) {
+    const name = typeof payload.error === 'string' ? payload.error : payload.name
+    const message = typeof payload.msg === 'string' ? payload.msg : payload.message
+    return new this({ name, message, code: payload.code, status: payload.status, cause: payload.cause })
+  }
+}
 
-                            const response = await serviceImplementation["Ping"](req.body);
 
-                            
+export class WebrpcEndpointError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcEndpoint'
+    this.code = typeof error.code === 'number' ? error.code : 0
+    this.message = error.message || `endpoint error`
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcEndpointError.prototype)
+  }
+}
 
-                            res.status(200).json(response);
-                        } catch (err) {
-                            if (err instanceof WebRPCError) {
-                                const statusCode = err.statusCode || 400
-                                const message = err.message
+export class WebrpcRequestFailedError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcRequestFailed'
+    this.code = typeof error.code === 'number' ? error.code : -1
+    this.message = error.message || `request failed`
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcRequestFailedError.prototype)
+  }
+}
 
-                                res.status(statusCode).json({
-                                    msg: message,
-                                    status: statusCode,
-                                    code: ""
-                                });
+export class WebrpcBadRouteError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcBadRoute'
+    this.code = typeof error.code === 'number' ? error.code : -2
+    this.message = error.message || `bad route`
+    this.status = typeof error.status === 'number' ? error.status : 404
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcBadRouteError.prototype)
+  }
+}
 
-                                return
-                            }
+export class WebrpcBadMethodError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcBadMethod'
+    this.code = typeof error.code === 'number' ? error.code : -3
+    this.message = error.message || `bad method`
+    this.status = typeof error.status === 'number' ? error.status : 405
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcBadMethodError.prototype)
+  }
+}
 
-                            if (err.message) {
-                                res.status(400).send(err.message);
+export class WebrpcBadRequestError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcBadRequest'
+    this.code = typeof error.code === 'number' ? error.code : -4
+    this.message = error.message || `bad request`
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcBadRequestError.prototype)
+  }
+}
 
-                                return;
-                            }
+export class WebrpcBadResponseError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcBadResponse'
+    this.code = typeof error.code === 'number' ? error.code : -5
+    this.message = error.message || `bad response`
+    this.status = typeof error.status === 'number' ? error.status : 500
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcBadResponseError.prototype)
+  }
+}
 
-                            res.status(400).end();
-                        }
-                    }
+export class WebrpcServerPanicError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcServerPanic'
+    this.code = typeof error.code === 'number' ? error.code : -6
+    this.message = error.message || `server panic`
+    this.status = typeof error.status === 'number' ? error.status : 500
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcServerPanicError.prototype)
+  }
+}
 
-                    return;
-                    
+export class WebrpcInternalErrorError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcInternalError'
+    this.code = typeof error.code === 'number' ? error.code : -7
+    this.message = error.message || `internal error`
+    this.status = typeof error.status === 'number' ? error.status : 500
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcInternalErrorError.prototype)
+  }
+}
 
-                    default: {
-                        res.status(404).end()
-                    }
-                }
-            });
+export class WebrpcClientAbortedError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcClientAborted'
+    this.code = typeof error.code === 'number' ? error.code : -8
+    this.message = error.message || `request aborted by client`
+    this.status = typeof error.status === 'number' ? error.status : 499
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcClientAbortedError.prototype)
+  }
+}
 
-            return app;
-        };
+export class WebrpcStreamLostError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcStreamLost'
+    this.code = typeof error.code === 'number' ? error.code : -9
+    this.message = error.message || `stream lost`
+    this.status = typeof error.status === 'number' ? error.status : 400
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcStreamLostError.prototype)
+  }
+}
+
+export class WebrpcStreamFinishedError extends WebrpcError {
+  constructor(error = {}) {
+    super(error)
+    this.name = error.name || 'WebrpcStreamFinished'
+    this.code = typeof error.code === 'number' ? error.code : -10
+    this.message = error.message || `stream finished`
+    this.status = typeof error.status === 'number' ? error.status : 200
+    if (error.cause !== undefined) this.cause = error.cause
+    Object.setPrototypeOf(this, WebrpcStreamFinishedError.prototype)
+  }
+}
+
+
+//
+// Schema errors
+//
+
+
+export const errors = Object.freeze({
+  WebrpcEndpoint: 'WebrpcEndpoint',
+  WebrpcRequestFailed: 'WebrpcRequestFailed',
+  WebrpcBadRoute: 'WebrpcBadRoute',
+  WebrpcBadMethod: 'WebrpcBadMethod',
+  WebrpcBadRequest: 'WebrpcBadRequest',
+  WebrpcBadResponse: 'WebrpcBadResponse',
+  WebrpcServerPanic: 'WebrpcServerPanic',
+  WebrpcInternalError: 'WebrpcInternalError',
+  WebrpcClientAborted: 'WebrpcClientAborted',
+  WebrpcStreamLost: 'WebrpcStreamLost',
+  WebrpcStreamFinished: 'WebrpcStreamFinished',
+})
+
+export const WebrpcErrorCodes = Object.freeze({
+  WebrpcEndpoint: 0,
+  WebrpcRequestFailed: -1,
+  WebrpcBadRoute: -2,
+  WebrpcBadMethod: -3,
+  WebrpcBadRequest: -4,
+  WebrpcBadResponse: -5,
+  WebrpcServerPanic: -6,
+  WebrpcInternalError: -7,
+  WebrpcClientAborted: -8,
+  WebrpcStreamLost: -9,
+  WebrpcStreamFinished: -10,
+})
+
+export const webrpcErrorByCode = {
+  [0]: WebrpcEndpointError,
+  [-1]: WebrpcRequestFailedError,
+  [-2]: WebrpcBadRouteError,
+  [-3]: WebrpcBadMethodError,
+  [-4]: WebrpcBadRequestError,
+  [-5]: WebrpcBadResponseError,
+  [-6]: WebrpcServerPanicError,
+  [-7]: WebrpcInternalErrorError,
+  [-8]: WebrpcClientAbortedError,
+  [-9]: WebrpcStreamLostError,
+  [-10]: WebrpcStreamFinishedError,
+}
+
+
+//
+// Webrpc
+//
+
+export const WebrpcHeader = "Webrpc"
+
+export const WebrpcHeaderValue = "webrpc;javascript;pathcase@v0.1.0"

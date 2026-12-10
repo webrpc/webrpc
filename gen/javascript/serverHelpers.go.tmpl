@@ -1,0 +1,112 @@
+{{ define "serverHelpers" }}
+{{- $types := .Types -}}
+{{- $opts := .Opts -}}
+{{- $typeMap := .TypeMap }}
+
+//
+// Server type validators
+//
+
+const JS_TYPES = [
+    "bigint",
+    "boolean",
+    "function",
+    "number",
+    "object",
+    "string",
+    "symbol",
+    "undefined"
+]
+
+{{- "\n" -}}{{- range $_, $type := $types }}
+{{- if isEnumType $type }}
+const validate{{ $type.Name }} = ({{if gt (len $type.Fields) 0}}value{{else}}_value{{end}}) => {
+  return {{range $i, $field := $type.Fields}}{{if $i}} || {{end}}value === '{{if eq $type.Type.Expr "string"}}{{$field.Value}}{{else}}{{enumWireValue $field}}{{end}}'{{else}}false{{end}}
+}
+{{else if isStructType $type}}
+const validate{{ $type.Name }} = (value) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false
+  }
+  {{- range $_, $field := $type.Fields }}
+  {{- $isExportable := true -}}
+  {{- range $meta := $field.Meta -}}
+    {{- if exists $meta "json" -}}
+      {{- if eq (printf "%v" (get $meta "json")) "-" -}}
+        {{- $isExportable = false -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $isExportable }}
+  {{- if $field.Optional }}
+  if ("{{template "fieldName" dict "Field" $field }}" in value) {
+    if (value["{{template "fieldName" dict "Field" $field }}"] == null) {
+      delete value["{{template "fieldName" dict "Field" $field }}"]
+    } else if (!validateType(value["{{template "fieldName" dict "Field" $field }}"], "{{template "jsType" dict "Type" (coalesce $field.Type $type.Type) "TypeMap" $typeMap}}")) {
+      return false
+    }
+  }
+  {{- else }}
+  if (!("{{template "fieldName" dict "Field" $field }}" in value) || !validateType(value["{{template "fieldName" dict "Field" $field }}"], "{{template "jsType" dict "Type" (coalesce $field.Type $type.Type) "TypeMap" $typeMap}}")) {
+    return false
+  }
+  {{- end }}
+  {{- end }}
+{{- end }}
+  return true
+}
+{{else if and (isAliasType $type) (or (isStructType $type.Type) (isAliasType $type.Type))}}
+const validate{{ $type.Name }} = (value) => {
+  return validateType(value, "{{template "jsType" dict "Type" $type.Type "TypeMap" $typeMap}}")
+}
+{{else if and (isAliasType $type) (isCoreType $type.Type) (in (get $typeMap $type.Type) "boolean" "number" "string")}}
+const validate{{ $type.Name }} = (value) => {
+  return typeof value === "{{get $typeMap $type.Type}}"
+}
+{{else}}
+const validate{{ $type.Name }} = (_value) => {
+  return true
+}
+{{end -}}
+{{end -}}
+
+{{- "\n" -}}
+const TYPE_VALIDATORS = {
+{{- range $_, $type := $types }}
+  {{ $type.Name }}: validate{{ $type.Name }},
+{{- end }}
+}
+
+const validateType = (value, type) => {
+{{- if $opts.fileUpload }}
+  if (type === "file") {
+    return value instanceof Blob;
+  }
+  if (type === "file[]") {
+    return Array.isArray(value) && value.every((entry) => entry instanceof Blob);
+  }
+{{- end }}
+  if (type === "any") {
+    return true;
+  }
+  if (type === "bytes") {
+    return typeof value === "string" || (Array.isArray(value) && value.every((elem) => typeof elem === "number"));
+  }
+  if (type.endsWith("[]")) {
+    const elemType = type.slice(0, -2);
+    return Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
+  }
+  if (JS_TYPES.indexOf(type) > -1) {
+    if (type === "object") {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+    return typeof value === type;
+  }
+  const validator = TYPE_VALIDATORS[type];
+  if (!validator) {
+    return false;
+  }
+  return validator(value)
+}
+
+{{- end}}

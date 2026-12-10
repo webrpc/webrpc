@@ -15,7 +15,9 @@ server like nodejs -- both without needing any dependencies. I suggest to read t
 output of the generated code, and you shall see, its nothing fancy, just the sort of thing you'd
 write by hand.
 
-2. Server -- a nodejs Javascript server handler. See examples.
+2. Server -- a web-standard server handler with no dependencies: `serve<Service>Rpc` takes a
+`Request` and returns a `Response`, so it runs on `node:http`, express, Bun or Deno. See
+[Server](#server) and [_examples/node-js](../../_examples/node-js).
 
 ## Usage
 
@@ -49,6 +51,52 @@ Example:
 webrpc-gen -schema=example.ridl -target=javascript -server -client -exports=false -out=./example.gen.js
 ```
 
+## Server
+
+For each service, `-server` generates `serve<Service>Rpc(service, ctx, request)`. It takes a
+web-standard `Request` and resolves to a `Response`, or to `null` when the request path is not
+one of the service's methods, so you can try your other routes. `ctx` is passed through to your
+handlers unchanged.
+
+`service` has one async method per schema method, in camelCase, taking `ctx` and the request
+arguments and returning the response fields:
+
+```js
+import { serveExampleRpc, UserNotFoundError, withStatus } from './example.gen.mjs'
+
+const service = {
+  async getUser(ctx, { userId }) {
+    const user = await db.user(userId)
+    if (!user) throw new UserNotFoundError({ cause: `no user ${userId}` })
+    return { user }
+  },
+  async createUser(ctx, { name }) {
+    return withStatus(201, { user: await db.createUser(name) })
+  },
+}
+
+// Bun and Deno serve Request/Response directly.
+Bun.serve({ fetch: async (request) => (await serveExampleRpc(service, {}, request)) ?? new Response(null, { status: 404 }) })
+```
+
+On `node:http` or express, convert the request and the response; see
+[_examples/node-js/server.mjs](../../_examples/node-js/server.mjs) and the JavaScript server
+entry in [MIGRATING.md](../../MIGRATING.md). On express, mount the handler before any body
+parser, as it reads the request body itself.
+
+The handler matches the TypeScript server:
+
+* It accepts only `POST` (other methods get 405 with `Allow: POST`) with
+  `Content-Type: application/json`, checked before the body is read. An empty body is read as
+  `{}`; a body that is not a JSON object is a 400.
+* It validates every argument against its schema type, including nested structs, lists, maps and
+  enums, and reads `bigint` fields as `BigInt`. Explicit `null` for an optional argument or
+  field is read as absent.
+* Errors are written as the webrpc error JSON, `{"error", "code", "msg", "cause", "status"}`.
+  Throw the generated error classes for schema errors; any other exception is a
+  `WebrpcEndpoint` error whose `cause` is its message.
+* `withStatus(status, result)` sets a custom HTTP status on a successful response.
+
 ## Streams
 
 The JavaScript target does not support stream methods: generating the client
@@ -56,6 +104,12 @@ or the server (`-client` or `-server`) from a schema with a stream method
 fails with a clear error. Generating the types alone still works. Use the
 `typescript` target for output streams (`=> stream (...)`); no target
 supports stream inputs (`- stream Method(...)`) yet.
+
+## REST routes
+
+The JavaScript target does not support REST routes (`+ VERB /path` under a
+method) yet: generating the client or the server from a schema with one fails
+with a clear error. Use the `golang` or `typescript` target for such schemas.
 
 ## File uploads and downloads
 
@@ -73,10 +127,11 @@ TypeScript client's behavior (without the types):
   headers, `body` is the raw `ReadableStream`, and `blob()` buffers the whole
   body into a `Blob`. Errors still arrive as the webrpc JSON error envelope.
 
-The generated Express server does not support file endpoints yet: generating
-with `-server` from a schema with file methods fails at generation time with
-a clear error. Use the `golang` or `typescript` target to generate a server
-for such schemas.
+The generated server reads upload methods from the same `multipart/form-data`
+request: file arguments arrive as `File` (or `File[]`) values next to the
+JSON arguments. A download method returns a `Blob` or `File`, which is sent
+as the raw response body; a `File`'s name sets the `Content-Disposition`
+filename.
 
 ## LICENSE
 

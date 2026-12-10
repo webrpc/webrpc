@@ -6,12 +6,14 @@
 // example schema (_examples/golang-basics/example.ridl). The same client
 // suite (plain JSON method, multipart file upload, raw-body file download
 // with a byte-compare against the upload, and the JSON error envelope) runs
-// in four directions:
+// in six directions:
 //
 //   1. TypeScript client -> Go server (go run ../../_examples/golang-basics)
 //   2. JavaScript client -> Go server (same instance)
 //   3. TypeScript client -> TypeScript server (in-process, node:http)
 //   4. JavaScript client -> TypeScript server (same instance)
+//   5. TypeScript client -> JavaScript server (server.gen.mjs, node:http)
+//   6. JavaScript client -> JavaScript server (same instance)
 //
 // Go client <-> Go server is covered by the golang-basics example test.
 //
@@ -25,6 +27,8 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { Example, WebrpcFile } from './client.gen'
 import { ExampleServer, Intent, Kind, UserNotFoundError, serveExampleRpc } from './server.gen'
+// @ts-expect-error generated JS server has no declaration file
+import { serveExampleRpc as serveExampleRpcJs, UserNotFoundError as JsUserNotFoundError } from './server.gen.mjs'
 
 const GO_SERVER_PORT = 14243
 const GO_SERVER_DIR = '../../_examples/golang-basics'
@@ -65,8 +69,9 @@ const clientSuite = async (client: Example, userId: number) => {
 }
 
 // createExampleService is a TypeScript implementation of the Example service,
-// mirroring the Go implementation in the golang-basics example.
-const createExampleService = (): ExampleServer => {
+// mirroring the Go implementation in the golang-basics example. notFound builds
+// the UserNotFound error of the server that hosts it (TypeScript or JavaScript).
+const createExampleService = (notFound: (cause: string) => Error = (cause) => new UserNotFoundError({ cause })): ExampleServer => {
   const avatars = new Map<number, File>()
   const user = { id: 1, USERNAME: 'hihi', role: 'user', kind: Kind.Admin, intent: Intent.openSession }
 
@@ -93,22 +98,20 @@ const createExampleService = (): ExampleServer => {
     async downloadAvatar(_ctx, { userId }) {
       const avatar = avatars.get(userId)
       if (!avatar) {
-        throw new UserNotFoundError({ cause: `no avatar for user ${userId}` })
+        throw notFound(`no avatar for user ${userId}`)
       }
       return avatar
     },
   }
 }
 
-// createExampleHttpServer hosts the webrpc service on a plain node:http
+// createExampleHttpServer hosts a generated handler on a plain node:http
 // server, adapting IncomingMessage/ServerResponse to the web-standard
 // Request/Response pair the generated handler works with.
-const createExampleHttpServer = (): http.Server => {
-  const service = createExampleService()
-
+const createExampleHttpServer = (handle: (request: Request) => Promise<Response | null>): http.Server => {
   return http.createServer(async (req, res) => {
     try {
-      const response = await serveExampleRpc(service, null, toWebRequest(req))
+      const response = await handle(toWebRequest(req))
       if (response === null) {
         res.writeHead(404, { 'Content-Type': 'text/plain' })
         res.end('Not Found\n')
@@ -230,10 +233,10 @@ const main = async () => {
   try {
     const goServerUrl = `http://localhost:${GO_SERVER_PORT}`
     await waitForServer(goServerUrl)
-    console.log('--- interop 1/4: TypeScript client -> Go server')
+    console.log('--- interop 1/6: TypeScript client -> Go server')
     await clientSuite(new Example(goServerUrl, fetch), 1001)
     console.log('OK')
-    console.log('--- interop 2/4: JavaScript client -> Go server')
+    console.log('--- interop 2/6: JavaScript client -> Go server')
     await clientSuite(new jsClient.Example(goServerUrl, fetch), 1002)
     console.log('OK')
   } finally {
@@ -241,7 +244,8 @@ const main = async () => {
   }
 
   // 3. + 4. TypeScript and JavaScript clients vs the TypeScript server.
-  const tsServer = createExampleHttpServer()
+  const tsService = createExampleService()
+  const tsServer = createExampleHttpServer((request) => serveExampleRpc(tsService, null, request))
   await new Promise<void>((resolve) => tsServer.listen(0, resolve))
   const tsAddress = tsServer.address()
   if (tsAddress === null || typeof tsAddress === 'string') {
@@ -249,14 +253,46 @@ const main = async () => {
   }
   const tsServerUrl = `http://localhost:${tsAddress.port}`
   try {
-    console.log('--- interop 3/4: TypeScript client -> TypeScript server')
+    console.log('--- interop 3/6: TypeScript client -> TypeScript server')
     await clientSuite(new Example(tsServerUrl, fetch), 1003)
     console.log('OK')
-    console.log('--- interop 4/4: JavaScript client -> TypeScript server')
+    console.log('--- interop 4/6: JavaScript client -> TypeScript server')
     await clientSuite(new jsClient.Example(tsServerUrl, fetch), 1004)
     console.log('OK')
   } finally {
     tsServer.close()
+  }
+
+  // 5. + 6. TypeScript and JavaScript clients vs the JavaScript server.
+  const jsService = createExampleService((cause) => new JsUserNotFoundError({ cause }))
+  const jsServer = createExampleHttpServer((request) => serveExampleRpcJs(jsService, null, request))
+  await new Promise<void>((resolve) => jsServer.listen(0, resolve))
+  const jsAddress = jsServer.address()
+  if (jsAddress === null || typeof jsAddress === 'string') {
+    throw new Error('unexpected JavaScript server address')
+  }
+  const jsServerUrl = `http://localhost:${jsAddress.port}`
+  try {
+    console.log('--- interop 5/6: TypeScript client -> JavaScript server')
+    await clientSuite(new Example(jsServerUrl, fetch), 1005)
+    console.log('OK')
+    console.log('--- interop 6/6: JavaScript client -> JavaScript server')
+    await clientSuite(new jsClient.Example(jsServerUrl, fetch), 1006)
+    console.log('OK')
+
+    // The JavaScript server writes the same webrpc error JSON as the TypeScript server.
+    const missing = () => new Request(`${jsServerUrl}/v1/Example/DownloadAvatar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: 999999 }),
+    })
+    const jsError = await fetch(missing())
+    const tsError = await serveExampleRpc(tsService, null, missing())
+    assert.ok(tsError)
+    assert.equal(jsError.status, tsError.status, 'JS and TS servers differ in the error status')
+    assert.deepEqual(await jsError.json(), await tsError.json(), 'JS and TS servers differ in the error JSON')
+  } finally {
+    jsServer.close()
   }
 
   console.log('all interop tests passed')

@@ -2,6 +2,68 @@
 
 Breaking changes per release, newest first. Each entry starts with the error you see after regenerating with the new `webrpc-gen`, so you can search this page for it.
 
+## Unreleased
+
+### JavaScript server: `serve<Service>Rpc` replaces the Express app
+
+**Error**
+
+```
+SyntaxError: The requested module './example.gen.mjs' does not provide an export named 'createExampleApp'
+```
+
+**Fix**
+
+The JavaScript server (`-target=javascript -server`) no longer imports `express` or builds an Express app. It now generates `serve<Service>Rpc(service, ctx, request)`, like the TypeScript server: it takes a web-standard `Request` and returns a `Response`, or `null` when the path is not one of the service's methods. The generated code has no imports, so it runs on `node:http`, express, Bun or Deno.
+
+Method handlers are now camelCase and take your context first:
+
+```js
+// Before
+const app = createExampleApp({
+  GetUser: async ({ userId }) => ({ user: await db.user(userId) }),
+})
+app.listen(4242)
+
+// After: a web-standard Request in, a Response out.
+import { Readable } from 'node:stream'
+import { serveExampleRpc } from './example.gen.mjs'
+
+const service = {
+  getUser: async (ctx, { userId }) => ({ user: await db.user(userId) }),
+}
+
+const toRequest = (req) => new Request(`http://${req.headers.host}${req.originalUrl ?? req.url}`, {
+  method: req.method,
+  headers: req.headers,
+  body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Readable.toWeb(req),
+  duplex: 'half',
+})
+
+const send = async (res, response) => {
+  res.writeHead(response.status, Object.fromEntries(response.headers))
+  res.end(Buffer.from(await response.arrayBuffer()))
+}
+
+// On node:http
+http.createServer(async (req, res) => {
+  const response = await serveExampleRpc(service, {}, toRequest(req))
+  if (response === null) return res.writeHead(404).end()
+  await send(res, response)
+}).listen(4242)
+
+// On express: mount it before any body parser, as it reads the body itself.
+app.use(async (req, res, next) => {
+  const response = await serveExampleRpc(service, { user: req.user }, toRequest(req))
+  if (response === null) return next()
+  await send(res, response)
+})
+```
+
+Errors use the webrpc error JSON that every webrpc client reads: `{"error", "code", "msg", "cause", "status"}`. Previously, the server wrote `{"msg", "status"}` or plain text. Throw the generated error classes, such as `new UserNotFoundError({ cause: 'no user 42' })`, for schema errors; any other exception becomes a 400 `WebrpcEndpoint` error whose `cause` is the exception message, as in the TypeScript server.
+
+The server also checks requests like the TypeScript server: it accepts only `POST` with `Content-Type: application/json`, reads an empty body as `{}`, rejects a body that is not a JSON object with 400, and validates arguments against their schema types, including nested structs. It no longer checks that the result has every output field. Return `withStatus(201, result)` for a custom HTTP status. File upload and download methods are now supported.
+
 ## v0.58.0
 
 ### TypeScript method interfaces and schema types must have distinct names

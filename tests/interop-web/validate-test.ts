@@ -33,13 +33,45 @@ const service: ValidateServer<null> = {
   withBytes: async () => ({ ok: true }),
 }
 
+// serve is the server under test: TypeScript first, then JavaScript.
+let serve: (request: Request) => Promise<Response | null> = (request) => serveValidateRpc(service, null, request)
+
+// createHttpServer serves a web-standard handler on node:http.
+const createHttpServer = (handle: (request: Request) => Promise<Response | null>): http.Server =>
+  http.createServer(async (req, res) => {
+    const headers = new Headers()
+    for (const [k, v] of Object.entries(req.headers)) {
+      if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(', ') : v)
+    }
+    const webReq = new Request(`http://${req.headers.host || 'localhost'}${req.url || '/'}`, {
+      method: req.method,
+      headers,
+      body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Readable.toWeb(req) as unknown as BodyInit,
+      duplex: 'half',
+    } as RequestInit)
+    const response = await handle(webReq)
+    if (!response) {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    const outHeaders: Record<string, string> = {}
+    response.headers.forEach((v, k) => { outHeaders[k] = v })
+    res.writeHead(response.status, outHeaders)
+    if (response.body) {
+      await pipeline(Readable.fromWeb(response.body as unknown as import('node:stream/web').ReadableStream), res)
+    } else {
+      res.end()
+    }
+  })
+
 const post = async (method: string, body: object): Promise<Response> => {
   const request = new Request(`http://localhost/rpc/Validate/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  const response = await serveValidateRpc(service, null, request)
+  const response = await serve(request)
   assert.ok(response, `expected response for ${method}`)
   return response
 }
@@ -55,7 +87,7 @@ const valid = {
   anything: { a: [1, 'b'] },
 }
 
-const main = async () => {
+const tableSuite = async () => {
   assert.equal(await check(valid), 200, 'valid request')
   assert.equal(await check({ ...valid, items: [{ id: 1, note: null }] }), 200, 'null optional struct field')
 
@@ -110,6 +142,11 @@ const main = async () => {
   assert.equal((await post('WithMap', { meta: null })).status, 400, 'null required map arg')
   assert.equal((await post('WithMap', { meta: [] })).status, 400, 'array for required map arg')
 
+}
+
+const main = async () => {
+  await tableSuite()
+
   // Non-struct aliases (bigint, null) keep the always-true validator.
   const aliasPost = async (method: string, body: object): Promise<number> => {
     const req = new Request(`http://localhost/rpc/ValidateAliases/${method}`, {
@@ -128,32 +165,7 @@ const main = async () => {
   assert.equal(await aliasPost('WithNothing', { nothing: null }), 200, 'null alias accepts null')
 
   // Go client -> TypeScript server RPC with optional args (nil and explicit null).
-  const tsServer = http.createServer(async (req, res) => {
-    const headers = new Headers()
-    for (const [k, v] of Object.entries(req.headers)) {
-      if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(', ') : v)
-    }
-    const webReq = new Request(`http://${req.headers.host || 'localhost'}${req.url || '/'}`, {
-      method: req.method,
-      headers,
-      body: Readable.toWeb(req) as unknown as BodyInit,
-      duplex: 'half',
-    } as RequestInit)
-    const response = await serveValidateRpc(service, null, webReq)
-    if (!response) {
-      res.writeHead(404)
-      res.end()
-      return
-    }
-    const outHeaders: Record<string, string> = {}
-    response.headers.forEach((v, k) => { outHeaders[k] = v })
-    res.writeHead(response.status, outHeaders)
-    if (response.body) {
-      await pipeline(Readable.fromWeb(response.body as unknown as import('node:stream/web').ReadableStream), res)
-    } else {
-      res.end()
-    }
-  })
+  const tsServer = createHttpServer((request) => serveValidateRpc(service, null, request))
   tsServer.listen(0, '127.0.0.1')
   await once(tsServer, 'listening')
   const addr = tsServer.address() as import('node:net').AddressInfo
@@ -165,62 +177,39 @@ const main = async () => {
     tsServer.close()
   }
 
-  // JavaScript server: optional args absent/null accepted & normalized; required map rejects null/array.
-  // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-  // @ts-ignore generated JS module has no .d.ts
-  const { createValidateApp } = await import('./validate.gen.mjs')
-  const jsApp = createValidateApp({
-    Optional: async ({ opt, item }: { req: string; opt?: string; item?: { id: number; note?: string } }) => {
-      assert.notEqual(opt, null, 'JS server optional arg null must be normalized to undefined')
-      assert.notEqual(item, null, 'JS server optional struct arg null must be normalized to undefined')
-      return { hasOpt: opt !== undefined, hasItem: item !== undefined, hasNote: item?.note !== undefined }
-    },
-    WithMap: async () => ({ ok: true }),
-    WithStruct: async () => ({ ok: true }),
-    WithBytes: async () => ({ ok: true }),
-  })
-  const jsServer = jsApp.listen(0, '127.0.0.1')
+  // JavaScript server: the same table in-process, then the Go client over HTTP.
+  // @ts-expect-error generated JS server has no declaration file
+  const { serveValidateRpc: serveValidateRpcJs } = await import('./validate.gen.mjs')
+  serve = (request) => serveValidateRpcJs(service, null, request)
+  await tableSuite()
+
+  // Struct, list, enum and byte-list arguments (#655): a list of bytes, also
+  // through an alias, is a base64 string or an array of numbers, as in Go.
+  {
+    assert.equal((await post('WithStruct', { item: { id: 1 }, aliased: { id: 2 } })).status, 200, 'accepts struct and struct-alias args')
+    assert.equal((await post('WithStruct', { item: { id: 1 }, aliased: { id: 2 }, tags: ['a'], kind: 'USER', extra: 42 })).status, 200, 'accepts list, enum, and any args')
+    assert.equal((await post('WithStruct', { item: null, aliased: { id: 2 } })).status, 400, 'rejects null required struct arg')
+    assert.equal((await post('WithStruct', { item: 'bad', aliased: { id: 2 } })).status, 400, 'rejects string for required struct arg')
+    assert.equal((await post('WithStruct', { item: [], aliased: { id: 2 } })).status, 400, 'rejects array for required struct arg')
+    assert.equal((await post('WithStruct', { item: { id: 1 }, aliased: null })).status, 400, 'rejects null required struct-alias arg')
+    assert.equal((await post('WithStruct', { item: { id: 1 }, aliased: 'bad' })).status, 400, 'rejects string for required struct-alias arg')
+    assert.equal((await post('WithStruct', { item: { id: 1 }, aliased: { id: 2 }, tags: 'bad' })).status, 400, 'rejects non-array for list arg')
+    assert.equal((await post('WithStruct', { item: { id: 1 }, aliased: { id: 2 }, kind: 123 })).status, 400, 'rejects non-string for enum arg')
+    assert.equal((await post('WithBytes', { raw: 'AQI=', octets: 'AQI=', one: 42 })).status, 200, 'accepts []uint8, []Octet as base64 strings and scalar Octet as number')
+    assert.equal((await post('WithBytes', { raw: [1, 2], octets: [1, 2], one: 42 })).status, 200, 'accepts []uint8, []Octet as number arrays')
+    assert.equal((await post('WithBytes', { raw: 123, octets: 'AQI=', one: 42 })).status, 400, 'rejects number for []uint8')
+    assert.equal((await post('WithBytes', { raw: 'AQI=', octets: {}, one: 42 })).status, 400, 'rejects object for []Octet')
+    assert.equal((await post('WithBytes', { raw: 'AQI=', octets: 'AQI=', one: '42' })).status, 400, 'rejects string for scalar Octet')
+  }
+
+  const jsServer = createHttpServer(serve)
+  jsServer.listen(0, '127.0.0.1')
   await once(jsServer, 'listening')
   const jsAddr = jsServer.address() as import('node:net').AddressInfo
   try {
-    const json = { 'Content-Type': 'application/json' }
-    const jsUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/Optional`
-    const jsNull = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: 'hi', opt: null, item: null }) })
-    assert.equal(jsNull.status, 200, 'JS server accepts null optional args')
-    assert.deepEqual(await jsNull.json(), { hasOpt: false, hasItem: false, hasNote: false })
-
-    const jsAbsent = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: 'hi' }) })
-    assert.equal(jsAbsent.status, 200, 'JS server accepts absent optional args')
-    assert.deepEqual(await jsAbsent.json(), { hasOpt: false, hasItem: false, hasNote: false })
-
-    const jsBad = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: 'hi', opt: 123 }) })
-    assert.equal(jsBad.status, 400, 'JS server rejects wrong type on optional arg')
-
-    const jsReqNull = await fetch(jsUrl, { method: 'POST', headers: json, body: JSON.stringify({ req: null }) })
-    assert.equal(jsReqNull.status, 400, 'JS server rejects null on required arg')
-
-    const jsMapUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/WithMap`
-    assert.equal((await fetch(jsMapUrl, { method: 'POST', headers: json, body: JSON.stringify({ meta: { a: 'b' } }) })).status, 200, 'JS server accepts valid required map arg')
-    assert.equal((await fetch(jsMapUrl, { method: 'POST', headers: json, body: JSON.stringify({ meta: null }) })).status, 400, 'JS server rejects null required map arg')
-    assert.equal((await fetch(jsMapUrl, { method: 'POST', headers: json, body: JSON.stringify({ meta: [] }) })).status, 400, 'JS server rejects array required map arg')
-
-    const jsStructUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/WithStruct`
-    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 } }) })).status, 200, 'JS server accepts struct and struct-alias args')
-    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 }, tags: ['a'], kind: 'USER', extra: 42 }) })).status, 200, 'JS server accepts list, enum, and any args')
-    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: null, aliased: { id: 2 } }) })).status, 400, 'JS server rejects null required struct arg')
-    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: 'bad', aliased: { id: 2 } }) })).status, 400, 'JS server rejects string for required struct arg')
-    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: [], aliased: { id: 2 } }) })).status, 400, 'JS server rejects array for required struct arg')
-    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: null }) })).status, 400, 'JS server rejects null required struct-alias arg')
-    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: 'bad' }) })).status, 400, 'JS server rejects string for required struct-alias arg')
-    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 }, tags: 'bad' }) })).status, 400, 'JS server rejects non-array for list arg')
-    assert.equal((await fetch(jsStructUrl, { method: 'POST', headers: json, body: JSON.stringify({ item: { id: 1 }, aliased: { id: 2 }, kind: 123 }) })).status, 400, 'JS server rejects non-string for enum arg')
-
-    const jsBytesUrl = `http://127.0.0.1:${jsAddr.port}/rpc/Validate/WithBytes`
-    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: 'AQI=', one: 42 }) })).status, 200, 'JS server accepts []uint8, []Octet as base64 strings and scalar Octet as number')
-    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: [1, 2], octets: [1, 2], one: 42 }) })).status, 200, 'JS server accepts []uint8, []Octet as number arrays')
-    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 123, octets: 'AQI=', one: 42 }) })).status, 400, 'JS server rejects number for []uint8')
-    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: {}, one: 42 }) })).status, 400, 'JS server rejects object for []Octet')
-    assert.equal((await fetch(jsBytesUrl, { method: 'POST', headers: json, body: JSON.stringify({ raw: 'AQI=', octets: 'AQI=', one: '42' }) })).status, 400, 'JS server rejects string for scalar Octet')
+    const child = spawn('go', ['run', './validateclient', `-url=http://127.0.0.1:${jsAddr.port}`], { stdio: 'inherit' })
+    const [code] = await once(child, 'exit')
+    assert.equal(code, 0, 'Go client -> JavaScript server RPC optional nil test failed')
   } finally {
     jsServer.close()
   }

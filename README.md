@@ -344,6 +344,7 @@ Charts and the latest results: [webrpc.io/#benchmarks](https://webrpc.io/#benchm
 | [golang-basics](./_examples/golang-basics)         | Go server <=> Go client                            |
 | [golang-api-acl](./_examples/golang-api-acl)       | Go server with JWT auth and per-method ACL         |
 | [golang-imports](./_examples/golang-imports)       | Go server, schema split across RIDL files          |
+| [node-js](./_examples/node-js)                     | Node.js server <=> JavaScript client, no dependencies |
 | [node-ts](./_examples/node-ts)                     | Node.js server <=> TypeScript webapp client        |
 | [python-basics](./_examples/python-basics)         | Python server <=> Python client, stdlib only       |
 | [python-frameworks](./_examples/python-frameworks) | Python server hosted by web frameworks, async client |

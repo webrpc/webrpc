@@ -27,7 +27,7 @@ basepath = /rpc
 service Chat
   - SendMessage(username: string, text: string)
 `,
-			wantRoute: `case "/rpc/Chat/SendMessage":`,
+			wantRoute: `if (!pathname.startsWith('/rpc/Chat/')) return null`,
 		},
 		{
 			name: "custom basepath",
@@ -41,7 +41,7 @@ basepath = /v1
 service Chat
   - SendMessage(username: string, text: string)
 `,
-			wantRoute: `case "/v1/Chat/SendMessage":`,
+			wantRoute: `if (!pathname.startsWith('/v1/Chat/')) return null`,
 		},
 	}
 
@@ -60,6 +60,56 @@ service Chat
 				t.Errorf("expected generated JS server to contain %q", tc.wantRoute)
 			}
 		})
+	}
+}
+
+// The JavaScript server is web-standard (Request in, Response out): it imports
+// nothing, so it runs on node:http, express, Bun or Deno with no dependencies,
+// and it serves file upload and download methods.
+func TestJavaScriptServerNoImports(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = files
+version = v1.0.0
+basepath = /rpc
+
+struct Item
+  - id: uint64
+  - big: bigint
+
+service Files
+  - Get(id: uint64) => (item: Item)
+  - Upload(data: file, more: []file) => (size: uint64)
+  - Download(id: uint64) => (data: file)
+`
+	for _, opts := range []map[string]interface{}{
+		{"server": ""},
+		{"server": "", "client": ""},
+	} {
+		out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(out.Code, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "import ") || strings.Contains(line, "require(") {
+				t.Errorf("opts %v: generated JS server imports a module: %q", opts, line)
+			}
+		}
+		if strings.Contains(out.Code, "express") {
+			t.Errorf("opts %v: generated JS server mentions express", opts)
+		}
+		for _, want := range []string{
+			"export const serveFilesRpc = async (service, ctx, request) =>",
+			"service.upload(ctx, ",
+			"service.download(ctx, ",
+			"export const withStatus = ",
+			"export class WebrpcError extends Error",
+		} {
+			if !strings.Contains(out.Code, want) {
+				t.Errorf("opts %v: expected generated JS server to contain %q", opts, want)
+			}
+		}
 	}
 }
 
