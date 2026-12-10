@@ -11,6 +11,7 @@
 // Client
 //
 {{ range $_, $service := $services }}
+{{- $helpers := get $.Helpers $service.Name }}
 {{$export}}class {{$service.Name}} {
   constructor(hostname, fetch) {
     let hostnameEnd = hostname.length
@@ -26,11 +27,81 @@
     return this.hostname + this.path + name
   }
 
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
   {{- range $_, $method := $service.Methods}}
-    {{firstLetterToLower $method.Name}}: ({{if $method.Inputs | len}}req{{end}}) => ['{{$service.Name}}', '{{firstWordToLower $method.Name}}'{{if $method.Inputs | len}}, req{{end}}],
+    {{- $key := printf "'%s', '%s'" $service.Name (firstWordToLower $method.Name) }}
+    {{- if and ($method.Inputs | len) (not (MethodHasFileUpload $method)) }}
+    /** @type {{"{{"}} (): readonly [{{$key}}], (req: {{template "jsdocReq" dict "Method" $method "TypeMap" $.TypeMap}}): readonly [{{$key}}, {{template "jsdocKeyReq" dict "Method" $method "TypeMap" $.TypeMap "UsesBigInt" $.UsesBigInt}}] {{"}}"}} */
+    {{firstLetterToLower $method.Name}}: (req) => req === undefined ? [{{$key}}] : [{{$key}}, {{if $.UsesBigInt}}queryKeyReq(req){{else}}req{{end}}],
+    {{- else }}
+    /** @returns {readonly [{{$key}}]} */
+    {{firstLetterToLower $method.Name}}: () => [{{$key}}],
+    {{- end }}
   {{- end}}
   }
+  {{- if $helpers.query }}
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
+  queryOptions = {
+  {{- range $_, $method := $service.Methods}}
+  {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
+  {{- $key := printf "'%s', '%s'" $service.Name (firstWordToLower $method.Name) }}
+  {{- $name := firstLetterToLower $method.Name }}
+  {{- if $method.Inputs | len }}
+    /**
+     * @param {{"{"}}{{template "jsdocReq" dict "Method" $method "TypeMap" $.TypeMap}}{{"}"}} req
+     * @param {object} [headers]
+     * @returns {{"{{"}} queryKey: readonly [{{$key}}, {{template "jsdocKeyReq" dict "Method" $method "TypeMap" $.TypeMap "UsesBigInt" $.UsesBigInt}}], queryFn: (context: { signal: AbortSignal }) => {{template "jsdocResult" dict "Method" $method "TypeMap" $.TypeMap}} {{"}}"}}
+     */
+    {{$name}}: (req, headers) => {
+      const snapshot = webrpcSnapshot(req)
+      return {
+        queryKey: this.queryKey.{{$name}}(snapshot),
+        queryFn: ({ signal }) => this.{{$name}}(snapshot, headers, signal),
+      }
+    },
+  {{- else }}
+    /**
+     * @param {object} [headers]
+     * @returns {{"{{"}} queryKey: readonly [{{$key}}], queryFn: (context: { signal: AbortSignal }) => {{template "jsdocResult" dict "Method" $method "TypeMap" $.TypeMap}} {{"}}"}}
+     */
+    {{$name}}: (headers) => ({
+      queryKey: this.queryKey.{{$name}}(),
+      queryFn: ({ signal }) => this.{{$name}}(headers, signal),
+    }),
+  {{- end }}
+  {{- end }}
+  {{- end}}
+  }
+  {{- end }}
+  {{- if $helpers.mutation }}
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+  {{- range $_, $method := $service.Methods}}
+  {{- if not (or $method.StreamInput $method.StreamOutput) }}
+  {{- $key := printf "'%s', '%s'" $service.Name (firstWordToLower $method.Name) }}
+  {{- $name := firstLetterToLower $method.Name }}
+    /**
+     * @param {object} [headers]
+     * @returns {{"{{"}} mutationKey: readonly [{{$key}}], mutationFn: ({{if $method.Inputs | len}}req: {{template "jsdocReq" dict "Method" $method "TypeMap" $.TypeMap}}{{end}}) => {{template "jsdocResult" dict "Method" $method "TypeMap" $.TypeMap}} {{"}}"}}
+     */
+    {{$name}}: (headers) => ({
+      mutationKey: [{{$key}}],
+      mutationFn: ({{if $method.Inputs | len}}req{{end}}) => this.{{$name}}({{if $method.Inputs | len}}req, {{end}}headers),
+    }),
+  {{- end }}
+  {{- end}}
+  }
+  {{- end }}
   {{- range $_, $method := $service.Methods}}
   {{- $deprecated := index $method.Annotations "deprecated" }}
   {{- /* Schema text goes into a block comment, so a star-slash in it, which
@@ -64,10 +135,10 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if $method.Succinct}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
       {{- end }}
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- else }}
     return this.fetch(
@@ -76,10 +147,10 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if $method.Succinct}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
       {{- end }}
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   {{- end }}
   }
@@ -92,9 +163,59 @@
 {{- define "clientDecode" -}}
 {{- /* Converts the bigint values of a method's response data to BigInt. */ -}}
 {{- $method := .Method -}}
-{{- if and .UsesBigInt $method.Succinct -}}
+{{- if and .UsesBigInt $method.Succinct $method.Outputs -}}
 .then((_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true))
 {{- else if and .UsesBigInt $method.Outputs -}}
 .then((_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]))
+{{- end -}}
+{{- end -}}
+
+{{- define "jsdocKey" -}}
+{{- /* A property name in a JSDoc object type: quoted unless it is an ASCII identifier. */ -}}
+{{- $name := printf "%v" . -}}
+{{- $plain := ne $name "" -}}
+{{- range $i, $c := split "" $name -}}
+  {{- if not (or (eq $c "_") (eq $c "$") (and (ge $c "a") (le $c "z")) (and (ge $c "A") (le $c "Z")) (and $i (ge $c "0") (le $c "9"))) -}}
+    {{- $plain = false -}}
+  {{- end -}}
+{{- end -}}
+{{- if $plain -}}{{$name}}{{- else -}}{{template "jsdocString" $name}}{{- end -}}
+{{- end -}}
+
+{{- define "jsdocFields" -}}
+{{- /* The JSDoc object type of method arguments, such as { id: number, name?: string }. */ -}}
+{{- $typeMap := .TypeMap -}}
+{{"{"}} {{range $i, $arg := .Args}}{{if $i}}, {{end}}{{template "jsdocKey" $arg.Name}}{{if $arg.Optional}}?{{end}}: {{template "type" dict "Type" $arg.Type "TypeMap" $typeMap}}{{end}} {{"}"}}
+{{- end -}}
+
+{{- define "jsdocReq" -}}
+{{- /* The JSDoc type of a method's request. */ -}}
+{{- if .Method.Succinct -}}
+{{template "type" dict "Type" (index .Method.Inputs 0).Type "TypeMap" .TypeMap}}
+{{- else -}}
+{{template "jsdocFields" dict "Args" .Method.Inputs "TypeMap" .TypeMap}}
+{{- end -}}
+{{- end -}}
+
+{{- define "jsdocKeyReq" -}}
+{{- /* The JSDoc type of a request inside a query key: with bigint, a JSON copy. */ -}}
+{{- if .UsesBigInt -}}
+object
+{{- else -}}
+{{template "jsdocReq" .}}
+{{- end -}}
+{{- end -}}
+
+{{- define "jsdocResult" -}}
+{{- /* The JSDoc type of a method's result. */ -}}
+{{- $method := .Method -}}
+{{- if not $method.Outputs -}}
+Promise<{}>
+{{- else if MethodHasFileDownload $method -}}
+Promise<{ name?: string, contentType: string, size?: number, body: ReadableStream<Uint8Array> | null, blob: () => Promise<Blob> }>
+{{- else if $method.Succinct -}}
+Promise<{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" .TypeMap}}>
+{{- else -}}
+Promise<{{template "jsdocFields" dict "Args" $method.Outputs "TypeMap" .TypeMap}}>
 {{- end -}}
 {{- end -}}

@@ -16,12 +16,14 @@ export const WebRPCSchemaHash = "03f70ef1edef2ddf1c479b0acef3af113d1a9df5"
 // Types
 //
 
+/** @typedef {'USER' | 'ADMIN'} Kind */
 export var Kind;
 (function (Kind) {
   Kind["User"] = 'USER'
   Kind["Admin"] = 'ADMIN'
 })(Kind || (Kind = {}))
 
+/** @typedef {'openSession' | 'closeSession' | 'validateSession'} Intent */
 export var Intent;
 (function (Intent) {
   Intent["openSession"] = 'openSession'
@@ -29,12 +31,14 @@ export var Intent;
   Intent["validateSession"] = 'validateSession'
 })(Intent || (Intent = {}))
 
+/** @typedef {'v1' | 'v1.5'} ProtocolVersion */
 export var ProtocolVersion;
 (function (ProtocolVersion) {
   ProtocolVersion["v1"] = 'v1'
   ProtocolVersion["v1_5"] = 'v1.5'
 })(ProtocolVersion || (ProtocolVersion = {}))
 
+/** @typedef {'United States' | 'Canada'} Country */
 export var Country;
 (function (Country) {
   Country["US"] = 'United States'

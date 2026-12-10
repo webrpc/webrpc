@@ -12,6 +12,11 @@
 
 {{if isEnumType $type -}}
 {{$enumName := .Name}}
+{{- /* As a JSDoc type, the enum's name is the union of its wire values. */}}
+/** @typedef {{"{"}}
+{{- range $i, $field := .Fields}}{{if $i}} | {{end}}{{if eq $type.Type.Expr "string"}}{{template "jsdocString" $field.Value}}{{else}}{{template "jsdocString" (enumWireValue $field)}}{{end}}{{end}}
+{{- if not .Fields}}never{{end -}}
+{{"}"}} {{$enumName}} */
 {{if $opts.exports}}export {{end}}var {{$enumName}};
 (function ({{$enumName}}) {
 {{- range $i, $field := .Fields}}

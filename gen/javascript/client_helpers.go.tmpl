@@ -15,6 +15,38 @@ const webrpcHeaders = (headers, own) => {
   return { ...merged, ...own }
 }
 
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error) => {
+  if (error instanceof globalThis.Error) return error.message
+  try {
+    return globalThis.String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+{{- if .Snapshot }}
+
+// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
+// keeps BigInt values as they are. It throws on a value it can't clone, such as
+// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
+// encoding, with BigInt values as decimal strings. The copy is only ever
+// encoded again, for the query key and the request, so both are the same either way.
+const webrpcSnapshot = (req) => {
+  try {
+    return globalThis.structuredClone(req)
+  } catch {
+    return globalThis.JSON.parse(JsonEncode(req))
+  }
+}
+{{- end }}
+{{- if .KeyReq }}
+
+// queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
+// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+const queryKeyReq = (req) => globalThis.JSON.parse(JsonEncode(req))
+{{- end }}
+
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json' {{- if $opts.webrpcHeader }}, [WebrpcHeader]: WebrpcHeaderValue{{ end }} })
   return { method: 'POST', headers: reqHeaders, body, signal }
@@ -22,7 +54,8 @@ const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
 
 // buildResponse reads a webrpc response. signal is the request's AbortSignal:
 // an abort while reading the body rejects with the abort error or reason itself.
-// A succinct method's body is its output struct's value, passed through as is.
+// A succinct method's body is its output struct's value, passed through as is;
+// a succinct method without an output is checked like one with named outputs.
 const buildResponse = (res, emptyOk = false, signal = null, succinct = false) => {
   return res.text().then(text => {
     let data
@@ -34,7 +67,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -64,15 +97,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
       throw error
     }
     // The body could not be read, for example because the connection dropped.
-    // Formatting the rejection may throw itself (String of an object without a
-    // prototype, or a throwing toString), so it falls back to a fixed text.
-    let detail
-    try {
-      detail = error instanceof globalThis.Error ? error.message : globalThis.String(error)
-    } catch {
-      detail = 'unknown error'
-    }
-    throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${detail}` })
+    throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${errorText(error)}` })
   })
 }
 {{end}}

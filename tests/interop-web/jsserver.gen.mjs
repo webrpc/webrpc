@@ -24,6 +24,7 @@ export const WebRPCSchemaHash = "c303604d642ec0b9f4917bd865852548fe425cad"
 
 /** @typedef {Item} ItemAlias */
 
+/** @typedef {'it\'s pro' | 'free'} Tier */
 export var Tier;
 (function (Tier) {
   Tier["Pro"] = 'it\'s pro'
@@ -104,19 +105,231 @@ export class Alpha {
     return this.hostname + this.path + name
   }
 
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    get: (req) => ['Alpha', 'get', req],
-    shapes: (req) => ['Alpha', 'shapes', req],
-    cycle: (req) => ['Alpha', 'cycle', req],
-    tier: (req) => ['Alpha', 'tier', req],
-    status: (req) => ['Alpha', 'status', req],
+    /** @type {{ (): readonly ['Alpha', 'get'], (req: { n: bigint }): readonly ['Alpha', 'get', object] }} */
+    get: (req) => req === undefined ? ['Alpha', 'get'] : ['Alpha', 'get', queryKeyReq(req)],
+    /** @type {{ (): readonly ['Alpha', 'shapes'], (req: { shapes: Shapes }): readonly ['Alpha', 'shapes', object] }} */
+    shapes: (req) => req === undefined ? ['Alpha', 'shapes'] : ['Alpha', 'shapes', queryKeyReq(req)],
+    /** @type {{ (): readonly ['Alpha', 'cycle'], (req: { c: C }): readonly ['Alpha', 'cycle', object] }} */
+    cycle: (req) => req === undefined ? ['Alpha', 'cycle'] : ['Alpha', 'cycle', queryKeyReq(req)],
+    /** @type {{ (): readonly ['Alpha', 'tier'], (req: { tier: Tier }): readonly ['Alpha', 'tier', object] }} */
+    tier: (req) => req === undefined ? ['Alpha', 'tier'] : ['Alpha', 'tier', queryKeyReq(req)],
+    /** @type {{ (): readonly ['Alpha', 'status'], (req: { code: number }): readonly ['Alpha', 'status', object] }} */
+    status: (req) => req === undefined ? ['Alpha', 'status'] : ['Alpha', 'status', queryKeyReq(req)],
+    /** @returns {readonly ['Alpha', 'respond']} */
     respond: () => ['Alpha', 'respond'],
+    /** @returns {readonly ['Alpha', 'fail']} */
     fail: () => ['Alpha', 'fail'],
-    upload: (req) => ['Alpha', 'upload', req],
-    download: (req) => ['Alpha', 'download', req],
-    attach: (req) => ['Alpha', 'attach', req],
-    attachCtor: (req) => ['Alpha', 'attachCtor', req],
-    echoNote: (req) => ['Alpha', 'echoNote', req],
+    /** @returns {readonly ['Alpha', 'upload']} */
+    upload: () => ['Alpha', 'upload'],
+    /** @type {{ (): readonly ['Alpha', 'download'], (req: { status: number }): readonly ['Alpha', 'download', object] }} */
+    download: (req) => req === undefined ? ['Alpha', 'download'] : ['Alpha', 'download', queryKeyReq(req)],
+    /** @returns {readonly ['Alpha', 'attach']} */
+    attach: () => ['Alpha', 'attach'],
+    /** @returns {readonly ['Alpha', 'attachCtor']} */
+    attachCtor: () => ['Alpha', 'attachCtor'],
+    /** @type {{ (): readonly ['Alpha', 'echoNote'], (req: Note): readonly ['Alpha', 'echoNote', object] }} */
+    echoNote: (req) => req === undefined ? ['Alpha', 'echoNote'] : ['Alpha', 'echoNote', queryKeyReq(req)],
+  }
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
+  queryOptions = {
+    /**
+     * @param {{ n: bigint }} req
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Alpha', 'get', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ n: bigint }> }}
+     */
+    get: (req, headers) => {
+      const snapshot = webrpcSnapshot(req)
+      return {
+        queryKey: this.queryKey.get(snapshot),
+        queryFn: ({ signal }) => this.get(snapshot, headers, signal),
+      }
+    },
+    /**
+     * @param {{ shapes: Shapes }} req
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Alpha', 'shapes', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ shapes: Shapes }> }}
+     */
+    shapes: (req, headers) => {
+      const snapshot = webrpcSnapshot(req)
+      return {
+        queryKey: this.queryKey.shapes(snapshot),
+        queryFn: ({ signal }) => this.shapes(snapshot, headers, signal),
+      }
+    },
+    /**
+     * @param {{ c: C }} req
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Alpha', 'cycle', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ c: C }> }}
+     */
+    cycle: (req, headers) => {
+      const snapshot = webrpcSnapshot(req)
+      return {
+        queryKey: this.queryKey.cycle(snapshot),
+        queryFn: ({ signal }) => this.cycle(snapshot, headers, signal),
+      }
+    },
+    /**
+     * @param {{ tier: Tier }} req
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Alpha', 'tier', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ tier: Tier }> }}
+     */
+    tier: (req, headers) => {
+      const snapshot = webrpcSnapshot(req)
+      return {
+        queryKey: this.queryKey.tier(snapshot),
+        queryFn: ({ signal }) => this.tier(snapshot, headers, signal),
+      }
+    },
+    /**
+     * @param {{ code: number }} req
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Alpha', 'status', object], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     */
+    status: (req, headers) => {
+      const snapshot = webrpcSnapshot(req)
+      return {
+        queryKey: this.queryKey.status(snapshot),
+        queryFn: ({ signal }) => this.status(snapshot, headers, signal),
+      }
+    },
+    /**
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Alpha', 'respond'], queryFn: (context: { signal: AbortSignal }) => Promise<{ response: Response }> }}
+     */
+    respond: (headers) => ({
+      queryKey: this.queryKey.respond(),
+      queryFn: ({ signal }) => this.respond(headers, signal),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Alpha', 'fail'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     */
+    fail: (headers) => ({
+      queryKey: this.queryKey.fail(),
+      queryFn: ({ signal }) => this.fail(headers, signal),
+    }),
+    /**
+     * @param {Note} req
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Alpha', 'echoNote', object], queryFn: (context: { signal: AbortSignal }) => Promise<Note> }}
+     */
+    echoNote: (req, headers) => {
+      const snapshot = webrpcSnapshot(req)
+      return {
+        queryKey: this.queryKey.echoNote(snapshot),
+        queryFn: ({ signal }) => this.echoNote(snapshot, headers, signal),
+      }
+    },
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'get'], mutationFn: (req: { n: bigint }) => Promise<{ n: bigint }> }}
+     */
+    get: (headers) => ({
+      mutationKey: ['Alpha', 'get'],
+      mutationFn: (req) => this.get(req, headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'shapes'], mutationFn: (req: { shapes: Shapes }) => Promise<{ shapes: Shapes }> }}
+     */
+    shapes: (headers) => ({
+      mutationKey: ['Alpha', 'shapes'],
+      mutationFn: (req) => this.shapes(req, headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'cycle'], mutationFn: (req: { c: C }) => Promise<{ c: C }> }}
+     */
+    cycle: (headers) => ({
+      mutationKey: ['Alpha', 'cycle'],
+      mutationFn: (req) => this.cycle(req, headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'tier'], mutationFn: (req: { tier: Tier }) => Promise<{ tier: Tier }> }}
+     */
+    tier: (headers) => ({
+      mutationKey: ['Alpha', 'tier'],
+      mutationFn: (req) => this.tier(req, headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'status'], mutationFn: (req: { code: number }) => Promise<{}> }}
+     */
+    status: (headers) => ({
+      mutationKey: ['Alpha', 'status'],
+      mutationFn: (req) => this.status(req, headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'respond'], mutationFn: () => Promise<{ response: Response }> }}
+     */
+    respond: (headers) => ({
+      mutationKey: ['Alpha', 'respond'],
+      mutationFn: () => this.respond(headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'fail'], mutationFn: () => Promise<{}> }}
+     */
+    fail: (headers) => ({
+      mutationKey: ['Alpha', 'fail'],
+      mutationFn: () => this.fail(headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'upload'], mutationFn: (req: { data: Blob, files: Blob[] }) => Promise<{ size: number }> }}
+     */
+    upload: (headers) => ({
+      mutationKey: ['Alpha', 'upload'],
+      mutationFn: (req) => this.upload(req, headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'download'], mutationFn: (req: { status: number }) => Promise<{ name?: string, contentType: string, size?: number, body: ReadableStream<Uint8Array> | null, blob: () => Promise<Blob> }> }}
+     */
+    download: (headers) => ({
+      mutationKey: ['Alpha', 'download'],
+      mutationFn: (req) => this.download(req, headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'attach'], mutationFn: (req: { doc?: Doc }) => Promise<{ size: number }> }}
+     */
+    attach: (headers) => ({
+      mutationKey: ['Alpha', 'attach'],
+      mutationFn: (req) => this.attach(req, headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'attachCtor'], mutationFn: (req: { constructor?: Doc }) => Promise<{ size: number }> }}
+     */
+    attachCtor: (headers) => ({
+      mutationKey: ['Alpha', 'attachCtor'],
+      mutationFn: (req) => this.attachCtor(req, headers),
+    }),
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Alpha', 'echoNote'], mutationFn: (req: Note) => Promise<Note> }}
+     */
+    echoNote: (headers) => ({
+      mutationKey: ['Alpha', 'echoNote'],
+      mutationFn: (req) => this.echoNote(req, headers),
+    }),
   }
 
   get = (req, headers, signal) => {
@@ -125,7 +338,7 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['n', 'bigint']]))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -135,7 +348,7 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['shapes', 'Shapes']]))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -145,7 +358,7 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['c', 'C']]))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -155,7 +368,7 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['tier', 'Tier']]))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -165,7 +378,7 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, true, signal)
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -175,7 +388,7 @@ export class Alpha {
       createHttpRequest('{}', headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['response', 'Response']]))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -185,7 +398,7 @@ export class Alpha {
       createHttpRequest('{}', headers, signal)).then((res) => {
       return buildResponse(res, true, signal)
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -199,7 +412,7 @@ export class Alpha {
       createHttpUploadRequest(form, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['size', 'uint64']]))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -209,7 +422,7 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildFileResponse(res, signal)
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -222,7 +435,7 @@ export class Alpha {
       createHttpUploadRequest(form, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['size', 'uint64']]))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -235,7 +448,7 @@ export class Alpha {
       createHttpUploadRequest(form, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['size', 'uint64']]))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 
@@ -245,7 +458,7 @@ export class Alpha {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal, true).then((_data) => webrpcDecode('Note', _data, true))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 }
@@ -265,8 +478,45 @@ export class Beta {
     return this.hostname + this.path + name
   }
 
+  // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
+  // every query of the method, to invalidate them together. A method that uploads a
+  // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    get: (req) => ['Beta', 'get', req],
+    /** @type {{ (): readonly ['Beta', 'get'], (req: { n: bigint[] }): readonly ['Beta', 'get', object] }} */
+    get: (req) => req === undefined ? ['Beta', 'get'] : ['Beta', 'get', queryKeyReq(req)],
+  }
+
+  // queryOptions.<method>(req) is a TanStack Query options object:
+  // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
+  // The key and the request share one copy of req, so changing req later affects neither.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
+  queryOptions = {
+    /**
+     * @param {{ n: bigint[] }} req
+     * @param {object} [headers]
+     * @returns {{ queryKey: readonly ['Beta', 'get', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ n: bigint[] }> }}
+     */
+    get: (req, headers) => {
+      const snapshot = webrpcSnapshot(req)
+      return {
+        queryKey: this.queryKey.get(snapshot),
+        queryFn: ({ signal }) => this.get(snapshot, headers, signal),
+      }
+    },
+  }
+
+  // mutationOptions.<method>() is a TanStack Query mutation options object:
+  // useMutation(client.mutationOptions.updateUser()), then mutate(req).
+  mutationOptions = {
+    /**
+     * @param {object} [headers]
+     * @returns {{ mutationKey: readonly ['Beta', 'get'], mutationFn: (req: { n: bigint[] }) => Promise<{ n: bigint[] }> }}
+     */
+    get: (headers) => ({
+      mutationKey: ['Beta', 'get'],
+      mutationFn: (req) => this.get(req, headers),
+    }),
   }
 
   get = (req, headers, signal) => {
@@ -275,7 +525,7 @@ export class Beta {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['n', '[]bigint']]))
     }, (error) => {
-      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}` })
+      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 }
@@ -294,6 +544,34 @@ const webrpcHeaders = (headers, own) => {
   return { ...merged, ...own }
 }
 
+// errorText is the text of a thrown value for an error's cause. String() can throw too.
+const errorText = (error) => {
+  if (error instanceof globalThis.Error) return error.message
+  try {
+    return globalThis.String(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
+// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
+// keeps BigInt values as they are. It throws on a value it can't clone, such as
+// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
+// encoding, with BigInt values as decimal strings. The copy is only ever
+// encoded again, for the query key and the request, so both are the same either way.
+const webrpcSnapshot = (req) => {
+  try {
+    return globalThis.structuredClone(req)
+  } catch {
+    return globalThis.JSON.parse(JsonEncode(req))
+  }
+}
+
+// queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
+// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+const queryKeyReq = (req) => globalThis.JSON.parse(JsonEncode(req))
+
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body, signal }
@@ -301,7 +579,8 @@ const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
 
 // buildResponse reads a webrpc response. signal is the request's AbortSignal:
 // an abort while reading the body rejects with the abort error or reason itself.
-// A succinct method's body is its output struct's value, passed through as is.
+// A succinct method's body is its output struct's value, passed through as is;
+// a succinct method without an output is checked like one with named outputs.
 const buildResponse = (res, emptyOk = false, signal = null, succinct = false) => {
   return res.text().then(text => {
     let data
@@ -313,7 +592,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${error instanceof globalThis.Error ? error.message : globalThis.String(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
       )
     }
     if (!res.ok) {
@@ -343,15 +622,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
       throw error
     }
     // The body could not be read, for example because the connection dropped.
-    // Formatting the rejection may throw itself (String of an object without a
-    // prototype, or a throwing toString), so it falls back to a fixed text.
-    let detail
-    try {
-      detail = error instanceof globalThis.Error ? error.message : globalThis.String(error)
-    } catch {
-      detail = 'unknown error'
-    }
-    throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${detail}` })
+    throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${errorText(error)}` })
   })
 }
 
