@@ -118,6 +118,22 @@ const serverShapes = async () => {
   }
 }
 
+const frozenInputs = () => {
+  const upload = Object.freeze({ data: new File(['test'], 'test.txt') })
+  assert.equal(JsonDecode(upload, 'UploadRequest'), upload)
+
+  const entry = Object.freeze({ amount: big, memo: 'unchanged' })
+  const ledger = Object.freeze({
+    balance: big, entries: Object.freeze([entry]), byKey: Object.freeze({ first: big }),
+  })
+  assert.equal(JsonDecode(ledger, 'Ledger'), ledger)
+
+  const wireEntry = { amount: String(big), memo: 'unchanged' }
+  Object.defineProperty(wireEntry, 'memo', { writable: false })
+  assert.equal(JsonDecode(wireEntry, 'Entry'), wireEntry)
+  assert.deepEqual(wireEntry, entry)
+}
+
 const otherResponsePaths = async () => {
   const respond = (body: string) => new LedgerClientTest('http://localhost', async () => new Response(body))
   const client = respond(JSON.stringify({ total: String(big) }))
@@ -148,6 +164,7 @@ const otherResponsePaths = async () => {
 }
 
 const main = async () => {
+  frozenInputs()
   await serverShapes()
   await run('TypeScript client -> TypeScript server', TsClient, serveBigIntApiRpc)
   await run('JavaScript client -> TypeScript server', JsClient, serveBigIntApiRpc)

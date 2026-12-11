@@ -806,9 +806,10 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
       return invalid
     }
     for (let i = 0; i < value.length; i++) {
-      const decoded = webrpcDecode(elem, value[i], use)
+      const current = value[i]
+      const decoded = webrpcDecode(elem, current, use)
       if (decoded === webrpcInvalid) return webrpcInvalid
-      value[i] = decoded
+      if (!globalThis.Object.is(decoded, current)) value[i] = decoded
     }
     return value
   }
@@ -819,9 +820,10 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
     // Map keys are core types, so the first comma ends the key type.
     const valueType = type.slice(type.indexOf(',') + 1, -1)
     for (const key of globalThis.Object.keys(value)) {
-      const decoded = webrpcDecode(valueType, value[key], use)
+      const current = value[key]
+      const decoded = webrpcDecode(valueType, current, use)
       if (decoded === webrpcInvalid) return webrpcInvalid
-      if (decoded !== value[key]) value[key] = decoded
+      if (!globalThis.Object.is(decoded, current)) value[key] = decoded
     }
     return value
   }
@@ -865,13 +867,14 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcFie
       if (optional || use) continue
       return `missing argument \`${name}\``
     }
-    if (optional && value[name] == null) {
+    const current = value[name]
+    if (optional && current == null) {
       if (!use) delete value[name]
       continue
     }
-    const decoded = webrpcDecode(type, value[name], use)
+    const decoded = webrpcDecode(type, current, use)
     if (decoded === webrpcInvalid) return `invalid argument: ${name}`
-    value[name] = decoded
+    if (!globalThis.Object.is(decoded, current)) value[name] = decoded
   }
 }
 //
