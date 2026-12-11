@@ -110,8 +110,8 @@ const dispatchStreamRequest = async (service, ctx, method, request, options) => 
     }
     case 'Watch': {
       const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
-      webrpcDecodeSuccinct(payload, 'WatchRequest', 'watchRequest')
-      return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, payload, stream))
+      const input = webrpcDecodeSuccinct(payload, 'WatchRequest', 'watchRequest')
+      return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, input, stream))
     }
     case 'CountdownFail': {
       const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
@@ -138,8 +138,8 @@ const dispatchStreamRequest = async (service, ctx, method, request, options) => 
     }
     case 'StreamShapesSuccinct': {
       const payload = webrpcParseRequestBody(await webrpcRequestBodyText(request, options))
-      webrpcDecodeSuccinct(payload, 'StreamShapeQuery', 'streamShapeQuery')
-      return webrpcStreamResponse(request, options, (stream) => service.streamShapesSuccinct(ctx, payload, stream))
+      const input = webrpcDecodeSuccinct(payload, 'StreamShapeQuery', 'streamShapeQuery')
+      return webrpcStreamResponse(request, options, (stream) => service.streamShapesSuccinct(ctx, input, stream))
     }
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
@@ -246,7 +246,7 @@ const webrpcRequestBodyText = async (request, options) => {
 
 // webrpcParseRequestBody parses the JSON arguments. An empty body, or null, is
 // read as {}, like Go's encoding/json unmarshal into a struct.
-const webrpcParseRequestBody = (body) => {
+const webrpcParseRequestBody = (body, objectOnly = true) => {
   if (body.trim() === '') {
     return {}
   }
@@ -256,6 +256,7 @@ const webrpcParseRequestBody = (body) => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
+  if (!objectOnly) return data
   if (data === null) {
     return {}
   }
@@ -286,11 +287,13 @@ const webrpcDecodeArgs = (payload, args) => {
   }
 }
 
-// webrpcDecodeSuccinct validates the request struct of a succinct method.
+// webrpcDecodeSuccinct decodes the whole request as the declared input type.
 const webrpcDecodeSuccinct = (payload, type, name) => {
-  if (webrpcDecode(type, payload) === webrpcInvalid) {
+  const value = webrpcDecode(type, payload)
+  if (value === webrpcInvalid) {
     throw new WebrpcBadRequestError({ cause: `invalid argument: ${name}` })
   }
+  return value
 }
 
 const webrpcJsonResponse = (data, status = 200) => {

@@ -2,19 +2,7 @@
 
 {{- $basepath := .BasePath -}}
 {{- $services := .Services -}}
-{{- $typeMap := .TypeMap -}}
 {{- $opts := .Opts -}}
-{{- $parseRequestBody := false -}}
-{{- range $_, $service := $services -}}
-{{- $hasRoutes := false -}}
-{{- range $_, $method := $service.Methods -}}
-{{- if MethodHasRoute $method -}}{{- $hasRoutes = true -}}{{- end -}}
-{{- end -}}
-{{- range $_, $method := $service.Methods -}}
-{{- if or (not $hasRoutes) (MethodHasFileUpload $method) -}}{{- $parseRequestBody = true -}}{{- end -}}
-{{- end -}}
-{{- end -}}
-
 {{- if $services}}
 //
 // Server handler
@@ -101,20 +89,11 @@ const {{firstLetterToLower $service.Name}}RestRoutes: WebrpcRestRoute[] = [
 const dispatch{{$service.Name}}Request = async <_Context>(service: {{$service.Name}}Server<_Context>, ctx: _Context, method: string, request: globalThis.Request, options: WebrpcServerOptions{{if $serviceHasRoutes}}, data?: { [key: string]: any }{{end}}{{if $serviceHasUnary}}, status = 200{{end}}): globalThis.Promise<globalThis.Response> => {
   switch (method) {
   {{- range $_, $method := $service.Methods}}
-  {{- $methodReqName := "" -}}
-  {{- if $method.Succinct -}}
-    {{- if $method.Inputs -}}{{- $methodReqName = (index $method.Inputs 0).Type -}}{{- end -}}
-  {{- else -}}
-    {{- if $opts.compat -}}
-      {{- $methodReqName = printf "%sArgs" $method.Name -}}
-    {{- else -}}
-      {{- $methodReqName = printf "%sRequest" $method.Name -}}
-    {{- end -}}
-  {{- end}}
     case '{{MethodRPCName $method}}': {
+      {{- $inputVar := "payload" }}
       {{- if MethodHasFileUpload $method }}
       const form = await webrpcUploadFormData(request, options)
-      const payload: any = webrpcParseRequestBody(webrpcFormJson(form), '{{$methodReqName}}')
+      const payload: any = webrpcJsonBody(webrpcFormJson(form))
       {{- range $_, $part := MethodFileParts $method }}
       {{- if or (eq $part.FieldName "") $method.Succinct }}
       webrpcFormFile{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, payload)
@@ -132,36 +111,23 @@ const dispatch{{$service.Name}}Request = async <_Context>(service: {{$service.Na
       {{- end }}
       {{- end }}
       {{- else }}
-      const payload: any = {{if $serviceHasRoutes}}webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), '{{$methodReqName}}'){{else}}webrpcParseRequestBody(await webrpcRequestBodyText(request, options), '{{$methodReqName}}'){{end}}
+      const payload: any = {{if $serviceHasRoutes}}data ?? {{end}}webrpcJsonBody(await webrpcRequestBodyText(request, options){{if MethodHasBareInput $method}}, false{{end}})
       {{- end }}
-      {{- range $_, $input := $method.Inputs }}
-      {{- if $method.Succinct }}
-      if (payload && !validateType(payload, "{{template "jsType" dict "Type" $input.Type "TypeMap" $typeMap}}")) {
-        throw new WebrpcBadRequestError({ cause: {{ toJson (printf "invalid argument: %s" $input.Name) }} })
+      {{- if and $method.Succinct $method.Inputs }}
+      {{- $input := index $method.Inputs 0 }}
+      {{- $inputVar = "input" }}
+      const input: any = webrpcDecode({{template "jsString" $input.Type}}, payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: {{template "jsString" (printf "invalid argument: %s" $input.Name)}} })
       }
       {{- else }}
-      {{- if not $input.Optional}}
-      if (!{{if $serviceHasRoutes}}globalThis.Object.hasOwn(payload, {{ toJson $input.Name }}){{else}}({{ toJson $input.Name }} in payload){{end}}) {
-        throw new WebrpcBadRequestError({ cause: {{ toJson (printf "missing argument `%s`" $input.Name) }} })
-      }
-      if (!validateType(payload[{{ toJson $input.Name }}], "{{template "jsType" dict "Type" $input.Type "TypeMap" $typeMap}}")) {
-        throw new WebrpcBadRequestError({ cause: {{ toJson (printf "invalid argument: %s" $input.Name) }} })
-      }
-      {{- else }}
-      if ({{if $serviceHasRoutes}}globalThis.Object.hasOwn(payload, {{ toJson $input.Name }}){{else}}{{ toJson $input.Name }} in payload{{end}}) {
-        if (payload[{{ toJson $input.Name }}] == null) {
-          delete payload[{{ toJson $input.Name }}]
-        } else if (!validateType(payload[{{ toJson $input.Name }}], "{{template "jsType" dict "Type" $input.Type "TypeMap" $typeMap}}")) {
-          throw new WebrpcBadRequestError({ cause: {{ toJson (printf "invalid argument: %s" $input.Name) }} })
-        }
-      }
+      const problem = webrpcDecodeFields(payload, [{{range $i, $input := $method.Inputs}}{{if $i}}, {{end}}[{{template "jsString" $input.Name}}, {{template "jsString" $input.Type}}{{if $input.Optional}}, true{{end}}]{{end}}])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
       {{- end }}
-      {{- end}}
-      {{- end}}
       {{- if $method.StreamOutput }}
-      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, {{$inputVar}}, stream))
       {{- else }}
-      const result = await service.{{firstLetterToLower $method.Name}}(ctx, payload || {})
+      const result = await service.{{firstLetterToLower $method.Name}}(ctx, {{$inputVar}})
       const tagged = webrpcTaggedStatus(result)
       {{- if MethodHasFileDownload $method }}
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
@@ -296,9 +262,9 @@ const webrpcRequestBodyText = async (request: globalThis.Request, options: Webrp
   return new globalThis.TextDecoder().decode(bytes)
 }
 
-{{- if $parseRequestBody }}
-
-const webrpcParseRequestBody = (body: unknown, typ: string): any => {
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -308,13 +274,16 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
-  try {
-    return JsonDecode(data, typ) ?? {}
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? globalThis.String(err.cause ?? err.message) : err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  if (!objectOnly) return data
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
   }
+  if (typeof data !== 'object' || globalThis.Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
 }
-{{- end }}
 
 {{- if $opts.unary }}
 
@@ -626,7 +595,7 @@ const webrpcRestParam = (value: string, type: string): any => {
     if (['0', 'f', 'F', 'FALSE', 'false', 'False'].includes(value)) return false
     return undefined
   }
-  // bigint stays a decimal string here; webrpcDecodeRequest converts it as in a JSON body.
+  // bigint stays a decimal string here; webrpcDecode converts it as in a JSON body.
   if (type === 'bigint') return /^-?\d+$/.test(value) ? value : undefined
   if (/^u?int/.test(type)) {
     if (!(type.startsWith('u') ? /^\d+$/ : /^[+-]?\d+$/).test(value)) return undefined
@@ -643,37 +612,6 @@ const webrpcRestParam = (value: string, type: string): any => {
   }
   if (type === 'timestamp') return webrpcIsRfc3339(value) ? value : undefined
   return value
-}
-
-// webrpcJsonBody parses a JSON request body into the request data object.
-// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
-const webrpcJsonBody = (body: string): { [key: string]: any } => {
-  if (body.trim() === '') {
-    return {}
-  }
-  let data: any
-  try {
-    data = globalThis.JSON.parse(body)
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
-  }
-  // null is read as {}, like Go's encoding/json unmarshal into a struct.
-  if (data === null) {
-    return {}
-  }
-  if (typeof data !== 'object' || globalThis.Array.isArray(data)) {
-    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
-  }
-  return data
-}
-
-// webrpcDecodeRequest decodes the request data into the method's input type.
-const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => {
-  try {
-    return JsonDecode(data, typ) ?? {}
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? globalThis.String(err.cause ?? err.message) : err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
-  }
 }
 
 // webrpcHeadResponse is the response to a HEAD request: the headers and status of the

@@ -1,0 +1,188 @@
+{
+  "webrpc": "v1",
+  "name": "succinct-input",
+  "version": "v1",
+  "basepath": "/rpc",
+  "types": [
+    {
+      "kind": "alias",
+      "name": "Names",
+      "type": "[]string"
+    },
+    {
+      "kind": "struct",
+      "name": "Reply",
+      "fields": [
+        {
+          "name": "values",
+          "type": "Names"
+        }
+      ]
+    },
+    {
+      "kind": "alias",
+      "name": "ReplyAlias",
+      "type": "Reply"
+    },
+    {
+      "kind": "alias",
+      "name": "Flag",
+      "type": "bool"
+    },
+    {
+      "kind": "alias",
+      "name": "Count",
+      "type": "uint32"
+    },
+    {
+      "kind": "alias",
+      "name": "Amount",
+      "type": "bigint"
+    },
+    {
+      "kind": "alias",
+      "name": "Labels",
+      "type": "map<string,string>"
+    }
+  ],
+  "services": [
+    {
+      "name": "Inputs",
+      "methods": [
+        {
+          "name": "Text",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "user's text",
+              "type": "string"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "List",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Names"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Object",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "ReplyAlias"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Ping",
+          "inputs": [],
+          "outputs": []
+        },
+        {
+          "name": "Flag",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Flag"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Count",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Count"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Integer",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "bigint"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "AliasedInteger",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Amount"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Labels",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Labels"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -133,6 +133,26 @@ service Items
 	}
 }
 
+func TestTypeScriptObjectRequestWithArrayEnum(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, `
+webrpc = v1
+name = array-enum
+version = v1
+basepath = /rpc
+
+enum Array: string
+  - Yes = "yes"
+
+service Example
+  - Ping()
+`)
+	out, err := Generate(s, "typescript", &Config{
+		TemplateOptions: map[string]interface{}{"server": ""},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "globalThis.Array.isArray(data)")
+}
+
 func TestTypeScriptServerStreamingHelpers(t *testing.T) {
 	t.Run("all-streaming schema omits unary helpers", func(t *testing.T) {
 		s := parseTypeScriptTestSchema(t, `
@@ -766,6 +786,9 @@ func TestTypeScriptGeneratedNames(t *testing.T) {
 		{"error 1000 Missing \"missing\" HTTP 404\nstruct MissingError" + service, "client", "schema struct MissingError collides with the class of schema error Missing"},
 		{"type WebrpcServerOptions: string" + service, "server", "schema alias WebrpcServerOptions collides with a generated helper"},
 		{"type WebrpcServerOptions: string" + service, "client", ""},
+		{"type WebrpcField: string" + service, "server", "schema alias WebrpcField collides with a generated helper"},
+		{"struct WebrpcShape" + service, "server", "schema struct WebrpcShape collides with a generated helper"},
+		{"type WebrpcField: string\nstruct WebrpcShape" + service, "client", ""},
 		{"type WebrpcHeader: string" + service, "client", ""},
 		{"struct VersionFromHeader" + service, "server", ""},
 		{"enum WebrpcHeader: string\n  - First" + service, "client", "schema enum WebrpcHeader collides with a generated helper"},

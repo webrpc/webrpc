@@ -14,6 +14,9 @@
   {{- if $o.fileUpload -}}{{- $valueNames = append $valueNames "JsonEncodeUploadArgs" -}}{{- end -}}
   {{- if $o.fileDownload -}}{{- $typeNames = append $typeNames "WebrpcFile" -}}{{- end -}}
 {{- end -}}
+{{- if $o.server -}}
+  {{- $typeNames = concat $typeNames (array "WebrpcField" "WebrpcShape") -}}
+{{- end -}}
 {{- if and $o.server $s.Services -}}
   {{- $typeNames = append $typeNames "WebrpcServerOptions" -}}
   {{- if $o.streaming -}}

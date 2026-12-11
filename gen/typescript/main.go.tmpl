@@ -111,7 +111,7 @@
 {{- set $typeMap "file" "globalThis.Blob | globalThis.File" -}}
 
 {{- template "checkNames" (dict "Schema" . "Opts" $opts) -}}
-{{- $usesBigInts := SchemaBigIntFieldsByType .WebRPCSchema -}}
+{{- $usesBigInts := SchemaUsesBigInts .WebRPCSchema -}}
 
 /* eslint-disable */
 // {{ regexReplaceAll "[\r\n\u2028\u2029]" .SchemaName " " }} {{ regexReplaceAll "[\r\n\u2028\u2029]" .SchemaVersion " " }}{{if $opts.schemaHash}} {{.SchemaHash}}{{end}}

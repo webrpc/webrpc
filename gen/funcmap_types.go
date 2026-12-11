@@ -32,6 +32,30 @@ func isStructType(v interface{}) bool {
 	}
 }
 
+// methodHasBareInput reports whether the JSON body is a succinct value other
+// than a struct or map. Named arguments, structs and maps use the object-body
+// decoder. Validation has already resolved aliases and rejected cycles.
+func methodHasBareInput(m *schema.Method) bool {
+	if !m.Succinct || len(m.Inputs) != 1 {
+		return false
+	}
+	t := underlyingType(m.Inputs[0].Type)
+	return t.Type != schema.T_Struct && t.Type != schema.T_Map
+}
+
+func isByteType(t *schema.VarType) bool {
+	t = underlyingType(t)
+	return t.Type == schema.T_Byte || t.Type == schema.T_Uint8
+}
+
+// Alias cycles are rejected during schema validation.
+func underlyingType(t *schema.VarType) *schema.VarType {
+	for t.Type == schema.T_Alias {
+		t = t.Alias.Type.Type
+	}
+	return t
+}
+
 // Returns true if given type is enum.
 func isEnumType(v interface{}) bool {
 	switch t := v.(type) {

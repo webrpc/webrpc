@@ -161,73 +161,63 @@ const streamUnroutedMethods = new globalThis.Set<string>(['Countdown', 'Watch', 
 const dispatchStreamRequest = async <_Context>(service: StreamServer<_Context>, ctx: _Context, method: string, request: globalThis.Request, options: WebrpcServerOptions): globalThis.Promise<globalThis.Response> => {
   switch (method) {
     case 'Countdown': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'CountdownRequest')
-      if (!("from" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `from`" })
-      }
-      if (!validateType(payload["from"], "number")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: from" })
-      }
-      return webrpcStreamResponse(request, options, (stream) => service.countdown(ctx, payload || {}, stream))
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [['from', 'uint32']])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      return webrpcStreamResponse(request, options, (stream) => service.countdown(ctx, payload, stream))
     }
   
     case 'Watch': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'WatchRequest')
-      if (payload && !validateType(payload, "WatchRequest")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: watchRequest" })
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const input: any = webrpcDecode('WatchRequest', payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: 'invalid argument: watchRequest' })
       }
-      return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, input, stream))
     }
   
     case 'CountdownFail': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'CountdownFailRequest')
-      if (!("from" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `from`" })
-      }
-      if (!validateType(payload["from"], "number")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: from" })
-      }
-      return webrpcStreamResponse(request, options, (stream) => service.countdownFail(ctx, payload || {}, stream))
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [['from', 'uint32']])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      return webrpcStreamResponse(request, options, (stream) => service.countdownFail(ctx, payload, stream))
     }
   
     case 'Pulse': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'PulseRequest')
-      if (!("count" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `count`" })
-      }
-      if (!validateType(payload["count"], "number")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: count" })
-      }
-      return webrpcStreamResponse(request, options, (stream) => service.pulse(ctx, payload || {}, stream))
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [['count', 'uint32']])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      return webrpcStreamResponse(request, options, (stream) => service.pulse(ctx, payload, stream))
     }
   
     case 'FailImmediately': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'FailImmediatelyRequest')
-      return webrpcStreamResponse(request, options, (stream) => service.failImmediately(ctx, payload || {}, stream))
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      return webrpcStreamResponse(request, options, (stream) => service.failImmediately(ctx, payload, stream))
     }
   
     case 'NullList': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'NullListRequest')
-      return webrpcStreamResponse(request, options, (stream) => service.nullList(ctx, payload || {}, stream))
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      return webrpcStreamResponse(request, options, (stream) => service.nullList(ctx, payload, stream))
     }
   
     case 'StreamShapes': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'StreamShapesRequest')
-      if (!("count" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `count`" })
-      }
-      if (!validateType(payload["count"], "number")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: count" })
-      }
-      return webrpcStreamResponse(request, options, (stream) => service.streamShapes(ctx, payload || {}, stream))
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [['count', 'uint32']])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      return webrpcStreamResponse(request, options, (stream) => service.streamShapes(ctx, payload, stream))
     }
   
     case 'StreamShapesSuccinct': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'StreamShapeQuery')
-      if (payload && !validateType(payload, "StreamShapeQuery")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: streamShapeQuery" })
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const input: any = webrpcDecode('StreamShapeQuery', payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: 'invalid argument: streamShapeQuery' })
       }
-      return webrpcStreamResponse(request, options, (stream) => service.streamShapesSuccinct(ctx, payload || {}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.streamShapesSuccinct(ctx, input, stream))
     }
   
     default:
@@ -352,7 +342,9 @@ const webrpcRequestBodyText = async (request: globalThis.Request, options: Webrp
   return new globalThis.TextDecoder().decode(bytes)
 }
 
-const webrpcParseRequestBody = (body: unknown, typ: string): any => {
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -362,11 +354,15 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
-  try {
-    return JsonDecode(data, typ) ?? {}
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? globalThis.String(err.cause ?? err.message) : err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  if (!objectOnly) return data
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
   }
+  if (typeof data !== 'object' || globalThis.Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
 }
 
 // webrpcStatusKey tags a withStatus wrapper; being module-local, it can never
@@ -525,160 +521,132 @@ const webrpcStreamResponse = <T>(request: globalThis.Request, options: WebrpcSer
 
 
 //
-// Server type validators
+// Schema type table
 //
 
-const webrpcJsTypes = [
-    "bigint",
-    "boolean",
-    "function",
-    "number",
-    "object",
-    "string",
-    "symbol",
-    "undefined"
-]
-
-const validateStreamKind = (value: any): boolean => {
-  return value === 'Info' || value === 'Warn' || value === 'Error'
+// webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
+// JavaScript typeof.
+const webrpcCoreTypes: { [name: string]: string } = {
+  bool: 'boolean',
+  byte: 'number',
+  float32: 'number',
+  float64: 'number',
+  int: 'number',
+  int16: 'number',
+  int32: 'number',
+  int64: 'number',
+  int8: 'number',
+  string: 'string',
+  timestamp: 'string',
+  uint: 'number',
+  uint16: 'number',
+  uint32: 'number',
+  uint64: 'number',
+  uint8: 'number',
 }
 
-const validateStreamState = (value: any): boolean => {
-  return value === 'Open' || value === 'Closed'
+// webrpcTypes describes the schema types: an enum's wire values, a struct's
+// fields as [wire name, type, optional], or an alias's underlying type.
+type WebrpcField = [name: string, type: string, optional?: boolean]
+type WebrpcShape = { alias: string } | { enum: string[] } | { struct: WebrpcField[] }
+const webrpcTypes: { [name: string]: WebrpcShape } = {
+  StreamKind: { enum: ['Info', 'Warn', 'Error'] },
+  StreamState: { enum: ['Open', 'Closed'] },
+  WatchRequest: { struct: [['key', 'string'], ['count', 'uint32']] },
+  WatchResponse: { struct: [['key', 'string'], ['seq', 'uint32']] },
+  StreamNode: { struct: [['id', 'uint32'], ['parent', 'StreamNode'], ['next', 'StreamNode', true]] },
+  StreamShapeQuery: { struct: [['count', 'uint32']] },
+  StreamShapeItem: { struct: [['kind', 'StreamKind'], ['state', 'StreamState', true], ['data', '[]byte'], ['optData', '[]byte', true], ['node', 'StreamNode'], ['optNode', 'StreamNode', true], ['tags', '[]string'], ['note', 'string', true]] },
 }
 
-const validateWatchRequest = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("key" in value) || !validateType(value["key"], "string")) {
-    return false
-  }
-  if (!("count" in value) || !validateType(value["count"], "number")) {
-    return false
-  }
-  return true
-}
+// webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
+const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
 
-const validateWatchResponse = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("key" in value) || !validateType(value["key"], "string")) {
-    return false
-  }
-  if (!("seq" in value) || !validateType(value["seq"], "number")) {
-    return false
-  }
-  return true
-}
+const webrpcIsObject = (value: unknown): value is { [key: string]: unknown } => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
 
-const validateStreamNode = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("id" in value) || !validateType(value["id"], "number")) {
-    return false
-  }
-  if (!("parent" in value) || !validateType(value["parent"], "StreamNode")) {
-    return false
-  }
-  if ("next" in value) {
-    if (value["next"] == null) {
-      delete value["next"]
-    } else if (!validateType(value["next"], "StreamNode")) {
-      return false
+// Go encodes slices of byte, uint8 and aliases of either as base64 strings.
+const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
+
+// webrpcDecode checks value against the webrpc type expression type, such as
+// "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
+// values as BigInt and null optional struct fields removed; or webrpcInvalid.
+const webrpcDecode = (type: string, value: unknown): unknown => {
+  if (type.startsWith('[]')) {
+    const elem = type.slice(2)
+    if (typeof value === 'string' && webrpcByteElements.has(elem)) {
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : webrpcInvalid
     }
+    if (elem === 'byte') return webrpcInvalid
+    if (!globalThis.Array.isArray(value)) {
+      return webrpcInvalid
+    }
+    for (let i = 0; i < value.length; i++) {
+      const decoded = webrpcDecode(elem, value[i])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      value[i] = decoded
+    }
+    return value
   }
-  return true
+  if (type.startsWith('map<')) {
+    if (!webrpcIsObject(value)) {
+      return webrpcInvalid
+    }
+    // Map keys are core types, so the first comma ends the key type.
+    const valueType = type.slice(type.indexOf(',') + 1, -1)
+    for (const key of globalThis.Object.keys(value)) {
+      const decoded = webrpcDecode(valueType, value[key])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (decoded !== value[key]) value[key] = decoded
+    }
+    return value
+  }
+  switch (type) {
+    case 'any':
+      return value
+    case 'null':
+      return value === null ? null : webrpcInvalid
+    case 'bigint':
+      if (typeof value === 'bigint') return value
+      // A signed decimal integer, as Go's BigInt reads it.
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      return webrpcInvalid
+  }
+  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
+    return typeof value === webrpcCoreTypes[type] ? value : webrpcInvalid
+  }
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
+    return webrpcInvalid
+  }
+  const schemaType = webrpcTypes[type]!
+  if ('alias' in schemaType) {
+    return webrpcDecode(schemaType.alias, value)
+  }
+  if ('enum' in schemaType) {
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : webrpcInvalid
+  }
+  if (!webrpcIsObject(value)) {
+    return webrpcInvalid
+  }
+  return webrpcDecodeFields(value, schemaType.struct) ? webrpcInvalid : value
 }
 
-const validateStreamShapeQuery = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("count" in value) || !validateType(value["count"], "number")) {
-    return false
-  }
-  return true
-}
-
-const validateStreamShapeItem = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("kind" in value) || !validateType(value["kind"], "StreamKind")) {
-    return false
-  }
-  if ("state" in value) {
-    if (value["state"] == null) {
-      delete value["state"]
-    } else if (!validateType(value["state"], "StreamState")) {
-      return false
+// Both named RPC arguments and struct fields use their declared RIDL type.
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[]): string | undefined => {
+  for (const [name, type, optional] of fields) {
+    if (!globalThis.Object.hasOwn(value, name)) {
+      if (optional) continue
+      return `missing argument \`${name}\``
     }
-  }
-  if (!("data" in value) || !validateType(value["data"], "string")) {
-    return false
-  }
-  if ("optData" in value) {
-    if (value["optData"] == null) {
-      delete value["optData"]
-    } else if (!validateType(value["optData"], "string")) {
-      return false
+    if (optional && value[name] == null) {
+      delete value[name]
+      continue
     }
+    const decoded = webrpcDecode(type, value[name])
+    if (decoded === webrpcInvalid) return `invalid argument: ${name}`
+    value[name] = decoded
   }
-  if (!("node" in value) || !validateType(value["node"], "StreamNode")) {
-    return false
-  }
-  if ("optNode" in value) {
-    if (value["optNode"] == null) {
-      delete value["optNode"]
-    } else if (!validateType(value["optNode"], "StreamNode")) {
-      return false
-    }
-  }
-  if (!("tags" in value) || !validateType(value["tags"], "string[]")) {
-    return false
-  }
-  if ("note" in value) {
-    if (value["note"] == null) {
-      delete value["note"]
-    } else if (!validateType(value["note"], "string")) {
-      return false
-    }
-  }
-  return true
-}
-
-const webrpcTypeValidators: { [type: string]: (value: any) => boolean } = {
-  StreamKind: validateStreamKind,
-  StreamState: validateStreamState,
-  WatchRequest: validateWatchRequest,
-  WatchResponse: validateWatchResponse,
-  StreamNode: validateStreamNode,
-  StreamShapeQuery: validateStreamShapeQuery,
-  StreamShapeItem: validateStreamShapeItem,
-}
-
-const validateType = (value: any, type: string): boolean => {
-  if (type === "any") {
-    return true;
-  }
-  if (type.endsWith("[]")) {
-    const elemType = type.slice(0, -2);
-    return globalThis.Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
-  }
-  if (webrpcJsTypes.indexOf(type) > -1) {
-    if (type === "object") {
-      return value !== null && typeof value === "object" && !globalThis.Array.isArray(value);
-    }
-    return typeof value === type;
-  }
-  const validator = webrpcTypeValidators[type];
-  if (!validator) {
-    return false;
-  }
-  return validator(value)
 }
 
 

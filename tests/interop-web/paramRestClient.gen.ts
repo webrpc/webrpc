@@ -46,7 +46,7 @@ export interface SearchRequest {
   term: string
   dashed_term?: string
   page?: number
-  ids?: globalThis.Array<number>
+  ids?: string | globalThis.Array<number>
 }
 
 export interface SearchResponse {

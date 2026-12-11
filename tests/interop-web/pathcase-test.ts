@@ -201,21 +201,25 @@ const main = async () => {
       const jsBase = `http://127.0.0.1:${jsAddr.port}`
       await runWebrpcTest(['-client', '-pathcase', `-url=${jsBase}`])
 
-      // Raw body checks: null is accepted as {} for zero-arg methods, other primitives are 400.
-      const nullRes = await fetch(`${jsBase}/v1/pathCase/ping`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: 'null',
-      })
-      assert.equal(nullRes.status, 200)
-      assert.deepEqual(await nullRes.json(), {})
-
-      const numRes = await fetch(`${jsBase}/v1/pathCase/ping`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '5',
-      })
-      assert.equal(numRes.status, 400)
+      for (const port of [tsAddr.port, jsAddr.port]) {
+        const ping = (body: string) => fetch(`http://127.0.0.1:${port}/v1/pathCase/ping`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        })
+        for (const body of ['', 'null', '{}']) {
+          const response = await ping(body)
+          assert.equal(response.status, 200)
+          assert.deepEqual(await response.json(), {})
+        }
+        for (const body of ['5', '[1]', '"x"', 'false']) {
+          const response = await ping(body)
+          assert.equal(response.status, 400, `Ping(${body})`)
+          const error = await response.json()
+          assert.equal(error.error, 'WebrpcBadRequest')
+          assert.equal(error.cause, 'request data must be a JSON object')
+        }
+      }
     } finally {
       jsServer.close()
     }

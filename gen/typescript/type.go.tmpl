@@ -8,9 +8,9 @@
     {{- /* An index signature key must be string or number; enum (and other
            named) key types need a mapped type instead. */ -}}
     {{- if isCoreType (mapKeyType $type) -}}
-    {[key: {{template "type" dict "Type" (mapKeyType $type) "TypeMap" $typeMap}}]: {{template "type" dict "Type" (mapValueType $type) "TypeMap" $typeMap}}}
+    {[key: {{template "type" dict "Type" (mapKeyType $type) "TypeMap" $typeMap}}]: {{template "type" dict "Type" $type.Map.Value "TypeMap" $typeMap}}}
     {{- else -}}
-    {[key in {{template "type" dict "Type" (mapKeyType $type) "TypeMap" $typeMap}}]?: {{template "type" dict "Type" (mapValueType $type) "TypeMap" $typeMap}}}
+    {[key in {{template "type" dict "Type" (mapKeyType $type) "TypeMap" $typeMap}}]?: {{template "type" dict "Type" $type.Map.Value "TypeMap" $typeMap}}}
     {{- end -}}
 
 {{- else if isListType $type -}}
@@ -19,6 +19,8 @@
            array of anything. Go, Kotlin and Dart all serialize it that way. */ -}}
     {{- if eq (printf "%v" (listElemType $type)) "byte" -}}
     string
+    {{- else if isByteType (listElemType $type) -}}
+    string | globalThis.Array<{{template "type" dict "Type" (listElemType $type) "TypeMap" $typeMap}}>
     {{- else -}}
     globalThis.Array<{{template "type" dict "Type" (listElemType $type) "TypeMap" $typeMap}}>
     {{- end -}}

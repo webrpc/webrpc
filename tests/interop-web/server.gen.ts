@@ -193,97 +193,101 @@ const exampleUnroutedMethods = new globalThis.Set<string>(['Ping', 'Status', 'Ve
 const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>, ctx: _Context, method: string, request: globalThis.Request, options: WebrpcServerOptions, status = 200): globalThis.Promise<globalThis.Response> => {
   switch (method) {
     case 'Ping': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'PingRequest')
-      const result = await service.ping(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.ping(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Status': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'StatusRequest')
-      const result = await service.status(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.status(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Version': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'VersionRequest')
-      const result = await service.version(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.version(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'GetUser': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'GetUserRequest')
-      if (payload && !validateType(payload, "GetUserRequest")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: getUserRequest" })
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const input: any = webrpcDecode('GetUserRequest', payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: 'invalid argument: getUserRequest' })
       }
-      const result = await service.getUser(ctx, payload || {})
+      const result = await service.getUser(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'GetUserV2': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'GetUserRequest')
-      if (payload && !validateType(payload, "GetUserRequest")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: getUserRequest" })
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const input: any = webrpcDecode('GetUserRequest', payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: 'invalid argument: getUserRequest' })
       }
-      const result = await service.getUserV2(ctx, payload || {})
+      const result = await service.getUserV2(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'FindUser': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'FindUserRequest')
-      if (!("s" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `s`" })
-      }
-      if (!validateType(payload["s"], "SearchFilter")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: s" })
-      }
-      const result = await service.findUser(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [['s', 'SearchFilter']])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.findUser(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'GetIntents': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'GetIntentsRequest')
-      const result = await service.getIntents(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.getIntents(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'CountIntents': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'CountIntentsRequest')
-      if (!("userId" in payload)) {
-        throw new WebrpcBadRequestError({ cause: "missing argument `userId`" })
-      }
-      if (!validateType(payload["userId"], "number")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: userId" })
-      }
-      const result = await service.countIntents(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [['userId', 'uint64']])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.countIntents(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'UploadAvatar': {
       const form = await webrpcUploadFormData(request, options)
-      const payload: any = webrpcParseRequestBody(webrpcFormJson(form), 'UploadAvatarRequest')
+      const payload: any = webrpcJsonBody(webrpcFormJson(form))
       webrpcFormFile(form, 'avatar', payload)
-      if (payload && !validateType(payload, "UploadAvatarRequest")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: uploadAvatarRequest" })
+      const input: any = webrpcDecode('UploadAvatarRequest', payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: 'invalid argument: uploadAvatarRequest' })
       }
-      const result = await service.uploadAvatar(ctx, payload || {})
+      const result = await service.uploadAvatar(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'DownloadAvatar': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'DownloadAvatarRequest')
-      if (payload && !validateType(payload, "DownloadAvatarRequest")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: downloadAvatarRequest" })
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const input: any = webrpcDecode('DownloadAvatarRequest', payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: 'invalid argument: downloadAvatarRequest' })
       }
-      const result = await service.downloadAvatar(ctx, payload || {})
+      const result = await service.downloadAvatar(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
     }
@@ -405,7 +409,9 @@ const webrpcRequestBodyText = async (request: globalThis.Request, options: Webrp
   return new globalThis.TextDecoder().decode(bytes)
 }
 
-const webrpcParseRequestBody = (body: unknown, typ: string): any => {
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -415,11 +421,15 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
-  try {
-    return JsonDecode(data, typ) ?? {}
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? globalThis.String(err.cause ?? err.message) : err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  if (!objectOnly) return data
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
   }
+  if (typeof data !== 'object' || globalThis.Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
 }
 
 const webrpcJsonResponse = (data: any, status = 200): globalThis.Response => {
@@ -550,229 +560,141 @@ const webrpcContentDisposition = (filename: string): string => {
 
 
 //
-// Server type validators
+// Schema type table
 //
 
-const webrpcJsTypes = [
-    "bigint",
-    "boolean",
-    "function",
-    "number",
-    "object",
-    "string",
-    "symbol",
-    "undefined"
-]
-
-const validateKind = (value: any): boolean => {
-  return value === 'USER' || value === 'ADMIN'
+// webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
+// JavaScript typeof.
+const webrpcCoreTypes: { [name: string]: string } = {
+  bool: 'boolean',
+  byte: 'number',
+  float32: 'number',
+  float64: 'number',
+  int: 'number',
+  int16: 'number',
+  int32: 'number',
+  int64: 'number',
+  int8: 'number',
+  string: 'string',
+  timestamp: 'string',
+  uint: 'number',
+  uint16: 'number',
+  uint32: 'number',
+  uint64: 'number',
+  uint8: 'number',
 }
 
-const validateIntent = (value: any): boolean => {
-  return value === 'openSession' || value === 'closeSession' || value === 'validateSession'
+// webrpcTypes describes the schema types: an enum's wire values, a struct's
+// fields as [wire name, type, optional], or an alias's underlying type.
+type WebrpcField = [name: string, type: string, optional?: boolean]
+type WebrpcShape = { alias: string } | { enum: string[] } | { struct: WebrpcField[] }
+const webrpcTypes: { [name: string]: WebrpcShape } = {
+  Kind: { enum: ['USER', 'ADMIN'] },
+  Intent: { enum: ['openSession', 'closeSession', 'validateSession'] },
+  ProtocolVersion: { enum: ['v1', 'v1.5'] },
+  Country: { enum: ['United States', 'Canada'] },
+  Empty: { struct: [] },
+  User: { struct: [['id', 'uint64'], ['USERNAME', 'string'], ['role', 'string'], ['kind', 'Kind'], ['intent', 'Intent']] },
+  SearchFilter: { struct: [['q', 'string']] },
+  Version: { struct: [['webrpcVersion', 'string'], ['schemaVersion', 'string'], ['schemaHash', 'string']] },
+  ComplexType: { struct: [['meta', 'map<string,any>'], ['metaNestedExample', 'map<string,map<string,uint32>>'], ['namesList', '[]string'], ['numsList', '[]int64'], ['doubleArray', '[][]string'], ['listOfMaps', '[]map<string,uint32>'], ['listOfUsers', '[]User'], ['mapOfUsers', 'map<string,User>'], ['user', 'User']] },
+  GetUserRequest: { struct: [['userId', 'uint64'], ['prefs', 'map<string,string>']] },
+  GetUserResponse: { struct: [['code', 'uint32'], ['user', 'User'], ['profile', 'string']] },
+  UploadAvatarRequest: { struct: [['userId', 'uint64'], ['avatar', 'file']] },
+  UploadAvatarResponse: { struct: [['size', 'uint64']] },
+  DownloadAvatarRequest: { struct: [['userId', 'uint64']] },
 }
 
-const validateProtocolVersion = (value: any): boolean => {
-  return value === 'v1' || value === 'v1.5'
-}
+// webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
+const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
 
-const validateCountry = (value: any): boolean => {
-  return value === 'United States' || value === 'Canada'
-}
+const webrpcIsObject = (value: unknown): value is { [key: string]: unknown } => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
 
-const validateEmpty = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  return true
-}
+// Go encodes slices of byte, uint8 and aliases of either as base64 strings.
+const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
 
-const validateUser = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("id" in value) || !validateType(value["id"], "number")) {
-    return false
-  }
-  if (!("USERNAME" in value) || !validateType(value["USERNAME"], "string")) {
-    return false
-  }
-  if (!("role" in value) || !validateType(value["role"], "string")) {
-    return false
-  }
-  if (!("kind" in value) || !validateType(value["kind"], "Kind")) {
-    return false
-  }
-  if (!("intent" in value) || !validateType(value["intent"], "Intent")) {
-    return false
-  }
-  return true
-}
-
-const validateSearchFilter = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("q" in value) || !validateType(value["q"], "string")) {
-    return false
-  }
-  return true
-}
-
-const validateVersion = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("webrpcVersion" in value) || !validateType(value["webrpcVersion"], "string")) {
-    return false
-  }
-  if (!("schemaVersion" in value) || !validateType(value["schemaVersion"], "string")) {
-    return false
-  }
-  if (!("schemaHash" in value) || !validateType(value["schemaHash"], "string")) {
-    return false
-  }
-  return true
-}
-
-const validateComplexType = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("meta" in value) || !validateType(value["meta"], "object")) {
-    return false
-  }
-  if (!("metaNestedExample" in value) || !validateType(value["metaNestedExample"], "object")) {
-    return false
-  }
-  if (!("namesList" in value) || !validateType(value["namesList"], "string[]")) {
-    return false
-  }
-  if (!("numsList" in value) || !validateType(value["numsList"], "number[]")) {
-    return false
-  }
-  if (!("doubleArray" in value) || !validateType(value["doubleArray"], "string[][]")) {
-    return false
-  }
-  if (!("listOfMaps" in value) || !validateType(value["listOfMaps"], "object[]")) {
-    return false
-  }
-  if (!("listOfUsers" in value) || !validateType(value["listOfUsers"], "User[]")) {
-    return false
-  }
-  if (!("mapOfUsers" in value) || !validateType(value["mapOfUsers"], "object")) {
-    return false
-  }
-  if (!("user" in value) || !validateType(value["user"], "User")) {
-    return false
-  }
-  return true
-}
-
-const validateGetUserRequest = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("userId" in value) || !validateType(value["userId"], "number")) {
-    return false
-  }
-  if (!("prefs" in value) || !validateType(value["prefs"], "object")) {
-    return false
-  }
-  return true
-}
-
-const validateGetUserResponse = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("code" in value) || !validateType(value["code"], "number")) {
-    return false
-  }
-  if (!("user" in value) || !validateType(value["user"], "User")) {
-    return false
-  }
-  if (!("profile" in value) || !validateType(value["profile"], "string")) {
-    return false
-  }
-  return true
-}
-
-const validateUploadAvatarRequest = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("userId" in value) || !validateType(value["userId"], "number")) {
-    return false
-  }
-  if (!("avatar" in value) || !validateType(value["avatar"], "file")) {
-    return false
-  }
-  return true
-}
-
-const validateUploadAvatarResponse = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("size" in value) || !validateType(value["size"], "number")) {
-    return false
-  }
-  return true
-}
-
-const validateDownloadAvatarRequest = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("userId" in value) || !validateType(value["userId"], "number")) {
-    return false
-  }
-  return true
-}
-
-const webrpcTypeValidators: { [type: string]: (value: any) => boolean } = {
-  Kind: validateKind,
-  Intent: validateIntent,
-  ProtocolVersion: validateProtocolVersion,
-  Country: validateCountry,
-  Empty: validateEmpty,
-  User: validateUser,
-  SearchFilter: validateSearchFilter,
-  Version: validateVersion,
-  ComplexType: validateComplexType,
-  GetUserRequest: validateGetUserRequest,
-  GetUserResponse: validateGetUserResponse,
-  UploadAvatarRequest: validateUploadAvatarRequest,
-  UploadAvatarResponse: validateUploadAvatarResponse,
-  DownloadAvatarRequest: validateDownloadAvatarRequest,
-}
-
-const validateType = (value: any, type: string): boolean => {
-  if (type === "file") {
-    return value instanceof globalThis.Blob;
-  }
-  if (type === "file[]") {
-    return globalThis.Array.isArray(value) && value.every((entry) => entry instanceof globalThis.Blob);
-  }
-  if (type === "any") {
-    return true;
-  }
-  if (type.endsWith("[]")) {
-    const elemType = type.slice(0, -2);
-    return globalThis.Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
-  }
-  if (webrpcJsTypes.indexOf(type) > -1) {
-    if (type === "object") {
-      return value !== null && typeof value === "object" && !globalThis.Array.isArray(value);
+// webrpcDecode checks value against the webrpc type expression type, such as
+// "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
+// values as BigInt and null optional struct fields removed; or webrpcInvalid.
+const webrpcDecode = (type: string, value: unknown): unknown => {
+  if (type.startsWith('[]')) {
+    const elem = type.slice(2)
+    if (typeof value === 'string' && webrpcByteElements.has(elem)) {
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : webrpcInvalid
     }
-    return typeof value === type;
+    if (elem === 'byte') return webrpcInvalid
+    if (!globalThis.Array.isArray(value)) {
+      return webrpcInvalid
+    }
+    for (let i = 0; i < value.length; i++) {
+      const decoded = webrpcDecode(elem, value[i])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      value[i] = decoded
+    }
+    return value
   }
-  const validator = webrpcTypeValidators[type];
-  if (!validator) {
-    return false;
+  if (type.startsWith('map<')) {
+    if (!webrpcIsObject(value)) {
+      return webrpcInvalid
+    }
+    // Map keys are core types, so the first comma ends the key type.
+    const valueType = type.slice(type.indexOf(',') + 1, -1)
+    for (const key of globalThis.Object.keys(value)) {
+      const decoded = webrpcDecode(valueType, value[key])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (decoded !== value[key]) value[key] = decoded
+    }
+    return value
   }
-  return validator(value)
+  switch (type) {
+    case 'any':
+      return value
+    case 'null':
+      return value === null ? null : webrpcInvalid
+    case 'bigint':
+      if (typeof value === 'bigint') return value
+      // A signed decimal integer, as Go's BigInt reads it.
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      return webrpcInvalid
+    case 'file':
+      return value instanceof globalThis.Blob ? value : webrpcInvalid
+  }
+  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
+    return typeof value === webrpcCoreTypes[type] ? value : webrpcInvalid
+  }
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
+    return webrpcInvalid
+  }
+  const schemaType = webrpcTypes[type]!
+  if ('alias' in schemaType) {
+    return webrpcDecode(schemaType.alias, value)
+  }
+  if ('enum' in schemaType) {
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : webrpcInvalid
+  }
+  if (!webrpcIsObject(value)) {
+    return webrpcInvalid
+  }
+  return webrpcDecodeFields(value, schemaType.struct) ? webrpcInvalid : value
+}
+
+// Both named RPC arguments and struct fields use their declared RIDL type.
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[]): string | undefined => {
+  for (const [name, type, optional] of fields) {
+    if (!globalThis.Object.hasOwn(value, name)) {
+      if (optional) continue
+      return `missing argument \`${name}\``
+    }
+    if (optional && value[name] == null) {
+      delete value[name]
+      continue
+    }
+    const decoded = webrpcDecode(type, value[name])
+    if (decoded === webrpcInvalid) return `invalid argument: ${name}`
+    value[name] = decoded
+  }
 }
 //
 // File helpers

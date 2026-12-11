@@ -21,6 +21,13 @@ func main() {
 	ctx := context.Background()
 	client := NewValidateClient(*url, &http.Client{})
 
+	// encoding/json writes these nested byte lists as base64 strings.
+	ok, err := client.NestedBytes(ctx, map[string][]uint8{"one": {0, 255}}, []Octets{{0, 255}, {}})
+	if err != nil || !ok {
+		fmt.Fprintf(os.Stderr, "NestedBytes: ok=%v err=%v\n", ok, err)
+		os.Exit(1)
+	}
+
 	// Generated Go client with nil optional args (omitempty omits the keys on the wire).
 	hasOpt, hasItem, hasNote, err := client.Optional(ctx, "hello", nil, nil, nil)
 	if err != nil {

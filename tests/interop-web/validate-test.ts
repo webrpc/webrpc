@@ -8,7 +8,7 @@ import http from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { ValidateServer, serveValidateRpc } from './validate.gen'
-import { serveValidateAliasesRpc } from './validateAliases.gen'
+import { ValidateAliases, serveValidateAliasesRpc, type ValidateAliasesServer } from './validateAliases.gen'
 
 const service: ValidateServer<null> = {
   check: async () => ({ ok: true }),
@@ -31,6 +31,11 @@ const service: ValidateServer<null> = {
   withMap: async () => ({ ok: true }),
   withStruct: async () => ({ ok: true }),
   withBytes: async () => ({ ok: true }),
+  nestedBytes: async (_ctx, { byName, batches }) => {
+    assert.equal(byName.one, 'AP8=')
+    assert.deepEqual(batches, ['AP8=', ''])
+    return { ok: true }
+  },
 }
 
 // serve is the server under test: TypeScript first, then JavaScript.
@@ -144,10 +149,45 @@ const tableSuite = async () => {
 
 }
 
+const largeByteList = async () => {
+  // Choose a length that encodes to exactly eight MiB of base64 with one trailing =.
+  const raw = Buffer.alloc(6 * 1024 * 1024 - 1, 0xff).toString('base64')
+  const body = JSON.stringify({ raw, octets: '', one: 0 })
+  const request = new Request('http://localhost/rpc/Validate/WithBytes', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+  })
+  const handle: (req: Request, options: { maxBodySize: number }) => Promise<Response | null> =
+    serveValidateRpc.bind(null, { ...service, withBytes: async (_ctx, args) => ({ ok: args.raw === raw }) }, null)
+  const response = await handle(request, { maxBodySize: Buffer.byteLength(body) })
+  assert.equal(response?.status, 200)
+  assert.deepEqual(await response.json(), { ok: true })
+}
+
 const main = async () => {
   await tableSuite()
+  await largeByteList()
+  for (const value of ['!!==', 'AAA', 'A=AA', 'A===', ['bad'], {}, 7]) {
+    const res = await post('NestedBytes', { byName: { one: value }, batches: [] })
+    assert.equal(res.status, 400)
+    assert.equal((await res.json()).error, 'WebrpcBadRequest')
+  }
 
-  // Non-struct aliases (bigint, null) keep the always-true validator.
+  // Alias arguments follow the wire rules of their underlying type.
+  const aliasService: ValidateAliasesServer = {
+    withAmount: async (_ctx, { amount }) => {
+      assert.equal(typeof amount, 'bigint')
+      return { amount }
+    },
+    withNothing: async () => ({ ok: true }),
+  }
+  const aliases = new ValidateAliases('http://localhost', async (url, init) => {
+    const response = await serveValidateAliasesRpc(aliasService, null, new Request(url, init))
+    assert.ok(response)
+    return response
+  })
+  const amount = 9007199254740993n
+  assert.deepEqual(await aliases.withAmount({ amount }), { amount })
+
   const aliasPost = async (method: string, body: object): Promise<number> => {
     const req = new Request(`http://localhost/rpc/ValidateAliases/${method}`, {
       method: 'POST',
@@ -155,7 +195,7 @@ const main = async () => {
       body: JSON.stringify(body),
     })
     const res = await serveValidateAliasesRpc(
-      { withAmount: async () => ({ ok: true }), withNothing: async () => ({ ok: true }) },
+      aliasService,
       null,
       req,
     )
@@ -163,6 +203,9 @@ const main = async () => {
   }
   assert.equal(await aliasPost('WithAmount', { amount: '42' }), 200, 'bigint alias accepts string')
   assert.equal(await aliasPost('WithNothing', { nothing: null }), 200, 'null alias accepts null')
+
+  assert.equal(await aliasPost('WithNothing', { nothing: 1 }), 400, 'null alias rejects a number')
+  assert.equal(await aliasPost('WithAmount', { amount: '0x10' }), 400, 'bigint alias requires decimal')
 
   // Go client -> TypeScript server RPC with optional args (nil and explicit null).
   const tsServer = createHttpServer((request) => serveValidateRpc(service, null, request))

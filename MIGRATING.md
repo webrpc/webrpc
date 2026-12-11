@@ -4,6 +4,14 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### TypeScript server rejects non-object RPC requests
+
+If a call now returns HTTP 400 with `request data must be a JSON object`, send the method's arguments as a JSON object. For a method with no arguments, use `{}`. An empty body and JSON `null` still work for object requests. A succinct method in a JSON schema takes its declared input directly, so a string or list input is sent as a string or list. For a succinct map, JSON `null` decodes to an empty map.
+
+### TypeScript server validates the contents of maps, lists and aliases
+
+An invalid element in a collection now returns HTTP 400 before the method runs. Send bigint values as decimal strings, including in nested collections and recursive structs, and use JSON `null` for a field declared as `null`. Byte lists accept standard padded base64 from Go, including inside maps and lists. Malformed base64 now returns HTTP 400.
+
 ### TypeScript generated name collisions
 
 If generation reports that a schema name collides with a generated helper or error class, rename the schema declaration. For example, an error named `UserNotFound` generates the class `UserNotFoundError`, so a struct needs a different name. Standard web and JavaScript names such as `Response` and `Array` are supported.

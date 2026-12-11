@@ -334,39 +334,48 @@ const succinctUnroutedMethods = new globalThis.Set<string>(['Fire', 'Poll', 'Pin
 const dispatchSuccinctRequest = async <_Context>(service: SuccinctServer<_Context>, ctx: _Context, method: string, request: globalThis.Request, options: WebrpcServerOptions, status = 200): globalThis.Promise<globalThis.Response> => {
   switch (method) {
     case 'Fire': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'In')
-      if (payload && !validateType(payload, "In")) {
-        throw new WebrpcBadRequestError({ cause: "invalid argument: in" })
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const input: any = webrpcDecode('In', payload)
+      if (input === webrpcInvalid) {
+        throw new WebrpcBadRequestError({ cause: 'invalid argument: in' })
       }
-      const result = await service.fire(ctx, payload || {})
+      const result = await service.fire(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Poll': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), '')
-      const result = await service.poll(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.poll(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Ping': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), '')
-      const result = await service.ping(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.ping(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Count': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), '')
-      const result = await service.count(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.count(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Export': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), '')
-      const result = await service.export(ctx, payload || {})
+      const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
+      const problem = webrpcDecodeFields(payload, [])
+      if (problem) throw new WebrpcBadRequestError({ cause: problem })
+      const result = await service.export(ctx, payload)
       const tagged = webrpcTaggedStatus(result)
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
     }
@@ -488,7 +497,9 @@ const webrpcRequestBodyText = async (request: globalThis.Request, options: Webrp
   return new globalThis.TextDecoder().decode(bytes)
 }
 
-const webrpcParseRequestBody = (body: unknown, typ: string): any => {
+// webrpcJsonBody parses a JSON request body into the request data object.
+// Whitespace-only counts as an empty body (like Go's io.EOF): the zero value.
+const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   if (typeof body !== 'string' || body.trim() === '') {
     return {}
   }
@@ -498,11 +509,15 @@ const webrpcParseRequestBody = (body: unknown, typ: string): any => {
   } catch (err) {
     throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
-  try {
-    return JsonDecode(data, typ) ?? {}
-  } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof WebrpcError ? globalThis.String(err.cause ?? err.message) : err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
+  if (!objectOnly) return data
+  // null is read as {}, like Go's encoding/json unmarshal into a struct.
+  if (data === null) {
+    return {}
   }
+  if (typeof data !== 'object' || globalThis.Array.isArray(data)) {
+    throw new WebrpcBadRequestError({ cause: 'request data must be a JSON object' })
+  }
+  return data
 }
 
 const webrpcJsonResponse = (data: any, status = 200): globalThis.Response => {
@@ -592,64 +607,127 @@ const webrpcContentDisposition = (filename: string): string => {
 
 
 //
-// Server type validators
+// Schema type table
 //
 
-const webrpcJsTypes = [
-    "bigint",
-    "boolean",
-    "function",
-    "number",
-    "object",
-    "string",
-    "symbol",
-    "undefined"
-]
-
-const validateIn = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("n" in value) || !validateType(value["n"], "number")) {
-    return false
-  }
-  return true
+// webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
+// JavaScript typeof.
+const webrpcCoreTypes: { [name: string]: string } = {
+  bool: 'boolean',
+  byte: 'number',
+  float32: 'number',
+  float64: 'number',
+  int: 'number',
+  int16: 'number',
+  int32: 'number',
+  int64: 'number',
+  int8: 'number',
+  string: 'string',
+  timestamp: 'string',
+  uint: 'number',
+  uint16: 'number',
+  uint32: 'number',
+  uint64: 'number',
+  uint8: 'number',
 }
 
-const validateOut = (value: any) => {
-  if (value === null || typeof value !== "object" || globalThis.Array.isArray(value)) {
-    return false
-  }
-  if (!("n" in value) || !validateType(value["n"], "number")) {
-    return false
-  }
-  return true
+// webrpcTypes describes the schema types: an enum's wire values, a struct's
+// fields as [wire name, type, optional], or an alias's underlying type.
+type WebrpcField = [name: string, type: string, optional?: boolean]
+type WebrpcShape = { alias: string } | { enum: string[] } | { struct: WebrpcField[] }
+const webrpcTypes: { [name: string]: WebrpcShape } = {
+  In: { struct: [['n', 'uint32']] },
+  Out: { struct: [['n', 'uint32']] },
 }
 
-const webrpcTypeValidators: { [type: string]: (value: any) => boolean } = {
-  In: validateIn,
-  Out: validateOut,
-}
+// webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
+const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
 
-const validateType = (value: any, type: string): boolean => {
-  if (type === "any") {
-    return true;
-  }
-  if (type.endsWith("[]")) {
-    const elemType = type.slice(0, -2);
-    return globalThis.Array.isArray(value) && value.every((elem) => validateType(elem, elemType));
-  }
-  if (webrpcJsTypes.indexOf(type) > -1) {
-    if (type === "object") {
-      return value !== null && typeof value === "object" && !globalThis.Array.isArray(value);
+const webrpcIsObject = (value: unknown): value is { [key: string]: unknown } => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
+
+// Go encodes slices of byte, uint8 and aliases of either as base64 strings.
+const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
+
+// webrpcDecode checks value against the webrpc type expression type, such as
+// "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
+// values as BigInt and null optional struct fields removed; or webrpcInvalid.
+const webrpcDecode = (type: string, value: unknown): unknown => {
+  if (type.startsWith('[]')) {
+    const elem = type.slice(2)
+    if (typeof value === 'string' && webrpcByteElements.has(elem)) {
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : webrpcInvalid
     }
-    return typeof value === type;
+    if (elem === 'byte') return webrpcInvalid
+    if (!globalThis.Array.isArray(value)) {
+      return webrpcInvalid
+    }
+    for (let i = 0; i < value.length; i++) {
+      const decoded = webrpcDecode(elem, value[i])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      value[i] = decoded
+    }
+    return value
   }
-  const validator = webrpcTypeValidators[type];
-  if (!validator) {
-    return false;
+  if (type.startsWith('map<')) {
+    if (!webrpcIsObject(value)) {
+      return webrpcInvalid
+    }
+    // Map keys are core types, so the first comma ends the key type.
+    const valueType = type.slice(type.indexOf(',') + 1, -1)
+    for (const key of globalThis.Object.keys(value)) {
+      const decoded = webrpcDecode(valueType, value[key])
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (decoded !== value[key]) value[key] = decoded
+    }
+    return value
   }
-  return validator(value)
+  switch (type) {
+    case 'any':
+      return value
+    case 'null':
+      return value === null ? null : webrpcInvalid
+    case 'bigint':
+      if (typeof value === 'bigint') return value
+      // A signed decimal integer, as Go's BigInt reads it.
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      return webrpcInvalid
+  }
+  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
+    return typeof value === webrpcCoreTypes[type] ? value : webrpcInvalid
+  }
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
+    return webrpcInvalid
+  }
+  const schemaType = webrpcTypes[type]!
+  if ('alias' in schemaType) {
+    return webrpcDecode(schemaType.alias, value)
+  }
+  if ('enum' in schemaType) {
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : webrpcInvalid
+  }
+  if (!webrpcIsObject(value)) {
+    return webrpcInvalid
+  }
+  return webrpcDecodeFields(value, schemaType.struct) ? webrpcInvalid : value
+}
+
+// Both named RPC arguments and struct fields use their declared RIDL type.
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[]): string | undefined => {
+  for (const [name, type, optional] of fields) {
+    if (!globalThis.Object.hasOwn(value, name)) {
+      if (optional) continue
+      return `missing argument \`${name}\``
+    }
+    if (optional && value[name] == null) {
+      delete value[name]
+      continue
+    }
+    const decoded = webrpcDecode(type, value[name])
+    if (decoded === webrpcInvalid) return `invalid argument: ${name}`
+    value[name] = decoded
+  }
 }
 //
 // File helpers
