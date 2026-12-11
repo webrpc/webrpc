@@ -77,10 +77,10 @@
         {{- stderrPrintf "%s generator error: the method %s.%s collides with the %s helper of the generated client; rename the method\n" $.WebrpcTarget $service.Name $method.Name $member -}}
         {{- exit 1 -}}
       {{- end -}}
-      {{- /* The class's own members: a method named like one would replace it, or be replaced by it. */ -}}
+      {{- /* The class's own members: a method named like one would replace it, or be replaced by it.
+             fail returns the error from gen.Generate; exit would end a program that embeds it. */ -}}
       {{- if in $member "constructor" "fetch" "hostname" "path" "url" -}}
-        {{- stderrPrintf "%s generator error: the method %s.%s collides with the %s member of the generated client; rename the method\n" $.WebrpcTarget $service.Name $method.Name $member -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: the method %s.%s collides with the %s member of the generated client; rename the method" $.WebrpcTarget $service.Name $method.Name $member) -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}

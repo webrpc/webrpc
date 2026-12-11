@@ -227,13 +227,6 @@ service Chat
 		{name: "method named QueryOptions", method: "  - QueryOptions()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.QueryOptions collides with the queryOptions helper of the generated client; rename the method"},
 		{name: "method named queryOptions", method: "  - queryOptions()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.queryOptions collides with the queryOptions helper of the generated client; rename the method"},
 		{name: "method named MutationOptions", method: "  - MutationOptions()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.MutationOptions collides with the mutationOptions helper of the generated client; rename the method"},
-		// The class's own members are taken too (#681).
-		{name: "method named Fetch", method: "  - Fetch()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.Fetch collides with the fetch member of the generated client; rename the method"},
-		{name: "method named Url", method: "  - Url()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.Url collides with the url member of the generated client; rename the method"},
-		{name: "method named Hostname", method: "  - Hostname()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.Hostname collides with the hostname member of the generated client; rename the method"},
-		{name: "method named Path", method: "  - Path()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.Path collides with the path member of the generated client; rename the method"},
-		{name: "method named Constructor", method: "  - Constructor()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.Constructor collides with the constructor member of the generated client; rename the method"},
-		{name: "method named fetch", method: "  - fetch()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.fetch collides with the fetch member of the generated client; rename the method"},
 		// A service of file methods has mutationOptions only.
 		{name: "upload method named MutationOptions", method: "\nservice Files\n  - MutationOptions(data: file)\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Files.MutationOptions collides with the mutationOptions helper of the generated client; rename the method"},
 		{name: "service named like a generated binding", method: "\nservice JsonEncode\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncode collides with a generated name; rename the service"},
@@ -641,5 +634,39 @@ assert.deepEqual(await answer('{}').fire({ n: 1n }), {})
 	}
 	if msg, err := exec.Command(node, dir+"/check.mjs").CombinedOutput(); err != nil {
 		t.Errorf("node check.mjs: %v\n%s", err, msg)
+	}
+}
+
+// A method named like a member of the client class fails client generation
+// (#681). Generate returns the error: it must not end the calling program.
+func TestJavaScriptClientMemberNameCollisions(t *testing.T) {
+	const header = "webrpc = v1\nname = names\nversion = v1\nbasepath = /rpc\nservice Items\n  - "
+	for method, member := range map[string]string{
+		"Fetch":       "fetch",
+		"Url":         "url",
+		"Hostname":    "hostname",
+		"Path":        "path",
+		"Constructor": "constructor",
+		"fetch":       "fetch",
+	} {
+		t.Run(method, func(t *testing.T) {
+			s := parseCSharpTestSchema(t, header+method+"()\n")
+			want := "javascript generator error: the method Items." + method + " collides with the " + member + " member of the generated client; rename the method"
+			_, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected Generate to return an error containing %q, got %v", want, err)
+			}
+
+			// A server has no such members.
+			if _, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"server": ""}}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+
+	// Names that only start like a member are free.
+	s := parseCSharpTestSchema(t, header+"FetchAll()\n  - UrlFor()\n  - PathOf()\n")
+	if _, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}}); err != nil {
+		t.Fatal(err)
 	}
 }
