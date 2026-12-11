@@ -351,3 +351,111 @@ func TestUnsupportedOptionErrorIncludesGuidance(t *testing.T) {
 		})
 	}
 }
+
+func TestGoTagJSONMetaOrder(t *testing.T) {
+	const jsonFirst = `webrpc = v1
+name = test
+version = v1.0.0
+basepath = /rpc
+
+struct Event
+  - createdAt: string
+    + json = created_at
+    + go.tag.json = created_at,omitempty
+  - count: uint64
+    + json = item_count
+    + go.tag.json = item_count,string
+  - total?: uint64
+    + json = total_count
+    + go.tag.json = total_count,omitempty,string
+  - bare?: string
+    + json = bare_val
+    + go.tag.json = bare_val
+  - hidden: string
+    + json = secret
+    + go.tag.json = -
+`
+	const goTagFirst = `webrpc = v1
+name = test
+version = v1.0.0
+basepath = /rpc
+
+struct Event
+  - createdAt: string
+    + go.tag.json = created_at,omitempty
+    + json = created_at
+  - count: uint64
+    + go.tag.json = item_count,string
+    + json = item_count
+  - total?: uint64
+    + go.tag.json = total_count,omitempty,string
+    + json = total_count
+  - bare?: string
+    + go.tag.json = bare_val
+    + json = bare_val
+  - hidden: string
+    + go.tag.json = -
+    + json = secret
+`
+	var outputs []string
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{name: "json before go.tag.json", src: jsonFirst},
+		{name: "go.tag.json before json", src: goTagFirst},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := ridl.NewParser(fstest.MapFS{"schema.ridl": {Data: []byte(tc.src)}}, "/", "schema.ridl").Parse()
+			require.NoError(t, err)
+			out, err := Generate(s, "golang", &Config{
+				RefreshCache:    true,
+				Format:          true,
+				TemplateOptions: map[string]any{"pkg": "proto", "schemaHash": "false"},
+			})
+			require.NoError(t, err)
+			require.NoError(t, out.FormatErr)
+			for _, want := range []string{
+				"\tCreatedAt string  `json:\"created_at,omitempty\"`",
+				"\tCount     uint64  `json:\"item_count,string\"`",
+				"\tTotal     *uint64 `json:\"total_count,omitempty,string\"`",
+				"\tBare      *string `json:\"bare_val\"`",
+				"\tHidden    string  `json:\"-\"`",
+			} {
+				require.Contains(t, out.Code, want)
+			}
+			outputs = append(outputs, out.Code)
+		})
+	}
+	if len(outputs) == 2 {
+		require.Equal(t, outputs[0], outputs[1], "generated Go code must not depend on meta order")
+	}
+
+	t.Run("method argument with non-string json meta", func(t *testing.T) {
+		raw := `{
+			"webrpc": "v1",
+			"name": "test",
+			"version": "v1.0.0",
+			"basepath": "/rpc",
+			"services": [{
+				"name": "Example",
+				"methods": [{
+					"name": "Echo",
+					"inputs": [{"name": "count", "type": "uint64", "meta": [{"json": null}, {"go.tag.json": "count,string"}]}],
+					"outputs": []
+				}]
+			}]
+		}`
+		s, err := schema.ParseSchemaJSON([]byte(raw))
+		require.NoError(t, err)
+		out, err := Generate(s, "golang", &Config{
+			RefreshCache:    true,
+			Format:          true,
+			TemplateOptions: map[string]any{"pkg": "proto", "server": ""},
+		})
+		require.NoError(t, err)
+		require.NoError(t, out.FormatErr)
+		require.Contains(t, out.Code, "`json:\"count,string\"`")
+		require.NotContains(t, out.Code, "<nil>")
+	})
+}
