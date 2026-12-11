@@ -9,7 +9,8 @@ import { REPO_ROOT, startProcess, startServerOnFreePort, trackPageErrors } from 
 const execFileAsync = promisify(execFile)
 
 test('webrpc-streaming: stream connects, SendMessage renders as text (not HTML)', async ({ page }) => {
-  test.setTimeout(120_000)
+  // 90s Go build + up to 2x 20s server readiness waits (with port-retry) + assertions.
+  test.setTimeout(180_000)
 
   const exampleDir = path.join(REPO_ROOT, '_examples/webrpc-streaming')
   const webappDir = path.join(exampleDir, 'webapp')
