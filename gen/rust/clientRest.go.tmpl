@@ -111,8 +111,7 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- range $i, $param := $shape.Params}}
 {{- $lit := index $shape.Literals $i}}
 {{- if not (exists $byWire $param)}}
-  {{- stderrPrintf "rust generator error: route %s %s references path param %q, which has no matching field (go.tag.json is ignored; use + json = %s)\n" $route.Verb $route.Path $param $param -}}
-  {{- exit 1 -}}
+  {{- fail (printf "rust generator error: route %s %s references path param %q, which has no matching field (go.tag.json is ignored; use + json = %s)" $route.Verb $route.Path $param $param) -}}
 {{- end}}
 {{- $f := get $byWire $param}}
 {{- if and (gt $i 0) (eq $lit "")}}
