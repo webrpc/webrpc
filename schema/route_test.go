@@ -1053,3 +1053,80 @@ func TestRouteEachRouteValidatedByItsOwnVerb(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "only scalars and scalar arrays are supported in GET requests")
 }
+
+func TestRouteSuccinctInputValidation(t *testing.T) {
+	extraTypes := userTypes + `,
+		{"kind": "alias", "name": "GetUserRequestAlias", "type": "GetUserRequest"},
+		{"kind": "alias", "name": "ChainedRequestAlias", "type": "GetUserRequestAlias"},
+		{"kind": "alias", "name": "UserID", "type": "uint64"},
+		{"kind": "enum", "name": "Kind", "type": "string", "fields": [{"name": "A", "value": "a"}]}
+	`
+
+	t.Run("rejects non-struct succinct inputs", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			verb     string
+			path     string
+			inputTyp string
+		}{
+			{name: "scalar GET", verb: "GET", path: "/items/{id}", inputTyp: "uint64"},
+			{name: "scalar POST", verb: "POST", path: "/items", inputTyp: "string"},
+			{name: "list", verb: "POST", path: "/items", inputTyp: "[]string"},
+			{name: "map", verb: "POST", path: "/items", inputTyp: "map<string,any>"},
+			{name: "enum", verb: "POST", path: "/items", inputTyp: "Kind"},
+			{name: "alias of scalar", verb: "GET", path: "/items/{id}", inputTyp: "UserID"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := parseRouteTestSchema(t, "/api", extraTypes, `
+					{
+						"name": "Items",
+						"methods": [{
+							"name": "Do",
+							"succinct": true,
+							"routes": [{"verb": "`+tc.verb+`", "path": "`+tc.path+`"}],
+							"inputs": [{"name": "id", "type": "`+tc.inputTyp+`"}],
+							"outputs": []
+						}]
+					}
+				`)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "succinct method input must be a struct, got '"+tc.inputTyp+"'")
+			})
+		}
+	})
+
+	t.Run("accepts struct alias, chained struct alias, and empty input", func(t *testing.T) {
+		s, err := parseRouteTestSchema(t, "/api", extraTypes, `
+			{
+				"name": "Users",
+				"methods": [
+					{
+						"name": "GetAlias",
+						"succinct": true,
+						"routes": [{"verb": "GET", "path": "/users/{userId}"}],
+						"inputs": [{"name": "req", "type": "GetUserRequestAlias"}],
+						"outputs": [{"name": "user", "type": "User"}]
+					},
+					{
+						"name": "GetChainedAlias",
+						"succinct": true,
+						"routes": [{"verb": "GET", "path": "/v2/users/{userId}"}],
+						"inputs": [{"name": "req", "type": "ChainedRequestAlias"}],
+						"outputs": [{"name": "user", "type": "User"}]
+					},
+					{
+						"name": "Ping",
+						"succinct": true,
+						"routes": [{"verb": "GET", "path": "/ping"}],
+						"inputs": [],
+						"outputs": []
+					}
+				]
+			}
+		`)
+		require.NoError(t, err)
+		assert.Len(t, RouteParams(s.Services[0].Methods[0].Routes[0]), 2)
+		assert.Len(t, RouteParams(s.Services[0].Methods[1].Routes[0]), 2)
+		assert.Empty(t, RouteParams(s.Services[0].Methods[2].Routes[0]))
+	})
+}

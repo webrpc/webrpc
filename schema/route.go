@@ -122,6 +122,22 @@ func resolveRouteScalar(vt *VarType) (*VarType, bool) {
 	return vt, slices.Contains(routeParamCoreTypes, vt.Type)
 }
 
+// resolveRouteStruct resolves aliases and reports whether the type is a struct.
+func resolveRouteStruct(vt *VarType) (*Type, bool) {
+	visited := map[*Type]bool{}
+	for vt != nil && vt.Type == T_Alias {
+		if vt.Alias == nil || vt.Alias.Type == nil || visited[vt.Alias.Type] {
+			return nil, false
+		}
+		visited[vt.Alias.Type] = true
+		vt = vt.Alias.Type.Type
+	}
+	if vt == nil || vt.Type != T_Struct || vt.Struct == nil || vt.Struct.Type == nil {
+		return nil, false
+	}
+	return vt.Struct.Type, true
+}
+
 // routeField is one bindable field of a method's request: a succinct input
 // struct field (by its json name), or a method input argument (by its name).
 type routeField struct {
@@ -135,11 +151,13 @@ type routeField struct {
 // input arguments.
 func methodRouteFields(m *Method) []*routeField {
 	var fields []*routeField
-	if m.Succinct && len(m.Inputs) == 1 && m.Inputs[0].Type != nil && m.Inputs[0].Type.Type == T_Struct {
-		for _, f := range m.Inputs[0].Type.Struct.Type.Fields {
-			fields = append(fields, &routeField{name: f.JSONName(), typ: f.Type, optional: f.Optional})
+	if m.Succinct && len(m.Inputs) == 1 {
+		if st, ok := resolveRouteStruct(m.Inputs[0].Type); ok {
+			for _, f := range st.Fields {
+				fields = append(fields, &routeField{name: f.JSONName(), typ: f.Type, optional: f.Optional})
+			}
+			return fields
 		}
-		return fields
 	}
 	for _, in := range m.Inputs {
 		fields = append(fields, &routeField{name: in.Name, typ: in.Type, optional: in.Optional})
@@ -290,6 +308,11 @@ func (s *WebRPCSchema) validateMethodRoute(svc *Service, m *Method, route *Metho
 	}
 	if MethodHasFileUpload(m) || MethodHasFileDownload(m) {
 		return fmt.Errorf("schema error: method '%s' cannot declare a route: methods using the file type keep the default webrpc dispatch", methodID)
+	}
+	if m.Succinct && len(m.Inputs) > 0 {
+		if _, ok := resolveRouteStruct(m.Inputs[0].Type); !ok {
+			return fmt.Errorf("schema error: method '%s' cannot declare a route: succinct method input must be a struct, got '%s'", methodID, m.Inputs[0].Type)
+		}
 	}
 
 	params, err := validateRoutePathSyntax(route.Path)
