@@ -327,6 +327,8 @@ JSON arguments. A download method returns a `Blob` or `File`, which is sent
 as the raw response body; a `File`'s name sets the `Content-Disposition`
 filename.
 
+**Note:** Generated code requires ES2022+ runtime environment, as for the TypeScript target.
+
 ## LICENSE
 
 [MIT LICENSE](./LICENSE)

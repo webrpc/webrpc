@@ -379,25 +379,26 @@ export type Fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestIni
 //
 
 // webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
-// JavaScript typeof.
-const webrpcCoreTypes: { [name: string]: string } = {
-  bool: 'boolean',
-  byte: 'number',
-  float32: 'number',
-  float64: 'number',
-  int: 'number',
-  int16: 'number',
-  int32: 'number',
-  int64: 'number',
-  int8: 'number',
-  string: 'string',
-  timestamp: 'string',
-  uint: 'number',
-  uint16: 'number',
-  uint32: 'number',
-  uint64: 'number',
-  uint8: 'number',
-}
+// JavaScript typeof. A JSON scalar needs no conversion, so decoding one is a
+// single typeof check: the fast path for most fields.
+const webrpcCoreTypes = new globalThis.Map<string, string>([
+  ['bool', 'boolean'],
+  ['byte', 'number'],
+  ['float32', 'number'],
+  ['float64', 'number'],
+  ['int', 'number'],
+  ['int16', 'number'],
+  ['int32', 'number'],
+  ['int64', 'number'],
+  ['int8', 'number'],
+  ['string', 'string'],
+  ['timestamp', 'string'],
+  ['uint', 'number'],
+  ['uint16', 'number'],
+  ['uint32', 'number'],
+  ['uint64', 'number'],
+  ['uint8', 'number'],
+])
 
 // webrpcTypes describes the schema types: an enum's wire values, a struct's
 // fields as [wire name, type, optional], or an alias's underlying type.
@@ -434,6 +435,10 @@ const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
 // restores valid bigints too, but leaves validation to the server when the request is sent.
 const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
   const invalid = use ? value : webrpcInvalid
+  const scalar = webrpcCoreTypes.get(type)
+  if (scalar !== undefined) {
+    return typeof value === scalar ? value : invalid
+  }
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcByteElements.has(elem)) {
@@ -492,9 +497,6 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
     case 'file':
       return value instanceof globalThis.Blob ? value : invalid
   }
-  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
-    return typeof value === webrpcCoreTypes[type] ? value : invalid
-  }
   if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
     return invalid
   }
@@ -523,6 +525,12 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: $WebrpcFi
       return `missing argument \`${name}\``
     }
     const current = value[name]
+    // A scalar field of its type is copied with no further work, so a struct
+    // of scalars is one tight loop.
+    if (typeof current === webrpcCoreTypes.get(type)) {
+      out[name] = current
+      continue
+    }
     if (optional && current == null) {
       // A request drops a null optional field; a response keeps it as sent.
       if (use) out[name] = current
