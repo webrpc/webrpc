@@ -9,15 +9,15 @@
 // sent alongside it. merged has no prototype, so a header named __proto__ is
 // kept as an entry like any other.
 const webrpcHeaders = (headers: object | null | undefined, own: { [name: string]: string }): { [name: string]: string } => {
-  const ownNames = Object.keys(own).map((name) => name.toLowerCase())
-  const merged: { [name: string]: string } = Object.create(null)
-  for (const [name, value] of Object.entries(headers ?? {})) {
+  const ownNames = globalThis.Object.keys(own).map((name) => name.toLowerCase())
+  const merged: { [name: string]: string } = globalThis.Object.create(null)
+  for (const [name, value] of globalThis.Object.entries(headers ?? {})) {
     if (!ownNames.includes(name.toLowerCase())) merged[name] = value
   }
   return { ...merged, ...own }
 }
 
-const createHttpRequest = (body: string = '{}', headers: object = {}, signal: AbortSignal | null = null): object => {
+const createHttpRequest = (body: string = '{}', headers: object = {}, signal: globalThis.AbortSignal | null = null): object => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json' {{- if eq $opts.webrpcHeader true }}, [WebrpcHeader]: WebrpcHeaderValue{{ end }} })
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
@@ -30,27 +30,27 @@ const isDotPathSegment = (segment: string): boolean => segment === '' || segment
 // Path fields fill the template; the rest go to the query string, or to the JSON body for body verbs.
 // wire maps a field's JSON name to its path or query key, where the two differ
 // (go.tag.json): the Go server reads the key. The JSON body keeps the JSON names.
-const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, req: object, headers: object = {}, signal: AbortSignal | null = null, wire: { [field: string]: string } = {}): [string, object] => {
+const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null, wire: { [field: string]: string } = {}): [string, object] => {
   // fields has no prototype, so a field named __proto__ is an entry like any other.
-  const fields: { [key: string]: any } = Object.create(null)
-  for (const [name, value] of Object.entries(JSON.parse(JsonEncode(req)))) {
-    fields[Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value
+  const fields: { [key: string]: any } = globalThis.Object.create(null)
+  for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
+    fields[globalThis.Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value
   }
-  const query = new URLSearchParams()
+  const query = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.
   path = path.replace(/\{(\w+)\}/g, (_, name) => {
-    const value = String(fields[name])
+    const value = globalThis.String(fields[name])
     delete fields[name]
     // A dot segment is normalized away by URL parsers, and encoding cannot fix it.
     if (isDotPathSegment(value)) {
       throw WebrpcBadRequestError.new({ cause: `invalid path param '${name}': "${value}" is not a valid path segment` })
     }
-    return encodeURIComponent(value)
+    return globalThis.encodeURIComponent(value)
   })
   if (!hasBody) {
-    for (const [name, value] of Object.entries(fields)) {
-      for (const v of Array.isArray(value) ? value : value == null ? [] : [value]) {
-        query.append(name, String(v))
+    for (const [name, value] of globalThis.Object.entries(fields)) {
+      for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
+        query.append(name, globalThis.String(v))
       }
     }
   }
@@ -67,7 +67,7 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
 // message can throw, and so can String().
 const errorText = (error: unknown): string => {
   try {
-    return String(error instanceof Error ? error.message : error)
+    return globalThis.String(error instanceof globalThis.Error ? error.message : error)
   } catch {
     return 'unknown error'
   }
@@ -78,22 +78,22 @@ const errorText = (error: unknown): string => {
 // reason is checked first, by identity, so nothing of it is read. A WebrpcError
 // that is not the reason is never an abort, whatever its name. Any other
 // failure, also one that races an abort, is not an abort.
-const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean => {
-  if (signal?.aborted && Object.is(error, signal.reason)) return true
+const webrpcIsAbort = (error: any, signal?: globalThis.AbortSignal | null): boolean => {
+  if (signal?.aborted && globalThis.Object.is(error, signal.reason)) return true
   return !(error instanceof WebrpcError) && error?.name === 'AbortError'
 }
 
 // buildResponse reads a webrpc response. A succinct method's body is its output
 // struct's value, passed through as is; a succinct method without an output is
 // checked like one with named outputs.
-const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null, succinct: boolean = false): Promise<any> => {
+const buildResponse = (res: globalThis.Response, emptyOk: boolean = false, signal?: globalThis.AbortSignal | null, succinct: boolean = false): globalThis.Promise<any> => {
   return res.text().then(text => {
     let data
     try {
       if (text.trim() === '' && emptyOk && res.ok) {
         return {} // empty body on an empty-response method: the zero result
       }
-      data = JSON.parse(text)
+      data = globalThis.JSON.parse(text)
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
@@ -102,7 +102,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     }
     if (!res.ok) {
       // Only a JSON object can be a webrpc error; null, a number, a string or an array is a bad response.
-      if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+      if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
         throw WebrpcBadResponseError.new({
           status: res.status,
           cause: `expected a JSON error object: response text: ${text}`},
@@ -113,7 +113,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
       throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })
     }
     // A method with named outputs responds with a JSON object of them.
-    if (!succinct && (data === null || typeof data !== 'object' || Array.isArray(data))) {
+    if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
       throw WebrpcBadResponseError.new({
         status: res.status,
         cause: `expected a JSON object: response text: ${text}`},
@@ -132,7 +132,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
   })
 }
 
-export type Fetch = (input: RequestInfo, init?: RequestInit) => Promise<Response>
+export type Fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestInit) => globalThis.Promise<globalThis.Response>
 
 {{if $opts.streaming}}
 export interface WebrpcStreamOptions<T> extends WebrpcOptions {
@@ -143,13 +143,13 @@ export interface WebrpcStreamOptions<T> extends WebrpcOptions {
 }
 
 export interface WebrpcOptions {
-  headers?: HeadersInit;
-  signal?: AbortSignal;
+  headers?: globalThis.HeadersInit;
+  signal?: globalThis.AbortSignal;
 }
 
 export interface WebrpcStreamController {
   abort: (reason?: any) => void;
-  closed: Promise<void>;
+  closed: globalThis.Promise<void>;
 }
 {{end}}
 {{end}}

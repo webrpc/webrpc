@@ -9,7 +9,7 @@
 
 type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined }
 
-export class WebrpcError extends Error {
+export class WebrpcError extends globalThis.Error {
   code: number
   status: number
 
@@ -20,7 +20,7 @@ export class WebrpcError extends Error {
     this.message = error.message || `endpoint error`
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
   // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
@@ -38,10 +38,10 @@ export class {{$error.Name}}Error extends WebrpcError {
     super(error)
     this.name = error.name || '{{$error.Name}}'
     this.code = typeof error.code === 'number' ? error.code : {{$error.Code}}
-    this.message = error.message || `{{$error.Message}}`
+    this.message = error.message || {{template "jsString" $error.Message}}
     this.status = typeof error.status === 'number' ? error.status : {{$error.HTTPStatus}}
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
+    globalThis.Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
   }
 }
 {{ end }}
@@ -55,10 +55,10 @@ export class {{$error.Name}}Error extends WebrpcError {
     super(error)
     this.name = error.name || '{{$error.Name}}'
     this.code = typeof error.code === 'number' ? error.code : {{$error.Code}}
-    this.message = error.message || `{{$error.Message}}`
+    this.message = error.message || {{template "jsString" $error.Message}}
     this.status = typeof error.status === 'number' ? error.status : {{$error.HTTPStatus}}
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
+    globalThis.Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
   }
 }
 {{ end }}

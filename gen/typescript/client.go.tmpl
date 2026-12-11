@@ -31,10 +31,10 @@
     {{- fail (printf "typescript generator error: the method %s.%s collides with the %s member of the generated client; rename the method" $service.Name $method.Name $member) }}
   {{- end }}
 {{- end }}
-export class {{$service.Name}} implements {{$service.Name}}Client {
+{{if eq $service.Name "Object"}}class $Object{{else}}export class {{$service.Name}}{{end}} implements {{$service.Name}}Client {
   protected hostname: string
   protected fetch: Fetch
-  protected path = '{{$basepath}}{{ServiceRPCName $service}}/'
+  protected path = {{template "jsString" (printf "%s%s/" $basepath (ServiceRPCName $service))}}
 
   constructor(hostname: string, fetch: Fetch) {
     let hostnameEnd = hostname.length
@@ -42,7 +42,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
     // A fetch that throws synchronously rejects instead, so the call wraps it
     // as a WebrpcRequestFailedError like any other failed request.
-    this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))
+    this.fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestInit) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
   }
 
   private url(name: string): string {
@@ -79,13 +79,13 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       const snapshot = JsonDecode<{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>(JsonEncode(req), '{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}')
       return {
         queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(snapshot, headers, signal),
       }
     },
   {{- else }}
     {{firstLetterToLower $method.Name}}: (headers?: object) => ({
       queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(),
-      queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(headers, signal),
+      queryFn: ({ signal }: { signal: globalThis.AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(headers, signal),
     }),
   {{- end }}
   {{- end }}
@@ -124,17 +124,17 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- $methodRespName = printf "%sResponse" $method.Name -}}
     {{- end -}}
   {{- end}}
-  {{firstLetterToLower .Name}} = {{if MethodHasRoute $method}}async {{end}}({{template "methodInputs" dict "Method" . "Opts" $opts "TypeMap" $typeMap}}): {{if $method.StreamOutput}}WebrpcStreamController{{else}}{{if MethodHasFileDownload $method}}Promise<WebrpcFile>{{else}}{{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}{{end}}{{end}} => {
+  {{firstLetterToLower .Name}} = {{if MethodHasRoute $method}}async {{end}}({{template "methodInputs" dict "Method" . "Opts" $opts "TypeMap" $typeMap}}): {{if $method.StreamOutput}}WebrpcStreamController{{else}}{{if MethodHasFileDownload $method}}globalThis.Promise<WebrpcFile>{{else}}{{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}{{end}}{{end}} => {
   {{- if $method.StreamOutput }}
-    const abortController = new AbortController()
+    const abortController = new globalThis.AbortController()
     const abortSignal = abortController.signal
 
-    const _fetch = (): Promise<void> => {
+    const _fetch = (): globalThis.Promise<void> => {
       // The caller's signal aborts the call while a request is open.
       const forward = () => abortController.abort(options.signal?.reason)
       if (options.signal?.aborted) forward()
       options.signal?.addEventListener("abort", forward, { once: true })
-      let reqPromise: Promise<Response>
+      let reqPromise: globalThis.Promise<globalThis.Response>
       try {
         reqPromise = this.fetch(this.url('{{MethodRPCName .}}'),
           createHttpRequest({{if .Inputs | len}}JsonEncode(req){{else}}'{}'{{end}}, options.headers, abortSignal)
@@ -158,10 +158,10 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   }
   {{- else }}
   {{- if MethodHasFileUpload $method }}
-    const form = new FormData()
+    const form = new globalThis.FormData()
     form.append('json', JsonEncodeUploadArgs(req))
     {{- range $_, $part := MethodFileParts $method }}
-    appendFilePart{{if $part.Repeated}}s{{end}}(form, '{{$part.PartName}}', req.{{if and (ne $part.FieldName "") (not $method.Succinct)}}{{$part.ArgName}}?.{{end}}{{$part.PartName}})
+    appendFilePart{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, req{{if and (ne $part.FieldName "") (not $method.Succinct)}}[{{template "jsString" $part.ArgName}}]?.{{end}}[{{template "jsString" $part.PartName}}])
     {{- end }}
     return this.fetch(
       this.url('{{MethodRPCName .}}'),
@@ -196,7 +196,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     return this.fetch(
       {{- if MethodHasRoute $method }}
       {{- $route := MethodCanonicalRoute $method }}
-      ...createHttpRestRequest(this.hostname, '{{$route.Verb}}', '{{RoutePath $route}}', {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if .Inputs | len}}req{{else}}{}{{end}}, headers, signal
+      ...createHttpRestRequest(this.hostname, '{{$route.Verb}}', {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if .Inputs | len}}req{{else}}{}{{end}}, headers, signal
       {{- /* A succinct field's path or query key honors go.tag.json, as the Go
              server reads it. The map names the fields whose key differs from
              their JSON name. */ -}}
@@ -235,6 +235,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
 {{end -}}
 {{end}}
 }
+{{- if eq $service.Name "Object"}}
+export { $Object as Object }
+{{- end}}
 {{- end -}}
 {{end -}}
 {{if $opts.streaming}}

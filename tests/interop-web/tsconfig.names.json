@@ -1,0 +1,6 @@
+{
+  // Run tsc's CommonJS output too. Its module preamble needs the native Object.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "module": "CommonJS", "moduleResolution": "Node" },
+  "include": ["ts-names-test.ts"]
+}

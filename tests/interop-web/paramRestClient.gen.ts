@@ -18,23 +18,23 @@ export const WebrpcSchemaHash = "f28f20288b7a7cf0bb6f92f9d8bf62ec64792e0f"
 //
 
 export interface ParamRestClient {
-  probe(req: ProbeRequest, headers?: object, signal?: AbortSignal): Promise<ProbeResponse>
+  probe(req: ProbeRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<ProbeResponse>
 
-  make(req: MakeRequest, headers?: object, signal?: AbortSignal): Promise<MakeResponse>
+  make(req: MakeRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<MakeResponse>
 
-  tag(req: TagRequest, headers?: object, signal?: AbortSignal): Promise<TagResponse>
+  tag(req: TagRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<TagResponse>
 
-  numbers(req: NumbersRequest, headers?: object, signal?: AbortSignal): Promise<NumbersResponse>
+  numbers(req: NumbersRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<NumbersResponse>
 
-  search(req: SearchRequest, headers?: object, signal?: AbortSignal): Promise<SearchResponse>
+  search(req: SearchRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<SearchResponse>
 
-  legacy(req: LegacyRequest, headers?: object, signal?: AbortSignal): Promise<LegacyResponse>
+  legacy(req: LegacyRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<LegacyResponse>
 
-  both(req: BothRequest, headers?: object, signal?: AbortSignal): Promise<BothResponse>
+  both(req: BothRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<BothResponse>
 
-  wild(req: WildRequest, headers?: object, signal?: AbortSignal): Promise<WildResponse>
+  wild(req: WildRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<WildResponse>
 
-  rename(req: RenameRequest, headers?: object, signal?: AbortSignal): Promise<SearchResponse>
+  rename(req: RenameRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<SearchResponse>
 }
 
 
@@ -46,7 +46,7 @@ export interface SearchRequest {
   term: string
   dashed_term?: string
   page?: number
-  ids?: Array<number>
+  ids?: globalThis.Array<number>
 }
 
 export interface SearchResponse {
@@ -141,7 +141,7 @@ export class ParamRest implements ParamRestClient {
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
     // A fetch that throws synchronously rejects instead, so the call wraps it
     // as a WebrpcRequestFailedError like any other failed request.
-    this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))
+    this.fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestInit) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
   }
 
   private url(name: string): string {
@@ -199,63 +199,63 @@ export class ParamRest implements ParamRestClient {
       const snapshot = JsonDecode<ProbeRequest>(JsonEncode(req), 'ProbeRequest')
       return {
         queryKey: this.queryKey.probe(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<ProbeResponse> => this.probe(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<ProbeResponse> => this.probe(snapshot, headers, signal),
       }
     },
     make: (req: MakeRequest, headers?: object) => {
       const snapshot = JsonDecode<MakeRequest>(JsonEncode(req), 'MakeRequest')
       return {
         queryKey: this.queryKey.make(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<MakeResponse> => this.make(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<MakeResponse> => this.make(snapshot, headers, signal),
       }
     },
     tag: (req: TagRequest, headers?: object) => {
       const snapshot = JsonDecode<TagRequest>(JsonEncode(req), 'TagRequest')
       return {
         queryKey: this.queryKey.tag(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<TagResponse> => this.tag(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<TagResponse> => this.tag(snapshot, headers, signal),
       }
     },
     numbers: (req: NumbersRequest, headers?: object) => {
       const snapshot = JsonDecode<NumbersRequest>(JsonEncode(req), 'NumbersRequest')
       return {
         queryKey: this.queryKey.numbers(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<NumbersResponse> => this.numbers(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<NumbersResponse> => this.numbers(snapshot, headers, signal),
       }
     },
     search: (req: SearchRequest, headers?: object) => {
       const snapshot = JsonDecode<SearchRequest>(JsonEncode(req), 'SearchRequest')
       return {
         queryKey: this.queryKey.search(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<SearchResponse> => this.search(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<SearchResponse> => this.search(snapshot, headers, signal),
       }
     },
     legacy: (req: LegacyRequest, headers?: object) => {
       const snapshot = JsonDecode<LegacyRequest>(JsonEncode(req), 'LegacyRequest')
       return {
         queryKey: this.queryKey.legacy(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<LegacyResponse> => this.legacy(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<LegacyResponse> => this.legacy(snapshot, headers, signal),
       }
     },
     both: (req: BothRequest, headers?: object) => {
       const snapshot = JsonDecode<BothRequest>(JsonEncode(req), 'BothRequest')
       return {
         queryKey: this.queryKey.both(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<BothResponse> => this.both(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<BothResponse> => this.both(snapshot, headers, signal),
       }
     },
     wild: (req: WildRequest, headers?: object) => {
       const snapshot = JsonDecode<WildRequest>(JsonEncode(req), 'WildRequest')
       return {
         queryKey: this.queryKey.wild(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<WildResponse> => this.wild(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<WildResponse> => this.wild(snapshot, headers, signal),
       }
     },
     rename: (req: RenameRequest, headers?: object) => {
       const snapshot = JsonDecode<RenameRequest>(JsonEncode(req), 'RenameRequest')
       return {
         queryKey: this.queryKey.rename(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<SearchResponse> => this.rename(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<SearchResponse> => this.rename(snapshot, headers, signal),
       }
     },
   }
@@ -265,43 +265,43 @@ export class ParamRest implements ParamRestClient {
   mutationOptions = {
     probe: (headers?: object) => ({
       mutationKey: ['ParamRest', 'probe'] as const,
-      mutationFn: (req: ProbeRequest): Promise<ProbeResponse> => this.probe(req, headers),
+      mutationFn: (req: ProbeRequest): globalThis.Promise<ProbeResponse> => this.probe(req, headers),
     }),
     make: (headers?: object) => ({
       mutationKey: ['ParamRest', 'make'] as const,
-      mutationFn: (req: MakeRequest): Promise<MakeResponse> => this.make(req, headers),
+      mutationFn: (req: MakeRequest): globalThis.Promise<MakeResponse> => this.make(req, headers),
     }),
     tag: (headers?: object) => ({
       mutationKey: ['ParamRest', 'tag'] as const,
-      mutationFn: (req: TagRequest): Promise<TagResponse> => this.tag(req, headers),
+      mutationFn: (req: TagRequest): globalThis.Promise<TagResponse> => this.tag(req, headers),
     }),
     numbers: (headers?: object) => ({
       mutationKey: ['ParamRest', 'numbers'] as const,
-      mutationFn: (req: NumbersRequest): Promise<NumbersResponse> => this.numbers(req, headers),
+      mutationFn: (req: NumbersRequest): globalThis.Promise<NumbersResponse> => this.numbers(req, headers),
     }),
     search: (headers?: object) => ({
       mutationKey: ['ParamRest', 'search'] as const,
-      mutationFn: (req: SearchRequest): Promise<SearchResponse> => this.search(req, headers),
+      mutationFn: (req: SearchRequest): globalThis.Promise<SearchResponse> => this.search(req, headers),
     }),
     legacy: (headers?: object) => ({
       mutationKey: ['ParamRest', 'legacy'] as const,
-      mutationFn: (req: LegacyRequest): Promise<LegacyResponse> => this.legacy(req, headers),
+      mutationFn: (req: LegacyRequest): globalThis.Promise<LegacyResponse> => this.legacy(req, headers),
     }),
     both: (headers?: object) => ({
       mutationKey: ['ParamRest', 'both'] as const,
-      mutationFn: (req: BothRequest): Promise<BothResponse> => this.both(req, headers),
+      mutationFn: (req: BothRequest): globalThis.Promise<BothResponse> => this.both(req, headers),
     }),
     wild: (headers?: object) => ({
       mutationKey: ['ParamRest', 'wild'] as const,
-      mutationFn: (req: WildRequest): Promise<WildResponse> => this.wild(req, headers),
+      mutationFn: (req: WildRequest): globalThis.Promise<WildResponse> => this.wild(req, headers),
     }),
     rename: (headers?: object) => ({
       mutationKey: ['ParamRest', 'rename'] as const,
-      mutationFn: (req: RenameRequest): Promise<SearchResponse> => this.rename(req, headers),
+      mutationFn: (req: RenameRequest): globalThis.Promise<SearchResponse> => this.rename(req, headers),
     }),
   }
 
-  probe = async (req: ProbeRequest, headers?: object, signal?: AbortSignal): Promise<ProbeResponse> => {
+  probe = async (req: ProbeRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<ProbeResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(_data => {
@@ -314,7 +314,7 @@ export class ParamRest implements ParamRestClient {
     })
   }
 
-  make = async (req: MakeRequest, headers?: object, signal?: AbortSignal): Promise<MakeResponse> => {
+  make = async (req: MakeRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<MakeResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/params/make', true, req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(_data => {
@@ -327,7 +327,7 @@ export class ParamRest implements ParamRestClient {
     })
   }
 
-  tag = async (req: TagRequest, headers?: object, signal?: AbortSignal): Promise<TagResponse> => {
+  tag = async (req: TagRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<TagResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/tags/{name}', false, req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(_data => {
@@ -340,7 +340,7 @@ export class ParamRest implements ParamRestClient {
     })
   }
 
-  numbers = async (req: NumbersRequest, headers?: object, signal?: AbortSignal): Promise<NumbersResponse> => {
+  numbers = async (req: NumbersRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<NumbersResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/numbers', false, req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(_data => {
@@ -353,7 +353,7 @@ export class ParamRest implements ParamRestClient {
     })
   }
 
-  search = async (req: SearchRequest, headers?: object, signal?: AbortSignal): Promise<SearchResponse> => {
+  search = async (req: SearchRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<SearchResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/search', false, req, headers, signal, { 'page': 'page_no' })).then((res) => {
       return buildResponse(res, false, signal, true).then(_data => {
@@ -366,7 +366,7 @@ export class ParamRest implements ParamRestClient {
     })
   }
 
-  legacy = async (req: LegacyRequest, headers?: object, signal?: AbortSignal): Promise<LegacyResponse> => {
+  legacy = async (req: LegacyRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<LegacyResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/legacy', false, req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(_data => {
@@ -379,7 +379,7 @@ export class ParamRest implements ParamRestClient {
     })
   }
 
-  both = async (req: BothRequest, headers?: object, signal?: AbortSignal): Promise<BothResponse> => {
+  both = async (req: BothRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<BothResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/both', false, req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(_data => {
@@ -392,7 +392,7 @@ export class ParamRest implements ParamRestClient {
     })
   }
 
-  wild = async (req: WildRequest, headers?: object, signal?: AbortSignal): Promise<WildResponse> => {
+  wild = async (req: WildRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<WildResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/ParamRest/{x}', true, req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(_data => {
@@ -405,7 +405,7 @@ export class ParamRest implements ParamRestClient {
     })
   }
 
-  rename = async (req: RenameRequest, headers?: object, signal?: AbortSignal): Promise<SearchResponse> => {
+  rename = async (req: RenameRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<SearchResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/params/items/{item_id}', true, req, headers, signal, { 'id': 'item_id' })).then((res) => {
       return buildResponse(res, false, signal, true).then(_data => {
@@ -425,15 +425,15 @@ export class ParamRest implements ParamRestClient {
 // sent alongside it. merged has no prototype, so a header named __proto__ is
 // kept as an entry like any other.
 const webrpcHeaders = (headers: object | null | undefined, own: { [name: string]: string }): { [name: string]: string } => {
-  const ownNames = Object.keys(own).map((name) => name.toLowerCase())
-  const merged: { [name: string]: string } = Object.create(null)
-  for (const [name, value] of Object.entries(headers ?? {})) {
+  const ownNames = globalThis.Object.keys(own).map((name) => name.toLowerCase())
+  const merged: { [name: string]: string } = globalThis.Object.create(null)
+  for (const [name, value] of globalThis.Object.entries(headers ?? {})) {
     if (!ownNames.includes(name.toLowerCase())) merged[name] = value
   }
   return { ...merged, ...own }
 }
 
-const createHttpRequest = (body: string = '{}', headers: object = {}, signal: AbortSignal | null = null): object => {
+const createHttpRequest = (body: string = '{}', headers: object = {}, signal: globalThis.AbortSignal | null = null): object => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
@@ -444,27 +444,27 @@ const isDotPathSegment = (segment: string): boolean => segment === '' || segment
 // Path fields fill the template; the rest go to the query string, or to the JSON body for body verbs.
 // wire maps a field's JSON name to its path or query key, where the two differ
 // (go.tag.json): the Go server reads the key. The JSON body keeps the JSON names.
-const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, req: object, headers: object = {}, signal: AbortSignal | null = null, wire: { [field: string]: string } = {}): [string, object] => {
+const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null, wire: { [field: string]: string } = {}): [string, object] => {
   // fields has no prototype, so a field named __proto__ is an entry like any other.
-  const fields: { [key: string]: any } = Object.create(null)
-  for (const [name, value] of Object.entries(JSON.parse(JsonEncode(req)))) {
-    fields[Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value
+  const fields: { [key: string]: any } = globalThis.Object.create(null)
+  for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
+    fields[globalThis.Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value
   }
-  const query = new URLSearchParams()
+  const query = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.
   path = path.replace(/\{(\w+)\}/g, (_, name) => {
-    const value = String(fields[name])
+    const value = globalThis.String(fields[name])
     delete fields[name]
     // A dot segment is normalized away by URL parsers, and encoding cannot fix it.
     if (isDotPathSegment(value)) {
       throw WebrpcBadRequestError.new({ cause: `invalid path param '${name}': "${value}" is not a valid path segment` })
     }
-    return encodeURIComponent(value)
+    return globalThis.encodeURIComponent(value)
   })
   if (!hasBody) {
-    for (const [name, value] of Object.entries(fields)) {
-      for (const v of Array.isArray(value) ? value : value == null ? [] : [value]) {
-        query.append(name, String(v))
+    for (const [name, value] of globalThis.Object.entries(fields)) {
+      for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
+        query.append(name, globalThis.String(v))
       }
     }
   }
@@ -480,7 +480,7 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
 // message can throw, and so can String().
 const errorText = (error: unknown): string => {
   try {
-    return String(error instanceof Error ? error.message : error)
+    return globalThis.String(error instanceof globalThis.Error ? error.message : error)
   } catch {
     return 'unknown error'
   }
@@ -491,22 +491,22 @@ const errorText = (error: unknown): string => {
 // reason is checked first, by identity, so nothing of it is read. A WebrpcError
 // that is not the reason is never an abort, whatever its name. Any other
 // failure, also one that races an abort, is not an abort.
-const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean => {
-  if (signal?.aborted && Object.is(error, signal.reason)) return true
+const webrpcIsAbort = (error: any, signal?: globalThis.AbortSignal | null): boolean => {
+  if (signal?.aborted && globalThis.Object.is(error, signal.reason)) return true
   return !(error instanceof WebrpcError) && error?.name === 'AbortError'
 }
 
 // buildResponse reads a webrpc response. A succinct method's body is its output
 // struct's value, passed through as is; a succinct method without an output is
 // checked like one with named outputs.
-const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null, succinct: boolean = false): Promise<any> => {
+const buildResponse = (res: globalThis.Response, emptyOk: boolean = false, signal?: globalThis.AbortSignal | null, succinct: boolean = false): globalThis.Promise<any> => {
   return res.text().then(text => {
     let data
     try {
       if (text.trim() === '' && emptyOk && res.ok) {
         return {} // empty body on an empty-response method: the zero result
       }
-      data = JSON.parse(text)
+      data = globalThis.JSON.parse(text)
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
@@ -515,7 +515,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     }
     if (!res.ok) {
       // Only a JSON object can be a webrpc error; null, a number, a string or an array is a bad response.
-      if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+      if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
         throw WebrpcBadResponseError.new({
           status: res.status,
           cause: `expected a JSON error object: response text: ${text}`},
@@ -526,7 +526,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
       throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })
     }
     // A method with named outputs responds with a JSON object of them.
-    if (!succinct && (data === null || typeof data !== 'object' || Array.isArray(data))) {
+    if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
       throw WebrpcBadResponseError.new({
         status: res.status,
         cause: `expected a JSON object: response text: ${text}`},
@@ -545,7 +545,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
   })
 }
 
-export type Fetch = (input: RequestInfo, init?: RequestInit) => Promise<Response>
+export type Fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestInit) => globalThis.Promise<globalThis.Response>
 
 
 
@@ -553,14 +553,14 @@ export type Fetch = (input: RequestInfo, init?: RequestInit) => Promise<Response
 
 
 export const JsonEncode = <T = any>(obj: T): string => {
-  return JSON.stringify(obj)
+  return globalThis.JSON.stringify(obj)
 }
 
 export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
   let parsed: any = data
   if (typeof data === 'string') {
-    try { parsed = JSON.parse(data) } catch (err) {
-      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as Error).message}` })
+    try { parsed = globalThis.JSON.parse(data) } catch (err) {
+      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
   return parsed as T
@@ -573,7 +573,7 @@ export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T =>
 
 type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined }
 
-export class WebrpcError extends Error {
+export class WebrpcError extends globalThis.Error {
   code: number
   status: number
 
@@ -584,7 +584,7 @@ export class WebrpcError extends Error {
     this.message = error.message || `endpoint error`
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
   // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
@@ -602,10 +602,10 @@ export class WebrpcEndpointError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcEndpoint'
     this.code = typeof error.code === 'number' ? error.code : 0
-    this.message = error.message || `endpoint error`
+    this.message = error.message || 'endpoint error'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcEndpointError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcEndpointError.prototype)
   }
 }
 
@@ -614,10 +614,10 @@ export class WebrpcRequestFailedError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcRequestFailed'
     this.code = typeof error.code === 'number' ? error.code : -1
-    this.message = error.message || `request failed`
+    this.message = error.message || 'request failed'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcRequestFailedError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcRequestFailedError.prototype)
   }
 }
 
@@ -626,10 +626,10 @@ export class WebrpcBadRouteError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadRoute'
     this.code = typeof error.code === 'number' ? error.code : -2
-    this.message = error.message || `bad route`
+    this.message = error.message || 'bad route'
     this.status = typeof error.status === 'number' ? error.status : 404
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadRouteError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadRouteError.prototype)
   }
 }
 
@@ -638,10 +638,10 @@ export class WebrpcBadMethodError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadMethod'
     this.code = typeof error.code === 'number' ? error.code : -3
-    this.message = error.message || `bad method`
+    this.message = error.message || 'bad method'
     this.status = typeof error.status === 'number' ? error.status : 405
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadMethodError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadMethodError.prototype)
   }
 }
 
@@ -650,10 +650,10 @@ export class WebrpcBadRequestError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadRequest'
     this.code = typeof error.code === 'number' ? error.code : -4
-    this.message = error.message || `bad request`
+    this.message = error.message || 'bad request'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadRequestError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadRequestError.prototype)
   }
 }
 
@@ -662,10 +662,10 @@ export class WebrpcBadResponseError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadResponse'
     this.code = typeof error.code === 'number' ? error.code : -5
-    this.message = error.message || `bad response`
+    this.message = error.message || 'bad response'
     this.status = typeof error.status === 'number' ? error.status : 500
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadResponseError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadResponseError.prototype)
   }
 }
 
@@ -674,10 +674,10 @@ export class WebrpcServerPanicError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcServerPanic'
     this.code = typeof error.code === 'number' ? error.code : -6
-    this.message = error.message || `server panic`
+    this.message = error.message || 'server panic'
     this.status = typeof error.status === 'number' ? error.status : 500
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcServerPanicError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcServerPanicError.prototype)
   }
 }
 
@@ -686,10 +686,10 @@ export class WebrpcInternalErrorError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcInternalError'
     this.code = typeof error.code === 'number' ? error.code : -7
-    this.message = error.message || `internal error`
+    this.message = error.message || 'internal error'
     this.status = typeof error.status === 'number' ? error.status : 500
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcInternalErrorError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcInternalErrorError.prototype)
   }
 }
 
@@ -698,10 +698,10 @@ export class WebrpcClientAbortedError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcClientAborted'
     this.code = typeof error.code === 'number' ? error.code : -8
-    this.message = error.message || `request aborted by client`
+    this.message = error.message || 'request aborted by client'
     this.status = typeof error.status === 'number' ? error.status : 499
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcClientAbortedError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcClientAbortedError.prototype)
   }
 }
 
@@ -710,10 +710,10 @@ export class WebrpcStreamLostError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcStreamLost'
     this.code = typeof error.code === 'number' ? error.code : -9
-    this.message = error.message || `stream lost`
+    this.message = error.message || 'stream lost'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcStreamLostError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcStreamLostError.prototype)
   }
 }
 
@@ -722,10 +722,10 @@ export class WebrpcStreamFinishedError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcStreamFinished'
     this.code = typeof error.code === 'number' ? error.code : -10
-    this.message = error.message || `stream finished`
+    this.message = error.message || 'stream finished'
     this.status = typeof error.status === 'number' ? error.status : 200
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcStreamFinishedError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcStreamFinishedError.prototype)
   }
 }
 
@@ -794,7 +794,7 @@ type WebrpcGenVersions = {
   schemaVersion: string;
 };
 
-export function VersionFromHeader(headers: Headers): WebrpcGenVersions {
+export function VersionFromHeader(headers: globalThis.Headers): WebrpcGenVersions {
   const headerValue = headers.get(WebrpcHeader)
   if (!headerValue) {
     return {

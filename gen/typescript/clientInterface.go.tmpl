@@ -28,7 +28,7 @@ export interface {{$service.Name}}Client {
    * @deprecated {{ replaceAll $deprecated.Value "*/" "*\\/" }}
    */
   {{- end }}
-  {{firstLetterToLower $method.Name}}({{template "methodInputs" dict "Method" $method "TypeMap" $typeMap "Opts" $opts}}): {{if $method.StreamOutput}}WebrpcStreamController{{else}}{{if MethodHasFileDownload $method}}Promise<WebrpcFile>{{else}}{{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}{{end}}{{end}}
+  {{firstLetterToLower $method.Name}}({{template "methodInputs" dict "Method" $method "TypeMap" $typeMap "Opts" $opts}}): {{if $method.StreamOutput}}WebrpcStreamController{{else}}{{if MethodHasFileDownload $method}}globalThis.Promise<WebrpcFile>{{else}}{{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}{{end}}{{end}}
   {{- if lt (add $i 1) (len $service.Methods)}}{{"\n"}}{{end}}
 {{- end}}
 }

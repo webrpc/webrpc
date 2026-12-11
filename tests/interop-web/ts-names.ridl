@@ -1,0 +1,41 @@
+webrpc = v1
+name = names
+version = v1
+basepath = /rpc
+
+enum Object: string
+  - Label = "it's a label"
+
+enum Array: string
+  - Item
+
+enum String: string
+  - Item
+
+enum Math: string
+  - Item
+
+enum Uint8Array: string
+  - Item
+
+enum TextDecoder: string
+  - Item
+
+struct Response
+  - values: []Object
+  - amount: bigint
+
+struct Context
+  - value: string
+
+type Record: string
+
+error 1000 Odd "it's a `tick` and ${x}" HTTP 418
+
+service BigInt
+  - Echo(Response) => (Response)
+  - Probe(n: float32) => (n: float32)
+    + GET /probe
+  - Upload(data: file) => (size: uint32)
+  - Read(Context) => (Context)
+  - Fail()

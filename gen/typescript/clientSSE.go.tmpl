@@ -5,9 +5,9 @@
 // not the reason is never the abort, whatever its name: it is an error the
 // server sent. An AbortError while the signal is live is a failure of that
 // attempt, so the stream can reconnect.
-const sseAborted = (error: any, signal?: AbortSignal): boolean => {
+const sseAborted = (error: any, signal?: globalThis.AbortSignal): boolean => {
     if (!signal?.aborted) return false
-    if (Object.is(error, signal.reason)) return true
+    if (globalThis.Object.is(error, signal.reason)) return true
     return !(error instanceof WebrpcError) && error?.name === 'AbortError'
 }
 
@@ -20,7 +20,7 @@ const sseAbortError = (error: unknown, onError: WebrpcStreamOptions<any>['onErro
             cause: `AbortError: ${errorText(error)}`,
         }),
         () => {
-            throw new Error("Abort signal cannot be used to reconnect")
+            throw new globalThis.Error("Abort signal cannot be used to reconnect")
         }
     )
 }
@@ -29,8 +29,8 @@ const sseAbortError = (error: unknown, onError: WebrpcStreamOptions<any>['onErro
 const sseFetchError = (
     error: unknown,
     options: WebrpcStreamOptions<any>,
-    retryFetch: () => Promise<void>,
-    signal?: AbortSignal
+    retryFetch: () => globalThis.Promise<void>,
+    signal?: globalThis.AbortSignal
 ) => {
     if (sseAborted(error, signal)) {
         sseAbortError(error, options.onError)
@@ -49,10 +49,10 @@ const sseIdleTimeout = (10 + 1) * 1000
 // with retryFetch to reconnect. A callback that throws rejects the stream's
 // closed promise.
 const sseResponse = async (
-    res: Response,
+    res: globalThis.Response,
     options: WebrpcStreamOptions<any>,
-    retryFetch: () => Promise<void>,
-    signal?: AbortSignal
+    retryFetch: () => globalThis.Promise<void>,
+    signal?: globalThis.AbortSignal
 ) => {
     const {onMessage, onOpen, onClose, onError} = options;
 
@@ -95,17 +95,17 @@ const sseResponse = async (
     onOpen && onOpen()
 
     const reader = res.body.getReader()
-    const decoder = new TextDecoder()
+    const decoder = new globalThis.TextDecoder()
     let buffer = ""
     let done = false
-    let lastReadTime = Date.now()
+    let lastReadTime = globalThis.Date.now()
     let timedOut = false
     // A stream that stays silent past the idle timeout is lost: cancelling the
     // reader ends the pending read.
-    const intervalId = setInterval(() => {
-        if (Date.now() - lastReadTime > sseIdleTimeout) {
+    const intervalId = globalThis.setInterval(() => {
+        if (globalThis.Date.now() - lastReadTime > sseIdleTimeout) {
             timedOut = true
-            clearInterval(intervalId)
+            globalThis.clearInterval(intervalId)
             reader.cancel().catch(() => {})
         }
     }, sseIdleTimeout)
@@ -115,8 +115,8 @@ const sseResponse = async (
             let value
             try {
                 ;({value, done} = await reader.read())
-                if (timedOut) throw new Error("Timeout, no data or heartbeat received")
-                lastReadTime = Date.now()
+                if (timedOut) throw new globalThis.Error("Timeout, no data or heartbeat received")
+                lastReadTime = globalThis.Date.now()
                 buffer += decoder.decode(value, {stream: true})
             } catch (error) {
                 if (sseAborted(error, signal)) {
@@ -139,10 +139,10 @@ const sseResponse = async (
                 if (line === "") continue
                 let data: any
                 try {
-                    data = JSON.parse(line)
+                    data = globalThis.JSON.parse(line)
                     // A message, or an error that ends the stream, is a JSON object.
-                    if (data === null || typeof data !== "object" || Array.isArray(data)) {
-                        throw new Error("expected a JSON object")
+                    if (data === null || typeof data !== "object" || globalThis.Array.isArray(data)) {
+                        throw new globalThis.Error("expected a JSON object")
                     }
                 } catch (error) {
                     // A bad line ends the stream: what follows it can't be trusted.
@@ -155,7 +155,7 @@ const sseResponse = async (
                     )
                     return
                 }
-                if (Object.prototype.hasOwnProperty.call(data, "webrpcError")) {
+                if (globalThis.Object.prototype.hasOwnProperty.call(data, "webrpcError")) {
                     const error = data.webrpcError
                     const code: number = typeof error?.code === "number" ? error.code : 0
                     onError((webrpcErrorByCode[code] || WebrpcError).new(error ?? {}), retryFetch)
@@ -170,7 +170,7 @@ const sseResponse = async (
             }
         }
     } finally {
-        clearInterval(intervalId)
+        globalThis.clearInterval(intervalId)
         // Reading stopped before the end: release the connection.
         if (!done) reader.cancel().catch(() => {})
     }
