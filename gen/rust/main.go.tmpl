@@ -14,12 +14,10 @@
   {{- exit 0 -}}
 {{- end -}}
 
-{{- /* Print help on unsupported option. */ -}}
+{{- /* Fail on unsupported option. */ -}}
 {{- range $k, $v := .Opts }}
   {{- if not (exists $opts $k) -}}
-    {{- stderrPrintf "-%v=%q is not supported target option\n\nUsage:\n" $k $v -}}
-    {{- template "help" $opts -}}
-    {{- exit 1 -}}
+    {{- fail (printf "-%v=%q is not supported target option (supported: -%s; run webrpc-gen -target=%s -help for details)" $k $v (join (keys $opts | sortAlpha) ", -") $.WebrpcTarget) -}}
   {{- end -}}
 {{- end -}}
 
@@ -27,8 +25,7 @@
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if $method.StreamInput -}}
-      {{- stderrPrintf "%s generator error: stream input is not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: stream input is not supported (%s.%s)" $.WebrpcTarget $service.Name $method.Name) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

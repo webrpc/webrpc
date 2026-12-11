@@ -1,9 +1,7 @@
 package gen
 
 import (
-	"encoding/json"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -74,20 +72,6 @@ func TestTypeScriptMethodInterfaceNameCollisions(t *testing.T) {
 }
 
 func TestTypeScriptStreamGenerationErrors(t *testing.T) {
-	if rawOpts := os.Getenv("WEBRPC_TEST_TS_OPTS"); rawOpts != "" {
-		var opts map[string]any
-		if err := json.Unmarshal([]byte(rawOpts), &opts); err != nil {
-			t.Fatal(err)
-		}
-		_, err := Generate(parseTypeScriptTestSchema(t, os.Getenv("WEBRPC_TEST_TS_SCHEMA")), "typescript", &Config{
-			TemplateOptions: opts,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-
 	dr2JSON, err := os.ReadFile("../tests/interop-rust/dr2-stream-shapes.json")
 	require.NoError(t, err)
 
@@ -139,18 +123,11 @@ service Items
 	for _, tc := range cases {
 		for _, mode := range []string{"client", "server"} {
 			t.Run(tc.name+"/"+mode, func(t *testing.T) {
-				opts, err := json.Marshal(map[string]any{mode: ""})
-				require.NoError(t, err)
-
-				cmd := exec.Command(os.Args[0], "-test.run=^TestTypeScriptStreamGenerationErrors$")
-				cmd.Env = append(os.Environ(), "WEBRPC_TEST_TS_OPTS="+string(opts), "WEBRPC_TEST_TS_SCHEMA="+tc.schema)
-				out, err := cmd.CombinedOutput()
-
-				exitErr, ok := err.(*exec.ExitError)
-				if !ok || exitErr.ExitCode() != 1 {
-					t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
-				}
-				assert.Contains(t, string(out), tc.want)
+				_, err := Generate(parseTypeScriptTestSchema(t, tc.schema), "typescript", &Config{
+					TemplateOptions: map[string]any{mode: ""},
+				})
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.want)
 			})
 		}
 	}
