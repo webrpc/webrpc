@@ -119,16 +119,23 @@
 {{- end -}}
 
 {{- /* CallAsync<T> and ReadStreamAsync<T> constrain T : class, new(), so a
-       succinct method's output must resolve to a struct type (or a file
-       download, which uses ReadFileAsync). */ -}}
+       succinct method's output must render to a struct, List<T>, or
+       Dictionary<K,V> (not a scalar, enum, or byte[]; file downloads use
+       ReadFileAsync). */ -}}
 {{- if $opts.client -}}
   {{- range $_, $service := .Services -}}
     {{- range $_, $method := $service.Methods -}}
       {{- if and $method.Succinct (gt (len $method.Outputs) 0) (not (MethodHasFileDownload $method)) -}}
         {{- $outExpr := printf "%v" (index $method.Outputs 0).Type -}}
         {{- if exists $aliases $outExpr }}{{- $outExpr = get $aliases $outExpr -}}{{- end -}}
-        {{- if not (exists $structs $outExpr) -}}
-          {{- fail (printf "%s generator error: succinct method %s.%s output must be a struct type (got %s)" $.WebrpcTarget $service.Name $method.Name (index $method.Outputs 0).Type) -}}
+        {{- $ok := or (exists $structs $outExpr) (isMapType $outExpr) -}}
+        {{- if isListType $outExpr -}}
+          {{- $elem := printf "%v" (listElemType $outExpr) -}}
+          {{- if exists $aliases $elem }}{{- $elem = get $aliases $elem -}}{{- end -}}
+          {{- if not (in $elem "byte" "uint8") }}{{- $ok = true -}}{{- end -}}
+        {{- end -}}
+        {{- if not $ok -}}
+          {{- fail (printf "%s generator error: succinct method %s.%s output must be a struct, list, or map type (got %s)" $.WebrpcTarget $service.Name $method.Name (index $method.Outputs 0).Type) -}}
         {{- end -}}
       {{- end -}}
     {{- end -}}
