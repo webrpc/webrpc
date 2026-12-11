@@ -185,28 +185,32 @@ export class Inputs implements InputsClient {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and parsed again, as it is sent.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
     text: (req: string, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'string')
       return {
         queryKey: this.queryKey.text(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.text(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.text(typed, headers, signal),
       }
     },
     list: (req: Names, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Names')
       return {
         queryKey: this.queryKey.list(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.list(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.list(typed, headers, signal),
       }
     },
     object: (req: ReplyAlias, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'ReplyAlias')
       return {
         queryKey: this.queryKey.object(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.object(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.object(typed, headers, signal),
       }
     },
     ping: (headers?: object) => ({
@@ -215,58 +219,66 @@ export class Inputs implements InputsClient {
     }),
     flag: (req: Flag, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Flag')
       return {
         queryKey: this.queryKey.flag(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.flag(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.flag(typed, headers, signal),
       }
     },
     count: (req: Count, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Count')
       return {
         queryKey: this.queryKey.count(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.count(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.count(typed, headers, signal),
       }
     },
     integer: (req: bigint, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'bigint')
       return {
         queryKey: this.queryKey.integer(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.integer(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.integer(typed, headers, signal),
       }
     },
     aliasedInteger: (req: Amount, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Amount')
       return {
         queryKey: this.queryKey.aliasedInteger(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.aliasedInteger(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.aliasedInteger(typed, headers, signal),
       }
     },
     labels: (req: Labels, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Labels')
       return {
         queryKey: this.queryKey.labels(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.labels(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.labels(typed, headers, signal),
       }
     },
     echoAmount: (req: bigint, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'bigint')
       return {
         queryKey: this.queryKey.echoAmount(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<bigint> => this.echoAmount(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<bigint> => this.echoAmount(typed, headers, signal),
       }
     },
     echoAmounts: (req: globalThis.Array<bigint>, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, '[]bigint')
       return {
         queryKey: this.queryKey.echoAmounts(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<globalThis.Array<bigint>> => this.echoAmounts(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<globalThis.Array<bigint>> => this.echoAmounts(typed, headers, signal),
       }
     },
     literal: (req: LiteralRequest, headers?: object) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['amount[]', 'bigint'], ['amount', 'string']])
       return {
         queryKey: this.queryKey.literal(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<LiteralResponse> => this.literal(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<LiteralResponse> => this.literal(typed, headers, signal),
       }
     },
   }
@@ -469,12 +481,6 @@ export class Inputs implements InputsClient {
   }
 
 }
-
-// webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
-// parse of its JSON encoding, so a toJSON method applies and BigInt values are
-// decimal strings. The copy is only ever encoded again, for the query key and
-// the request, which then match a direct call's.
-const webrpcSnapshot = <T>(req: T): T => globalThis.JSON.parse(JsonEncode(req))
 
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
@@ -1086,6 +1092,28 @@ const webrpcDecodeResult = (data: { [key: string]: unknown }, outputs: WebrpcFie
   const result: { [key: string]: unknown } = {}
   webrpcDecodeFields(data, outputs, result, 'response')
   return result
+}
+
+// webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
+// parse of its JSON encoding, so a toJSON method applies and BigInt values are
+// decimal strings. This copy is the query key's. A request that JSON can't
+// encode, such as undefined for an any input, stays as it is.
+const webrpcSnapshot = <T>(req: T): T => {
+  const json: string | undefined = JsonEncode(req)
+  return json === undefined ? req : globalThis.JSON.parse(json)
+}
+
+// webrpcTyped decodes a snapshot with the request type, given as a type
+// expression or as [name, type, optional] arguments, for the method call: its
+// bigint values are BigInt again. A snapshot the type doesn't fit is passed as
+// it is, for the server to reject as it would a direct call's request.
+const webrpcTyped = <T>(snapshot: T, type: string | WebrpcField[]): T => {
+  if (typeof type === 'string') {
+    const decoded = webrpcDecode(type, snapshot)
+    return decoded === webrpcInvalid ? snapshot : decoded as T
+  }
+  const args: { [key: string]: unknown } = {}
+  return webrpcIsObject(snapshot) && webrpcDecodeFields(snapshot, type, args) === undefined ? args as T : snapshot
 }
 
 

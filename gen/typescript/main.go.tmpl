@@ -175,7 +175,7 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 
 {{- if $opts.client -}}
 {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "JsonKeys" $jsonKeys}}
-{{template "clientHelpers" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts "Snapshot" $snapshot }}
+{{template "clientHelpers" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts }}
 {{- end -}}
 
 {{- "\n" -}}
@@ -184,7 +184,7 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts}}
 {{- end -}}
 {{- if or $opts.server $opts.client -}}
-{{template "typeTable" dict "Types" .Types "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "DecodeResult" $decodeResult}}
+{{template "typeTable" dict "Types" .Types "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "DecodeResult" $decodeResult "Snapshot" $snapshot}}
 {{- end -}}
 
 {{- "\n" -}}

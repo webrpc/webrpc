@@ -130,8 +130,9 @@ export class Alpha {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and parsed again, as it is sent.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
     /**
      * @param {{ n: bigint }} req
@@ -140,9 +141,10 @@ export class Alpha {
      */
     get: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['n', 'bigint']])
       return {
         queryKey: this.queryKey.get(snapshot),
-        queryFn: ({ signal }) => this.get(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.get(typed, headers, signal),
       }
     },
     /**
@@ -152,9 +154,10 @@ export class Alpha {
      */
     shapes: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['shapes', 'Shapes']])
       return {
         queryKey: this.queryKey.shapes(snapshot),
-        queryFn: ({ signal }) => this.shapes(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.shapes(typed, headers, signal),
       }
     },
     /**
@@ -164,9 +167,10 @@ export class Alpha {
      */
     cycle: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['c', 'C']])
       return {
         queryKey: this.queryKey.cycle(snapshot),
-        queryFn: ({ signal }) => this.cycle(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.cycle(typed, headers, signal),
       }
     },
     /**
@@ -176,9 +180,10 @@ export class Alpha {
      */
     tier: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['tier', 'Tier']])
       return {
         queryKey: this.queryKey.tier(snapshot),
-        queryFn: ({ signal }) => this.tier(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.tier(typed, headers, signal),
       }
     },
     /**
@@ -188,9 +193,10 @@ export class Alpha {
      */
     status: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['code', 'uint32']])
       return {
         queryKey: this.queryKey.status(snapshot),
-        queryFn: ({ signal }) => this.status(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.status(typed, headers, signal),
       }
     },
     /**
@@ -216,9 +222,10 @@ export class Alpha {
      */
     echoNote: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Note')
       return {
         queryKey: this.queryKey.echoNote(snapshot),
-        queryFn: ({ signal }) => this.echoNote(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.echoNote(typed, headers, signal),
       }
     },
   }
@@ -503,8 +510,9 @@ export class Beta {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and parsed again, as it is sent.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
     /**
      * @param {{ n: bigint[] }} req
@@ -513,9 +521,10 @@ export class Beta {
      */
     get: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['n', '[]bigint']])
       return {
         queryKey: this.queryKey.get(snapshot),
-        queryFn: ({ signal }) => this.get(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.get(typed, headers, signal),
       }
     },
   }
@@ -572,9 +581,25 @@ const errorText = (error) => {
 
 // webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
 // parse of its JSON encoding, so a toJSON method applies and BigInt values are
-// decimal strings. The copy is only ever encoded again, for the query key and
-// the request, which then match a direct call's.
-const webrpcSnapshot = (req) => globalThis.JSON.parse(JsonEncode(req))
+// decimal strings. This copy is the query key's. A request that JSON can't
+// encode, such as undefined for an any input, stays as it is.
+const webrpcSnapshot = (req) => {
+  const json = JsonEncode(req)
+  return json === undefined ? req : globalThis.JSON.parse(json)
+}
+
+// webrpcTyped decodes a snapshot with the request type, given as a type
+// expression or as [name, type, optional] arguments, for the method call: its
+// bigint values are BigInt again. A snapshot the type doesn't fit is passed as
+// it is, for the server to reject as it would a direct call's request.
+const webrpcTyped = (snapshot, type) => {
+  if (typeof type === 'string') {
+    const decoded = webrpcDecode(type, snapshot)
+    return decoded === webrpcInvalid ? snapshot : decoded
+  }
+  const args = {}
+  return webrpcIsObject(snapshot) && webrpcDecodeFields(snapshot, type, args) === undefined ? args : snapshot
+}
 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
 // TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's

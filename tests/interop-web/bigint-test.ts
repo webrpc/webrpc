@@ -181,9 +181,29 @@ const queryKeys = () => {
   }
 }
 
+const typedQueries = async () => {
+  // queryOptions keys a request by its JSON form, but calls the method with typed
+  // values: a wrapped method sees BigInt, as its signature promises.
+  for (const Client of [TsClient, JsClient]) {
+    const client: any = new Client('http://localhost', async (input: RequestInfo | URL, init?: RequestInit) =>
+      (await serveBigIntApiRpc(service, null, new Request(input, init))) ?? new Response(null, { status: 404 }))
+    const echo = client.echo
+    const seen: string[] = []
+    client.echo = (req: any, ...rest: unknown[]) => {
+      seen.push(typeof req.id, typeof req.ids[0], typeof req.ledger.balance, typeof req.ledger.entries[0].amount)
+      return echo(req, ...rest)
+    }
+    const options = client.queryOptions.echo(request)
+    assert.equal(options.queryKey[2].id, String(big))
+    assert.deepEqual(await options.queryFn({ signal: new AbortController().signal }), request)
+    assert.deepEqual(seen, ['bigint', 'bigint', 'bigint', 'bigint'])
+  }
+}
+
 const main = async () => {
   frozenInputs()
   queryKeys()
+  await typedQueries()
   await serverShapes()
   await run('TypeScript client -> TypeScript server', TsClient, serveBigIntApiRpc)
   await run('JavaScript client -> TypeScript server', JsClient, serveBigIntApiRpc)

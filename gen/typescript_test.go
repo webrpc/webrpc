@@ -270,7 +270,7 @@ service Users
 	for _, want := range []string{
 		"    ping: (headers?: object) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<PingResponse> => this.ping(headers, signal),",
 		// The key and the request share one copy of req.
-		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = webrpcSnapshot(req)\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),",
+		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = webrpcSnapshot(req)\n      const typed = webrpcTyped(snapshot, [['id', 'uint64']])\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(typed, headers, signal),",
 		"    getUser: (headers?: object) => ({\n      mutationKey: ['Users', 'getUser'] as const,\n      mutationFn: (req: GetUserRequest): globalThis.Promise<GetUserResponse> => this.getUser(req, headers),",
 		"mutationFn: (): globalThis.Promise<PingResponse> => this.ping(headers),",
 		// A file method is a mutation, not a query: a downloaded body can be read once.
@@ -330,11 +330,11 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	assert.Contains(t, onlyUpload.Code, "    upload: () => ['Files', 'upload'] as const,")
 	assert.NotContains(t, onlyUpload.Code, "queryKeyReq")
 	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))")
-	// The request itself keeps its BigInt values.
-	// The request copy is req as it is sent: a parse of its JSON encoding.
+	// The key's copy is req as it is sent, a parse of its JSON encoding; the
+	// request gets it decoded with the request type, so its BigInt values are back.
 	assert.Contains(t, out.Code, "const snapshot = webrpcSnapshot(req)")
-	assert.Contains(t, out.Code, "const webrpcSnapshot = <T>(req: T): T => globalThis.JSON.parse(JsonEncode(req))")
-	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetBalanceResponse> => this.getBalance(snapshot, headers, signal),")
+	assert.Contains(t, out.Code, "const typed = webrpcTyped(snapshot, [['accountId', 'bigint']])")
+	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetBalanceResponse> => this.getBalance(typed, headers, signal),")
 
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
 	require.NoError(t, err)

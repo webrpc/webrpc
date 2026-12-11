@@ -4,14 +4,6 @@
 {{- $opts := .Opts -}}
 
 {{- "\n" -}}
-{{- if .Snapshot -}}
-// webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
-// parse of its JSON encoding, so a toJSON method applies and BigInt values are
-// decimal strings. The copy is only ever encoded again, for the query key and
-// the request, which then match a direct call's.
-const webrpcSnapshot = <T>(req: T): T => globalThis.JSON.parse(JsonEncode(req))
-
-{{ end -}}
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is

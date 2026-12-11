@@ -74,8 +74,9 @@ export class Inputs {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and parsed again, as it is sent.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
     /**
      * @param {string} req
@@ -84,9 +85,10 @@ export class Inputs {
      */
     text: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'string')
       return {
         queryKey: this.queryKey.text(snapshot),
-        queryFn: ({ signal }) => this.text(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.text(typed, headers, signal),
       }
     },
     /**
@@ -96,9 +98,10 @@ export class Inputs {
      */
     list: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Names')
       return {
         queryKey: this.queryKey.list(snapshot),
-        queryFn: ({ signal }) => this.list(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.list(typed, headers, signal),
       }
     },
     /**
@@ -108,9 +111,10 @@ export class Inputs {
      */
     object: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'ReplyAlias')
       return {
         queryKey: this.queryKey.object(snapshot),
-        queryFn: ({ signal }) => this.object(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.object(typed, headers, signal),
       }
     },
     /**
@@ -128,9 +132,10 @@ export class Inputs {
      */
     flag: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Flag')
       return {
         queryKey: this.queryKey.flag(snapshot),
-        queryFn: ({ signal }) => this.flag(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.flag(typed, headers, signal),
       }
     },
     /**
@@ -140,9 +145,10 @@ export class Inputs {
      */
     count: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Count')
       return {
         queryKey: this.queryKey.count(snapshot),
-        queryFn: ({ signal }) => this.count(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.count(typed, headers, signal),
       }
     },
     /**
@@ -152,9 +158,10 @@ export class Inputs {
      */
     integer: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'bigint')
       return {
         queryKey: this.queryKey.integer(snapshot),
-        queryFn: ({ signal }) => this.integer(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.integer(typed, headers, signal),
       }
     },
     /**
@@ -164,9 +171,10 @@ export class Inputs {
      */
     aliasedInteger: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Amount')
       return {
         queryKey: this.queryKey.aliasedInteger(snapshot),
-        queryFn: ({ signal }) => this.aliasedInteger(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.aliasedInteger(typed, headers, signal),
       }
     },
     /**
@@ -176,9 +184,10 @@ export class Inputs {
      */
     labels: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'Labels')
       return {
         queryKey: this.queryKey.labels(snapshot),
-        queryFn: ({ signal }) => this.labels(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.labels(typed, headers, signal),
       }
     },
     /**
@@ -188,9 +197,10 @@ export class Inputs {
      */
     echoAmount: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'bigint')
       return {
         queryKey: this.queryKey.echoAmount(snapshot),
-        queryFn: ({ signal }) => this.echoAmount(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.echoAmount(typed, headers, signal),
       }
     },
     /**
@@ -200,9 +210,10 @@ export class Inputs {
      */
     echoAmounts: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, '[]bigint')
       return {
         queryKey: this.queryKey.echoAmounts(snapshot),
-        queryFn: ({ signal }) => this.echoAmounts(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.echoAmounts(typed, headers, signal),
       }
     },
     /**
@@ -212,9 +223,10 @@ export class Inputs {
      */
     literal: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['amount[]', 'bigint'], ['amount', 'string']])
       return {
         queryKey: this.queryKey.literal(snapshot),
-        queryFn: ({ signal }) => this.literal(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.literal(typed, headers, signal),
       }
     },
   }
@@ -491,9 +503,25 @@ const errorText = (error) => {
 
 // webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
 // parse of its JSON encoding, so a toJSON method applies and BigInt values are
-// decimal strings. The copy is only ever encoded again, for the query key and
-// the request, which then match a direct call's.
-const webrpcSnapshot = (req) => globalThis.JSON.parse(JsonEncode(req))
+// decimal strings. This copy is the query key's. A request that JSON can't
+// encode, such as undefined for an any input, stays as it is.
+const webrpcSnapshot = (req) => {
+  const json = JsonEncode(req)
+  return json === undefined ? req : globalThis.JSON.parse(json)
+}
+
+// webrpcTyped decodes a snapshot with the request type, given as a type
+// expression or as [name, type, optional] arguments, for the method call: its
+// bigint values are BigInt again. A snapshot the type doesn't fit is passed as
+// it is, for the server to reject as it would a direct call's request.
+const webrpcTyped = (snapshot, type) => {
+  if (typeof type === 'string') {
+    const decoded = webrpcDecode(type, snapshot)
+    return decoded === webrpcInvalid ? snapshot : decoded
+  }
+  const args = {}
+  return webrpcIsObject(snapshot) && webrpcDecodeFields(snapshot, type, args) === undefined ? args : snapshot
+}
 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
 // TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's

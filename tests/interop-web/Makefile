@@ -47,6 +47,7 @@ generate: build
 	webrpc-gen -schema=./rest-params.ridl -target=javascript -server -service=ParamRest -out=./paramRestServer.gen.mjs
 	webrpc-gen -schema=../schema/stream.ridl -target=javascript -server -out=./streamServer.gen.mjs
 	webrpc-gen -schema=./succinct.json -target=typescript -client -server -out=./succinct.gen.ts
+	webrpc-gen -schema=./succinct.json -target=javascript -client -out=./succinct.gen.mjs
 	webrpc-gen -schema=$(REST_RIDL) -target=javascript -client -service=TestApiRest -out=./restClient.gen.mjs
 	webrpc-gen -schema=./rest-params.ridl -target=javascript -client -service=ParamRest -out=./paramRestClient.gen.mjs
 	webrpc-gen -schema=../schema/stream.ridl -target=javascript -client -out=./streamClient.gen.mjs

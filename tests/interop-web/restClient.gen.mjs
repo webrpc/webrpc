@@ -166,8 +166,9 @@ export class TestApiRest {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and parsed again, as it is sent.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
     /**
      * @param {GetItemRequest} req
@@ -176,9 +177,10 @@ export class TestApiRest {
      */
     getItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'GetItemRequest')
       return {
         queryKey: this.queryKey.getItem(snapshot),
-        queryFn: ({ signal }) => this.getItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.getItem(typed, headers, signal),
       }
     },
     /**
@@ -188,9 +190,10 @@ export class TestApiRest {
      */
     listItems: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'ListItemsRequest')
       return {
         queryKey: this.queryKey.listItems(snapshot),
-        queryFn: ({ signal }) => this.listItems(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.listItems(typed, headers, signal),
       }
     },
     /**
@@ -200,9 +203,10 @@ export class TestApiRest {
      */
     createItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'CreateItemRequest')
       return {
         queryKey: this.queryKey.createItem(snapshot),
-        queryFn: ({ signal }) => this.createItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.createItem(typed, headers, signal),
       }
     },
     /**
@@ -212,9 +216,10 @@ export class TestApiRest {
      */
     updateItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64'], ['name', 'string']])
       return {
         queryKey: this.queryKey.updateItem(snapshot),
-        queryFn: ({ signal }) => this.updateItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.updateItem(typed, headers, signal),
       }
     },
     /**
@@ -224,9 +229,10 @@ export class TestApiRest {
      */
     patchItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64'], ['name', 'string', true]])
       return {
         queryKey: this.queryKey.patchItem(snapshot),
-        queryFn: ({ signal }) => this.patchItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.patchItem(typed, headers, signal),
       }
     },
     /**
@@ -236,9 +242,10 @@ export class TestApiRest {
      */
     upsertItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['item', 'Item']])
       return {
         queryKey: this.queryKey.upsertItem(snapshot),
-        queryFn: ({ signal }) => this.upsertItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.upsertItem(typed, headers, signal),
       }
     },
     /**
@@ -248,9 +255,10 @@ export class TestApiRest {
      */
     deleteItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64']])
       return {
         queryKey: this.queryKey.deleteItem(snapshot),
-        queryFn: ({ signal }) => this.deleteItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.deleteItem(typed, headers, signal),
       }
     },
     /**
@@ -268,9 +276,10 @@ export class TestApiRest {
      */
     queryItems: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['q', 'string']])
       return {
         queryKey: this.queryKey.queryItems(snapshot),
-        queryFn: ({ signal }) => this.queryItems(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.queryItems(typed, headers, signal),
       }
     },
     /**
@@ -280,9 +289,10 @@ export class TestApiRest {
      */
     echoParams: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['str', 'string'], ['num', 'int64'], ['flag', 'bool'], ['fl', 'float64'], ['ts', 'timestamp'], ['status', 'Status'], ['tags', '[]string'], ['opt', 'string', true]])
       return {
         queryKey: this.queryKey.echoParams(snapshot),
-        queryFn: ({ signal }) => this.echoParams(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.echoParams(typed, headers, signal),
       }
     },
     /**
@@ -292,9 +302,10 @@ export class TestApiRest {
      */
     getChild: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64'], ['childId', 'uint64']])
       return {
         queryKey: this.queryKey.getChild(snapshot),
-        queryFn: ({ signal }) => this.getChild(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.getChild(typed, headers, signal),
       }
     },
     /**
@@ -304,9 +315,10 @@ export class TestApiRest {
      */
     getItemStatus: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64']])
       return {
         queryKey: this.queryKey.getItemStatus(snapshot),
-        queryFn: ({ signal }) => this.getItemStatus(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.getItemStatus(typed, headers, signal),
       }
     },
     /**
@@ -324,9 +336,10 @@ export class TestApiRest {
      */
     lookupItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64']])
       return {
         queryKey: this.queryKey.lookupItem(snapshot),
-        queryFn: ({ signal }) => this.lookupItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.lookupItem(typed, headers, signal),
       }
     },
     /**
@@ -336,9 +349,10 @@ export class TestApiRest {
      */
     findItems: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['q', 'string']])
       return {
         queryKey: this.queryKey.findItems(snapshot),
-        queryFn: ({ signal }) => this.findItems(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.findItems(typed, headers, signal),
       }
     },
     /**
@@ -348,9 +362,10 @@ export class TestApiRest {
      */
     echoBigInt: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'bigint'], ['n', 'bigint']])
       return {
         queryKey: this.queryKey.echoBigInt(snapshot),
-        queryFn: ({ signal }) => this.echoBigInt(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.echoBigInt(typed, headers, signal),
       }
     },
     /**
@@ -360,9 +375,10 @@ export class TestApiRest {
      */
     rpcMethod: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64']])
       return {
         queryKey: this.queryKey.rpcMethod(snapshot),
-        queryFn: ({ signal }) => this.rpcMethod(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.rpcMethod(typed, headers, signal),
       }
     },
   }
@@ -723,9 +739,25 @@ const errorText = (error) => {
 
 // webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
 // parse of its JSON encoding, so a toJSON method applies and BigInt values are
-// decimal strings. The copy is only ever encoded again, for the query key and
-// the request, which then match a direct call's.
-const webrpcSnapshot = (req) => globalThis.JSON.parse(JsonEncode(req))
+// decimal strings. This copy is the query key's. A request that JSON can't
+// encode, such as undefined for an any input, stays as it is.
+const webrpcSnapshot = (req) => {
+  const json = JsonEncode(req)
+  return json === undefined ? req : globalThis.JSON.parse(json)
+}
+
+// webrpcTyped decodes a snapshot with the request type, given as a type
+// expression or as [name, type, optional] arguments, for the method call: its
+// bigint values are BigInt again. A snapshot the type doesn't fit is passed as
+// it is, for the server to reject as it would a direct call's request.
+const webrpcTyped = (snapshot, type) => {
+  if (typeof type === 'string') {
+    const decoded = webrpcDecode(type, snapshot)
+    return decoded === webrpcInvalid ? snapshot : decoded
+  }
+  const args = {}
+  return webrpcIsObject(snapshot) && webrpcDecodeFields(snapshot, type, args) === undefined ? args : snapshot
+}
 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
 // TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's

@@ -46,8 +46,9 @@
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and parsed again, as it is sent.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
   {{- range $_, $method := $service.Methods}}
   {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
@@ -61,9 +62,10 @@
      */
     {{$name}}: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, {{if $method.Succinct}}{{template "jsString" (index $method.Inputs 0).Type}}{{else}}[{{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}[{{template "jsString" $in.Name}}, {{template "jsString" $in.Type}}{{if $in.Optional}}, true{{end}}]{{end}}]{{end}})
       return {
         queryKey: this.queryKey.{{$name}}(snapshot),
-        queryFn: ({ signal }) => this.{{$name}}(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.{{$name}}(typed, headers, signal),
       }
     },
   {{- else }}

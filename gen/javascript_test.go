@@ -580,7 +580,7 @@ service Users
 	for _, want := range []string{
 		"    ping: (headers) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }) => this.ping(headers, signal),",
 		// The key and the request share one copy of req.
-		"    getUser: (req, headers) => {\n      const snapshot = webrpcSnapshot(req)\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }) => this.getUser(snapshot, headers, signal),",
+		"    getUser: (req, headers) => {\n      const snapshot = webrpcSnapshot(req)\n      const typed = webrpcTyped(snapshot, [['id', 'uint64'], ['name', 'string', true]])\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }) => this.getUser(typed, headers, signal),",
 		"     * @param {{ id: number, name?: string }} req\n     * @param {object} [headers]\n     * @returns {{ queryKey: readonly ['Users', 'getUser', { id: number, name?: string }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ user: User }> }}",
 		"    getUser: (headers) => ({\n      mutationKey: ['Users', 'getUser'],\n      mutationFn: (req) => this.getUser(req, headers),",
 		"mutationFn: () => this.ping(headers),",

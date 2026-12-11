@@ -155,8 +155,9 @@ export class Example {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and parsed again, as it is sent.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
     /**
      * @param {object} [headers]
@@ -189,9 +190,10 @@ export class Example {
      */
     getUser: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'GetUserRequest')
       return {
         queryKey: this.queryKey.getUser(snapshot),
-        queryFn: ({ signal }) => this.getUser(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.getUser(typed, headers, signal),
       }
     },
     /**
@@ -201,9 +203,10 @@ export class Example {
      */
     getUserV2: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'GetUserRequest')
       return {
         queryKey: this.queryKey.getUserV2(snapshot),
-        queryFn: ({ signal }) => this.getUserV2(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.getUserV2(typed, headers, signal),
       }
     },
     /**
@@ -213,9 +216,10 @@ export class Example {
      */
     findUser: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['s', 'SearchFilter']])
       return {
         queryKey: this.queryKey.findUser(snapshot),
-        queryFn: ({ signal }) => this.findUser(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.findUser(typed, headers, signal),
       }
     },
     /**
@@ -233,9 +237,10 @@ export class Example {
      */
     countIntents: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['userId', 'uint64']])
       return {
         queryKey: this.queryKey.countIntents(snapshot),
-        queryFn: ({ signal }) => this.countIntents(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.countIntents(typed, headers, signal),
       }
     },
   }
@@ -478,9 +483,25 @@ const errorText = (error) => {
 
 // webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
 // parse of its JSON encoding, so a toJSON method applies and BigInt values are
-// decimal strings. The copy is only ever encoded again, for the query key and
-// the request, which then match a direct call's.
-const webrpcSnapshot = (req) => globalThis.JSON.parse(JsonEncode(req))
+// decimal strings. This copy is the query key's. A request that JSON can't
+// encode, such as undefined for an any input, stays as it is.
+const webrpcSnapshot = (req) => {
+  const json = JsonEncode(req)
+  return json === undefined ? req : globalThis.JSON.parse(json)
+}
+
+// webrpcTyped decodes a snapshot with the request type, given as a type
+// expression or as [name, type, optional] arguments, for the method call: its
+// bigint values are BigInt again. A snapshot the type doesn't fit is passed as
+// it is, for the server to reject as it would a direct call's request.
+const webrpcTyped = (snapshot, type) => {
+  if (typeof type === 'string') {
+    const decoded = webrpcDecode(type, snapshot)
+    return decoded === webrpcInvalid ? snapshot : decoded
+  }
+  const args = {}
+  return webrpcIsObject(snapshot) && webrpcDecodeFields(snapshot, type, args) === undefined ? args : snapshot
+}
 
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
