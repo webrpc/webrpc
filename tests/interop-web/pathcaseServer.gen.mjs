@@ -16,7 +16,7 @@ export const WebRPCSchemaHash = "480d19a10efe1bf3bde35df4d12c0445704d1205"
 // Types
 //
 
-  
+
 //
 // Server handler
 //
@@ -224,7 +224,7 @@ const webrpcErrorResponse = (err, headers) => {
   })
 }
 
-  
+
 
 //
 // Schema type table
@@ -352,7 +352,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

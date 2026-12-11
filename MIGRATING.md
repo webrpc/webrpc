@@ -271,6 +271,31 @@ Before, the client kept reading after such a line, and what it reported depended
 
 A stream that stays silent for 11 seconds still ends with a `WebrpcStreamLostError`. Its `cause` is now `reader.read(): Timeout, no data or heartbeat received`, where it was a `TypeError` about a released reader, and the connection is closed.
 
+### TypeScript client: stream and path param edge cases
+
+**Error**
+
+No error. The TypeScript client now handles these cases as the JavaScript client does.
+
+**Fix**
+
+- A stream body that ends in the middle of a line calls `onError` with a `WebrpcStreamLostError`, and `reconnect()` works. Before, the partial line was dropped and `onClose` ran.
+- Once a stream is aborted, also from `onOpen` or `onMessage`, no further message reaches `onMessage` and `onClose` does not run. `onError` gets one `WebrpcClientAbortedError`. Before, the lines already read were still delivered, and `onClose` could run.
+- A stream that stays silent ends after 11 seconds. Before, it could take up to 22. The time starts when `onOpen` returns.
+- An `onOpen` that throws still rejects `closed` with its error, and the response body is now cancelled.
+- A response whose body is already locked calls `onError` with a `WebrpcBadResponseError`. Before, `closed` rejected with a `TypeError`.
+- A routed call with a missing or `null` path field rejects with a `WebrpcBadRequestError` before anything is sent. Before, the path was sent with `undefined` or `null` in it.
+
+### Go client: a stream cut off in the middle of a line is lost, not finished
+
+**Error**
+
+No error. `Read()` returns another error for a stream that was cut off.
+
+**Fix**
+
+When a stream's body ends in the middle of a line, `Read()` returns `ErrWebrpcStreamLost`. It returned `ErrWebrpcStreamFinished` and dropped the partial line. Code that treats `ErrWebrpcStreamFinished` as a clean end needs no change; code that reconnects on `ErrWebrpcStreamLost` now also reconnects here.
+
 ### TypeScript client: stricter success bodies, headers and fetch failures
 
 **Error**

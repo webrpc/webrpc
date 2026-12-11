@@ -668,12 +668,15 @@ func TestTypeScriptClientStreamReadLoop(t *testing.T) {
 		"cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}`,\n                        }),\n                        retryFetch\n                    )\n                    return\n",
 		"throw new Error(\"expected a JSON object\")",
 		// The timer is cleared however the loop ends, and an early end cancels the body.
-		"    } finally {\n        clearInterval(intervalId)\n        // Reading stopped before the end: release the connection.\n        if (!done) reader.cancel().catch(() => {})\n    }",
+		"    } finally {\n        clearTimeout(idleTimer)\n        // Reading stopped before the end: release the connection.\n        if (!done) reader.cancel().catch(() => {})\n    }",
 		// The timeout cancels the reader, so the pending read ends and the cause is the timeout.
-		"            timedOut = true\n            clearInterval(intervalId)\n            reader.cancel().catch(() => {})",
+		"        timedOut = true\n        reader.cancel().catch(() => {})",
+		// The idle timer is set for what is left of the timeout, not for a fixed interval.
+		"idleTimer = setTimeout(watchIdle, left)",
 		"if (timedOut) throw new Error(\"Timeout, no data or heartbeat received\")",
 	} {
 		assert.Contains(t, out.Code, want)
 	}
 	assert.NotContains(t, out.Code, "reader.releaseLock()")
+	assert.NotContains(t, out.Code, "setInterval")
 }

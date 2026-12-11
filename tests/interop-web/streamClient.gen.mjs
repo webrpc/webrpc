@@ -67,7 +67,7 @@ export var StreamState;
  * @property {string} [note]
  */
 
-  
+
 //
 // Client
 //
@@ -420,7 +420,7 @@ export class Stream {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -548,7 +548,8 @@ const webrpcStreamIdleTimeout = (10 + 1) * 1000
 // reports it to the options' callbacks. decode, when given, converts a
 // message's bigint values. Every failure reaches onError as a WebrpcError,
 // with retryFetch to reconnect; a callback that throws rejects the stream's
-// closed promise.
+// closed promise. Once the stream is aborted, no message is delivered and it
+// does not close: the abort is reported once.
 const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
   const { onMessage, onOpen, onClose, onError } = options
 
@@ -577,27 +578,47 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
     return
   }
 
-  const reader = res.body.getReader()
+  let reader
+  try {
+    reader = res.body.getReader()
+  } catch (error) {
+    // The body is locked: something else reads it, so this stream can't.
+    onError(WebrpcBadResponseError.new({ status: res.status, cause: `res.body.getReader(): ${errorText(error)}` }), retryFetch)
+    return
+  }
   const decoder = new globalThis.TextDecoder()
   let buffer = ''
   let done = false
   let lastReadTime = globalThis.Date.now()
   let timedOut = false
-  // A stream that stays silent past the idle timeout is lost: cancelling the
-  // reader ends the pending read.
-  const intervalId = globalThis.setInterval(() => {
-    if (globalThis.Date.now() - lastReadTime > webrpcStreamIdleTimeout) {
-      timedOut = true
-      globalThis.clearInterval(intervalId)
-      reader.cancel().catch(() => {})
+  let idleTimer
+  // A stream that stays silent for the idle timeout is lost: cancelling the
+  // reader ends the pending read. The timer is set for what is left of the
+  // timeout since the last read, so the loss is noticed when it happens.
+  const watchIdle = () => {
+    const left = lastReadTime + webrpcStreamIdleTimeout - globalThis.Date.now()
+    if (left > 0) {
+      idleTimer = globalThis.setTimeout(watchIdle, left)
+      return
     }
-  }, webrpcStreamIdleTimeout)
+    timedOut = true
+    reader.cancel().catch(() => {})
+  }
+  // aborted reports the stream's own abort to onError, and whether there was one.
+  const aborted = () => {
+    if (!signal?.aborted) return false
+    webrpcStreamAbortError(signal.reason, onError)
+    return true
+  }
 
   try {
     // Inside the try, so a throwing onOpen still cancels the body below.
     onOpen && onOpen()
+    // onOpen may abort the stream: nothing is read then.
+    if (aborted()) return
     // A slow onOpen is not the server's silence: the idle clock starts when it returns.
     lastReadTime = globalThis.Date.now()
+    watchIdle()
     for (;;) {
       let value
       try {
@@ -614,6 +635,9 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
         }
         return
       }
+      // An abort does not always fail the read. What was read is not
+      // delivered then, and the end of the body is not a close.
+      if (aborted()) return
 
       const lines = buffer.split('\n')
       buffer = lines.pop()
@@ -648,12 +672,8 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
           return
         }
         onMessage(message)
-        // onMessage may abort the stream: the lines after it are not delivered,
-        // and the abort is reported once, never as a close.
-        if (signal?.aborted) {
-          webrpcStreamAbortError(signal.reason, onError)
-          return
-        }
+        // onMessage may abort the stream: the lines after it are not delivered.
+        if (aborted()) return
       }
 
       if (done) {
@@ -668,13 +688,13 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
       }
     }
   } finally {
-    globalThis.clearInterval(intervalId)
+    globalThis.clearTimeout(idleTimer)
     // Reading stopped before the end: release the connection.
     if (!done) reader.cancel().catch(() => {})
   }
 }
 
-  
+
 //
 // JSON helpers
 //

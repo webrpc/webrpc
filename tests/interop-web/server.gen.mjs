@@ -112,7 +112,7 @@ export var Country;
  * @property {number} userId
  */
 
-  
+
 //
 // Server handler
 //
@@ -468,7 +468,7 @@ const webrpcContentDisposition = (filename) => {
   return `inline; filename*=utf-8''${encodeURIComponent(filename)}`
 }
 
-  
+
 
 //
 // Schema type table
@@ -612,7 +612,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

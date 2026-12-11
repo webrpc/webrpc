@@ -85,7 +85,7 @@ export var Tier;
  * @property {number} id
  */
 
-  
+
 //
 // Client
 //
@@ -556,7 +556,7 @@ export class Beta {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -753,7 +753,7 @@ const fileNameFromContentDisposition = (header) => {
   return undefined
 }
 
-  
+
 //
 // Server handler
 //
@@ -1181,7 +1181,7 @@ const webrpcContentDisposition = (filename) => {
   return `inline; filename*=utf-8''${encodeURIComponent(filename)}`
 }
 
-  
+
 
 //
 // Schema type table
@@ -1325,7 +1325,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

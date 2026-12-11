@@ -274,6 +274,10 @@ func (r *streamReader) read(v interface{}) error {
 
 		line, err := r.r.ReadBytes('\n')
 		if err != nil {
+			// Every frame ends with a newline: a body that ends mid-line was cut off.
+			if errors.Is(err, io.EOF) && len(line) > 0 {
+				err = fmt.Errorf("stream ended mid-line: %w", io.ErrUnexpectedEOF)
+			}
 			return r.handleReadError(err)
 		}
 

@@ -22,7 +22,7 @@ export const WebRPCSchemaHash = "34acbda930263bc185f5cc6ffa82972057008a02"
  * @property {string} username
  */
 
-  
+
 //
 // Server handler
 //
@@ -230,7 +230,7 @@ const webrpcErrorResponse = (err, headers) => {
   })
 }
 
-  
+
 
 //
 // Schema type table
@@ -359,7 +359,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

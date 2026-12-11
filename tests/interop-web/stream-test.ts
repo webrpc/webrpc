@@ -824,17 +824,17 @@ const runInProcessTests = async (): Promise<void> => {
   }
   // The idle timer never outlives the stream, however it ends.
   const timers = new Set<unknown>()
-  const realSetInterval = globalThis.setInterval
-  const realClearInterval = globalThis.clearInterval
-  globalThis.setInterval = ((...args: Parameters<typeof setInterval>) => {
-    const id = realSetInterval(...args)
+  const realSetTimeout = globalThis.setTimeout
+  const realClearTimeout = globalThis.clearTimeout
+  globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
+    const id = realSetTimeout(...args)
     timers.add(id)
     return id
-  }) as typeof setInterval
-  globalThis.clearInterval = ((id) => {
+  }) as typeof setTimeout
+  globalThis.clearTimeout = ((id) => {
     timers.delete(id)
-    realClearInterval(id)
-  }) as typeof clearInterval
+    realClearTimeout(id)
+  }) as typeof clearTimeout
   try {
     // A line that is not JSON, or not a JSON object, ends the stream with one bad
     // response. It never reaches onMessage, and nothing after it is read.
@@ -895,12 +895,12 @@ const runInProcessTests = async (): Promise<void> => {
       assert.equal(timers.size, 0, 'idle timer left after a throwing callback')
     }
   } finally {
-    globalThis.setInterval = realSetInterval
-    globalThis.clearInterval = realClearInterval
+    globalThis.setTimeout = realSetTimeout
+    globalThis.clearTimeout = realClearTimeout
   }
-  // A stream silent for longer than the keep-alive interval plus a second is lost:
-  // the body is cancelled, the cause names the timeout, and reconnect fetches again.
-  mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 })
+  // A stream silent for the keep-alive interval plus a second is lost: the body is
+  // cancelled, the cause names the timeout, and reconnect fetches again.
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 })
   try {
     let cancelled = false
     let calls = 0
@@ -912,13 +912,13 @@ const runInProcessTests = async (): Promise<void> => {
       }))
     })
     await flush()
-    mock.timers.tick(11_000)
+    mock.timers.tick(10_999)
     await flush()
-    assert.equal(errs.length, 0, 'a stream silent for the idle timeout itself is still open')
-    mock.timers.tick(11_000)
+    assert.equal(errs.length, 0, 'a stream silent for less than the idle timeout is still open')
+    mock.timers.tick(1)
     await Promise.race([
       ctl.closed,
-      new Promise((_, rej) => setTimeout(() => rej(new Error('the idle timeout did not end the stream')), 2000)),
+      new Promise((_, rej) => realSetTimeout(() => rej(new Error('the idle timeout did not end the stream')), 2000)),
     ])
     assert.equal(cancelled, true)
     assert.equal(errs.length, 1)

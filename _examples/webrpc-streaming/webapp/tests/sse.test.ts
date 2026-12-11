@@ -149,7 +149,7 @@ test("call onError with WebrpcStreamLostError on stream error", async () => {
 
 test("call onError with WebrpcStreamLostError on stream timeout", async () => {
   // The client gives up on a stream after 11s without data or a heartbeat.
-  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   const api = new Chat("", createMockFetch({ closeStream: false }));
 
   let received = 0;
@@ -163,7 +163,7 @@ test("call onError with WebrpcStreamLostError on stream timeout", async () => {
   const { closed } = api.subscribeMessages(req, { onMessage, onError });
 
   await vi.waitFor(() => expect(received).toBe(data.length));
-  vi.advanceTimersByTime(22 * 1000);
+  vi.advanceTimersByTime(11 * 1000);
   await closed;
 
   expect(error).toBeInstanceOf(WebrpcStreamLostError);

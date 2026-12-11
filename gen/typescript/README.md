@@ -261,9 +261,17 @@ On the client, a stream method takes `{ onMessage, onError, onOpen, onClose, sig
 `{ abort, closed }`. `onError(error, reconnect)` always gets a `WebrpcError`:
 
 - `WebrpcClientAbortedError` when you aborted the stream, with `abort()` or your `signal`. Its
-  `reconnect` throws.
-- `WebrpcRequestFailedError` when `fetch` failed, `WebrpcStreamLostError` when an open stream
-  broke, or the error the server sent. Call `reconnect()` to send the request again.
+  `reconnect` throws. An abort from `onOpen` or `onMessage` stops delivery at once: no later
+  message reaches `onMessage`, and `onClose` is not called.
+- `WebrpcRequestFailedError` when `fetch` failed.
+- `WebrpcStreamLostError` when an open stream broke, ended in the middle of a line, or stayed
+  silent for 11 s (the server's 10 s keep-alive and a second).
+- `WebrpcBadResponseError` for a line that isn't a JSON object, or a response body that
+  something else is already reading.
+- The error the server sent.
+
+Each ends the stream; call `reconnect()` to send the request again. `closed` resolves when the
+stream has ended, and rejects when one of your callbacks throws.
 
 ## Usage
 
