@@ -96,6 +96,21 @@ async function main() {
     assert.deepEqual(await res.json(), { error: 'WebrpcClientAborted', code: -8, msg: 'request aborted by client', status: 499, cause: 'request aborted while reading the body' }, method)
     assert.equal(cancelled, true, method)
   }
+  // A host listener on request.signal, registered before the call, that closes
+  // or errors the body on abort doesn't win: the call still settles as aborted.
+  for (const end of ['close', 'error'] as const) {
+    const ac = new AbortController()
+    let ctl!: ReadableStreamDefaultController<Uint8Array>
+    const body = new ReadableStream<Uint8Array>({ start: (c) => { ctl = c; c.enqueue(new TextEncoder().encode('{"n":')) } })
+    const req = new Request('http://localhost/rpc/HttpApi/Ping', { method: 'POST', headers: json, body, signal: ac.signal, duplex: 'half' } as RequestInit)
+    req.signal.addEventListener('abort', () => (end === 'close' ? ctl.close() : ctl.error(new Error('host ended the body'))))
+    const pending = serveHttpApiRpc(service, null, req)
+    await new Promise((r) => setTimeout(r, 10))
+    ac.abort()
+    const res = (await pending)!
+    assert.equal(res.status, 499, `host ${end}s the body on abort`)
+    assert.equal((await res.json()).cause, 'request aborted while reading the body')
+  }
   // Already aborted before the read: the body isn't read.
   const gone = await call('HttpApi/Ping', { headers: json, body: chunks('{}'), signal: AbortSignal.abort(), duplex: 'half' })
   assert.equal(gone.status, 499)
