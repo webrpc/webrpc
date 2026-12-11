@@ -232,7 +232,8 @@ const service = {
 * `await stream.write(message)` resolves once the response body has taken the line, so a slow
   client slows the method down. Await each write: a write made while another is waiting rejects.
   After the method has settled or the client has gone away, `write` rejects with
-  `WebrpcStreamFinishedError`.
+  `WebrpcStreamFinishedError`. A message that doesn't encode to a JSON object (a `toJSON()` that
+  returns `undefined`, say) rejects with a `TypeError`, and the stream goes on.
 * `stream.signal` aborts when the client goes away, and when the method settles.
 * The first line is an empty ping, so the client sees the stream open. While the method waits,
   more pings follow every `options.streamKeepAliveInterval` milliseconds (default

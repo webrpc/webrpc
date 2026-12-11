@@ -320,6 +320,22 @@ const runInProcessTests = async (): Promise<void> => {
     assert.equal(await r.text(), '\n{"key":"k","seq":2}\n')
     assert.equal(errSeen?.name, 'TypeError')
   }
+  // A message whose toJSON() returns undefined, or anything but an object, is not
+  // a JSON object line either: write rejects, and the stream stays valid NDJSON.
+  for (const bad of [undefined, 5, 'x', [1]]) {
+    let errSeen: any
+    const svc: StreamServer<null> = {
+      ...baseService,
+      async watch(_c, _q, stream) {
+        await stream.write({ toJSON: () => bad } as any).catch((err) => { errSeen = err })
+        await stream.write({ key: 'k', seq: 2 })
+      },
+    }
+    const r = (await serveStreamRpc(svc, null, post('Watch', { key: 'k', count: 1 })))!
+    assert.equal(await r.text(), '\n{"key":"k","seq":2}\n', String(bad))
+    assert.equal(errSeen?.name, 'TypeError', String(bad))
+    assert.equal(errSeen?.message, 'webrpc: a stream message must encode to a JSON object')
+  }
 
   // 15. Abort paths: already-aborted request, signal already aborted at helper, abort during decoding, mid-stream abort.
   {

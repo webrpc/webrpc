@@ -382,7 +382,13 @@ const webrpcStreamResponse = (request, options, handler) => {
       if (writing) throw new globalThis.Error('webrpc: write called while another write is waiting; await each write')
       writing = true
       try {
-        const line = JsonEncode(message ?? {}) + '\n'
+        const encoded = JsonEncode(message ?? {})
+        // Each line is one JSON object: a toJSON() that returns undefined, or
+        // anything but an object, would break the stream for the client.
+        if (typeof encoded !== 'string' || !encoded.startsWith('{')) {
+          throw new globalThis.TypeError('webrpc: a stream message must encode to a JSON object')
+        }
+        const line = encoded + '\n'
         await wanting(() => closed)
         if (closed) throw finished()
         enqueue(line)
