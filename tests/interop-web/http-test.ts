@@ -111,6 +111,26 @@ async function main() {
     assert.equal(res.status, 499, `host ${end}s the body on abort`)
     assert.equal((await res.json()).cause, 'request aborted while reading the body')
   }
+  // A host whose body cancel aborts the request (some Node adapters do) keeps the
+  // server's own error: the size limit's cancel doesn't turn the 413 into a 499.
+  {
+    const ac = new AbortController()
+    const body = new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new Uint8Array(64).fill(32)), cancel: () => ac.abort() }, { highWaterMark: 0 })
+    const req = new Request('http://localhost/rpc/HttpApi/Ping', { method: 'POST', headers: json, body, signal: ac.signal, duplex: 'half' } as RequestInit)
+    const res = (await serveHttpApiRpc(service, null, req, { maxBodySize: 100 }))!
+    assert.equal(res.status, 413, 'a cancel that aborts keeps the 413')
+    assert.equal(req.signal.aborted, true, 'the cancel aborted the request')
+  }
+  // An already-aborted request settles as aborted (499), also without a body:
+  // none at all, or Content-Length: 0.
+  for (const [label, init] of [
+    ['bodyless', {}],
+    ['Content-Length: 0', { headers: { 'Content-Length': '0' }, body: '' }],
+  ] as const) {
+    const res = await call('HttpApi/Ping', { ...init, signal: AbortSignal.abort() })
+    assert.equal(res.status, 499, `${label}, already aborted`)
+    assert.equal((await res.json()).cause, 'request aborted while reading the body')
+  }
   // Already aborted before the read: the body isn't read.
   const gone = await call('HttpApi/Ping', { headers: json, body: chunks('{}'), signal: AbortSignal.abort(), duplex: 'half' })
   assert.equal(gone.status, 499)
