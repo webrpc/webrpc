@@ -34,8 +34,8 @@
   {{- range $_, $method := $service.Methods}}
     {{- $key := printf "'%s', '%s'" $service.Name (firstWordToLower $method.Name) }}
     {{- if and ($method.Inputs | len) (not (MethodHasFileUpload $method)) }}
-    /** @type {{"{{"}} (): readonly [{{$key}}], (req: {{template "jsdocReq" dict "Method" $method "TypeMap" $.TypeMap}}): readonly [{{$key}}, {{template "jsdocKeyReq" dict "Method" $method "TypeMap" $.TypeMap "UsesBigInt" $.UsesBigInt}}] {{"}}"}} */
-    {{firstLetterToLower $method.Name}}: (req) => req === undefined ? [{{$key}}] : [{{$key}}, {{if $.UsesBigInt}}queryKeyReq(req){{else}}req{{end}}],
+    {{- /* A cast of const tuples, as the TypeScript client does: one arrow can't be checked against both signatures. */}}
+    {{firstLetterToLower $method.Name}}: /** @type {{"{{"}} (): readonly [{{$key}}], (req: {{template "jsdocReq" dict "Method" $method "TypeMap" $.TypeMap}}): readonly [{{$key}}, {{template "jsdocKeyReq" dict "Method" $method "TypeMap" $.TypeMap "UsesBigInt" $.UsesBigInt}}] {{"}}"}} */ ((req = undefined) => req === undefined ? /** @type {const} */ ([{{$key}}]) : /** @type {const} */ ([{{$key}}, {{if $.UsesBigInt}}queryKeyReq(req){{else}}req{{end}}])),
     {{- else }}
     /** @returns {readonly [{{$key}}]} */
     {{firstLetterToLower $method.Name}}: () => [{{$key}}],

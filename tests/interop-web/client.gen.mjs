@@ -142,20 +142,15 @@ export class Example {
     status: () => ['Example', 'status'],
     /** @returns {readonly ['Example', 'version']} */
     version: () => ['Example', 'version'],
-    /** @type {{ (): readonly ['Example', 'getUser'], (req: GetUserRequest): readonly ['Example', 'getUser', GetUserRequest] }} */
-    getUser: (req) => req === undefined ? ['Example', 'getUser'] : ['Example', 'getUser', req],
-    /** @type {{ (): readonly ['Example', 'getUserV2'], (req: GetUserRequest): readonly ['Example', 'getUserV2', GetUserRequest] }} */
-    getUserV2: (req) => req === undefined ? ['Example', 'getUserV2'] : ['Example', 'getUserV2', req],
-    /** @type {{ (): readonly ['Example', 'findUser'], (req: { s: SearchFilter }): readonly ['Example', 'findUser', { s: SearchFilter }] }} */
-    findUser: (req) => req === undefined ? ['Example', 'findUser'] : ['Example', 'findUser', req],
+    getUser: /** @type {{ (): readonly ['Example', 'getUser'], (req: GetUserRequest): readonly ['Example', 'getUser', GetUserRequest] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Example', 'getUser']) : /** @type {const} */ (['Example', 'getUser', req])),
+    getUserV2: /** @type {{ (): readonly ['Example', 'getUserV2'], (req: GetUserRequest): readonly ['Example', 'getUserV2', GetUserRequest] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Example', 'getUserV2']) : /** @type {const} */ (['Example', 'getUserV2', req])),
+    findUser: /** @type {{ (): readonly ['Example', 'findUser'], (req: { s: SearchFilter }): readonly ['Example', 'findUser', { s: SearchFilter }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Example', 'findUser']) : /** @type {const} */ (['Example', 'findUser', req])),
     /** @returns {readonly ['Example', 'getIntents']} */
     getIntents: () => ['Example', 'getIntents'],
-    /** @type {{ (): readonly ['Example', 'countIntents'], (req: { userId: number }): readonly ['Example', 'countIntents', { userId: number }] }} */
-    countIntents: (req) => req === undefined ? ['Example', 'countIntents'] : ['Example', 'countIntents', req],
+    countIntents: /** @type {{ (): readonly ['Example', 'countIntents'], (req: { userId: number }): readonly ['Example', 'countIntents', { userId: number }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Example', 'countIntents']) : /** @type {const} */ (['Example', 'countIntents', req])),
     /** @returns {readonly ['Example', 'uploadAvatar']} */
     uploadAvatar: () => ['Example', 'uploadAvatar'],
-    /** @type {{ (): readonly ['Example', 'downloadAvatar'], (req: DownloadAvatarRequest): readonly ['Example', 'downloadAvatar', DownloadAvatarRequest] }} */
-    downloadAvatar: (req) => req === undefined ? ['Example', 'downloadAvatar'] : ['Example', 'downloadAvatar', req],
+    downloadAvatar: /** @type {{ (): readonly ['Example', 'downloadAvatar'], (req: DownloadAvatarRequest): readonly ['Example', 'downloadAvatar', DownloadAvatarRequest] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Example', 'downloadAvatar']) : /** @type {const} */ (['Example', 'downloadAvatar', req])),
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

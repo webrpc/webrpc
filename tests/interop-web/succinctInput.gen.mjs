@@ -57,30 +57,19 @@ export class Inputs {
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    /** @type {{ (): readonly ['Inputs', 'text'], (req: string): readonly ['Inputs', 'text', object] }} */
-    text: (req) => req === undefined ? ['Inputs', 'text'] : ['Inputs', 'text', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Inputs', 'list'], (req: Names): readonly ['Inputs', 'list', object] }} */
-    list: (req) => req === undefined ? ['Inputs', 'list'] : ['Inputs', 'list', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Inputs', 'object'], (req: ReplyAlias): readonly ['Inputs', 'object', object] }} */
-    object: (req) => req === undefined ? ['Inputs', 'object'] : ['Inputs', 'object', queryKeyReq(req)],
+    text: /** @type {{ (): readonly ['Inputs', 'text'], (req: string): readonly ['Inputs', 'text', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'text']) : /** @type {const} */ (['Inputs', 'text', queryKeyReq(req)])),
+    list: /** @type {{ (): readonly ['Inputs', 'list'], (req: Names): readonly ['Inputs', 'list', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'list']) : /** @type {const} */ (['Inputs', 'list', queryKeyReq(req)])),
+    object: /** @type {{ (): readonly ['Inputs', 'object'], (req: ReplyAlias): readonly ['Inputs', 'object', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'object']) : /** @type {const} */ (['Inputs', 'object', queryKeyReq(req)])),
     /** @returns {readonly ['Inputs', 'ping']} */
     ping: () => ['Inputs', 'ping'],
-    /** @type {{ (): readonly ['Inputs', 'flag'], (req: Flag): readonly ['Inputs', 'flag', object] }} */
-    flag: (req) => req === undefined ? ['Inputs', 'flag'] : ['Inputs', 'flag', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Inputs', 'count'], (req: Count): readonly ['Inputs', 'count', object] }} */
-    count: (req) => req === undefined ? ['Inputs', 'count'] : ['Inputs', 'count', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Inputs', 'integer'], (req: bigint): readonly ['Inputs', 'integer', object] }} */
-    integer: (req) => req === undefined ? ['Inputs', 'integer'] : ['Inputs', 'integer', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Inputs', 'aliasedInteger'], (req: Amount): readonly ['Inputs', 'aliasedInteger', object] }} */
-    aliasedInteger: (req) => req === undefined ? ['Inputs', 'aliasedInteger'] : ['Inputs', 'aliasedInteger', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Inputs', 'labels'], (req: Labels): readonly ['Inputs', 'labels', object] }} */
-    labels: (req) => req === undefined ? ['Inputs', 'labels'] : ['Inputs', 'labels', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Inputs', 'echoAmount'], (req: bigint): readonly ['Inputs', 'echoAmount', object] }} */
-    echoAmount: (req) => req === undefined ? ['Inputs', 'echoAmount'] : ['Inputs', 'echoAmount', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Inputs', 'echoAmounts'], (req: bigint[]): readonly ['Inputs', 'echoAmounts', object] }} */
-    echoAmounts: (req) => req === undefined ? ['Inputs', 'echoAmounts'] : ['Inputs', 'echoAmounts', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Inputs', 'literal'], (req: { 'amount[]': bigint, amount: string }): readonly ['Inputs', 'literal', object] }} */
-    literal: (req) => req === undefined ? ['Inputs', 'literal'] : ['Inputs', 'literal', queryKeyReq(req)],
+    flag: /** @type {{ (): readonly ['Inputs', 'flag'], (req: Flag): readonly ['Inputs', 'flag', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'flag']) : /** @type {const} */ (['Inputs', 'flag', queryKeyReq(req)])),
+    count: /** @type {{ (): readonly ['Inputs', 'count'], (req: Count): readonly ['Inputs', 'count', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'count']) : /** @type {const} */ (['Inputs', 'count', queryKeyReq(req)])),
+    integer: /** @type {{ (): readonly ['Inputs', 'integer'], (req: bigint): readonly ['Inputs', 'integer', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'integer']) : /** @type {const} */ (['Inputs', 'integer', queryKeyReq(req)])),
+    aliasedInteger: /** @type {{ (): readonly ['Inputs', 'aliasedInteger'], (req: Amount): readonly ['Inputs', 'aliasedInteger', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'aliasedInteger']) : /** @type {const} */ (['Inputs', 'aliasedInteger', queryKeyReq(req)])),
+    labels: /** @type {{ (): readonly ['Inputs', 'labels'], (req: Labels): readonly ['Inputs', 'labels', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'labels']) : /** @type {const} */ (['Inputs', 'labels', queryKeyReq(req)])),
+    echoAmount: /** @type {{ (): readonly ['Inputs', 'echoAmount'], (req: bigint): readonly ['Inputs', 'echoAmount', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'echoAmount']) : /** @type {const} */ (['Inputs', 'echoAmount', queryKeyReq(req)])),
+    echoAmounts: /** @type {{ (): readonly ['Inputs', 'echoAmounts'], (req: bigint[]): readonly ['Inputs', 'echoAmounts', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'echoAmounts']) : /** @type {const} */ (['Inputs', 'echoAmounts', queryKeyReq(req)])),
+    literal: /** @type {{ (): readonly ['Inputs', 'literal'], (req: { 'amount[]': bigint, amount: string }): readonly ['Inputs', 'literal', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Inputs', 'literal']) : /** @type {const} */ (['Inputs', 'literal', queryKeyReq(req)])),
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

@@ -59,24 +59,15 @@ export class ParamRest {
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    /** @type {{ (): readonly ['ParamRest', 'probe'], (req: { constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }): readonly ['ParamRest', 'probe', { constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }] }} */
-    probe: (req) => req === undefined ? ['ParamRest', 'probe'] : ['ParamRest', 'probe', req],
-    /** @type {{ (): readonly ['ParamRest', 'make'], (req: { constructor: string }): readonly ['ParamRest', 'make', { constructor: string }] }} */
-    make: (req) => req === undefined ? ['ParamRest', 'make'] : ['ParamRest', 'make', req],
-    /** @type {{ (): readonly ['ParamRest', 'tag'], (req: { name: string }): readonly ['ParamRest', 'tag', { name: string }] }} */
-    tag: (req) => req === undefined ? ['ParamRest', 'tag'] : ['ParamRest', 'tag', req],
-    /** @type {{ (): readonly ['ParamRest', 'numbers'], (req: { f32: number, f64: number, ts: string }): readonly ['ParamRest', 'numbers', { f32: number, f64: number, ts: string }] }} */
-    numbers: (req) => req === undefined ? ['ParamRest', 'numbers'] : ['ParamRest', 'numbers', req],
-    /** @type {{ (): readonly ['ParamRest', 'search'], (req: SearchRequest): readonly ['ParamRest', 'search', SearchRequest] }} */
-    search: (req) => req === undefined ? ['ParamRest', 'search'] : ['ParamRest', 'search', req],
-    /** @type {{ (): readonly ['ParamRest', 'legacy'], (req: { name: string }): readonly ['ParamRest', 'legacy', { name: string }] }} */
-    legacy: (req) => req === undefined ? ['ParamRest', 'legacy'] : ['ParamRest', 'legacy', req],
-    /** @type {{ (): readonly ['ParamRest', 'both'], (req: { q: string, n: number }): readonly ['ParamRest', 'both', { q: string, n: number }] }} */
-    both: (req) => req === undefined ? ['ParamRest', 'both'] : ['ParamRest', 'both', req],
-    /** @type {{ (): readonly ['ParamRest', 'wild'], (req: { x: string }): readonly ['ParamRest', 'wild', { x: string }] }} */
-    wild: (req) => req === undefined ? ['ParamRest', 'wild'] : ['ParamRest', 'wild', req],
-    /** @type {{ (): readonly ['ParamRest', 'rename'], (req: RenameRequest): readonly ['ParamRest', 'rename', RenameRequest] }} */
-    rename: (req) => req === undefined ? ['ParamRest', 'rename'] : ['ParamRest', 'rename', req],
+    probe: /** @type {{ (): readonly ['ParamRest', 'probe'], (req: { constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }): readonly ['ParamRest', 'probe', { constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['ParamRest', 'probe']) : /** @type {const} */ (['ParamRest', 'probe', req])),
+    make: /** @type {{ (): readonly ['ParamRest', 'make'], (req: { constructor: string }): readonly ['ParamRest', 'make', { constructor: string }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['ParamRest', 'make']) : /** @type {const} */ (['ParamRest', 'make', req])),
+    tag: /** @type {{ (): readonly ['ParamRest', 'tag'], (req: { name: string }): readonly ['ParamRest', 'tag', { name: string }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['ParamRest', 'tag']) : /** @type {const} */ (['ParamRest', 'tag', req])),
+    numbers: /** @type {{ (): readonly ['ParamRest', 'numbers'], (req: { f32: number, f64: number, ts: string }): readonly ['ParamRest', 'numbers', { f32: number, f64: number, ts: string }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['ParamRest', 'numbers']) : /** @type {const} */ (['ParamRest', 'numbers', req])),
+    search: /** @type {{ (): readonly ['ParamRest', 'search'], (req: SearchRequest): readonly ['ParamRest', 'search', SearchRequest] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['ParamRest', 'search']) : /** @type {const} */ (['ParamRest', 'search', req])),
+    legacy: /** @type {{ (): readonly ['ParamRest', 'legacy'], (req: { name: string }): readonly ['ParamRest', 'legacy', { name: string }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['ParamRest', 'legacy']) : /** @type {const} */ (['ParamRest', 'legacy', req])),
+    both: /** @type {{ (): readonly ['ParamRest', 'both'], (req: { q: string, n: number }): readonly ['ParamRest', 'both', { q: string, n: number }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['ParamRest', 'both']) : /** @type {const} */ (['ParamRest', 'both', req])),
+    wild: /** @type {{ (): readonly ['ParamRest', 'wild'], (req: { x: string }): readonly ['ParamRest', 'wild', { x: string }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['ParamRest', 'wild']) : /** @type {const} */ (['ParamRest', 'wild', req])),
+    rename: /** @type {{ (): readonly ['ParamRest', 'rename'], (req: RenameRequest): readonly ['ParamRest', 'rename', RenameRequest] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['ParamRest', 'rename']) : /** @type {const} */ (['ParamRest', 'rename', req])),
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

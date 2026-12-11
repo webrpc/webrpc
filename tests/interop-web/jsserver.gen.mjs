@@ -109,30 +109,23 @@ export class Alpha {
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    /** @type {{ (): readonly ['Alpha', 'get'], (req: { n: bigint }): readonly ['Alpha', 'get', object] }} */
-    get: (req) => req === undefined ? ['Alpha', 'get'] : ['Alpha', 'get', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Alpha', 'shapes'], (req: { shapes: Shapes }): readonly ['Alpha', 'shapes', object] }} */
-    shapes: (req) => req === undefined ? ['Alpha', 'shapes'] : ['Alpha', 'shapes', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Alpha', 'cycle'], (req: { c: C }): readonly ['Alpha', 'cycle', object] }} */
-    cycle: (req) => req === undefined ? ['Alpha', 'cycle'] : ['Alpha', 'cycle', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Alpha', 'tier'], (req: { tier: Tier }): readonly ['Alpha', 'tier', object] }} */
-    tier: (req) => req === undefined ? ['Alpha', 'tier'] : ['Alpha', 'tier', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Alpha', 'status'], (req: { code: number }): readonly ['Alpha', 'status', object] }} */
-    status: (req) => req === undefined ? ['Alpha', 'status'] : ['Alpha', 'status', queryKeyReq(req)],
+    get: /** @type {{ (): readonly ['Alpha', 'get'], (req: { n: bigint }): readonly ['Alpha', 'get', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Alpha', 'get']) : /** @type {const} */ (['Alpha', 'get', queryKeyReq(req)])),
+    shapes: /** @type {{ (): readonly ['Alpha', 'shapes'], (req: { shapes: Shapes }): readonly ['Alpha', 'shapes', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Alpha', 'shapes']) : /** @type {const} */ (['Alpha', 'shapes', queryKeyReq(req)])),
+    cycle: /** @type {{ (): readonly ['Alpha', 'cycle'], (req: { c: C }): readonly ['Alpha', 'cycle', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Alpha', 'cycle']) : /** @type {const} */ (['Alpha', 'cycle', queryKeyReq(req)])),
+    tier: /** @type {{ (): readonly ['Alpha', 'tier'], (req: { tier: Tier }): readonly ['Alpha', 'tier', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Alpha', 'tier']) : /** @type {const} */ (['Alpha', 'tier', queryKeyReq(req)])),
+    status: /** @type {{ (): readonly ['Alpha', 'status'], (req: { code: number }): readonly ['Alpha', 'status', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Alpha', 'status']) : /** @type {const} */ (['Alpha', 'status', queryKeyReq(req)])),
     /** @returns {readonly ['Alpha', 'respond']} */
     respond: () => ['Alpha', 'respond'],
     /** @returns {readonly ['Alpha', 'fail']} */
     fail: () => ['Alpha', 'fail'],
     /** @returns {readonly ['Alpha', 'upload']} */
     upload: () => ['Alpha', 'upload'],
-    /** @type {{ (): readonly ['Alpha', 'download'], (req: { status: number }): readonly ['Alpha', 'download', object] }} */
-    download: (req) => req === undefined ? ['Alpha', 'download'] : ['Alpha', 'download', queryKeyReq(req)],
+    download: /** @type {{ (): readonly ['Alpha', 'download'], (req: { status: number }): readonly ['Alpha', 'download', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Alpha', 'download']) : /** @type {const} */ (['Alpha', 'download', queryKeyReq(req)])),
     /** @returns {readonly ['Alpha', 'attach']} */
     attach: () => ['Alpha', 'attach'],
     /** @returns {readonly ['Alpha', 'attachCtor']} */
     attachCtor: () => ['Alpha', 'attachCtor'],
-    /** @type {{ (): readonly ['Alpha', 'echoNote'], (req: Note): readonly ['Alpha', 'echoNote', object] }} */
-    echoNote: (req) => req === undefined ? ['Alpha', 'echoNote'] : ['Alpha', 'echoNote', queryKeyReq(req)],
+    echoNote: /** @type {{ (): readonly ['Alpha', 'echoNote'], (req: Note): readonly ['Alpha', 'echoNote', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Alpha', 'echoNote']) : /** @type {const} */ (['Alpha', 'echoNote', queryKeyReq(req)])),
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:
@@ -506,8 +499,7 @@ export class Beta {
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    /** @type {{ (): readonly ['Beta', 'get'], (req: { n: bigint[] }): readonly ['Beta', 'get', object] }} */
-    get: (req) => req === undefined ? ['Beta', 'get'] : ['Beta', 'get', queryKeyReq(req)],
+    get: /** @type {{ (): readonly ['Beta', 'get'], (req: { n: bigint[] }): readonly ['Beta', 'get', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Beta', 'get']) : /** @type {const} */ (['Beta', 'get', queryKeyReq(req)])),
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

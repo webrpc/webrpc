@@ -54,10 +54,8 @@ export class Catalog {
   queryKey = {
     /** @returns {readonly ['Catalog', 'count']} */
     count: () => ['Catalog', 'count'],
-    /** @type {{ (): readonly ['Catalog', 'lookup'], (req: { filter: Filter }): readonly ['Catalog', 'lookup', object] }} */
-    lookup: (req) => req === undefined ? ['Catalog', 'lookup'] : ['Catalog', 'lookup', queryKeyReq(req)],
-    /** @type {{ (): readonly ['Catalog', 'save'], (req: { name: string }): readonly ['Catalog', 'save', object] }} */
-    save: (req) => req === undefined ? ['Catalog', 'save'] : ['Catalog', 'save', queryKeyReq(req)],
+    lookup: /** @type {{ (): readonly ['Catalog', 'lookup'], (req: { filter: Filter }): readonly ['Catalog', 'lookup', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Catalog', 'lookup']) : /** @type {const} */ (['Catalog', 'lookup', queryKeyReq(req)])),
+    save: /** @type {{ (): readonly ['Catalog', 'save'], (req: { name: string }): readonly ['Catalog', 'save', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Catalog', 'save']) : /** @type {const} */ (['Catalog', 'save', queryKeyReq(req)])),
     /** @returns {readonly ['Catalog', 'upload']} */
     upload: () => ['Catalog', 'upload'],
     /** @returns {readonly ['Catalog', 'download']} */

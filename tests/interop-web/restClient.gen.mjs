@@ -143,40 +143,25 @@ export class TestApiRest {
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    /** @type {{ (): readonly ['TestApiRest', 'getItem'], (req: GetItemRequest): readonly ['TestApiRest', 'getItem', object] }} */
-    getItem: (req) => req === undefined ? ['TestApiRest', 'getItem'] : ['TestApiRest', 'getItem', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'listItems'], (req: ListItemsRequest): readonly ['TestApiRest', 'listItems', object] }} */
-    listItems: (req) => req === undefined ? ['TestApiRest', 'listItems'] : ['TestApiRest', 'listItems', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'createItem'], (req: CreateItemRequest): readonly ['TestApiRest', 'createItem', object] }} */
-    createItem: (req) => req === undefined ? ['TestApiRest', 'createItem'] : ['TestApiRest', 'createItem', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'updateItem'], (req: { id: number, name: string }): readonly ['TestApiRest', 'updateItem', object] }} */
-    updateItem: (req) => req === undefined ? ['TestApiRest', 'updateItem'] : ['TestApiRest', 'updateItem', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'patchItem'], (req: { id: number, name?: string }): readonly ['TestApiRest', 'patchItem', object] }} */
-    patchItem: (req) => req === undefined ? ['TestApiRest', 'patchItem'] : ['TestApiRest', 'patchItem', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'upsertItem'], (req: { item: Item }): readonly ['TestApiRest', 'upsertItem', object] }} */
-    upsertItem: (req) => req === undefined ? ['TestApiRest', 'upsertItem'] : ['TestApiRest', 'upsertItem', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'deleteItem'], (req: { id: number }): readonly ['TestApiRest', 'deleteItem', object] }} */
-    deleteItem: (req) => req === undefined ? ['TestApiRest', 'deleteItem'] : ['TestApiRest', 'deleteItem', queryKeyReq(req)],
+    getItem: /** @type {{ (): readonly ['TestApiRest', 'getItem'], (req: GetItemRequest): readonly ['TestApiRest', 'getItem', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'getItem']) : /** @type {const} */ (['TestApiRest', 'getItem', queryKeyReq(req)])),
+    listItems: /** @type {{ (): readonly ['TestApiRest', 'listItems'], (req: ListItemsRequest): readonly ['TestApiRest', 'listItems', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'listItems']) : /** @type {const} */ (['TestApiRest', 'listItems', queryKeyReq(req)])),
+    createItem: /** @type {{ (): readonly ['TestApiRest', 'createItem'], (req: CreateItemRequest): readonly ['TestApiRest', 'createItem', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'createItem']) : /** @type {const} */ (['TestApiRest', 'createItem', queryKeyReq(req)])),
+    updateItem: /** @type {{ (): readonly ['TestApiRest', 'updateItem'], (req: { id: number, name: string }): readonly ['TestApiRest', 'updateItem', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'updateItem']) : /** @type {const} */ (['TestApiRest', 'updateItem', queryKeyReq(req)])),
+    patchItem: /** @type {{ (): readonly ['TestApiRest', 'patchItem'], (req: { id: number, name?: string }): readonly ['TestApiRest', 'patchItem', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'patchItem']) : /** @type {const} */ (['TestApiRest', 'patchItem', queryKeyReq(req)])),
+    upsertItem: /** @type {{ (): readonly ['TestApiRest', 'upsertItem'], (req: { item: Item }): readonly ['TestApiRest', 'upsertItem', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'upsertItem']) : /** @type {const} */ (['TestApiRest', 'upsertItem', queryKeyReq(req)])),
+    deleteItem: /** @type {{ (): readonly ['TestApiRest', 'deleteItem'], (req: { id: number }): readonly ['TestApiRest', 'deleteItem', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'deleteItem']) : /** @type {const} */ (['TestApiRest', 'deleteItem', queryKeyReq(req)])),
     /** @returns {readonly ['TestApiRest', 'purgeItems']} */
     purgeItems: () => ['TestApiRest', 'purgeItems'],
-    /** @type {{ (): readonly ['TestApiRest', 'queryItems'], (req: { q: string }): readonly ['TestApiRest', 'queryItems', object] }} */
-    queryItems: (req) => req === undefined ? ['TestApiRest', 'queryItems'] : ['TestApiRest', 'queryItems', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'echoParams'], (req: { str: string, num: number, flag: boolean, fl: number, ts: string, status: Status, tags: string[], opt?: string }): readonly ['TestApiRest', 'echoParams', object] }} */
-    echoParams: (req) => req === undefined ? ['TestApiRest', 'echoParams'] : ['TestApiRest', 'echoParams', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'getChild'], (req: { id: number, childId: number }): readonly ['TestApiRest', 'getChild', object] }} */
-    getChild: (req) => req === undefined ? ['TestApiRest', 'getChild'] : ['TestApiRest', 'getChild', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'getItemStatus'], (req: { id: number }): readonly ['TestApiRest', 'getItemStatus', object] }} */
-    getItemStatus: (req) => req === undefined ? ['TestApiRest', 'getItemStatus'] : ['TestApiRest', 'getItemStatus', queryKeyReq(req)],
+    queryItems: /** @type {{ (): readonly ['TestApiRest', 'queryItems'], (req: { q: string }): readonly ['TestApiRest', 'queryItems', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'queryItems']) : /** @type {const} */ (['TestApiRest', 'queryItems', queryKeyReq(req)])),
+    echoParams: /** @type {{ (): readonly ['TestApiRest', 'echoParams'], (req: { str: string, num: number, flag: boolean, fl: number, ts: string, status: Status, tags: string[], opt?: string }): readonly ['TestApiRest', 'echoParams', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'echoParams']) : /** @type {const} */ (['TestApiRest', 'echoParams', queryKeyReq(req)])),
+    getChild: /** @type {{ (): readonly ['TestApiRest', 'getChild'], (req: { id: number, childId: number }): readonly ['TestApiRest', 'getChild', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'getChild']) : /** @type {const} */ (['TestApiRest', 'getChild', queryKeyReq(req)])),
+    getItemStatus: /** @type {{ (): readonly ['TestApiRest', 'getItemStatus'], (req: { id: number }): readonly ['TestApiRest', 'getItemStatus', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'getItemStatus']) : /** @type {const} */ (['TestApiRest', 'getItemStatus', queryKeyReq(req)])),
     /** @returns {readonly ['TestApiRest', 'resetItems']} */
     resetItems: () => ['TestApiRest', 'resetItems'],
-    /** @type {{ (): readonly ['TestApiRest', 'lookupItem'], (req: { id: number }): readonly ['TestApiRest', 'lookupItem', object] }} */
-    lookupItem: (req) => req === undefined ? ['TestApiRest', 'lookupItem'] : ['TestApiRest', 'lookupItem', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'findItems'], (req: { q: string }): readonly ['TestApiRest', 'findItems', object] }} */
-    findItems: (req) => req === undefined ? ['TestApiRest', 'findItems'] : ['TestApiRest', 'findItems', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'echoBigInt'], (req: { id: bigint, n: bigint }): readonly ['TestApiRest', 'echoBigInt', object] }} */
-    echoBigInt: (req) => req === undefined ? ['TestApiRest', 'echoBigInt'] : ['TestApiRest', 'echoBigInt', queryKeyReq(req)],
-    /** @type {{ (): readonly ['TestApiRest', 'rpcMethod'], (req: { id: number }): readonly ['TestApiRest', 'rpcMethod', object] }} */
-    rpcMethod: (req) => req === undefined ? ['TestApiRest', 'rpcMethod'] : ['TestApiRest', 'rpcMethod', queryKeyReq(req)],
+    lookupItem: /** @type {{ (): readonly ['TestApiRest', 'lookupItem'], (req: { id: number }): readonly ['TestApiRest', 'lookupItem', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'lookupItem']) : /** @type {const} */ (['TestApiRest', 'lookupItem', queryKeyReq(req)])),
+    findItems: /** @type {{ (): readonly ['TestApiRest', 'findItems'], (req: { q: string }): readonly ['TestApiRest', 'findItems', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'findItems']) : /** @type {const} */ (['TestApiRest', 'findItems', queryKeyReq(req)])),
+    echoBigInt: /** @type {{ (): readonly ['TestApiRest', 'echoBigInt'], (req: { id: bigint, n: bigint }): readonly ['TestApiRest', 'echoBigInt', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'echoBigInt']) : /** @type {const} */ (['TestApiRest', 'echoBigInt', queryKeyReq(req)])),
+    rpcMethod: /** @type {{ (): readonly ['TestApiRest', 'rpcMethod'], (req: { id: number }): readonly ['TestApiRest', 'rpcMethod', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['TestApiRest', 'rpcMethod']) : /** @type {const} */ (['TestApiRest', 'rpcMethod', queryKeyReq(req)])),
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

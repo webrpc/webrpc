@@ -386,7 +386,7 @@ const webrpcStreamResponse = (request, options, handler) => {
 
   // wanting resolves when the body asks for a line, or when stop() turns true.
   const wanting = async (stop) => {
-    while (!wanted && !stop()) await new globalThis.Promise((resolve) => { wake = resolve })
+    while (!wanted && !stop()) await new globalThis.Promise((resolve) => { wake = () => resolve(undefined) })
   }
   const enqueue = (line) => { wanted = false; controller.enqueue(encoder.encode(line)) }
   const close = (reason) => { closed = true; globalThis.clearInterval(timer); abort.abort(reason); wake() }
