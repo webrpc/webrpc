@@ -1,7 +1,6 @@
 package gen
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,6 +75,50 @@ func TestSuccinctEmptyInputsOrOutputs(t *testing.T) {
 				"return await global::Example.WebrpcHttp.CallAsync<global::Example.Resp>(_httpClient, __request, false, cancellationToken).ConfigureAwait(false);",
 			},
 		},
+		{
+			name:   "list output",
+			method: `{"name":"ListTags","succinct":true,"inputs":[],"outputs":[{"name":"tags","type":"[]string"}]}`,
+			wantGo: []string{
+				"func (c *exampleClient) ListTags(ctx context.Context) ([]string, error) {",
+				"serveListTagsJSON(ctx context.Context, w http.ResponseWriter, r *http.Request) {",
+			},
+			wantCS: []string{
+				"global::System.Threading.Tasks.Task<global::System.Collections.Generic.List<string>> ListTagsAsync(global::System.Threading.CancellationToken cancellationToken = default)",
+				"return await global::Example.WebrpcHttp.CallAsync<global::System.Collections.Generic.List<string>>(_httpClient, __request, false, cancellationToken).ConfigureAwait(false);",
+			},
+		},
+		{
+			name:   "map output",
+			method: `{"name":"GetCounts","succinct":true,"inputs":[],"outputs":[{"name":"counts","type":"map<string,int32>"}]}`,
+			wantGo: []string{
+				"func (c *exampleClient) GetCounts(ctx context.Context) (map[string]int32, error) {",
+				"serveGetCountsJSON(ctx context.Context, w http.ResponseWriter, r *http.Request) {",
+			},
+			wantCS: []string{
+				"global::System.Threading.Tasks.Task<global::System.Collections.Generic.Dictionary<string, int>> GetCountsAsync(global::System.Threading.CancellationToken cancellationToken = default)",
+				"return await global::Example.WebrpcHttp.CallAsync<global::System.Collections.Generic.Dictionary<string, int>>(_httpClient, __request, false, cancellationToken).ConfigureAwait(false);",
+			},
+		},
+		{
+			name:   "list alias output",
+			method: `{"name":"ListTagAlias","succinct":true,"inputs":[],"outputs":[{"name":"tags","type":"StringList"}]}`,
+			wantGo: []string{
+				"func (c *exampleClient) ListTagAlias(ctx context.Context) (StringList, error) {",
+			},
+			wantCS: []string{
+				"return await global::Example.WebrpcHttp.CallAsync<global::System.Collections.Generic.List<string>>(_httpClient, __request, false, cancellationToken).ConfigureAwait(false);",
+			},
+		},
+		{
+			name:   "map alias output",
+			method: `{"name":"GetCountAlias","succinct":true,"inputs":[],"outputs":[{"name":"counts","type":"IntMap"}]}`,
+			wantGo: []string{
+				"func (c *exampleClient) GetCountAlias(ctx context.Context) (IntMap, error) {",
+			},
+			wantCS: []string{
+				"return await global::Example.WebrpcHttp.CallAsync<global::System.Collections.Generic.Dictionary<string, int>>(_httpClient, __request, false, cancellationToken).ConfigureAwait(false);",
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -88,7 +131,9 @@ func TestSuccinctEmptyInputsOrOutputs(t *testing.T) {
 				"types": [
 					{"kind": "struct", "name": "Req", "fields": [{"name": "id", "type": "uint64"}]},
 					{"kind": "struct", "name": "Resp", "fields": [{"name": "ok", "type": "bool"}]},
-					{"kind": "alias", "name": "RespAlias", "type": "Resp"}
+					{"kind": "alias", "name": "RespAlias", "type": "Resp"},
+					{"kind": "alias", "name": "StringList", "type": "[]string"},
+					{"kind": "alias", "name": "IntMap", "type": "map<string,int32>"}
 				],
 				"services": [
 					{"name": "Example", "methods": [` + tc.method + `]}
@@ -122,6 +167,7 @@ func TestSuccinctEmptyInputsOrOutputs(t *testing.T) {
 			}
 			cmd := exec.Command("go", "build", "./...")
 			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GOWORK=off")
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("generated Go client+server failed to compile: %v\n%s\n\n%s", err, out, goOut.Code)
 			}
@@ -146,20 +192,6 @@ func TestSuccinctEmptyInputsOrOutputs(t *testing.T) {
 // rejects succinct methods whose output is not a struct type (since
 // CallAsync<T> and ReadStreamAsync<T> constrain T : class, new()).
 func TestCSharpSuccinctNonStructOutputError(t *testing.T) {
-	if raw := os.Getenv("WEBRPC_TEST_CS_SUCCINCT_SCHEMA"); raw != "" {
-		proto, err := schema.ParseSchemaJSON([]byte(raw))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Generate(proto, "csharp", &Config{
-			RefreshCache:    true,
-			TemplateOptions: map[string]any{"client": "", "namespace": "Example"},
-		}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(0)
-	}
-
 	cases := []struct {
 		name    string
 		method  string
@@ -168,17 +200,42 @@ func TestCSharpSuccinctNonStructOutputError(t *testing.T) {
 		{
 			name:    "scalar bool output without input",
 			method:  `{"name":"Check","succinct":true,"inputs":[],"outputs":[{"name":"ok","type":"bool"}]}`,
-			wantErr: "csharp generator error: succinct method Example.Check output must be a struct type (got bool)",
+			wantErr: "csharp generator error: succinct method Example.Check output must be a struct, list, or map type (got bool)",
 		},
 		{
 			name:    "scalar string output with input",
 			method:  `{"name":"Greet","succinct":true,"inputs":[{"name":"req","type":"Req"}],"outputs":[{"name":"msg","type":"string"}]}`,
-			wantErr: "csharp generator error: succinct method Example.Greet output must be a struct type (got string)",
+			wantErr: "csharp generator error: succinct method Example.Greet output must be a struct, list, or map type (got string)",
+		},
+		{
+			name:    "enum output",
+			method:  `{"name":"GetKind","succinct":true,"inputs":[],"outputs":[{"name":"kind","type":"Kind"}]}`,
+			wantErr: "csharp generator error: succinct method Example.GetKind output must be a struct, list, or map type (got Kind)",
+		},
+		{
+			name:    "byte slice output",
+			method:  `{"name":"GetBytes","succinct":true,"inputs":[],"outputs":[{"name":"data","type":"[]byte"}]}`,
+			wantErr: "csharp generator error: succinct method Example.GetBytes output must be a struct, list, or map type (got []byte)",
+		},
+		{
+			name:    "uint8 slice output",
+			method:  `{"name":"GetUint8s","succinct":true,"inputs":[],"outputs":[{"name":"data","type":"[]uint8"}]}`,
+			wantErr: "csharp generator error: succinct method Example.GetUint8s output must be a struct, list, or map type (got []uint8)",
+		},
+		{
+			name:    "byte alias slice output",
+			method:  `{"name":"GetOctets","succinct":true,"inputs":[],"outputs":[{"name":"data","type":"[]Octet"}]}`,
+			wantErr: "csharp generator error: succinct method Example.GetOctets output must be a struct, list, or map type (got []Octet)",
+		},
+		{
+			name:    "alias of byte slice output",
+			method:  `{"name":"GetBlob","succinct":true,"inputs":[],"outputs":[{"name":"data","type":"Blob"}]}`,
+			wantErr: "csharp generator error: succinct method Example.GetBlob output must be a struct, list, or map type (got Blob)",
 		},
 		{
 			name:    "scalar stream output",
 			method:  `{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"ok","type":"bool"}]}`,
-			wantErr: "csharp generator error: succinct method Example.Watch output must be a struct type (got bool)",
+			wantErr: "csharp generator error: succinct method Example.Watch output must be a struct, list, or map type (got bool)",
 		},
 	}
 
@@ -190,22 +247,28 @@ func TestCSharpSuccinctNonStructOutputError(t *testing.T) {
 				"version": "v1.0.0",
 				"basepath": "/rpc",
 				"types": [
-					{"kind": "struct", "name": "Req", "fields": [{"name": "id", "type": "uint64"}]}
+					{"kind": "struct", "name": "Req", "fields": [{"name": "id", "type": "uint64"}]},
+					{"kind": "enum", "name": "Kind", "type": "string", "fields": [{"name": "A", "value": "a"}]},
+					{"kind": "alias", "name": "Octet", "type": "byte"},
+					{"kind": "alias", "name": "Blob", "type": "[]byte"}
 				],
 				"services": [
 					{"name": "Example", "methods": [` + tc.method + `]}
 				]
 			}`
-			cmd := exec.Command(os.Args[0], "-test.run=^TestCSharpSuccinctNonStructOutputError$")
-			cmd.Env = append(os.Environ(), "WEBRPC_TEST_CS_SUCCINCT_SCHEMA="+raw)
-			out, err := cmd.CombinedOutput()
-
-			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 1 {
-				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
+			proto, err := schema.ParseSchemaJSON([]byte(raw))
+			if err != nil {
+				t.Fatalf("parse: %v", err)
 			}
-			if !strings.Contains(string(out), tc.wantErr) {
-				t.Errorf("expected error %q, got:\n%s", tc.wantErr, out)
+			_, err = Generate(proto, "csharp", &Config{
+				RefreshCache:    true,
+				TemplateOptions: map[string]any{"client": "", "namespace": "Example"},
+			})
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error %q, got:\n%v", tc.wantErr, err)
 			}
 		})
 	}

@@ -16,51 +16,42 @@
   {{- exit 0 -}}
 {{- end -}}
 
-{{- /* Print help on unsupported option. */ -}}
+{{- /* Fail on unsupported option. */ -}}
 {{- range $k, $v := .Opts }}
   {{- if not (exists $opts $k) -}}
-    {{- stderrPrintf "-%v=%q is not supported target option\n\nUsage:\n" $k $v -}}
-    {{- template "help" $opts -}}
-    {{- exit 1 -}}
+    {{- fail (printf "-%v=%q is not supported target option (supported: -%s; run webrpc-gen -target=%s -help for details)" $k $v (join (keys $opts | sortAlpha) ", -") $.WebrpcTarget) -}}
   {{- end -}}
 {{- end -}}
 
 {{- if ne .WebrpcVersion "v1" -}}
-  {{- stderrPrintf "%s generator error: unsupported webrpc version %s\n" .WebrpcTarget .WebrpcVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported webrpc version %s" .WebrpcTarget .WebrpcVersion) -}}
 {{- end -}}
 
 {{- if not (minVersion .WebrpcGenVersion "v0.47.0") -}}
-  {{- stderrPrintf "%s generator error: unsupported webrpc-gen version %s, please update\n" .WebrpcTarget .WebrpcGenVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported webrpc-gen version %s, please update" .WebrpcTarget .WebrpcGenVersion) -}}
 {{- end -}}
 
 {{- if $opts.server -}}
-  {{- stderrPrintf "%s generator error: the C# target generates clients only, -server is not supported\n" .WebrpcTarget -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: the C# target generates clients only, -server is not supported" .WebrpcTarget) -}}
 {{- end -}}
 
 {{- if not (in $opts.json "stj" "newtonsoft") -}}
-  {{- stderrPrintf "%s generator error: -json=%q is not supported, must be \"stj\" (System.Text.Json) or \"newtonsoft\" (Newtonsoft.Json)\n" .WebrpcTarget $opts.json -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: -json=%q is not supported, must be \"stj\" (System.Text.Json) or \"newtonsoft\" (Newtonsoft.Json)" .WebrpcTarget $opts.json) -}}
 {{- end -}}
 
 {{- if not (in $opts.visibility "public" "internal") -}}
-  {{- stderrPrintf "%s generator error: -visibility=%q is not supported, must be \"public\" or \"internal\"\n" .WebrpcTarget $opts.visibility -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: -visibility=%q is not supported, must be \"public\" or \"internal\"" .WebrpcTarget $opts.visibility) -}}
 {{- end -}}
 
 {{- if not (regexMatch "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$" $opts.namespace) -}}
-  {{- stderrPrintf "%s generator error: -namespace=%q is not a valid C# namespace\n" .WebrpcTarget $opts.namespace -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: -namespace=%q is not a valid C# namespace" .WebrpcTarget $opts.namespace) -}}
 {{- end -}}
 
 {{- /* Schema features, used to emit only the runtime helpers this schema needs. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if $method.StreamInput -}}
-      {{- stderrPrintf "%s generator error: streaming input is not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: streaming input is not supported (%s.%s)" $.WebrpcTarget $service.Name $method.Name) -}}
     {{- end -}}
     {{- if $method.StreamOutput -}}
       {{- set $opts "streaming" true -}}
@@ -128,17 +119,23 @@
 {{- end -}}
 
 {{- /* CallAsync<T> and ReadStreamAsync<T> constrain T : class, new(), so a
-       succinct method's output must resolve to a struct type (or a file
-       download, which uses ReadFileAsync). */ -}}
+       succinct method's output must render to a struct, List<T>, or
+       Dictionary<K,V> (not a scalar, enum, or byte[]; file downloads use
+       ReadFileAsync). */ -}}
 {{- if $opts.client -}}
   {{- range $_, $service := .Services -}}
     {{- range $_, $method := $service.Methods -}}
       {{- if and $method.Succinct (gt (len $method.Outputs) 0) (not (MethodHasFileDownload $method)) -}}
         {{- $outExpr := printf "%v" (index $method.Outputs 0).Type -}}
         {{- if exists $aliases $outExpr }}{{- $outExpr = get $aliases $outExpr -}}{{- end -}}
-        {{- if not (exists $structs $outExpr) -}}
-          {{- stderrPrintf "%s generator error: succinct method %s.%s output must be a struct type (got %s)\n" $.WebrpcTarget $service.Name $method.Name (index $method.Outputs 0).Type -}}
-          {{- exit 1 -}}
+        {{- $ok := or (exists $structs $outExpr) (isMapType $outExpr) -}}
+        {{- if isListType $outExpr -}}
+          {{- $elem := printf "%v" (listElemType $outExpr) -}}
+          {{- if exists $aliases $elem }}{{- $elem = get $aliases $elem -}}{{- end -}}
+          {{- if not (in $elem "byte" "uint8") }}{{- $ok = true -}}{{- end -}}
+        {{- end -}}
+        {{- if not $ok -}}
+          {{- fail (printf "%s generator error: succinct method %s.%s output must be a struct, list, or map type (got %s)" $.WebrpcTarget $service.Name $method.Name (index $method.Outputs 0).Type) -}}
         {{- end -}}
       {{- end -}}
     {{- end -}}
@@ -156,8 +153,7 @@
        not: the generated async methods reference the namespace. */ -}}
 {{- range $_, $segment := (split "." $opts.namespace) -}}
   {{- if and (exists $keywords $segment) (ne $segment "yield") -}}
-    {{- stderrPrintf "%s generator error: -namespace=%q is not a valid C# namespace: %q is a C# keyword\n" $.WebrpcTarget $opts.namespace $segment -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: -namespace=%q is not a valid C# namespace: %q is a C# keyword" $.WebrpcTarget $opts.namespace $segment) -}}
   {{- end -}}
 {{- end -}}
 
@@ -232,8 +228,7 @@
     {{- $items := dict -}}
     {{- range $_, $output := $method.Outputs -}}
       {{- if exists $items $output.Name -}}
-        {{- stderrPrintf "%s generator error: method %s.%s has two outputs named %q\n" $.WebrpcTarget $service.Name $method.Name $output.Name -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: method %s.%s has two outputs named %q" $.WebrpcTarget $service.Name $method.Name $output.Name) -}}
       {{- end -}}
       {{- set $items $output.Name (firstLetterToUpper $output.Name) -}}
     {{- end -}}
@@ -252,8 +247,7 @@
     {{- $items := dict -}}
     {{- range $_, $input := $method.Inputs -}}
       {{- if exists $items $input.Name -}}
-        {{- stderrPrintf "%s generator error: method %s.%s has two arguments named %q\n" $.WebrpcTarget $service.Name $method.Name $input.Name -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: method %s.%s has two arguments named %q" $.WebrpcTarget $service.Name $method.Name $input.Name) -}}
       {{- end -}}
       {{- set $items $input.Name $input.Name -}}
     {{- end -}}
