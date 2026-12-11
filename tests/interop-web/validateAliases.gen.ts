@@ -121,23 +121,41 @@ const webrpcReadBody = async (request: Request, limit: number) => {
   if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
   const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
   if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
-  if (request.body === null) return new Uint8Array(0)
+  if (request.body === null) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
+    return new Uint8Array(0)
+  }
   const reader = request.body.getReader()
+  // A client that goes away mid-body aborts request.signal, but not every host
+  // ends the body stream then: the abort cancels the reader, which ends a
+  // pending read. The abort wins over any chunk, even one already buffered.
+  const signal = request.signal
+  const onAbort = () => { void reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort)
+  const clientAborted = () => new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
   const chunks: Uint8Array[] = []
   let size = 0
   try {
+    if (signal?.aborted) throw clientAborted()
     for (;;) {
       const { done, value } = await reader.read()
+      if (signal?.aborted) throw clientAborted()
       if (done) break
       size += value.byteLength
-      if (size > limit) {
-        // A cloned request's cancel promise can wait for its other branch.
-        void reader.cancel().catch(() => {})
-        throw tooLarge()
-      }
+      if (size > limit) throw tooLarge()
       if (value.byteLength) chunks.push(value)
     }
+  } catch (err) {
+    // Whether the client went away first: on some hosts cancelling the body
+    // aborts the request, and the server's own error (a 413) must survive that.
+    const abortedFirst = signal?.aborted
+    // Not awaited: a cloned request's cancel promise can wait for its other branch.
+    void reader.cancel().catch(() => {})
+    // A host that errors the body on abort doesn't win: the client went away.
+    throw abortedFirst ? clientAborted() : err
   } finally {
+    signal?.removeEventListener('abort', onAbort)
     reader.releaseLock()
   }
   const bytes = new Uint8Array(size)

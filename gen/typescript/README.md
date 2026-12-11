@@ -221,7 +221,7 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 
 ## Server request limits
 
-The generated server reads at most 100 KiB of JSON or 32 MiB of multipart data per request, including requests without a `Content-Length`. An oversized body gets HTTP 413 with a `WebrpcBadRequest` error. To change a limit, pass a byte count as the fourth argument to the handler:
+The generated server reads at most 100 KiB of JSON or 32 MiB of multipart data per request, including requests without a `Content-Length`. An oversized body gets HTTP 413 with a `WebrpcBadRequest` error. When `request.signal` aborts while the body is read (the client went away), the read stops and the call settles with a `WebrpcClientAborted` error (499), even if the host never ends the body stream. To change a limit, pass a byte count as the fourth argument to the handler:
 
 ```ts
 await servePetStoreRpc(service, ctx, request, { maxBodySize: 256 * 1024, maxUploadSize: 8 * 1024 * 1024 })
