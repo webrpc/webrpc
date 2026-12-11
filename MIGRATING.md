@@ -63,6 +63,26 @@ Before, the Go server bound a hidden field of a request struct from the query ke
 
   `go.tag.json = -` hides the field in Go alone. The other targets keep it, and their servers rejected every request without it. A field with `+ json = -` is in no target's wire type, so it can stay required.
 
+### A client error's cause quotes at most 200 characters of the response
+
+When a client can't use a response, its error's `cause` quotes the response text. The cause now holds the first 200 characters, and then the length of the whole text:
+
+```
+expected a JSON error object: response text: <the first 200 characters>… (1834 chars)
+```
+
+Before, the TypeScript, JavaScript, Kotlin and Swift clients put the whole text in the cause, so a proxy's error page or a large body went into logs and error reports with the error. The C# client cut the text at 512 characters and added `...`.
+
+- A text of 200 characters or fewer is quoted whole, without the `… (N chars)` marker.
+- The cut and the length count Unicode code points, so a surrogate pair is never split.
+- The rule covers a body that isn't JSON, a body that isn't a JSON object, a stream line that isn't JSON, and a value that is no bigint (`invalid bigint value: …`, and `invalid bigint: …` in C#).
+- The `cause` of an error that the server sent is not cut.
+- If your code reads the response text out of `cause`, it gets the excerpt now.
+- In the TypeScript and JavaScript clients, the cause of a body that isn't JSON starts with the engine's own `JSON.parse` message, which is left as it is. That message can quote a little of the text: about 10 characters in V8, and up to about 200 in JavaScriptCore.
+- C#: the serializer's own message is cut by the same rule, since it can quote a value whole. A `WebrpcBadResponseException` for a response that fails to deserialize has no `InnerException` now: the serializer's exception prints that message in `ToString()`.
+- Swift: the decoder's own text in the cause is cut by the same rule, since it can quote a bad enum value or a map key whole.
+- The Go, Rust, Python and Dart clients never quoted the response text. The Go, Rust and Python decoders can still quote one bad value whole ([#743](https://github.com/webrpc/webrpc/issues/743)).
+
 ### TypeScript client bigint values
 
 The TypeScript client now returns native `bigint` values wherever the schema declares `bigint`, including maps, nested lists, aliases and stream messages. Servers must encode these values as decimal strings on the wire. A JSON number or `null` in a required bigint slot raises `WebrpcBadResponseError`.

@@ -603,9 +603,20 @@ private {{$static}}func webRPCBadResponseError(
         error: "WebrpcBadResponse",
         code: WebRPCErrorKind.webrpcBadResponse.code,
         message: "bad response",
-        cause: "\(cause): \(bodyText)",
+        // The decoder's own text can quote the body, such as a bad enum value.
+        cause: "\(webRPCExcerpt(cause)): \(webRPCExcerpt(bodyText))",
         status: statusCode,
         kind: .webrpcBadResponse
     )
+}
+
+// The start of a server's text, for an error's cause: at most 200 characters,
+// and then the length of the whole text. It counts Unicode scalars, so the cut
+// never splits a character's encoding.
+private {{$static}}func webRPCExcerpt(_ text: String) -> String {
+    let scalars = text.unicodeScalars
+    let count = scalars.count
+    guard count > 200 else { return text }
+    return String(String.UnicodeScalarView(scalars.prefix(200))) + "\u{2026} (\(count) chars)"
 }
 {{end}}

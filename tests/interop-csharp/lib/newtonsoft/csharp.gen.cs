@@ -1174,7 +1174,9 @@ namespace Interop.CSharp
                 }
                 catch (global::System.Exception ex)
                 {
-                    throw new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal JSON response body: " + ex.Message, ex);
+                    // The serializer's message can quote the response, and so can its
+                    // ToString(): the cause holds an excerpt, and there is no inner exception.
+                    throw new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal JSON response body: " + WebrpcJson.Excerpt(ex.Message));
                 }
             }
         }
@@ -1304,7 +1306,8 @@ namespace Interop.CSharp
             }
             catch (global::System.Exception ex)
             {
-                throw new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal JSON stream message: " + ex.Message, ex);
+                // As for a response body: an excerpt, and no inner exception.
+                throw new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal JSON stream message: " + WebrpcJson.Excerpt(ex.Message));
             }
             if (streamError != null)
             {
@@ -1342,19 +1345,18 @@ namespace Interop.CSharp
         internal static WebrpcException DecodeError(int status, string body)
         {
             WebrpcErrorEnvelope? envelope = null;
-            global::System.Exception? error = null;
             try
             {
                 envelope = WebrpcJson.Deserialize<WebrpcErrorEnvelope?>(body);
             }
-            catch (global::System.Exception ex)
+            catch (global::System.Exception)
             {
-                error = ex;
+                // No webrpc error. The serializer's exception can quote the body
+                // whole, so it is not kept: the cause holds an excerpt of the body.
             }
             if (envelope == null)
             {
-                var text = body.Length > 512 ? body.Substring(0, 512) + "..." : body;
-                return new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal server error (HTTP " + status + "): " + text, error);
+                return new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal server error (HTTP " + status + "): " + WebrpcJson.Excerpt(body));
             }
             return WebrpcException.FromEnvelope(envelope, status);
         }
@@ -1633,6 +1635,32 @@ namespace Interop.CSharp
             }
             return prop.Value.ToObject<WebrpcErrorEnvelope?>(Serializer);
         }
+
+        // The start of a server's text, for an error's cause: at most 200
+        // characters, and then the length of the whole text. It counts code
+        // points, so the cut never splits a surrogate pair.
+        internal static string Excerpt(string text)
+        {
+            if (text.Length <= 200)
+            {
+                return text;
+            }
+            var count = 0;
+            var end = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    i++;
+                }
+                count++;
+                if (count == 200)
+                {
+                    end = i + 1;
+                }
+            }
+            return count <= 200 ? text : text.Substring(0, end) + "\u2026 (" + count + " chars)";
+        }
     }
 
     /// <summary>
@@ -1726,7 +1754,7 @@ namespace Interop.CSharp
                     var text = (string)reader.Value!;
                     if (!global::System.Numerics.BigInteger.TryParse(text, global::System.Globalization.NumberStyles.AllowLeadingSign, global::System.Globalization.CultureInfo.InvariantCulture, out var value))
                     {
-                        throw new global::Newtonsoft.Json.JsonSerializationException("invalid bigint: " + text);
+                        throw new global::Newtonsoft.Json.JsonSerializationException("invalid bigint: " + WebrpcJson.Excerpt(text));
                     }
                     return value;
                 case global::Newtonsoft.Json.JsonToken.Integer:

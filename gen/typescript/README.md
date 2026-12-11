@@ -103,6 +103,8 @@ with the abort itself: an `AbortError`, or the reason you passed to `abort(reaso
 `WebrpcError`. A `fetch` that rejects for any other reason is a `WebrpcRequestFailedError`. The
 other failures are as without a signal: an error the server sent rejects with its `WebrpcError`,
 and a JSON body the client can't read, or rejects while decoding, with a `WebrpcBadResponseError`.
+Its `cause` quotes at most 200 characters of the response text, and then the text's length, as in
+`… (1834 chars)`.
 
 ### Enum style: `enum` vs `union`
 

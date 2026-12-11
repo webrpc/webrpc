@@ -147,6 +147,8 @@ Errors are thrown as `WebrpcException`, with `Code`, `Name`, `Message`,
 eg. `catch (UserNotFoundException)`. Client failures are thrown as
 `WebrpcRequestFailedException` (no response) and `WebrpcBadResponseException`
 (an unexpected response). A cancelled token throws `OperationCanceledException`.
+The `Cause` of a response that is no webrpc error quotes at most 200 characters
+of its text, and then the text's length, as in `… (1834 chars)`.
 
 ### JSON
 

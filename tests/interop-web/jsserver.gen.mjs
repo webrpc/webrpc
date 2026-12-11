@@ -636,7 +636,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${webrpcExcerpt(text)}`},
       )
     }
     if (!res.ok) {
@@ -644,7 +644,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
       if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
         throw WebrpcBadResponseError.new({
           status: res.status,
-          cause: `expected a JSON error object: response text: ${text}`},
+          cause: `expected a JSON error object: response text: ${webrpcExcerpt(text)}`},
         )
       }
       const code = (typeof data.code === 'number') ? data.code : 0
@@ -655,7 +655,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `expected a JSON object: response text: ${text}`},
+        cause: `expected a JSON object: response text: ${webrpcExcerpt(text)}`},
       )
     }
     return data
@@ -1349,7 +1349,7 @@ const webrpcDecode = (type, value, lenient = false) => {
       if (lenient) {
         // A response's bigint is a decimal string: anything else, such as a JSON
         // number that has already lost precision, is a bad response.
-        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${webrpcExcerpt(typeof value === 'string' ? value : globalThis.String(globalThis.JSON.stringify(value)))}` })
       }
       return invalid
     case 'file':
@@ -1654,6 +1654,22 @@ export const webrpcErrorByCode = {
   [-9]: WebrpcStreamLostError,
   [-10]: WebrpcStreamFinishedError,
   [1000]: OddError,
+}
+
+// webrpcExcerpt is the start of a server's text, for an error's cause: at most
+// 200 characters, and then the length of the whole text. It counts code points,
+// so the cut never splits a surrogate pair.
+const webrpcExcerpt = (text) => {
+  if (text.length <= 200) return text
+  let count = 0
+  let end = 0
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i)
+    // A high surrogate and the low one after it are one character.
+    if (unit >= 0xd800 && unit <= 0xdbff && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) i++
+    if (++count === 200) end = i + 1
+  }
+  return count <= 200 ? text : `${text.slice(0, end)}\u2026 (${count} chars)`
 }
 
 

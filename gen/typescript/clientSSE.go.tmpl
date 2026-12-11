@@ -185,7 +185,7 @@ const sseResponse = async (
                     onError(
                         error instanceof WebrpcError ? error : WebrpcBadResponseError.new({
                             status: res.status,
-                            cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}`,
+                            cause: `JSON.parse(): ${errorText(error)}: stream line: ${webrpcExcerpt(line)}`,
                         }),
                         retryFetch
                     )
