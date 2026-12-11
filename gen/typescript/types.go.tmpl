@@ -18,24 +18,29 @@
 export const {{$type.Name}} = {
 {{- range $i, $field := $type.Fields}}
   {{- if eq $type.Type.Expr "string"}}
-  {{$field.Name}}: '{{$field.Value}}',
+  {{$field.Name}}: {{template "jsString" $field.Value}},
   {{- else}}
-  {{$field.Name}}: '{{enumWireValue $field}}',
+  {{$field.Name}}: {{template "jsString" (enumWireValue $field)}},
   {{- end}}
 {{- end}}
 } as const
 export type {{$type.Name}} = (typeof {{$type.Name}})[keyof typeof {{$type.Name}}]
 {{- else}}
-export enum {{$type.Name}} {
+{{- /* tsc's CommonJS preamble uses Object.defineProperty before declarations.
+       Keep its Object binding global, even when the public enum is named Object. */}}
+{{if eq $type.Name "Object"}}enum $Object{{else}}export enum {{$type.Name}}{{end}} {
 {{- range $i, $field := $type.Fields}}
   {{- if $i}},{{end}}
   {{- if eq $type.Type.Expr "string"}}
-  {{$field.Name}} = '{{$field.Value}}'
+  {{$field.Name}} = {{template "jsString" $field.Value}}
   {{- else}}
-  {{$field.Name}} = '{{enumWireValue $field}}'
+  {{$field.Name}} = {{template "jsString" (enumWireValue $field)}}
   {{- end}}
 {{- end}}
 }
+{{- if eq $type.Name "Object"}}
+export import Object = $Object
+{{- end}}
 {{- end}}
 {{end -}}
 
@@ -74,7 +79,7 @@ export interface {{$type.Name}} {
 {{- end -}}
 export interface {{$request}} {
 {{- range $_, $input := $method.Inputs}}
-  {{$input.Name}}{{if $input.Optional}}?{{end}}: {{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}
+  {{template "tsProperty" $input.Name}}{{if $input.Optional}}?{{end}}: {{template "type" dict "Type" $input.Type "TypeMap" $typeMap}}
 {{- end}}
 }
 {{- if not (MethodHasFileDownload $method)}}
@@ -85,7 +90,7 @@ export interface {{$request}} {
 
 export interface {{$response}} {
 {{- range $_, $output := $method.Outputs}}
-  {{$output.Name}}{{if $output.Optional}}?{{end}}: {{template "type" dict "Type" $output.Type "TypeMap" $typeMap}}
+  {{template "tsProperty" $output.Name}}{{if $output.Optional}}?{{end}}: {{template "type" dict "Type" $output.Type "TypeMap" $typeMap}}
 {{- end}}
 }
 {{- end}}

@@ -18,28 +18,28 @@ export const WebrpcSchemaHash = "03f70ef1edef2ddf1c479b0acef3af113d1a9df5"
 //
 
 export interface ExampleClient {
-  ping(headers?: object, signal?: AbortSignal): Promise<PingResponse>
+  ping(headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<PingResponse>
 
-  status(headers?: object, signal?: AbortSignal): Promise<StatusResponse>
+  status(headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<StatusResponse>
 
-  version(headers?: object, signal?: AbortSignal): Promise<VersionResponse>
+  version(headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<VersionResponse>
 
   /**
    * @deprecated Use GetUserV2 instead.
    */
-  getUser(req: GetUserRequest, headers?: object, signal?: AbortSignal): Promise<GetUserResponse>
+  getUser(req: GetUserRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<GetUserResponse>
 
-  getUserV2(req: GetUserRequest, headers?: object, signal?: AbortSignal): Promise<GetUserResponse>
+  getUserV2(req: GetUserRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<GetUserResponse>
 
-  findUser(req: FindUserRequest, headers?: object, signal?: AbortSignal): Promise<FindUserResponse>
+  findUser(req: FindUserRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<FindUserResponse>
 
-  getIntents(headers?: object, signal?: AbortSignal): Promise<GetIntentsResponse>
+  getIntents(headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<GetIntentsResponse>
 
-  countIntents(req: CountIntentsRequest, headers?: object, signal?: AbortSignal): Promise<CountIntentsResponse>
+  countIntents(req: CountIntentsRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<CountIntentsResponse>
 
-  uploadAvatar(req: UploadAvatarRequest, headers?: object, signal?: AbortSignal): Promise<UploadAvatarResponse>
+  uploadAvatar(req: UploadAvatarRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<UploadAvatarResponse>
 
-  downloadAvatar(req: DownloadAvatarRequest, headers?: object, signal?: AbortSignal): Promise<WebrpcFile>
+  downloadAvatar(req: DownloadAvatarRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<WebrpcFile>
 }
 
 
@@ -92,11 +92,11 @@ export interface Version {
 export interface ComplexType {
   meta: {[key: string]: any}
   metaNestedExample: {[key: string]: {[key: string]: number}}
-  namesList: Array<string>
-  numsList: Array<number>
-  doubleArray: Array<Array<string>>
-  listOfMaps: Array<{[key: string]: number}>
-  listOfUsers: Array<User>
+  namesList: globalThis.Array<string>
+  numsList: globalThis.Array<number>
+  doubleArray: globalThis.Array<globalThis.Array<string>>
+  listOfMaps: globalThis.Array<{[key: string]: number}>
+  listOfUsers: globalThis.Array<User>
   mapOfUsers: {[key: string]: User}
   user: User
 }
@@ -114,7 +114,7 @@ export interface GetUserResponse {
 
 export interface UploadAvatarRequest {
   userId: number
-  avatar: Blob | File
+  avatar: globalThis.Blob | globalThis.File
 }
 
 export interface UploadAvatarResponse {
@@ -160,7 +160,7 @@ export interface GetIntentsRequest {
 }
 
 export interface GetIntentsResponse {
-  intents: Array<Intent>
+  intents: globalThis.Array<Intent>
 }
 
 export interface CountIntentsRequest {
@@ -190,7 +190,7 @@ export class Example implements ExampleClient {
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
     // A fetch that throws synchronously rejects instead, so the call wraps it
     // as a WebrpcRequestFailedError like any other failed request.
-    this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))
+    this.fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestInit) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
   }
 
   private url(name: string): string {
@@ -235,46 +235,46 @@ export class Example implements ExampleClient {
   queryOptions = {
     ping: (headers?: object) => ({
       queryKey: this.queryKey.ping(),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),
+      queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<PingResponse> => this.ping(headers, signal),
     }),
     status: (headers?: object) => ({
       queryKey: this.queryKey.status(),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<StatusResponse> => this.status(headers, signal),
+      queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<StatusResponse> => this.status(headers, signal),
     }),
     version: (headers?: object) => ({
       queryKey: this.queryKey.version(),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<VersionResponse> => this.version(headers, signal),
+      queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<VersionResponse> => this.version(headers, signal),
     }),
     getUser: (req: GetUserRequest, headers?: object) => {
       const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
       return {
         queryKey: this.queryKey.getUser(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
       }
     },
     getUserV2: (req: GetUserRequest, headers?: object) => {
       const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
       return {
         queryKey: this.queryKey.getUserV2(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUserV2(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUserV2(snapshot, headers, signal),
       }
     },
     findUser: (req: FindUserRequest, headers?: object) => {
       const snapshot = JsonDecode<FindUserRequest>(JsonEncode(req), 'FindUserRequest')
       return {
         queryKey: this.queryKey.findUser(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<FindUserResponse> => this.findUser(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<FindUserResponse> => this.findUser(snapshot, headers, signal),
       }
     },
     getIntents: (headers?: object) => ({
       queryKey: this.queryKey.getIntents(),
-      queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetIntentsResponse> => this.getIntents(headers, signal),
+      queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetIntentsResponse> => this.getIntents(headers, signal),
     }),
     countIntents: (req: CountIntentsRequest, headers?: object) => {
       const snapshot = JsonDecode<CountIntentsRequest>(JsonEncode(req), 'CountIntentsRequest')
       return {
         queryKey: this.queryKey.countIntents(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): Promise<CountIntentsResponse> => this.countIntents(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<CountIntentsResponse> => this.countIntents(snapshot, headers, signal),
       }
     },
   }
@@ -284,47 +284,47 @@ export class Example implements ExampleClient {
   mutationOptions = {
     ping: (headers?: object) => ({
       mutationKey: ['Example', 'ping'] as const,
-      mutationFn: (): Promise<PingResponse> => this.ping(headers),
+      mutationFn: (): globalThis.Promise<PingResponse> => this.ping(headers),
     }),
     status: (headers?: object) => ({
       mutationKey: ['Example', 'status'] as const,
-      mutationFn: (): Promise<StatusResponse> => this.status(headers),
+      mutationFn: (): globalThis.Promise<StatusResponse> => this.status(headers),
     }),
     version: (headers?: object) => ({
       mutationKey: ['Example', 'version'] as const,
-      mutationFn: (): Promise<VersionResponse> => this.version(headers),
+      mutationFn: (): globalThis.Promise<VersionResponse> => this.version(headers),
     }),
     getUser: (headers?: object) => ({
       mutationKey: ['Example', 'getUser'] as const,
-      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),
+      mutationFn: (req: GetUserRequest): globalThis.Promise<GetUserResponse> => this.getUser(req, headers),
     }),
     getUserV2: (headers?: object) => ({
       mutationKey: ['Example', 'getUserV2'] as const,
-      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUserV2(req, headers),
+      mutationFn: (req: GetUserRequest): globalThis.Promise<GetUserResponse> => this.getUserV2(req, headers),
     }),
     findUser: (headers?: object) => ({
       mutationKey: ['Example', 'findUser'] as const,
-      mutationFn: (req: FindUserRequest): Promise<FindUserResponse> => this.findUser(req, headers),
+      mutationFn: (req: FindUserRequest): globalThis.Promise<FindUserResponse> => this.findUser(req, headers),
     }),
     getIntents: (headers?: object) => ({
       mutationKey: ['Example', 'getIntents'] as const,
-      mutationFn: (): Promise<GetIntentsResponse> => this.getIntents(headers),
+      mutationFn: (): globalThis.Promise<GetIntentsResponse> => this.getIntents(headers),
     }),
     countIntents: (headers?: object) => ({
       mutationKey: ['Example', 'countIntents'] as const,
-      mutationFn: (req: CountIntentsRequest): Promise<CountIntentsResponse> => this.countIntents(req, headers),
+      mutationFn: (req: CountIntentsRequest): globalThis.Promise<CountIntentsResponse> => this.countIntents(req, headers),
     }),
     uploadAvatar: (headers?: object) => ({
       mutationKey: ['Example', 'uploadAvatar'] as const,
-      mutationFn: (req: UploadAvatarRequest): Promise<UploadAvatarResponse> => this.uploadAvatar(req, headers),
+      mutationFn: (req: UploadAvatarRequest): globalThis.Promise<UploadAvatarResponse> => this.uploadAvatar(req, headers),
     }),
     downloadAvatar: (headers?: object) => ({
       mutationKey: ['Example', 'downloadAvatar'] as const,
-      mutationFn: (req: DownloadAvatarRequest): Promise<WebrpcFile> => this.downloadAvatar(req, headers),
+      mutationFn: (req: DownloadAvatarRequest): globalThis.Promise<WebrpcFile> => this.downloadAvatar(req, headers),
     }),
   }
 
-  ping = (headers?: object, signal?: AbortSignal): Promise<PingResponse> => {
+  ping = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<PingResponse> => {
     return this.fetch(
       this.url('Ping'),
       createHttpRequest('{}', headers, signal)).then((res) => {
@@ -338,7 +338,7 @@ export class Example implements ExampleClient {
     })
   }
 
-  status = (headers?: object, signal?: AbortSignal): Promise<StatusResponse> => {
+  status = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<StatusResponse> => {
     return this.fetch(
       this.url('Status'),
       createHttpRequest('{}', headers, signal)).then((res) => {
@@ -352,7 +352,7 @@ export class Example implements ExampleClient {
     })
   }
 
-  version = (headers?: object, signal?: AbortSignal): Promise<VersionResponse> => {
+  version = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<VersionResponse> => {
     return this.fetch(
       this.url('Version'),
       createHttpRequest('{}', headers, signal)).then((res) => {
@@ -366,7 +366,7 @@ export class Example implements ExampleClient {
     })
   }
 
-  getUser = (req: GetUserRequest, headers?: object, signal?: AbortSignal): Promise<GetUserResponse> => {
+  getUser = (req: GetUserRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<GetUserResponse> => {
     return this.fetch(
       this.url('GetUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
@@ -380,7 +380,7 @@ export class Example implements ExampleClient {
     })
   }
 
-  getUserV2 = (req: GetUserRequest, headers?: object, signal?: AbortSignal): Promise<GetUserResponse> => {
+  getUserV2 = (req: GetUserRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<GetUserResponse> => {
     return this.fetch(
       this.url('GetUserV2'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
@@ -394,7 +394,7 @@ export class Example implements ExampleClient {
     })
   }
 
-  findUser = (req: FindUserRequest, headers?: object, signal?: AbortSignal): Promise<FindUserResponse> => {
+  findUser = (req: FindUserRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<FindUserResponse> => {
     return this.fetch(
       this.url('FindUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
@@ -408,7 +408,7 @@ export class Example implements ExampleClient {
     })
   }
 
-  getIntents = (headers?: object, signal?: AbortSignal): Promise<GetIntentsResponse> => {
+  getIntents = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<GetIntentsResponse> => {
     return this.fetch(
       this.url('GetIntents'),
       createHttpRequest('{}', headers, signal)).then((res) => {
@@ -422,7 +422,7 @@ export class Example implements ExampleClient {
     })
   }
 
-  countIntents = (req: CountIntentsRequest, headers?: object, signal?: AbortSignal): Promise<CountIntentsResponse> => {
+  countIntents = (req: CountIntentsRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<CountIntentsResponse> => {
     return this.fetch(
       this.url('CountIntents'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
@@ -436,10 +436,10 @@ export class Example implements ExampleClient {
     })
   }
 
-  uploadAvatar = (req: UploadAvatarRequest, headers?: object, signal?: AbortSignal): Promise<UploadAvatarResponse> => {
-    const form = new FormData()
+  uploadAvatar = (req: UploadAvatarRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<UploadAvatarResponse> => {
+    const form = new globalThis.FormData()
     form.append('json', JsonEncodeUploadArgs(req))
-    appendFilePart(form, 'avatar', req.avatar)
+    appendFilePart(form, 'avatar', req['avatar'])
     return this.fetch(
       this.url('UploadAvatar'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
@@ -453,7 +453,7 @@ export class Example implements ExampleClient {
     })
   }
 
-  downloadAvatar = (req: DownloadAvatarRequest, headers?: object, signal?: AbortSignal): Promise<WebrpcFile> => {
+  downloadAvatar = (req: DownloadAvatarRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<WebrpcFile> => {
     return this.fetch(
       this.url('DownloadAvatar'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
@@ -472,15 +472,15 @@ export class Example implements ExampleClient {
 // sent alongside it. merged has no prototype, so a header named __proto__ is
 // kept as an entry like any other.
 const webrpcHeaders = (headers: object | null | undefined, own: { [name: string]: string }): { [name: string]: string } => {
-  const ownNames = Object.keys(own).map((name) => name.toLowerCase())
-  const merged: { [name: string]: string } = Object.create(null)
-  for (const [name, value] of Object.entries(headers ?? {})) {
+  const ownNames = globalThis.Object.keys(own).map((name) => name.toLowerCase())
+  const merged: { [name: string]: string } = globalThis.Object.create(null)
+  for (const [name, value] of globalThis.Object.entries(headers ?? {})) {
     if (!ownNames.includes(name.toLowerCase())) merged[name] = value
   }
   return { ...merged, ...own }
 }
 
-const createHttpRequest = (body: string = '{}', headers: object = {}, signal: AbortSignal | null = null): object => {
+const createHttpRequest = (body: string = '{}', headers: object = {}, signal: globalThis.AbortSignal | null = null): object => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
@@ -489,7 +489,7 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
 // message can throw, and so can String().
 const errorText = (error: unknown): string => {
   try {
-    return String(error instanceof Error ? error.message : error)
+    return globalThis.String(error instanceof globalThis.Error ? error.message : error)
   } catch {
     return 'unknown error'
   }
@@ -500,22 +500,22 @@ const errorText = (error: unknown): string => {
 // reason is checked first, by identity, so nothing of it is read. A WebrpcError
 // that is not the reason is never an abort, whatever its name. Any other
 // failure, also one that races an abort, is not an abort.
-const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean => {
-  if (signal?.aborted && Object.is(error, signal.reason)) return true
+const webrpcIsAbort = (error: any, signal?: globalThis.AbortSignal | null): boolean => {
+  if (signal?.aborted && globalThis.Object.is(error, signal.reason)) return true
   return !(error instanceof WebrpcError) && error?.name === 'AbortError'
 }
 
 // buildResponse reads a webrpc response. A succinct method's body is its output
 // struct's value, passed through as is; a succinct method without an output is
 // checked like one with named outputs.
-const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null, succinct: boolean = false): Promise<any> => {
+const buildResponse = (res: globalThis.Response, emptyOk: boolean = false, signal?: globalThis.AbortSignal | null, succinct: boolean = false): globalThis.Promise<any> => {
   return res.text().then(text => {
     let data
     try {
       if (text.trim() === '' && emptyOk && res.ok) {
         return {} // empty body on an empty-response method: the zero result
       }
-      data = JSON.parse(text)
+      data = globalThis.JSON.parse(text)
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
@@ -524,7 +524,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
     }
     if (!res.ok) {
       // Only a JSON object can be a webrpc error; null, a number, a string or an array is a bad response.
-      if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+      if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
         throw WebrpcBadResponseError.new({
           status: res.status,
           cause: `expected a JSON error object: response text: ${text}`},
@@ -535,7 +535,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
       throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })
     }
     // A method with named outputs responds with a JSON object of them.
-    if (!succinct && (data === null || typeof data !== 'object' || Array.isArray(data))) {
+    if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
       throw WebrpcBadResponseError.new({
         status: res.status,
         cause: `expected a JSON object: response text: ${text}`},
@@ -554,7 +554,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
   })
 }
 
-export type Fetch = (input: RequestInfo, init?: RequestInit) => Promise<Response>
+export type Fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestInit) => globalThis.Promise<globalThis.Response>
 
 
 
@@ -568,26 +568,26 @@ export type Fetch = (input: RequestInfo, init?: RequestInit) => Promise<Response
 // "json" multipart part. File (Blob) values are serialized as null: their
 // content travels in the dedicated multipart file parts instead.
 const JsonEncodeUploadArgs = <T = any>(obj: T): string => {
-  return JSON.stringify(obj, (_key, value) => {
+  return globalThis.JSON.stringify(obj, (_key, value) => {
     if (typeof value === 'bigint') {
       return value.toString()
     }
-    return value instanceof Blob ? null : value
+    return value instanceof globalThis.Blob ? null : value
   })
 }
 
-const createHttpUploadRequest = (form: FormData, headers: object = {}, signal: AbortSignal | null = null): object => {
+const createHttpUploadRequest = (form: globalThis.FormData, headers: object = {}, signal: globalThis.AbortSignal | null = null): object => {
   // NOTE: no explicit Content-Type header; fetch() derives the multipart
   // boundary from the FormData body.
   const reqHeaders = webrpcHeaders(headers, { [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body: form, signal }
 }
 
-const appendFilePart = (form: FormData, name: string, file: Blob | File | null | undefined) => {
+const appendFilePart = (form: globalThis.FormData, name: string, file: globalThis.Blob | globalThis.File | null | undefined) => {
   if (file == null) {
     return
   }
-  const filename = file instanceof File && file.name !== '' ? file.name : name
+  const filename = file instanceof globalThis.File && file.name !== '' ? file.name : name
   form.append(name, file, filename)
 }
 
@@ -603,12 +603,12 @@ export interface WebrpcFile {
   // size is the Content-Length of the file, if sent by the server.
   size?: number
   // body is the raw response body stream, or null when the response has no body.
-  body: ReadableStream<Uint8Array> | null
+  body: globalThis.ReadableStream<globalThis.Uint8Array> | null
   // blob buffers the entire body and returns it as a Blob.
-  blob(): Promise<Blob>
+  blob(): globalThis.Promise<globalThis.Blob>
 }
 
-const buildFileResponse = async (res: Response, signal?: AbortSignal | null): Promise<WebrpcFile> => {
+const buildFileResponse = async (res: globalThis.Response, signal?: globalThis.AbortSignal | null): globalThis.Promise<WebrpcFile> => {
   if (!res.ok) {
     await buildResponse(res, false, signal) // throws the decoded webrpc error
     throw WebrpcBadResponseError.new({ status: res.status, cause: `expected file response, got status: ${res.status}` })
@@ -624,7 +624,7 @@ const buildFileResponse = async (res: Response, signal?: AbortSignal | null): Pr
   }
   const contentLength = res.headers.get('Content-Length')
   if (contentLength !== null && /^\d+$/.test(contentLength)) {
-    file.size = Number(contentLength)
+    file.size = globalThis.Number(contentLength)
   }
   return file
 }
@@ -637,7 +637,7 @@ const fileNameFromContentDisposition = (header: string | null): string | undefin
   const extended = header.match(/filename\*=utf-8''([^;]*)/i)
   if (extended?.[1]) {
     try {
-      return decodeURIComponent(extended[1].trim())
+      return globalThis.decodeURIComponent(extended[1].trim())
     } catch {}
   }
   const quoted = header.match(/filename="((?:[^"\\]|\\.)*)"/)
@@ -653,14 +653,14 @@ const fileNameFromContentDisposition = (header: string | null): string | undefin
 
 
 export const JsonEncode = <T = any>(obj: T): string => {
-  return JSON.stringify(obj)
+  return globalThis.JSON.stringify(obj)
 }
 
 export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
   let parsed: any = data
   if (typeof data === 'string') {
-    try { parsed = JSON.parse(data) } catch (err) {
-      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as Error).message}` })
+    try { parsed = globalThis.JSON.parse(data) } catch (err) {
+      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
   return parsed as T
@@ -673,7 +673,7 @@ export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T =>
 
 type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined }
 
-export class WebrpcError extends Error {
+export class WebrpcError extends globalThis.Error {
   code: number
   status: number
 
@@ -684,7 +684,7 @@ export class WebrpcError extends Error {
     this.message = error.message || `endpoint error`
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
   // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
@@ -702,10 +702,10 @@ export class WebrpcEndpointError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcEndpoint'
     this.code = typeof error.code === 'number' ? error.code : 0
-    this.message = error.message || `endpoint error`
+    this.message = error.message || 'endpoint error'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcEndpointError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcEndpointError.prototype)
   }
 }
 
@@ -714,10 +714,10 @@ export class WebrpcRequestFailedError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcRequestFailed'
     this.code = typeof error.code === 'number' ? error.code : -1
-    this.message = error.message || `request failed`
+    this.message = error.message || 'request failed'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcRequestFailedError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcRequestFailedError.prototype)
   }
 }
 
@@ -726,10 +726,10 @@ export class WebrpcBadRouteError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadRoute'
     this.code = typeof error.code === 'number' ? error.code : -2
-    this.message = error.message || `bad route`
+    this.message = error.message || 'bad route'
     this.status = typeof error.status === 'number' ? error.status : 404
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadRouteError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadRouteError.prototype)
   }
 }
 
@@ -738,10 +738,10 @@ export class WebrpcBadMethodError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadMethod'
     this.code = typeof error.code === 'number' ? error.code : -3
-    this.message = error.message || `bad method`
+    this.message = error.message || 'bad method'
     this.status = typeof error.status === 'number' ? error.status : 405
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadMethodError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadMethodError.prototype)
   }
 }
 
@@ -750,10 +750,10 @@ export class WebrpcBadRequestError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadRequest'
     this.code = typeof error.code === 'number' ? error.code : -4
-    this.message = error.message || `bad request`
+    this.message = error.message || 'bad request'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadRequestError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadRequestError.prototype)
   }
 }
 
@@ -762,10 +762,10 @@ export class WebrpcBadResponseError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadResponse'
     this.code = typeof error.code === 'number' ? error.code : -5
-    this.message = error.message || `bad response`
+    this.message = error.message || 'bad response'
     this.status = typeof error.status === 'number' ? error.status : 500
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadResponseError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadResponseError.prototype)
   }
 }
 
@@ -774,10 +774,10 @@ export class WebrpcServerPanicError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcServerPanic'
     this.code = typeof error.code === 'number' ? error.code : -6
-    this.message = error.message || `server panic`
+    this.message = error.message || 'server panic'
     this.status = typeof error.status === 'number' ? error.status : 500
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcServerPanicError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcServerPanicError.prototype)
   }
 }
 
@@ -786,10 +786,10 @@ export class WebrpcInternalErrorError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcInternalError'
     this.code = typeof error.code === 'number' ? error.code : -7
-    this.message = error.message || `internal error`
+    this.message = error.message || 'internal error'
     this.status = typeof error.status === 'number' ? error.status : 500
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcInternalErrorError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcInternalErrorError.prototype)
   }
 }
 
@@ -798,10 +798,10 @@ export class WebrpcClientAbortedError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcClientAborted'
     this.code = typeof error.code === 'number' ? error.code : -8
-    this.message = error.message || `request aborted by client`
+    this.message = error.message || 'request aborted by client'
     this.status = typeof error.status === 'number' ? error.status : 499
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcClientAbortedError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcClientAbortedError.prototype)
   }
 }
 
@@ -810,10 +810,10 @@ export class WebrpcStreamLostError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcStreamLost'
     this.code = typeof error.code === 'number' ? error.code : -9
-    this.message = error.message || `stream lost`
+    this.message = error.message || 'stream lost'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcStreamLostError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcStreamLostError.prototype)
   }
 }
 
@@ -822,10 +822,10 @@ export class WebrpcStreamFinishedError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcStreamFinished'
     this.code = typeof error.code === 'number' ? error.code : -10
-    this.message = error.message || `stream finished`
+    this.message = error.message || 'stream finished'
     this.status = typeof error.status === 'number' ? error.status : 200
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcStreamFinishedError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcStreamFinishedError.prototype)
   }
 }
 
@@ -839,10 +839,10 @@ export class UserNotFoundError extends WebrpcError {
     super(error)
     this.name = error.name || 'UserNotFound'
     this.code = typeof error.code === 'number' ? error.code : 1000
-    this.message = error.message || `User not found`
+    this.message = error.message || 'User not found'
     this.status = typeof error.status === 'number' ? error.status : 404
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, UserNotFoundError.prototype)
+    globalThis.Object.setPrototypeOf(this, UserNotFoundError.prototype)
   }
 }
 
@@ -851,10 +851,10 @@ export class UnauthorizedError extends WebrpcError {
     super(error)
     this.name = error.name || 'Unauthorized'
     this.code = typeof error.code === 'number' ? error.code : 2000
-    this.message = error.message || `Unauthorized access`
+    this.message = error.message || 'Unauthorized access'
     this.status = typeof error.status === 'number' ? error.status : 401
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, UnauthorizedError.prototype)
+    globalThis.Object.setPrototypeOf(this, UnauthorizedError.prototype)
   }
 }
 
@@ -863,10 +863,10 @@ export class PermissionDeniedError extends WebrpcError {
     super(error)
     this.name = error.name || 'PermissionDenied'
     this.code = typeof error.code === 'number' ? error.code : 3000
-    this.message = error.message || `Permission denied`
+    this.message = error.message || 'Permission denied'
     this.status = typeof error.status === 'number' ? error.status : 403
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, PermissionDeniedError.prototype)
+    globalThis.Object.setPrototypeOf(this, PermissionDeniedError.prototype)
   }
 }
 
@@ -939,7 +939,7 @@ type WebrpcGenVersions = {
   schemaVersion: string;
 };
 
-export function VersionFromHeader(headers: Headers): WebrpcGenVersions {
+export function VersionFromHeader(headers: globalThis.Headers): WebrpcGenVersions {
   const headerValue = headers.get(WebrpcHeader)
   if (!headerValue) {
     return {

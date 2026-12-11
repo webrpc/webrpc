@@ -4,6 +4,12 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### TypeScript generated name collisions
+
+If generation reports that a schema name collides with a generated helper or error class, rename the schema declaration. For example, an error named `UserNotFound` generates the class `UserNotFoundError`, so a struct needs a different name. Standard web and JavaScript names such as `Response` and `Array` are supported.
+
+If TypeScript server generation reports a file part colliding with the multipart `json` part, rename the file part in the schema and regenerate both peers.
+
 ### TypeScript server request size and file validation
 
 Generated servers now return HTTP 413 for JSON requests over 100 KiB and multipart requests over 32 MiB. Pass `{ maxBodySize, maxUploadSize }` to `serve<Service>Rpc` to set limits in bytes. Requests with JSON arguments must declare `Content-Type: application/json` before sending the body. For a bodyless POST, pass a `Request` with no body or send `Content-Length: 0`.

@@ -217,7 +217,7 @@ service Events
 			TemplateOptions: map[string]interface{}{"server": ""},
 		})
 		require.NoError(t, err)
-		assert.Contains(t, out.Code, "pulse(ctx: Context, req: PulseRequest, stream: WebrpcStreamWriter<PulseResponse>): Promise<void>")
+		assert.Contains(t, out.Code, "pulse(ctx: _Context, req: PulseRequest, stream: WebrpcStreamWriter<PulseResponse>): globalThis.Promise<void>")
 		assert.NotContains(t, out.Code, "Record<string, never>")
 	})
 }
@@ -248,14 +248,14 @@ service Users
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"    ping: (headers?: object) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }: { signal: AbortSignal }): Promise<PingResponse> => this.ping(headers, signal),",
+		"    ping: (headers?: object) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<PingResponse> => this.ping(headers, signal),",
 		// The key and the request share one copy of req.
-		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),",
-		"    getUser: (headers?: object) => ({\n      mutationKey: ['Users', 'getUser'] as const,\n      mutationFn: (req: GetUserRequest): Promise<GetUserResponse> => this.getUser(req, headers),",
-		"mutationFn: (): Promise<PingResponse> => this.ping(headers),",
+		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),",
+		"    getUser: (headers?: object) => ({\n      mutationKey: ['Users', 'getUser'] as const,\n      mutationFn: (req: GetUserRequest): globalThis.Promise<GetUserResponse> => this.getUser(req, headers),",
+		"mutationFn: (): globalThis.Promise<PingResponse> => this.ping(headers),",
 		// A file method is a mutation, not a query: a downloaded body can be read once.
-		"mutationFn: (req: UploadRequest): Promise<UploadResponse> => this.upload(req, headers),",
-		"mutationFn: (req: DownloadRequest): Promise<WebrpcFile> => this.download(req, headers),",
+		"mutationFn: (req: UploadRequest): globalThis.Promise<UploadResponse> => this.upload(req, headers),",
+		"mutationFn: (req: DownloadRequest): globalThis.Promise<WebrpcFile> => this.download(req, headers),",
 		// Without req, the key is the prefix of every query of the method. Without a bigint
 		// in the schema, the key holds the request itself.
 		"    getUser: ((req?: GetUserRequest) => req === undefined ? ['Users', 'getUser'] as const : ['Users', 'getUser', req] as const) as {\n      (): readonly ['Users', 'getUser']\n      (req: GetUserRequest): readonly ['Users', 'getUser', GetUserRequest]\n    },",
@@ -265,7 +265,7 @@ service Users
 		// A failed body read is a WebrpcError too.
 		"cause: `res.text(): ${errorText(error)}`},",
 		// Reading the thrown value's text can't throw (#692).
-		"  try {\n    return String(error instanceof Error ? error.message : error)\n  } catch {\n    return 'unknown error'\n  }",
+		"  try {\n    return globalThis.String(error instanceof globalThis.Error ? error.message : error)\n  } catch {\n    return 'unknown error'\n  }",
 		// An abort during the body read passes through unchanged.
 		"    if (webrpcIsAbort(error, signal)) throw error\n",
 	} {
@@ -309,11 +309,11 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, onlyUpload.Code, "    upload: () => ['Files', 'upload'] as const,")
 	assert.NotContains(t, onlyUpload.Code, "queryKeyReq")
-	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))")
+	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))")
 	// The request itself keeps its BigInt values.
 	// The request copy keeps its BigInt values: JsonDecode restores them by type.
 	assert.Contains(t, out.Code, "const snapshot = JsonDecode<GetBalanceRequest>(JsonEncode(req), 'GetBalanceRequest')")
-	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: AbortSignal }): Promise<GetBalanceResponse> => this.getBalance(snapshot, headers, signal),")
+	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetBalanceResponse> => this.getBalance(snapshot, headers, signal),")
 
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
 	require.NoError(t, err)
@@ -323,7 +323,7 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	outputOnly := parseTypeScriptTestSchema(t, "webrpc = v1\nname = totals\nversion = v1\nbasepath = /rpc\nservice Totals\n  - GetTotal() => (total: bigint)\n")
 	out, err = Generate(outputOnly, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
-	assert.Contains(t, out.Code, "BIG_INT_FIELDS")
+	assert.Contains(t, out.Code, "webrpcBigIntFields")
 	assert.NotContains(t, out.Code, "queryKeyReq")
 	assert.NotContains(t, out.Code, "WebrpcQueryKeyReq")
 
@@ -446,9 +446,9 @@ service Items
 		// A scalar takes the first of repeated values.
 		"const values = list ? all : all.slice(0, 1)",
 		// A float32 rounds to float32 before the finiteness check.
-		"const n = type === 'float32' ? Math.fround(Number(value)) : Number(value)",
+		"const n = type === 'float32' ? globalThis.Math.fround(globalThis.Number(value)) : globalThis.Number(value)",
 		// Every response to HEAD loses its body, also an error.
-		"if (rest instanceof Response) return head(rest)",
+		"if (rest instanceof globalThis.Response) return head(rest)",
 		"return head(webrpcErrorResponse(err))",
 		"return head(webrpcErrorResponse(new WebrpcBadMethodError(",
 	} {
@@ -498,15 +498,15 @@ func TestTypeScriptSuccinctWithoutInputOrOutput(t *testing.T) {
 	require.NoError(t, err)
 	for _, want := range []string{
 		// The interface and the class agree.
-		"  fire(req: In, headers?: object, signal?: AbortSignal): Promise<{}>\n",
-		"  poll(headers?: object, signal?: AbortSignal): Promise<Out>\n",
-		"  ping(headers?: object, signal?: AbortSignal): Promise<{}>\n",
-		"  fire = (req: In, headers?: object, signal?: AbortSignal): Promise<{}> => {",
-		"  poll = (headers?: object, signal?: AbortSignal): Promise<Out> => {",
-		"  ping = (headers?: object, signal?: AbortSignal): Promise<{}> => {",
+		"  fire(req: In, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<{}>\n",
+		"  poll(headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<Out>\n",
+		"  ping(headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<{}>\n",
+		"  fire = (req: In, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<{}> => {",
+		"  poll = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<Out> => {",
+		"  ping = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<{}> => {",
 		// Without an output there is nothing to decode, and an empty body is the zero result.
 		"      return buildResponse(res, true, signal)\n",
-		"mutationFn: (req: In): Promise<{}> => this.fire(req, headers),",
+		"mutationFn: (req: In): globalThis.Promise<{}> => this.fire(req, headers),",
 		"    poll: () => ['Svc', 'poll'] as const,",
 	} {
 		assert.Contains(t, client.Code, want)
@@ -519,10 +519,10 @@ func TestTypeScriptSuccinctWithoutInputOrOutput(t *testing.T) {
 	server, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
 	require.NoError(t, err)
 	for _, want := range []string{
-		"  fire(ctx: Context, req: In): Promise<{}>\n",
-		"  poll(ctx: Context, req: {}): Promise<Out>\n",
-		"  ping(ctx: Context, req: {}): Promise<{}>\n",
-		"  export(ctx: Context, req: {}): Promise<Blob | File>\n",
+		"  fire(ctx: _Context, req: In): globalThis.Promise<{}>\n",
+		"  poll(ctx: _Context, req: {}): globalThis.Promise<Out>\n",
+		"  ping(ctx: _Context, req: {}): globalThis.Promise<{}>\n",
+		"  export(ctx: _Context, req: {}): globalThis.Promise<globalThis.Blob | globalThis.File>\n",
 	} {
 		assert.Contains(t, server.Code, want)
 	}
@@ -562,7 +562,7 @@ service Users
 		"const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })",
 		"const reqHeaders = webrpcHeaders(headers, { [WebrpcHeader]: WebrpcHeaderValue })",
 		"headers: webrpcHeaders(headers, own),",
-		"this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))",
+		"this.fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestInit) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))",
 	} {
 		assert.Contains(t, out.Code, want)
 	}
@@ -594,7 +594,7 @@ func TestTypeScriptClientAborts(t *testing.T) {
 	require.NoError(t, err)
 	for _, want := range []string{
 		// The reason by identity first, and a WebrpcError that is not the reason is never an abort.
-		"  if (signal?.aborted && Object.is(error, signal.reason)) return true\n  return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
+		"  if (signal?.aborted && globalThis.Object.is(error, signal.reason)) return true\n  return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
 		// The fetch stage and the body read share the rule.
 		"      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })",
 		"    if (webrpcIsAbort(error, signal)) throw error\n",
@@ -603,7 +603,7 @@ func TestTypeScriptClientAborts(t *testing.T) {
 		"        sseAbortError(error, options.onError)",
 		"                sseAbortError(error, onError, res.status)",
 		"                if (sseAborted(error, signal)) {\n                    sseAbortError(error, onError)\n                } else {",
-		"    if (!signal?.aborted) return false\n    if (Object.is(error, signal.reason)) return true\n    return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
+		"    if (!signal?.aborted) return false\n    if (globalThis.Object.is(error, signal.reason)) return true\n    return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
 	} {
 		assert.Contains(t, out.Code, want)
 	}
@@ -629,14 +629,14 @@ func TestTypeScriptSuccinctNonStructTypes(t *testing.T) {
 	client, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
 	for _, want := range []string{
-		"  count(headers?: object, signal?: AbortSignal): Promise<number>\n",
-		"  count = (headers?: object, signal?: AbortSignal): Promise<number> => {",
+		"  count(headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<number>\n",
+		"  count = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<number> => {",
 		"        return JsonDecode<number>(_data, 'uint32')",
-		"  tags = (headers?: object, signal?: AbortSignal): Promise<Array<string>> => {",
-		"  double = (req: number, headers?: object, signal?: AbortSignal): Promise<{[key: string]: boolean}> => {",
+		"  tags = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<globalThis.Array<string>> => {",
+		"  double = (req: number, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<{[key: string]: boolean}> => {",
 		"    double: ((req?: number) => req === undefined ? ['Svc', 'double'] as const : ['Svc', 'double', req] as const) as {",
 		"      (req: number): readonly ['Svc', 'double', number]",
-		"mutationFn: (req: number): Promise<{[key: string]: boolean}> => this.double(req, headers),",
+		"mutationFn: (req: number): globalThis.Promise<{[key: string]: boolean}> => this.double(req, headers),",
 	} {
 		assert.Contains(t, client.Code, want)
 	}
@@ -644,9 +644,9 @@ func TestTypeScriptSuccinctNonStructTypes(t *testing.T) {
 	server, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
 	require.NoError(t, err)
 	for _, want := range []string{
-		"  count(ctx: Context, req: {}): Promise<number>\n",
-		"  tags(ctx: Context, req: {}): Promise<Array<string>>\n",
-		"  double(ctx: Context, req: number): Promise<{[key: string]: boolean}>\n",
+		"  count(ctx: _Context, req: {}): globalThis.Promise<number>\n",
+		"  tags(ctx: _Context, req: {}): globalThis.Promise<globalThis.Array<string>>\n",
+		"  double(ctx: _Context, req: number): globalThis.Promise<{[key: string]: boolean}>\n",
 	} {
 		assert.Contains(t, server.Code, want)
 	}
@@ -666,14 +666,14 @@ func TestTypeScriptClientStreamReadLoop(t *testing.T) {
 	for _, want := range []string{
 		// A bad line: one error, then the loop returns before onMessage.
 		"cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}`,\n                        }),\n                        retryFetch\n                    )\n                    return\n",
-		"throw new Error(\"expected a JSON object\")",
+		"throw new globalThis.Error(\"expected a JSON object\")",
 		// The timer is cleared however the loop ends, and an early end cancels the body.
-		"    } finally {\n        clearTimeout(idleTimer)\n        // Reading stopped before the end: release the connection.\n        if (!done) reader.cancel().catch(() => {})\n    }",
+		"    } finally {\n        globalThis.clearTimeout(idleTimer)\n        // Reading stopped before the end: release the connection.\n        if (!done) reader.cancel().catch(() => {})\n    }",
 		// The timeout cancels the reader, so the pending read ends and the cause is the timeout.
 		"            timedOut = true\n            reader.cancel().catch(() => {})\n        }, sseIdleTimeout)",
 		// Every read starts the idle timer again; no clock is read.
 		"                restartIdle()\n                // At the end, flush the decoder too",
-		"if (timedOut) throw new Error(\"Timeout, no data or heartbeat received\")",
+		"if (timedOut) throw new globalThis.Error(\"Timeout, no data or heartbeat received\")",
 	} {
 		assert.Contains(t, out.Code, want)
 	}
@@ -733,7 +733,7 @@ service Items
 		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/plain/{id}', false, req, headers, signal)).then((res) => {",
 		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/items', false, req, headers, signal)).then((res) => {",
 		"wire: { [field: string]: string } = {}): [string, object] => {",
-		"fields[Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value",
+		"fields[globalThis.Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value",
 	} {
 		assert.Contains(t, out.Code, want)
 	}
@@ -757,4 +757,53 @@ service Items
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
 	assert.Contains(t, out.Code, `headers, signal, { 'q': 'it\'s', 'path': 'a\\b' })).then((res) => {`)
+}
+
+func TestTypeScriptGeneratedNames(t *testing.T) {
+	const header = "webrpc = v1\nname = names\nversion = v1\nbasepath = /rpc\n"
+	service := "\nservice Store\n  - Get()\n"
+	for _, tc := range []struct{ decl, mode, want string }{
+		{"error 1000 Missing \"missing\" HTTP 404\nstruct MissingError" + service, "client", "schema struct MissingError collides with the class of schema error Missing"},
+		{"type WebrpcServerOptions: string" + service, "server", "schema alias WebrpcServerOptions collides with a generated helper"},
+		{"type WebrpcServerOptions: string" + service, "client", ""},
+		{"type WebrpcHeader: string" + service, "client", ""},
+		{"struct VersionFromHeader" + service, "server", ""},
+		{"enum WebrpcHeader: string\n  - First" + service, "client", "schema enum WebrpcHeader collides with a generated helper"},
+		{"service VersionFromHeader\n  - Get()", "client", "schema service VersionFromHeader collides with a generated helper"},
+		{"service Store\n  - Put(json: file)", "client", ""},
+		{"service Store\n  - Put(json: file)", "server", "file argument json of Store.Put collides with the multipart \"json\" part"},
+		{"service Store\n  - Put(json: file)", "", ""},
+	} {
+		s := parseTypeScriptTestSchema(t, header+tc.decl+"\n")
+		opts := map[string]any{}
+		if tc.mode != "" {
+			opts[tc.mode] = ""
+		}
+		_, err := Generate(s, "typescript", &Config{TemplateOptions: opts})
+		if tc.want == "" {
+			require.NoError(t, err)
+		} else {
+			require.ErrorContains(t, err, tc.want)
+		}
+	}
+}
+
+func TestTypeScriptQuotedSchemaStrings(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, `{
+		"webrpc":"v1","name":"labels","version":"v1","basepath":"/rpc",
+		"types":[{"kind":"enum","name":"Label","type":"string","fields":[
+			{"name":"Desk","value":"today's\\tags\nnext"}
+		]}],
+		"services":[{"name":"Labels","methods":[{"name":"Echo","inputs":[
+			{"name":"user's label","type":"Label"}],"outputs":[{"name":"value","type":"Label"}]
+		}]}]
+	}`)
+	for _, style := range []string{"enum", "union"} {
+		out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]any{
+			"client": "", "server": "", "enumStyle": style,
+		}})
+		require.NoError(t, err)
+		require.Contains(t, out.Code, `'today\'s\\tags\nnext'`)
+		require.Contains(t, out.Code, `'user\'s label': Label`)
+	}
 }

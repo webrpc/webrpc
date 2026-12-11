@@ -9,12 +9,13 @@ import "strings"
 // This type is used as a template helper for adding file upload support in
 // various codegen targets.
 type FilePart struct {
-	PartName   string // multipart part name: the argument name, or the struct field's json name
-	ArgIndex   int    // index of the method input argument carrying the file
-	ArgName    string // name of that input argument
-	FieldName  string // Go field name inside the input struct; "" when the argument itself is the file
-	StructName string // input struct type name; "" when the argument itself is the file
-	Repeated   bool   // true for []file
+	PartName     string // multipart part name, including any go.tag.json override
+	PropertyName string // request property: the argument name or the field's portable JSON name
+	ArgIndex     int    // index of the method input argument carrying the file
+	ArgName      string // name of that input argument
+	FieldName    string // Go field name inside the input struct; "" when the argument itself is the file
+	StructName   string // input struct type name; "" when the argument itself is the file
+	Repeated     bool   // true for []file
 }
 
 // MethodHasFileUpload returns true if the method takes a `file` or `[]file`
@@ -48,10 +49,11 @@ func MethodFileParts(m *Method) []*FilePart {
 		}
 		if repeated, ok := fileArgShape(in.Type); ok {
 			parts = append(parts, &FilePart{
-				PartName: in.Name,
-				ArgIndex: i,
-				ArgName:  in.Name,
-				Repeated: repeated,
+				PartName:     in.Name,
+				PropertyName: in.Name,
+				ArgIndex:     i,
+				ArgName:      in.Name,
+				Repeated:     repeated,
 			})
 			continue
 		}
@@ -62,12 +64,13 @@ func MethodFileParts(m *Method) []*FilePart {
 					continue
 				}
 				parts = append(parts, &FilePart{
-					PartName:   field.JSONName(),
-					ArgIndex:   i,
-					ArgName:    in.Name,
-					FieldName:  fieldGoName(field),
-					StructName: in.Type.Struct.Name,
-					Repeated:   repeated,
+					PartName:     field.JSONName(),
+					PropertyName: field.SchemaJSONName(),
+					ArgIndex:     i,
+					ArgName:      in.Name,
+					FieldName:    fieldGoName(field),
+					StructName:   in.Type.Struct.Name,
+					Repeated:     repeated,
 				})
 			}
 		}
@@ -88,6 +91,18 @@ func fileArgShape(vt *VarType) (repeated bool, ok bool) {
 		return true, true
 	}
 	return false, false
+}
+
+// SchemaJSONName returns the field name selected by the schema's json metadata.
+// Language-specific overrides such as go.tag.json do not change this name.
+func (field *TypeField) SchemaJSONName() string {
+	name := field.Name
+	for _, meta := range field.Meta {
+		if v, ok := meta["json"].(string); ok {
+			name, _, _ = strings.Cut(v, ",")
+		}
+	}
+	return name
 }
 
 // JSONName returns the field's name on the wire, honoring the `json`

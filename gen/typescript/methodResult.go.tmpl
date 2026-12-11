@@ -23,11 +23,11 @@
 {{- /* The result type of a unary method. */ -}}
 {{- $method := .Method -}}
 {{- if MethodHasFileDownload $method -}}
-  Promise<WebrpcFile>
+  globalThis.Promise<WebrpcFile>
 {{- else if and $method.Succinct (not $method.Outputs) -}}
   {{- /* A JSON schema can declare a succinct method without an output. */ -}}
-  Promise<{}>
+  globalThis.Promise<{}>
 {{- else -}}
-  Promise<{{template "methodRespType" .}}>
+  globalThis.Promise<{{template "methodRespType" .}}>
 {{- end -}}
 {{- end -}}

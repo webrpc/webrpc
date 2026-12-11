@@ -20,7 +20,7 @@
     {{- if eq (printf "%v" (listElemType $type)) "byte" -}}
     string
     {{- else -}}
-    Array<{{template "type" dict "Type" (listElemType $type) "TypeMap" $typeMap}}>
+    globalThis.Array<{{template "type" dict "Type" (listElemType $type) "TypeMap" $typeMap}}>
     {{- end -}}
 
 

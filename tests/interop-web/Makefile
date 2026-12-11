@@ -19,6 +19,8 @@ generate: build
 	webrpc-gen -schema=$(RIDL) -target=javascript -client -service=Example -out=./client.gen.mjs
 	webrpc-gen -schema=$(RIDL) -target=javascript -server -service=Example -out=./server.gen.mjs
 	webrpc-gen -schema=./validate.ridl -target=typescript -server -out=./validate.gen.ts
+	webrpc-gen -schema=./ts-names.ridl -target=typescript -client -server -out=./tsNames.gen.ts
+	webrpc-gen -schema=./upload-names.ridl -target=typescript -client -out=./uploadNames.gen.ts
 	webrpc-gen -schema=./http.ridl -target=typescript -server -out=./http.gen.ts
 	webrpc-gen -schema=./validate.ridl -target=javascript -server -out=./validate.gen.mjs
 	webrpc-gen -schema=./jsserver.ridl -target=javascript -client -server -out=./jsserver.gen.mjs
@@ -52,3 +54,6 @@ generate: build
 test: build-test
 	npm install --no-audit --no-fund --no-package-lock --include=optional
 	npm test
+	@set -eu; out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
+	  ./node_modules/.bin/tsc --project tsconfig.names.json --outDir "$$out"; \
+	  node "$$out/ts-names-test.js"

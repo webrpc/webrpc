@@ -10,7 +10,7 @@
 {{- if $method.StreamOutput -}}
     options: WebrpcStreamOptions<{{(index $method.Outputs 0).Type}}>
 {{- else -}}
-    headers?: object, signal?: AbortSignal
+    headers?: object, signal?: globalThis.AbortSignal
 {{- end -}}
 
 {{else if $opts.compat }}
@@ -19,7 +19,7 @@
 {{- if $method.StreamOutput -}}
     options: WebrpcStreamOptions<{{$method.Name}}Return>
 {{- else -}}
-    headers?: object, signal?: AbortSignal
+    headers?: object, signal?: globalThis.AbortSignal
 {{- end -}}
 
 {{- else}}
@@ -28,7 +28,7 @@
 {{- if $method.StreamOutput -}}
     options: WebrpcStreamOptions<{{$method.Name}}Response>
 {{- else -}}
-    headers?: object, signal?: AbortSignal
+    headers?: object, signal?: globalThis.AbortSignal
 {{- end -}}
 {{- end -}}
 
