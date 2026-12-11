@@ -1162,6 +1162,29 @@ const runJsClientTests = async (): Promise<void> => {
   } finally {
     mock.timers.reset()
   }
+  // The idle clock starts after onOpen returns: a slow onOpen doesn't count as silence.
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 })
+  try {
+    let cancelled = false
+    const errs: tsStreamClient.WebrpcError[] = []
+    const stub: typeof fetch = async (_i, init) => new Response(new ReadableStream({
+      start(c) { init!.signal!.addEventListener('abort', () => c.error(init!.signal!.reason)) },
+      cancel() { cancelled = true },
+    }))
+    const ctl = new StreamClient('http://x', stub).watch(
+      { key: 'k', count: 1 },
+      { onMessage: () => {}, onError: (e) => { errs.push(e) }, onOpen: () => { mock.timers.setTime(12_000) } },
+    )
+    await flush()
+    mock.timers.tick(11_000)
+    await flush()
+    assert.equal(errs.length, 0, 'a slow onOpen must not trip the idle timeout')
+    assert.equal(cancelled, false)
+    ctl.abort()
+    await ctl.closed
+  } finally {
+    mock.timers.reset()
+  }
 }
 
 const main = async (): Promise<void> => {

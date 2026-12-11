@@ -596,6 +596,8 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
   try {
     // Inside the try, so a throwing onOpen still cancels the body below.
     onOpen && onOpen()
+    // A slow onOpen is not the server's silence: the idle clock starts when it returns.
+    lastReadTime = globalThis.Date.now()
     for (;;) {
       let value
       try {
