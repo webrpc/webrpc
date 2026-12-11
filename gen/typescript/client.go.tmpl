@@ -21,6 +21,11 @@
     {{- if not (or (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}{{ $hasQuery = true }}{{ end }}
   {{- end }}
 {{- end }}
+{{- /* Every method calls url() but a plain REST route, which builds its own URL. */}}
+{{- $usesUrl := false }}
+{{- range $_, $method := $service.Methods }}
+  {{- if or $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method) (not (MethodHasRoute $method)) }}{{ $usesUrl = true }}{{ end }}
+{{- end }}
 {{- /* A method named after a helper or a member that this class has would replace it. */}}
 {{- range $_, $method := $service.Methods }}
   {{- $member := firstLetterToLower $method.Name }}
@@ -44,10 +49,12 @@
     // as a WebrpcRequestFailedError like any other failed request.
     this.fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestInit) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
   }
+{{- if $usesUrl }}
 
   private url(name: string): string {
     return this.hostname + this.path + name
   }
+{{- end }}
 
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
   // every query of the method, to invalidate them together. A method that uploads a

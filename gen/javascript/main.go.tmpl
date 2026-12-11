@@ -88,6 +88,18 @@
     {{- end -}}
   {{- end -}}
 {{- end -}}
+{{- /* Whether a client method builds its request with createHttpRequest: a stream, or a
+       method that uploads no file and has no REST route or downloads a file. */ -}}
+{{- $httpRequest := false -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if or $method.StreamOutput (and (not (MethodHasFileUpload $method)) (or (MethodHasFileDownload $method) (not (MethodHasRoute $method)))) -}}
+        {{- $httpRequest = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- /* Whether a queryOptions helper copies a request with webrpcSnapshot. */ -}}
 {{- $snapshot := false -}}
 {{- if $opts.client -}}
@@ -317,7 +329,7 @@
 {{template "types" dict "Services" .Services "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
 {{- if $opts.client}}
 {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "UsesBigInt" $usesBigInt "TypeMap" $typeMap "Helpers" $helpers}}
-{{template "client_helpers" dict "Opts" $opts "KeyReq" $keyReq "Snapshot" $snapshot}}
+{{template "client_helpers" dict "Opts" $opts "KeyReq" $keyReq "Snapshot" $snapshot "HttpRequest" $httpRequest}}
   {{- if or $opts.fileUpload $opts.fileDownload}}
 {{template "fileHelpers" dict "Opts" $opts}}
   {{- end}}
