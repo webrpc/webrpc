@@ -233,9 +233,32 @@ const service = {
   `DefaultStreamKeepAliveInterval`, 10 s; a negative value disables them).
 * A method that throws ends the stream with a `{"webrpcError": {...}}` line, in the error JSON.
 
-The client doesn't call stream methods yet: generating it (`-client`) from a schema with one
-fails with a clear error, so generate the server alone (`-server`), or use the `typescript`
-target for the client. Stream inputs (`- stream Method(...)`) are not supported.
+On the client, a stream method takes the request and `{ onMessage, onError, onOpen, onClose,
+headers, signal }`, and returns `{ abort, closed }`, as the TypeScript client does:
+
+```js
+const { abort, closed } = api.watch({ key: 'pets' }, {
+  onMessage: ({ event }) => console.log(event),
+  onError: (error, reconnect) => {
+    if (!(error instanceof WebrpcClientAbortedError)) setTimeout(reconnect, 1000)
+  },
+})
+```
+
+`onError(error, reconnect)` always gets a `WebrpcError`:
+
+* `WebrpcClientAbortedError` when you aborted the stream, with `abort()` or your `signal`. Its
+  `reconnect` throws. An abort from `onMessage` stops delivery at once: no later message
+  reaches `onMessage`, and `onClose` is not called.
+* `WebrpcRequestFailedError` when `fetch` failed, `WebrpcStreamLostError` when an open stream
+  broke, ended in the middle of a line, or stayed silent for more than 11 s (the server's 10 s
+  keep-alive and a second),
+  `WebrpcBadResponseError` for a line that isn't a JSON object, or the error the server sent.
+  Each ends the stream; call `reconnect()` to send the request again.
+
+`closed` resolves when the stream has ended, and rejects when one of your callbacks throws. A
+message's `bigint` fields are `BigInt` values, as in a unary result. Stream methods have no
+TanStack Query helpers. Stream inputs (`- stream Method(...)`) are not supported.
 
 ## REST routes
 
@@ -258,9 +281,13 @@ do. A routed method answers on its routes alone, not on its RPC path.
 * A route's declared success status is the response status, unless the method returns
   `withStatus(status, result)`.
 
-The client doesn't call REST routes yet: generating it (`-client`) from a schema with one fails
-with a clear error, so generate the server alone (`-server`), or use the `golang` or
-`typescript` target for the client.
+The client calls a routed method on its route, as the TypeScript client does: path fields fill
+the route's template, URL-encoded, and the other fields go to the query string (a list as
+repeated keys), or to the JSON body for a verb with a body. A path field that is missing or
+null, or whose value is empty, `.` or `..`, rejects with `WebrpcBadRequestError` before the
+request is sent: there is no segment to send, or URL parsers would drop it. A
+field with `+ go.tag.json` goes in the path or query by that Go JSON name, which the Go server
+reads. The method's call signature and result are those of an RPC method.
 
 ## File uploads and downloads
 
