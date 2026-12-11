@@ -21,6 +21,9 @@ generate: build
 	webrpc-gen -schema=./succinct-input.json -target=typescript -client -server -out=./succinctInput.gen.ts
 	webrpc-gen -schema=./succinct-input.json -target=javascript -client -server -out=./succinctInput.gen.mjs
 	webrpc-gen -schema=./validate.ridl -target=typescript -server -out=./validate.gen.ts
+	webrpc-gen -schema=./ts-names.ridl -target=typescript -client -server -out=./tsNames.gen.ts
+	webrpc-gen -schema=./upload-names.ridl -target=typescript -client -out=./uploadNames.gen.ts
+	webrpc-gen -schema=./http.ridl -target=typescript -server -out=./http.gen.ts
 	webrpc-gen -schema=./validate.ridl -target=javascript -server -out=./validate.gen.mjs
 	webrpc-gen -schema=./jsserver.ridl -target=javascript -client -server -out=./jsserver.gen.mjs
 	webrpc-gen -schema=./validate.ridl -target=golang -client -pkg=main -out=./validateclient/client.gen.go
@@ -40,9 +43,19 @@ generate: build
 	webrpc-gen -schema=../schema/pathcase_rest.ridl -target=typescript -server -out=./pathcaseRestServer.gen.ts
 	webrpc-gen -schema=../schema/stream.ridl -target=typescript -client -out=./streamClient.gen.ts
 	webrpc-gen -schema=../schema/stream.ridl -target=typescript -server -out=./streamServer.gen.ts
+	webrpc-gen -schema=$(REST_RIDL) -target=javascript -server -service=TestApiRest -out=./restServer.gen.mjs
+	webrpc-gen -schema=./rest-params.ridl -target=javascript -server -service=ParamRest -out=./paramRestServer.gen.mjs
+	webrpc-gen -schema=../schema/stream.ridl -target=javascript -server -out=./streamServer.gen.mjs
+	webrpc-gen -schema=./succinct.json -target=typescript -client -server -out=./succinct.gen.ts
+	webrpc-gen -schema=$(REST_RIDL) -target=javascript -client -service=TestApiRest -out=./restClient.gen.mjs
+	webrpc-gen -schema=./rest-params.ridl -target=javascript -client -service=ParamRest -out=./paramRestClient.gen.mjs
+	webrpc-gen -schema=../schema/stream.ridl -target=javascript -client -out=./streamClient.gen.mjs
 
 # End-to-end interoperability tests of the file upload/download wire contract
 # between the Go and TypeScript/JavaScript generators.
 test: build-test
 	npm install --no-audit --no-fund --no-package-lock --include=optional
 	npm test
+	@set -eu; out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
+	  ./node_modules/.bin/tsc --project tsconfig.names.json --outDir "$$out"; \
+	  node "$$out/ts-names-test.js"

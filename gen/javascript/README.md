@@ -84,14 +84,16 @@ try {
   declares is the base `WebrpcError`. An error body that is not a webrpc error object, a
   success body that is not a JSON object, and a body that fails to read (`cause` starts with
   `res.text():`) are a `WebrpcBadResponseError`; a `fetch` that throws or rejects, also
-  synchronously or on abort, is a `WebrpcRequestFailedError`. An abort while the body is read
-  rejects with the abort reason itself.
+  synchronously, is a `WebrpcRequestFailedError`. An aborted call rejects with the abort itself:
+  an `AbortError`, or the reason you passed to `abort(reason)`.
 * Requests carry the `Webrpc` header, which names the generator and schema versions; turn it off
   with `-webrpcHeader=false`. A header of yours with the name of one the client sets
   (`Webrpc`, or `Content-Type` on JSON requests), in any letter case, is dropped.
   `VersionFromHeader(response.headers)` reads a server's header.
 * Each helper of the client carries JSDoc types, so editors and `tsc` with `allowJs` see the
   request and response types; see [TanStack Query](#tanstack-query-queryoptions-and-mutationoptions).
+  A struct or alias named like a class of the client (a service, `WebrpcError` or an error
+  class) is a duplicate identifier under `checkJs`, though the code runs; rename it to type-check.
 
 ### TanStack Query: `queryOptions` and `mutationOptions`
 
@@ -153,7 +155,8 @@ function UserProfile({ userId }) {
   ```
 * A method can't be named `QueryKey`, nor `QueryOptions` or `MutationOptions` in a service that
   gets that helper: it would replace the helper on the client, so `webrpc-gen` reports an error.
-  Rename the method.
+  The same holds for the client class's own members: `Fetch`, `Url`, `Hostname`, `Path` and
+  `Constructor`. Rename the method.
 
 ## Server
 
@@ -192,14 +195,19 @@ The handler matches the TypeScript server:
 
 * It accepts only `POST` (other methods get 405 with `Allow: POST`). A request with a body must
   declare `Content-Type: application/json`, checked before the body is read (a CSRF guard). Only
-  a request known to have no body, with `Content-Length: 0` or no body at all, may omit it, and is
-  read as `{}`; so is an empty or `null` JSON body. A body that is not a JSON object is a 400.
+  an empty body may omit it: no body at all, `Content-Length: 0`, or a body of unknown length
+  that ends before its first byte (read only that far). It is read as `{}`; so is an empty or
+  `null` JSON body. A body that is not a JSON object is a 400.
 * Bodies are read up to a cap, also without `Content-Length`: `options.maxBodySize` for JSON
   (default 100 KiB) and `options.maxUploadSize` for upload methods (default 32 MiB), passed as
   `serveExampleRpc(service, ctx, request, { maxBodySize: 1 << 20 })`. A larger body is a 413.
+  When `request.signal` aborts while the body is read (the client went away), the read stops
+  and the call settles with a `WebrpcClientAborted` error (499), even if the host never ends
+  the body stream.
 * It validates every argument against its schema type, including nested structs, lists, map
-  values, enums and aliases, and reads `bigint` values as `BigInt` at any depth. Explicit `null`
-  for an optional argument or field is read as absent.
+  values, enums and aliases, and reads `bigint` values as `BigInt` at any depth. A byte list sent
+  as a string must be base64 as Go's standard encoding reads it: padded, with CR and LF ignored.
+  Explicit `null` for an optional argument or field is read as absent.
 * Errors are written as the webrpc error JSON, `{"error", "code", "msg", "cause", "status"}`.
   Throw the generated error classes for schema errors; any other exception is a
   `WebrpcEndpoint` error whose `cause` is its message.
@@ -208,17 +216,89 @@ The handler matches the TypeScript server:
 
 ## Streams
 
-The JavaScript target does not support stream methods: generating the client
-or the server (`-client` or `-server`) from a schema with a stream method
-fails with a clear error. Generating the types alone still works. Use the
-`typescript` target for output streams (`=> stream (...)`); no target
-supports stream inputs (`- stream Method(...)`) yet.
+The server serves output streams (`=> stream (...)`) as the TypeScript server does. A stream
+method takes a third argument, the stream writer, and the response is NDJSON, one JSON object per
+line:
+
+```js
+const service = {
+  async watch(ctx, { key }, stream) {
+    for await (const event of events(key, { signal: stream.signal })) {
+      await stream.write({ event })
+    }
+  },
+}
+```
+
+* `await stream.write(message)` resolves once the response body has taken the line, so a slow
+  client slows the method down. Await each write: a write made while another is waiting rejects.
+  After the method has settled or the client has gone away, `write` rejects with
+  `WebrpcStreamFinishedError`. A message that doesn't encode to a JSON object (a `toJSON()` that
+  returns `undefined`, say) is not written: the write rejects with `TypeError`; if the method
+  catches the rejection it may continue, otherwise the stream ends with an error line.
+* `stream.signal` aborts when the client goes away, and when the method settles.
+* The first line is an empty ping, so the client sees the stream open. While the method waits,
+  more pings follow every `options.streamKeepAliveInterval` milliseconds (default
+  `DefaultStreamKeepAliveInterval`, 10 s; a negative value disables them).
+* A method that throws ends the stream with a `{"webrpcError": {...}}` line, in the error JSON.
+
+On the client, a stream method takes the request and `{ onMessage, onError, onOpen, onClose,
+headers, signal }`, and returns `{ abort, closed }`, as the TypeScript client does:
+
+```js
+const { abort, closed } = api.watch({ key: 'pets' }, {
+  onMessage: ({ event }) => console.log(event),
+  onError: (error, reconnect) => {
+    if (!(error instanceof WebrpcClientAbortedError)) setTimeout(reconnect, 1000)
+  },
+})
+```
+
+`onError(error, reconnect)` always gets a `WebrpcError`:
+
+* `WebrpcClientAbortedError` when you aborted the stream, with `abort()` or your `signal`. Its
+  `reconnect` throws. An abort from `onOpen` or `onMessage` stops delivery at once: no later
+  message reaches `onMessage`, and `onClose` is not called.
+* `WebrpcRequestFailedError` when `fetch` failed, `WebrpcStreamLostError` when an open stream
+  broke, ended in the middle of a line, or stayed silent for 11 s (the server's 10 s
+  keep-alive and a second),
+  `WebrpcBadResponseError` for a line that isn't a JSON object or a response body that
+  something else is already reading, or the error the server sent.
+  Each ends the stream; call `reconnect()` to send the request again.
+
+`closed` resolves when the stream has ended, and rejects when one of your callbacks throws. A
+message's `bigint` fields are `BigInt` values, as in a unary result. Stream methods have no
+TanStack Query helpers. Stream inputs (`- stream Method(...)`) are not supported.
 
 ## REST routes
 
-The JavaScript target does not support REST routes (`+ VERB /path` under a
-method) yet: generating the client or the server from a schema with one fails
-with a clear error. Use the `golang` or `typescript` target for such schemas.
+The server serves REST routes (`+ VERB /path` under a method) as the TypeScript and Go servers
+do. A routed method answers on its routes alone, not on its RPC path.
+
+* Path params (`/items/{id}`) and query params are parsed by their schema types, like the Go
+  server: `bool` takes `1`, `t`, `true`, `0`, `f`, `false` and their case variants;
+  integers must fit their size (64-bit ones the safe integer range), floats must be finite
+  (a `float32` rounds to `float32` first), `timestamp` must be RFC 3339, and `bigint` is read
+  as `BigInt`. An invalid or missing required param is a 400. A repeated query key gives a list
+  every value, and a scalar its first value; later values aren't checked.
+* A param's key is its field's Go JSON name (`+ go.tag.json`), as the Go server reads it; the
+  value binds to the field's JSON name.
+* Request data is the JSON body, then the path params, then the query params; a later source
+  wins. Body checks and caps are those of an RPC request. A route whose fields all come from the
+  path or query still has its body parsed, but none of its keys reach the method, as in Go.
+* A static segment beats a param (`/items/search` over `/items/{id}`). `HEAD` is served by
+  every `GET` route, without the body; an error answers `HEAD` without its body too. A path
+  that matches only routes of other methods is a 405, with an `Allow` header listing them.
+* A route's declared success status is the response status, unless the method returns
+  `withStatus(status, result)`.
+
+The client calls a routed method on its route, as the TypeScript client does: path fields fill
+the route's template, URL-encoded, and the other fields go to the query string (a list as
+repeated keys), or to the JSON body for a verb with a body. A path field that is missing or
+null, or whose value is empty, `.` or `..`, rejects with `WebrpcBadRequestError` before the
+request is sent: there is no segment to send, or URL parsers would drop it. A
+field with `+ go.tag.json` goes in the path or query by that Go JSON name, which the Go server
+reads. The method's call signature and result are those of an RPC method.
 
 ## File uploads and downloads
 

@@ -12,6 +12,18 @@ If a call now returns HTTP 400 with `request data must be a JSON object`, send t
 
 An invalid element in a collection now returns HTTP 400 before the method runs. Send bigint values as decimal strings, including in nested collections and recursive structs, and use JSON `null` for a field declared as `null`. Byte lists accept standard padded base64 from Go, including inside maps and lists. Malformed base64 now returns HTTP 400.
 
+### TypeScript generated name collisions
+
+If generation reports that a schema name collides with a generated helper or error class, rename the schema declaration. For example, an error named `UserNotFound` generates the class `UserNotFoundError`, so a struct needs a different name. Standard web and JavaScript names such as `Response` and `Array` are supported.
+
+If TypeScript server generation reports a file part colliding with the multipart `json` part, rename the file part in the schema and regenerate both peers.
+
+### TypeScript server request size and file validation
+
+Generated servers now return HTTP 413 for JSON requests over 100 KiB and multipart requests over 32 MiB. Pass `{ maxBodySize, maxUploadSize }` to `serve<Service>Rpc` to set limits in bytes. Requests with JSON arguments must declare `Content-Type: application/json` before sending the body. For a bodyless POST, pass a `Request` with no body or send `Content-Length: 0`.
+
+If a multipart request now returns HTTP 400, send `json` once as a text field and send files as file parts. Only list fields accept repeated file parts.
+
 ### JavaScript server: `serve<Service>Rpc` replaces the Express app
 
 **Error**
@@ -45,7 +57,7 @@ const service = {
 
 // A client that disconnects mid-response rejects the response pipeline with a
 // premature close or a socket error: nothing to report.
-const disconnectCodes = new Set(['ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_UNABLE_TO_PIPE', 'ECONNRESET', 'EPIPE'])
+const disconnectCodes = new Set(['ERR_STREAM_PREMATURE_CLOSE', 'ECONNRESET', 'EPIPE'])
 
 // The Request constructor throws on CONNECT, TRACE and TRACK: answer them first.
 const forbiddenMethods = new Set(['CONNECT', 'TRACE', 'TRACK'])
@@ -79,7 +91,7 @@ const handle = async (req, res, ctx) => {
   if (response === null) return false
   res.writeHead(response.status, Object.fromEntries(response.headers))
   // Stream the body, such as a file download, without buffering it.
-  if (response.body && res.destroyed) {
+  if (response.body && (res.destroyed || res.closed)) {
     // The client is gone already: release the body, such as an open file.
     await response.body.cancel().catch(() => {})
   } else if (response.body) {
@@ -166,6 +178,178 @@ try {
 `bigint` values are read as `BigInt` instead of strings at any depth, including in lists, maps and nested structs, and `BigInt` arguments are sent as decimal strings instead of throwing `TypeError: Do not know how to serialize a BigInt`. Compare with `10n`, not `'10'`, and convert with `String(value)` where you need a string.
 
 Requests now carry the `Webrpc` header, as the TypeScript client's do. If your server or proxy answers CORS preflights with an allowlist of request headers, add `Webrpc` to it, or generate the client with `-webrpcHeader=false`.
+
+### TypeScript and JavaScript clients: methods named `Fetch`, `Url`, `Hostname`, `Path` or `Constructor`
+
+**Error**
+
+```
+typescript generator error: the method Files.Fetch collides with the fetch member of the generated client; rename the method
+```
+
+**Fix**
+
+The generated client class has members named `fetch`, `url`, `hostname` and `path`, and a constructor. A method with one of those names, with any first-letter case, used to generate a client that did not compile (TypeScript) or that called the wrong function (JavaScript). `webrpc-gen -client` now reports the collision instead. Rename the method in the schema, for example `Fetch` to `FetchFile`. Server generation is not affected.
+
+### TypeScript and JavaScript clients: `err.status` is the HTTP status when the error body has none
+
+**Error**
+
+No error. `err.status` changes for some failed calls.
+
+**Fix**
+
+When a failed response is a JSON object without a numeric `status`, the error's `status` is now the HTTP status of the response. It used to be the default of the error class, so a proxy's `{"message":"bad gateway"}` with HTTP 502 gave a `WebrpcEndpointError` with `status` 400; it now has `status` 502. A `status` in the body still wins, and webrpc servers always send one, so errors from a webrpc server are unchanged. If your code compares `err.status` with 400 to catch such answers, check `err instanceof WebrpcEndpointError` or `err.code` instead.
+
+### TypeScript and JavaScript clients: an aborted call rejects with the abort, not `WebrpcRequestFailedError`
+
+**Error**
+
+No error. A `catch` that looked for `WebrpcRequestFailedError` no longer sees aborted calls.
+
+**Fix**
+
+A call aborted through its `AbortSignal` now rejects with the abort itself: an `AbortError`, or the reason you passed to `abort(reason)`. It used to reject with `WebrpcRequestFailedError` when the abort came before the response headers, and with the abort only when it came while the body was read.
+
+```ts
+// Before
+try {
+  await api.getUser({ userId: 1 }, undefined, signal)
+} catch (err) {
+  if (err instanceof WebrpcRequestFailedError && signal.aborted) return
+  throw err
+}
+
+// After
+import { WebrpcError } from './client.gen'
+
+try {
+  await api.getUser({ userId: 1 }, undefined, signal)
+} catch (err) {
+  // Only the abort itself: the reason you aborted with, or an AbortError. Another failure
+  // can race a cancel and should still be reported. A WebrpcError is never the abort by
+  // its name: the server can send an error named AbortError.
+  const aborted =
+    (signal.aborted && err === signal.reason) ||
+    (!(err instanceof WebrpcError) && (err as Error)?.name === 'AbortError')
+  if (aborted) return
+  throw err
+}
+```
+
+A `fetch` that rejects for any other reason is still a `WebrpcRequestFailedError`, also when it happens while the signal is aborted. The other failures did not change: an error the server sent rejects with its `WebrpcError`, and a JSON body the client can't read, or rejects while decoding, with a `WebrpcBadResponseError`.
+
+### TypeScript client: a stream's `onError` always gets a `WebrpcError`
+
+**Error**
+
+No error. `onError` receives other errors than before in three cases.
+
+**Fix**
+
+- A failed `fetch` used to reach `onError` as the raw error, such as a `TypeError`. It is now a `WebrpcRequestFailedError` whose `cause` starts with `fetch():`. `reconnect()` works as before.
+- An abort before the response headers used to reach `onError` as the raw `AbortError`. It is now a `WebrpcClientAbortedError`, as for an abort of an open stream, and its `reconnect` throws.
+- An abort with a reason, `abort(new Error('stop'))`, on an open stream used to be a `WebrpcStreamLostError`. It is now a `WebrpcClientAbortedError`. An `AbortError` that is not your abort, while the stream's signal is still live, is now a `WebrpcStreamLostError` and can reconnect.
+
+If your `onError` checked `error.name === 'AbortError'` or `error instanceof TypeError`, check `error instanceof WebrpcClientAbortedError` or `WebrpcRequestFailedError` instead.
+
+If your `onError` stops on a `WebrpcRequestFailedError`, as the `webrpc-streaming` example did, it now stops reconnecting when the server is down. Retry the failed fetches: a `WebrpcRequestFailedError` whose `cause` starts with `fetch():`. An error line the server sends with code -1 is a `WebrpcRequestFailedError` too, without that `cause`; handle it like any other error from the server, so that it can't make the handler reconnect forever. Leave the rest of the handler as it is: an error that ends the stream for good, such as `WebrpcClientAbortedError` (your abort) or `WebrpcStreamFinishedError` (the server closed the stream), should still not be retried.
+
+### TypeScript server: REST params follow the Go server
+
+**Error**
+
+No error. Four REST cases now behave as on the Go server.
+
+**Fix**
+
+- A field with `+ go.tag.json` is read from the query or path by that name, as the Go server reads it. `?page_no=3` for a field `page` with `go.tag.json = page_no` now sets `page`. It used to set a property `page_no`, and the field's own name is no longer a query key. Callers that sent `?page=3` must send `?page_no=3`.
+- An error response to a `HEAD` request has no body. The status and headers are unchanged.
+- A `float32` param rounds to `float32` first: `16777217` is read as `16777216`, and `3.4028235e38` is accepted where it returned 400.
+- A scalar param takes the first value of a repeated query key, and later values aren't checked: `?limit=4&limit=x` is `limit = 4`, where it returned 400. A list still checks every value.
+### TypeScript client: a bad stream line ends the stream
+
+**Error**
+
+No error. A stream that sends a line the client can't use now stops at that line.
+
+**Fix**
+
+A stream line that is not a JSON object now calls `onError` once with a `WebrpcBadResponseError` and ends the stream. `onMessage` only ever gets a message. Call `reconnect()` in `onError` to start again.
+
+Before, the client kept reading after such a line, and what it reported depended on the line:
+
+- A line that is not JSON called `onError`, then `onMessage(undefined)`.
+- A line of valid JSON that is not an object, such as `5` or an array, reached `onMessage` as it was, with no `onError`.
+- A `null` line called `onError`, then `onMessage(null)`.
+
+A stream that stays silent for 11 seconds still ends with a `WebrpcStreamLostError`. Its `cause` is now `reader.read(): Timeout, no data or heartbeat received`, where it was a `TypeError` about a released reader, and the connection is closed.
+
+### TypeScript client: REST path and query keys honor `go.tag.json`
+
+**Error**
+
+No error. A routed call sends some path and query params under another name.
+
+**Fix**
+
+A field with `+ go.tag.json` is now sent under that name in a route's path and query string, the key the Go server reads. For a field `page` with `go.tag.json = page_no`, the client sends `?page_no=3`, where it sent `?page=3`. As a path param, the value now fills the path, where the client sent the text `undefined`. The JSON body is unchanged. A server that read the old query key must read the new one; the generated Go server already does, and the generated TypeScript server does from this release.
+### TypeScript client: stream and path param edge cases
+
+**Error**
+
+No error. The TypeScript client now handles these cases as the JavaScript client does.
+
+**Fix**
+
+- A stream body that ends in the middle of a line calls `onError` with a `WebrpcStreamLostError`, and `reconnect()` works. Before, the partial line was dropped and `onClose` ran.
+- Once a stream is aborted, also from `onOpen` or `onMessage`, no further message reaches `onMessage` and `onClose` does not run. `onError` gets one `WebrpcClientAbortedError`. Before, the lines already read were still delivered, and `onClose` could run.
+- A stream that stays silent ends after 11 seconds. Before, it could take up to 22. The time starts when `onOpen` returns.
+- An `onOpen` that throws still rejects `closed` with its error, and the response body is now cancelled.
+- A response whose body is already locked calls `onError` with a `WebrpcBadResponseError`. Before, `closed` rejected with a `TypeError`.
+- A routed call with a missing or `null` path field rejects with a `WebrpcBadRequestError` before anything is sent. Before, the path was sent with `undefined` or `null` in it.
+
+### Go client: a stream cut off in the middle of a line is lost, not finished
+
+**Error**
+
+No error. `Read()` returns another error for a stream that was cut off.
+
+**Fix**
+
+When a stream's body ends in the middle of a line, `Read()` returns `ErrWebrpcStreamLost`. It returned `ErrWebrpcStreamFinished` and dropped the partial line. Code that treats `ErrWebrpcStreamFinished` as a clean end needs no change; code that reconnects on `ErrWebrpcStreamLost` now also reconnects here.
+
+### TypeScript client: stricter success bodies, headers and fetch failures
+
+**Error**
+
+```
+WebrpcBadResponse: bad response
+```
+
+with the `cause` `expected a JSON object: response text: null`.
+
+**Fix**
+
+The TypeScript client (`-target=typescript -client`) now has the same guards as the JavaScript client.
+
+A successful response must be a JSON object, unless the method is succinct and has an output. A body such as `null`, `[1]` or `5` used to resolve as it was; it is now a `WebrpcBadResponseError`. A webrpc server never sends such a body, so this error means that something else answered the request, for example a proxy. Fix that answer.
+
+A header you pass can no longer double a header the client sets. The client sets `Webrpc`, and `Content-Type` on a request with a JSON body. Your entry with one of those names, in any letter case, used to be sent alongside the client's, and `fetch` joined the two into one value such as `custom, webrpc@v0.58.1;...`. It is now dropped. To send your own `Webrpc` value, generate the client with `-webrpcHeader=false`.
+
+A `fetch` that throws synchronously no longer makes the method throw. A unary method rejects with `WebrpcRequestFailedError`, as for any other failed request, so a `try` around the call without `await` no longer catches it. A stream method reports the error to `onError` instead of throwing:
+
+```ts
+// Before: caught a fetch that threw synchronously
+try {
+  const stream = api.watch(req, { onMessage, onError })
+} catch (err) {
+  report(err)
+}
+
+// After: every failed request reaches onError
+const stream = api.watch(req, { onMessage, onError: (err) => report(err) })
+```
 
 ## v0.58.0
 

@@ -1,8 +1,8 @@
 {{- define "methodReqType" -}}
-{{- /* The request type of a method with inputs. */ -}}
+{{- /* The request type of a method with inputs. A succinct input can be any type. */ -}}
 {{- $method := .Method -}}
 {{- $opts := .Opts -}}
-{{- if $method.Succinct}}{{(index $method.Inputs 0).Type}}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}
+{{- if $method.Succinct}}{{template "type" dict "Type" (index $method.Inputs 0).Type "TypeMap" .TypeMap}}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}
 {{- end -}}
 
 {{- define "methodReq" -}}
@@ -12,15 +12,22 @@
 {{- end -}}
 {{- end -}}
 
+{{- define "methodRespType" -}}
+{{- /* The response type of a method with outputs. A succinct output can be any type. */ -}}
+{{- $method := .Method -}}
+{{- $opts := .Opts -}}
+{{- if $method.Succinct}}{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" .TypeMap}}{{else}}{{$method.Name}}{{if $opts.compat}}Return{{else}}Response{{end}}{{end}}
+{{- end -}}
+
 {{- define "methodResult" -}}
 {{- /* The result type of a unary method. */ -}}
 {{- $method := .Method -}}
-{{- $opts := .Opts -}}
 {{- if MethodHasFileDownload $method -}}
-  Promise<WebrpcFile>
-{{- else if $method.Succinct -}}
-  Promise<{{(index $method.Outputs 0).Type}}>
+  globalThis.Promise<WebrpcFile>
+{{- else if and $method.Succinct (not $method.Outputs) -}}
+  {{- /* A JSON schema can declare a succinct method without an output. */ -}}
+  globalThis.Promise<{}>
 {{- else -}}
-  Promise<{{$method.Name}}{{if $opts.compat}}Return{{else}}Response{{end}}>
+  globalThis.Promise<{{template "methodRespType" .}}>
 {{- end -}}
 {{- end -}}

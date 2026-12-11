@@ -26,7 +26,7 @@
 // BigInt helpers
 //
 
-const BIG_INT_FIELDS: { [typ: string]: (string | [string, string])[] } = {
+const webrpcBigIntFields: { [typ: string]: (string | [string, string])[] } = {
 {{- $big := SchemaBigIntFieldsByType $schema $opts.compat }}
 {{- $n := len $big -}}
 {{- $state := dict "i" 0 -}}
@@ -34,7 +34,7 @@ const BIG_INT_FIELDS: { [typ: string]: (string | [string, string])[] } = {
   {{$typeName}}: [
     {{- range $i, $e := $entries -}}
       {{- if $i}}, {{end -}}
-      {{- if and (not (isString $e)) (eq (len $e) 2) -}}['{{ index $e 0 }}', '{{ index $e 1 }}']{{else}}'{{$e}}'{{end}}
+      {{- if and (not (isString $e)) (eq (len $e) 2) -}}[{{template "jsString" (index $e 0)}}, {{template "jsString" (index $e 1)}}]{{else}}{{template "jsString" $e}}{{end}}
     {{- end -}}
   ]{{ $i := index $state "i" }}{{ if lt (add $i 1) $n }},{{ end }}
   {{- set $state "i" (add $i 1) -}}
@@ -44,15 +44,15 @@ const BIG_INT_FIELDS: { [typ: string]: (string | [string, string])[] } = {
 // Decode in-place: mutate object graph; throw if expected numeric string is invalid.
 function decodeType(typ: string, obj: any): any {
   if (obj == null || typeof obj !== 'object') return obj
-  const descs = BIG_INT_FIELDS[typ] || []
+  const descs = webrpcBigIntFields[typ] || []
   if (!descs.length) return obj
   for (const d of descs) {
-    if (Array.isArray(d)) {
+    if (globalThis.Array.isArray(d)) {
       const [fieldName, nestedType] = d
       if (fieldName.endsWith('[]')) {
         const base = fieldName.slice(0, -2)
         const arr = obj[base]
-        if (Array.isArray(arr)) {
+        if (globalThis.Array.isArray(arr)) {
           for (let i = 0; i < arr.length; i++) arr[i] = decodeType(nestedType, arr[i])
         }
       } else if (obj[fieldName]) {
@@ -60,7 +60,7 @@ function decodeType(typ: string, obj: any): any {
         if (nestedType.endsWith('[]')) {
           const baseType = nestedType.slice(0, -2)
           const arr = obj[fieldName]
-          if (Array.isArray(arr)) {
+          if (globalThis.Array.isArray(arr)) {
             for (let i = 0; i < arr.length; i++) arr[i] = decodeType(baseType, arr[i])
           }
         } else {
@@ -72,11 +72,11 @@ function decodeType(typ: string, obj: any): any {
     if (d.endsWith('[]')) {
       const base = d.slice(0, -2)
       const arr = obj[base]
-      if (Array.isArray(arr)) {
+      if (globalThis.Array.isArray(arr)) {
         for (let i = 0; i < arr.length; i++) {
           const v = arr[i]
           if (typeof v === 'string') {
-            try { arr[i] = BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
+            try { arr[i] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
           }
         }
       }
@@ -84,7 +84,7 @@ function decodeType(typ: string, obj: any): any {
     }
     const v = obj[d]
     if (typeof v === 'string') {
-      try { obj[d] = BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
+      try { obj[d] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
     }
   }
   return obj
@@ -92,7 +92,7 @@ function decodeType(typ: string, obj: any): any {
 
 // Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
-  return JSON.stringify(obj, (_key, value) =>
+  return globalThis.JSON.stringify(obj, (_key, value) =>
     typeof value === 'bigint' ? value.toString() : value
   )
 }
@@ -104,29 +104,29 @@ export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
 // TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
 // type is fixed per method, so a converted BigInt can't collide with a string in its place.
-const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))
+const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))
 
 {{ end -}}
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
 export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {
   let parsed: any = data
   if (typeof data === 'string') {
-    try { parsed = JSON.parse(data) } catch (err) {
-      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as Error).message}` })
+    try { parsed = globalThis.JSON.parse(data) } catch (err) {
+      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
   return decodeType(typ, parsed) as T
 }
 {{- else}}
 {{- "\n\n" -}}export const JsonEncode = <T = any>(obj: T): string => {
-  return JSON.stringify(obj)
+  return globalThis.JSON.stringify(obj)
 }
 
 export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
   let parsed: any = data
   if (typeof data === 'string') {
-    try { parsed = JSON.parse(data) } catch (err) {
-      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as Error).message}` })
+    try { parsed = globalThis.JSON.parse(data) } catch (err) {
+      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
   return parsed as T

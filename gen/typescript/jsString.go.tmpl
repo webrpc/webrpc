@@ -2,3 +2,8 @@
 {{- /* A schema string as a single-quoted JavaScript string literal. */ -}}
 '{{ replaceAll (replaceAll (replaceAll (replaceAll (printf "%v" .) "\\" "\\\\") "'" "\\'") "\n" "\\n") "\r" "\\r" }}'
 {{- end -}}
+
+{{- /* JSON schemas may use method argument names that are not identifiers. */ -}}
+{{- define "tsProperty" -}}
+{{- if regexMatch "^[A-Za-z_$][A-Za-z0-9_$]*$" . -}}{{ . }}{{- else -}}{{ template "jsString" . }}{{- end -}}
+{{- end -}}

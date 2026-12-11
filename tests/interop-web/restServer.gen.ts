@@ -18,24 +18,24 @@ export const WebrpcSchemaHash = "24b5cdd7cff6693b1d53afcfa6490ea5a3280b1d"
 // Server interface
 //
 
-export interface TestApiRestServer<Context = unknown> {
-  getItem(ctx: Context, req: GetItemRequest): Promise<GetItemResponse>
-  listItems(ctx: Context, req: ListItemsRequest): Promise<ListItemsResponse>
-  createItem(ctx: Context, req: CreateItemRequest): Promise<CreateItemResponse>
-  updateItem(ctx: Context, req: UpdateItemRequest): Promise<UpdateItemResponse>
-  patchItem(ctx: Context, req: PatchItemRequest): Promise<PatchItemResponse>
-  upsertItem(ctx: Context, req: UpsertItemRequest): Promise<UpsertItemResponse>
-  deleteItem(ctx: Context, req: DeleteItemRequest): Promise<DeleteItemResponse>
-  purgeItems(ctx: Context, req: PurgeItemsRequest): Promise<PurgeItemsResponse>
-  queryItems(ctx: Context, req: QueryItemsRequest): Promise<QueryItemsResponse>
-  echoParams(ctx: Context, req: EchoParamsRequest): Promise<EchoParamsResponse>
-  getChild(ctx: Context, req: GetChildRequest): Promise<GetChildResponse>
-  getItemStatus(ctx: Context, req: GetItemStatusRequest): Promise<GetItemStatusResponse>
-  resetItems(ctx: Context, req: ResetItemsRequest): Promise<ResetItemsResponse>
-  lookupItem(ctx: Context, req: LookupItemRequest): Promise<LookupItemResponse>
-  findItems(ctx: Context, req: FindItemsRequest): Promise<FindItemsResponse>
-  echoBigInt(ctx: Context, req: EchoBigIntRequest): Promise<EchoBigIntResponse>
-  rpcMethod(ctx: Context, req: RpcMethodRequest): Promise<RpcMethodResponse>
+export interface TestApiRestServer<_Context = unknown> {
+  getItem(ctx: _Context, req: GetItemRequest): globalThis.Promise<GetItemResponse>
+  listItems(ctx: _Context, req: ListItemsRequest): globalThis.Promise<ListItemsResponse>
+  createItem(ctx: _Context, req: CreateItemRequest): globalThis.Promise<CreateItemResponse>
+  updateItem(ctx: _Context, req: UpdateItemRequest): globalThis.Promise<UpdateItemResponse>
+  patchItem(ctx: _Context, req: PatchItemRequest): globalThis.Promise<PatchItemResponse>
+  upsertItem(ctx: _Context, req: UpsertItemRequest): globalThis.Promise<UpsertItemResponse>
+  deleteItem(ctx: _Context, req: DeleteItemRequest): globalThis.Promise<DeleteItemResponse>
+  purgeItems(ctx: _Context, req: PurgeItemsRequest): globalThis.Promise<PurgeItemsResponse>
+  queryItems(ctx: _Context, req: QueryItemsRequest): globalThis.Promise<QueryItemsResponse>
+  echoParams(ctx: _Context, req: EchoParamsRequest): globalThis.Promise<EchoParamsResponse>
+  getChild(ctx: _Context, req: GetChildRequest): globalThis.Promise<GetChildResponse>
+  getItemStatus(ctx: _Context, req: GetItemStatusRequest): globalThis.Promise<GetItemStatusResponse>
+  resetItems(ctx: _Context, req: ResetItemsRequest): globalThis.Promise<ResetItemsResponse>
+  lookupItem(ctx: _Context, req: LookupItemRequest): globalThis.Promise<LookupItemResponse>
+  findItems(ctx: _Context, req: FindItemsRequest): globalThis.Promise<FindItemsResponse>
+  echoBigInt(ctx: _Context, req: EchoBigIntRequest): globalThis.Promise<EchoBigIntResponse>
+  rpcMethod(ctx: _Context, req: RpcMethodRequest): globalThis.Promise<RpcMethodResponse>
 }
 
 //
@@ -71,24 +71,24 @@ export interface GetItemResponse {
 
 export interface ListItemsRequest {
   q?: string
-  tags: Array<string>
+  tags: globalThis.Array<string>
   limit: number
 }
 
 export interface ListItemsResponse {
-  items: Array<Item>
+  items: globalThis.Array<Item>
 }
 
 export interface OptFields {
   reqBool: boolean
   reqInt: number
   reqString: string
-  reqList: Array<string>
+  reqList: globalThis.Array<string>
   reqMap: {[key: string]: number}
   optBool?: boolean
   optInt?: number
   optString?: string
-  optList?: Array<string>
+  optList?: globalThis.Array<string>
   optMap?: {[key: string]: number}
 }
 
@@ -114,11 +114,11 @@ export interface User {
 export interface Complex {
   meta: {[key: string]: any}
   metaNestedExample: {[key: string]: {[key: string]: number}}
-  namesList: Array<string>
-  numsList: Array<number>
-  doubleArray: Array<Array<string>>
-  listOfMaps: Array<{[key: string]: number}>
-  listOfUsers: Array<User>
+  namesList: globalThis.Array<string>
+  numsList: globalThis.Array<number>
+  doubleArray: globalThis.Array<globalThis.Array<string>>
+  listOfMaps: globalThis.Array<{[key: string]: number}>
+  listOfUsers: globalThis.Array<User>
   mapOfUsers: {[key: string]: User}
   user: User
   status: Status
@@ -126,7 +126,7 @@ export interface Complex {
 
 export interface EnumData {
   dict: {[key in Access]?: number}
-  list: Array<Status>
+  list: globalThis.Array<Status>
 }
 
 
@@ -176,7 +176,7 @@ export interface QueryItemsRequest {
 }
 
 export interface QueryItemsResponse {
-  items: Array<Item>
+  items: globalThis.Array<Item>
 }
 
 export interface EchoParamsRequest {
@@ -186,7 +186,7 @@ export interface EchoParamsRequest {
   fl: number
   ts: string
   status: Status
-  tags: Array<string>
+  tags: globalThis.Array<string>
   opt?: string
 }
 
@@ -230,7 +230,7 @@ export interface FindItemsRequest {
 }
 
 export interface FindItemsResponse {
-  items: Array<Item>
+  items: globalThis.Array<Item>
 }
 
 export interface EchoBigIntRequest {
@@ -261,32 +261,33 @@ export interface RpcMethodResponse {
 // serveTestApiRestRpc dispatches a web-standard Request to the TestApiRest service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
-export const serveTestApiRestRpc = async <Context>(service: TestApiRestServer<Context>, ctx: Context, request: Request): Promise<Response | null> => {
-  const pathname = new URL(request.url).pathname
+export const serveTestApiRestRpc = async <_Context>(service: TestApiRestServer<_Context>, ctx: _Context, request: globalThis.Request, options: WebrpcServerOptions = {}): globalThis.Promise<globalThis.Response | null> => {
+  const pathname = new globalThis.URL(request.url).pathname
   const method = pathname.startsWith('/rpc/TestApiRest/') ? pathname.slice('/rpc/TestApiRest/'.length) : ''
   const rpcPath = method !== '' && !method.includes('/')
+  // A response to HEAD has the status and headers, without the body; also an error.
+  const head = (response: globalThis.Response): globalThis.Response => request.method === 'HEAD' ? webrpcHeadResponse(response) : response
   // Only a known unrouted method name skips the REST probe; any other path may match an alias or a param route.
   if (!(request.method === 'POST' && rpcPath && testApiRestUnroutedMethods.has(method))) {
     const rest = webrpcRestRoute(testApiRestRestRoutes, request)
-    if (rest instanceof Response) return rest
+    if (rest instanceof globalThis.Response) return head(rest)
     if (rest) {
       try {
-        const data = await webrpcRestData(rest.route, rest.pathParams, request)
-        const response = await dispatchTestApiRestRequest(service, ctx, rest.route.name, request, data, rest.route.success)
-        return request.method === 'HEAD' ? webrpcHeadResponse(response) : response
+        const data = await webrpcRestData(rest.route, rest.pathParams, request, options)
+        return head(await dispatchTestApiRestRequest(service, ctx, rest.route.name, request, options, data, rest.route.success))
       } catch (err) {
-        return webrpcErrorResponse(err)
+        return head(webrpcErrorResponse(err))
       }
     }
   }
   if (!rpcPath || !testApiRestUnroutedMethods.has(method)) return null
 
   if (request.method !== 'POST') {
-    return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
+    return head(webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' }))
   }
 
   try {
-    return await dispatchTestApiRestRequest(service, ctx, method, request)
+    return await dispatchTestApiRestRequest(service, ctx, method, request, options)
   } catch (err) {
     return webrpcErrorResponse(err)
   }
@@ -315,10 +316,10 @@ const testApiRestRestRoutes: WebrpcRestRoute[] = [
   { method: 'GET', path: '/rpc/items/big/{id}', name: 'EchoBigInt', hasBody: false, hasBodyFields: false, params: [{ name: 'id', type: 'bigint', optional: false, list: false }, { name: 'n', type: 'bigint', optional: false, list: false }] },
 ]
 
-const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Context>, ctx: Context, method: string, request: Request, data?: { [key: string]: any }, status = 200): Promise<Response> => {
+const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_Context>, ctx: _Context, method: string, request: globalThis.Request, options: WebrpcServerOptions, data?: { [key: string]: any }, status = 200): globalThis.Promise<globalThis.Response> => {
   switch (method) {
     case 'GetItem': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('GetItemRequest', payload)
       if (input === webrpcInvalid) {
         throw new WebrpcBadRequestError({ cause: 'invalid argument: getItemRequest' })
@@ -329,7 +330,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'ListItems': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('ListItemsRequest', payload)
       if (input === webrpcInvalid) {
         throw new WebrpcBadRequestError({ cause: 'invalid argument: listItemsRequest' })
@@ -340,7 +341,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'CreateItem': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('CreateItemRequest', payload)
       if (input === webrpcInvalid) {
         throw new WebrpcBadRequestError({ cause: 'invalid argument: createItemRequest' })
@@ -351,7 +352,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'UpdateItem': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['id', 'uint64'], ['name', 'string']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.updateItem(ctx, payload)
@@ -360,7 +361,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'PatchItem': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['id', 'uint64'], ['name', 'string', true]])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.patchItem(ctx, payload)
@@ -369,7 +370,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'UpsertItem': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['item', 'Item']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.upsertItem(ctx, payload)
@@ -378,7 +379,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'DeleteItem': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['id', 'uint64']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.deleteItem(ctx, payload)
@@ -387,7 +388,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'PurgeItems': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.purgeItems(ctx, payload)
@@ -396,7 +397,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'QueryItems': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['q', 'string']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.queryItems(ctx, payload)
@@ -405,7 +406,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'EchoParams': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['str', 'string'], ['num', 'int64'], ['flag', 'bool'], ['fl', 'float64'], ['ts', 'timestamp'], ['status', 'Status'], ['tags', '[]string'], ['opt', 'string', true]])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.echoParams(ctx, payload)
@@ -414,7 +415,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'GetChild': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['id', 'uint64'], ['childId', 'uint64']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.getChild(ctx, payload)
@@ -423,7 +424,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'GetItemStatus': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['id', 'uint64']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.getItemStatus(ctx, payload)
@@ -432,7 +433,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'ResetItems': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.resetItems(ctx, payload)
@@ -441,7 +442,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'LookupItem': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['id', 'uint64']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.lookupItem(ctx, payload)
@@ -450,7 +451,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'FindItems': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['q', 'string']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.findItems(ctx, payload)
@@ -459,7 +460,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'EchoBigInt': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['id', 'bigint'], ['n', 'bigint']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.echoBigInt(ctx, payload)
@@ -468,7 +469,7 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
     }
   
     case 'RpcMethod': {
-      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request))
+      const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const problem = webrpcDecodeFields(payload, [['id', 'uint64']])
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       const result = await service.rpcMethod(ctx, payload)
@@ -482,32 +483,115 @@ const dispatchTestApiRestRequest = async <Context>(service: TestApiRestServer<Co
 }
 
 
-const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boolean = false): Promise<string> => {
-  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
-  const checkContentType = () => {
-    if (contentType !== 'application/json' && !skipContentTypeCheck) {
-      throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
+export interface WebrpcServerOptions {
+  // Maximum JSON and multipart request sizes in bytes (defaults: 100 KiB and 32 MiB).
+  maxBodySize?: number
+  maxUploadSize?: number
+}
+
+// Count bytes as they arrive, including when Content-Length is absent.
+const webrpcReadBody = async (request: globalThis.Request, limit: number) => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
+  const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
+  if (globalThis.Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
+  if (request.body === null) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
+    return new globalThis.Uint8Array(0)
+  }
+  const reader = request.body.getReader()
+  // A client that goes away mid-body aborts request.signal, but not every host
+  // ends the body stream then: the abort cancels the reader, which ends a
+  // pending read. The abort wins over any chunk, even one already buffered.
+  const signal = request.signal
+  const onAbort = () => { void reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort)
+  const clientAborted = () => new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
+  const chunks: globalThis.Uint8Array[] = []
+  let size = 0
+  try {
+    if (signal?.aborted) throw clientAborted()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (signal?.aborted) throw clientAborted()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) throw tooLarge()
+      if (value.byteLength) chunks.push(value)
     }
+  } catch (err) {
+    // Whether the client went away first: on some hosts cancelling the body
+    // aborts the request, and the server's own error (a 413) must survive that.
+    const abortedFirst = signal?.aborted
+    // Not awaited: a cloned request's cancel promise can wait for its other branch.
+    void reader.cancel().catch(() => {})
+    // A host that errors the body on abort doesn't win: the client went away.
+    throw abortedFirst ? clientAborted() : err
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
+    reader.releaseLock()
   }
-  // Reject a declared body before buffering it: a non-zero Content-Length must
-  // already declare 'application/json' (a CSRF guard forcing a CORS preflight
-  // for cross-site form posts).
-  let checked = false
-  const contentLength = parseInt(request.headers.get('Content-Length') || '0', 10)
-  if (!skipContentTypeCheck && contentLength > 0) {
-    checkContentType()
-    checked = true
+  const bytes = new globalThis.Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
   }
-  const text = await request.text()
-  // Only a zero-byte body is an empty request; whitespace-only counts as a
-  // payload and must still declare 'application/json'.
-  if (text === '') {
+  return bytes
+}
+
+// webrpcEmptyBody reads a body of unknown length up to its first byte, and
+// reports whether it ended without one. A client that goes away aborts
+// request.signal, but not every host ends the body stream then: the abort
+// cancels the reader, which ends a pending read, and wins over any chunk.
+const webrpcEmptyBody = async (request: globalThis.Request): globalThis.Promise<boolean> => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
+  if (request.body === null) return true
+  const reader = request.body.getReader()
+  const signal = request.signal
+  const onAbort = () => { void reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort)
+  const clientAborted = () => new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
+  try {
+    if (signal?.aborted) throw clientAborted()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (signal?.aborted) throw clientAborted()
+      if (done) return true
+      if (value.byteLength) {
+        // Not awaited: a cloned request's cancel promise can wait for its other branch.
+        void reader.cancel().catch(() => {})
+        return false
+      }
+    }
+  } catch (err) {
+    // Whether the client went away first: on some hosts cancelling the body
+    // aborts the request, and the server's own error must survive that.
+    const abortedFirst = signal?.aborted
+    void reader.cancel().catch(() => {})
+    // A host that errors the body on abort doesn't win: the client went away.
+    throw abortedFirst ? clientAborted() : err
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
+    reader.releaseLock()
+  }
+}
+
+const webrpcRequestBodyText = async (request: globalThis.Request, options: WebrpcServerOptions, skipContentTypeCheck = false): globalThis.Promise<string> => {
+  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
     return ''
   }
-  if (!checked) {
-    checkContentType()
+  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
+  if (!skipContentTypeCheck && contentType !== 'application/json') {
+    // A body of unknown length may still be empty, as when a host passes a
+    // stream for every POST: it is read up to its first byte, never parsed.
+    if (request.headers.get('Content-Length') === null && await webrpcEmptyBody(request)) return ''
+    throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
   }
-  return text
+  const bytes = await webrpcReadBody(request, options.maxBodySize ?? (100 << 10))
+  return new globalThis.TextDecoder().decode(bytes)
 }
 
 // webrpcJsonBody parses a JSON request body into the request data object.
@@ -518,9 +602,9 @@ const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   }
   let data: any
   try {
-    data = JSON.parse(body)
+    data = globalThis.JSON.parse(body)
   } catch (err) {
-    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof Error ? err.message : String(err)}` })
+    throw new WebrpcBadRequestError({ cause: `failed to unmarshal request data: ${err instanceof globalThis.Error ? err.message : globalThis.String(err)}` })
   }
   if (!objectOnly) return data
   // null is read as {}, like Go's encoding/json unmarshal into a struct.
@@ -533,27 +617,26 @@ const webrpcJsonBody = (body: unknown, objectOnly = true): any => {
   return data
 }
 
-const webrpcJsonResponse = (data: any, status = 200): Response => {
-  return new Response(JsonEncode(data), {
+const webrpcJsonResponse = (data: any, status = 200): globalThis.Response => {
+  return new globalThis.Response(JsonEncode(data), {
     status,
     headers: { [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
   })
 }
 
-// A route's declared default status applies unless the method result was
-// tagged with withStatus; 204/205 carry no body, and the Response constructor
-// throws on one.
-const webrpcSuccessResponse = (data: any, status = 200): Response => {
-  if (status === 204 || status === 205) {
+const webrpcNullBodyStatus = (status: number) => status === 204 || status === 205 || status === 304
+
+const webrpcSuccessResponse = (data: any, status = 200): globalThis.Response => {
+  if (webrpcNullBodyStatus(status)) {
     // Bodyless: the Go server sends no Content-Type here either.
-    return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
+    return new globalThis.Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
   }
   return webrpcJsonResponse(data, status)
 }
 
 // webrpcStatusKey tags a withStatus wrapper; being module-local, it can never
 // collide with a real payload field.
-const webrpcStatusKey = Symbol('webrpcStatus')
+const webrpcStatusKey = globalThis.Symbol('webrpcStatus')
 
 // withStatus tags a method result with an explicit success status, which the
 // dispatcher uses instead of the route's declared default — the TypeScript
@@ -570,13 +653,13 @@ const webrpcTaggedStatus = (result: any): { status: number, result: any } | null
     ? { status: result[webrpcStatusKey] as number, result: result.result }
     : null
 
-const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }): Response => {
-  const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof Error ? err.message : String(err) })
+const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }): globalThis.Response => {
+  const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof globalThis.Error ? err.message : globalThis.String(err) })
   const body: { [key: string]: any } = { error: rpcErr.name, code: rpcErr.code, msg: rpcErr.message, status: rpcErr.status }
   if (rpcErr.cause !== undefined) {
-    body['cause'] = String(rpcErr.cause)
+    body['cause'] = globalThis.String(rpcErr.cause)
   }
-  return new Response(JSON.stringify(body), {
+  return new globalThis.Response(globalThis.JSON.stringify(body), {
     status: rpcErr.status || 400,
     headers: { ...headers, [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
   })
@@ -584,15 +667,18 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 
 
 // Routes are generated data, so the server never parses RIDL param strings.
-type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }
+// A param's name is its path or query key. key, when it differs, is the request
+// property it binds to; null is a field left out of the JSON encoding, which is
+// checked but not bound.
+type WebrpcRestParam = { name: string, key?: string | null, type: string, optional: boolean, list: boolean }
 
 type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 
-type WebrpcRestMatch = { route: WebrpcRestRoute, pathParams: Map<string, string> }
+type WebrpcRestMatch = { route: WebrpcRestRoute, pathParams: globalThis.Map<string, string> }
 
 // Null lets the caller try the RPC path or another service.
-const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRestMatch | Response | null => {
-  const url = new URL(request.url)
+const webrpcRestRoute = (routes: WebrpcRestRoute[], request: globalThis.Request): WebrpcRestMatch | globalThis.Response | null => {
+  const url = new globalThis.URL(request.url)
   const segments = url.pathname.slice(1).split('/')
   const verb = request.method === 'HEAD' ? 'GET' : request.method
   const allowed: string[] = []
@@ -613,7 +699,7 @@ const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRes
     }
     // HEAD is served by every GET route, so it is allowed wherever GET is.
     // Sorted lexically, matching the Go server's Allow header.
-    const allowSet = new Set(allowed)
+    const allowSet = new globalThis.Set(allowed)
     if (allowSet.has('GET')) allowSet.add('HEAD')
     const methods = [...allowSet].sort()
     return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (allowed: ${methods.join(', ')})` }), { Allow: methods.join(', ') })
@@ -622,16 +708,21 @@ const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRes
 }
 
 // Body first, then path params, then query params; later sources win.
-const webrpcRestData = async (route: WebrpcRestRoute, pathParams: Map<string, string>, request: Request): Promise<{ [key: string]: any }> => {
-  const url = new URL(request.url)
-  const text = route.hasBody ? await webrpcRequestBodyText(request, !route.hasBodyFields) : ''
+const webrpcRestData = async (route: WebrpcRestRoute, pathParams: globalThis.Map<string, string>, request: globalThis.Request, options: WebrpcServerOptions): globalThis.Promise<{ [key: string]: any }> => {
+  const url = new globalThis.URL(request.url)
+  const text = route.hasBody ? await webrpcRequestBodyText(request, options, !route.hasBodyFields) : ''
   const data: { [key: string]: any } = route.hasBody ? webrpcJsonBody(text) : {}
-  for (const { name, type, optional, list } of route.params) {
+  for (const { name, key = name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
-    const values = kind === 'path' ? [pathParams.get(name)!] : url.searchParams.getAll(name)
+    // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
+    const all = kind === 'path' ? [pathParams.get(name)!] : url.searchParams.getAll(name)
+    const values = list ? all : all.slice(0, 1)
     if (values.length === 0) {
-      if (list && !optional) data[name] = []
-      else if (!optional) throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
+      if (list && !optional) {
+        if (key !== null) data[key] = []
+      } else if (!optional) {
+        throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
+      }
       continue
     }
     const coerced = values.map((v) => {
@@ -639,21 +730,21 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: Map<string, st
       if (value === undefined) throw new WebrpcBadRequestError({ cause: `invalid ${kind} param '${name}': "${v}" is not a valid ${type}` })
       return value
     })
-    data[name] = list ? coerced : coerced[0]
+    if (key !== null) data[key] = list ? coerced : coerced[0]
   }
   return data
 }
 
 // Decode before comparing so an encoded fixed segment matches; empty segments never match.
-const webrpcMatchRestPath = (path: string, segments: string[]): Map<string, string> | null => {
+const webrpcMatchRestPath = (path: string, segments: string[]): globalThis.Map<string, string> | null => {
   const parts = path.slice(1).split('/')
   if (parts.length !== segments.length) return null
-  const params = new Map<string, string>()
+  const params = new globalThis.Map<string, string>()
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i]!
     let value: string
     try {
-      value = decodeURIComponent(segments[i]!)
+      value = globalThis.decodeURIComponent(segments[i]!)
     } catch {
       return null
     }
@@ -681,15 +772,15 @@ const webrpcIntRanges: { [type: string]: [number, number] } = {
 const webrpcIsRfc3339 = (value: string): boolean => {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})([.,]\d+)?(Z|[+-](\d{2}):(\d{2}))$/.exec(value)
   if (!m) return false
-  const year = Number(m[1])
-  const month = Number(m[2])
-  const day = Number(m[3])
+  const year = globalThis.Number(m[1])
+  const month = globalThis.Number(m[2])
+  const day = globalThis.Number(m[3])
   if (month < 1 || month > 12) return false
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!
   if (day < 1 || day > daysInMonth) return false
-  if (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6]) > 59) return false
-  return m[8] === 'Z' || (Number(m[9]) <= 24 && Number(m[10]) <= 60)
+  if (globalThis.Number(m[4]) > 23 || globalThis.Number(m[5]) > 59 || globalThis.Number(m[6]) > 59) return false
+  return m[8] === 'Z' || (globalThis.Number(m[9]) <= 24 && globalThis.Number(m[10]) <= 60)
 }
 
 // Parses a param like the Go server (strconv, TextUnmarshaler); undefined if invalid.
@@ -703,21 +794,24 @@ const webrpcRestParam = (value: string, type: string): any => {
   if (type === 'bigint') return /^-?\d+$/.test(value) ? value : undefined
   if (/^u?int/.test(type)) {
     if (!(type.startsWith('u') ? /^\d+$/ : /^[+-]?\d+$/).test(value)) return undefined
-    const n = Number(value)
-    const [min, max] = webrpcIntRanges[type] ?? [-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]
-    return Number.isSafeInteger(n) && n >= min && n <= max ? n : undefined
+    const n = globalThis.Number(value)
+    const [min, max] = webrpcIntRanges[type] ?? [-globalThis.Number.MAX_SAFE_INTEGER, globalThis.Number.MAX_SAFE_INTEGER]
+    return globalThis.Number.isSafeInteger(n) && n >= min && n <= max ? n : undefined
   }
   if (type.startsWith('float')) {
     if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(value)) return undefined
-    const n = Number(value)
-    const max = type === 'float32' ? 3.4028234663852886e38 : Number.MAX_VALUE
-    return Number.isFinite(n) && Math.abs(n) <= max ? n : undefined
+    // A float32 rounds to float32 first, as Go's strconv.ParseFloat(s, 32):
+    // 16777217 is 16777216, and a value past the float32 max is infinite.
+    const n = type === 'float32' ? globalThis.Math.fround(globalThis.Number(value)) : globalThis.Number(value)
+    return globalThis.Number.isFinite(n) ? n : undefined
   }
   if (type === 'timestamp') return webrpcIsRfc3339(value) ? value : undefined
   return value
 }
 
-const webrpcHeadResponse = (response: Response): Response => new Response(null, { status: response.status, headers: response.headers })
+// webrpcHeadResponse is the response to a HEAD request: the headers and status of the
+// GET route's response, or of an error, without the body.
+const webrpcHeadResponse = (response: globalThis.Response): globalThis.Response => new globalThis.Response(null, { status: response.status, headers: response.headers })
 
 
 
@@ -861,7 +955,7 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcFie
 // BigInt helpers
 //
 
-const BIG_INT_FIELDS: { [typ: string]: (string | [string, string])[] } = {
+const webrpcBigIntFields: { [typ: string]: (string | [string, string])[] } = {
   EchoBigIntRequest: ['id', 'n'],
   EchoBigIntResponse: ['id', 'n']
 }
@@ -869,15 +963,15 @@ const BIG_INT_FIELDS: { [typ: string]: (string | [string, string])[] } = {
 // Decode in-place: mutate object graph; throw if expected numeric string is invalid.
 function decodeType(typ: string, obj: any): any {
   if (obj == null || typeof obj !== 'object') return obj
-  const descs = BIG_INT_FIELDS[typ] || []
+  const descs = webrpcBigIntFields[typ] || []
   if (!descs.length) return obj
   for (const d of descs) {
-    if (Array.isArray(d)) {
+    if (globalThis.Array.isArray(d)) {
       const [fieldName, nestedType] = d
       if (fieldName.endsWith('[]')) {
         const base = fieldName.slice(0, -2)
         const arr = obj[base]
-        if (Array.isArray(arr)) {
+        if (globalThis.Array.isArray(arr)) {
           for (let i = 0; i < arr.length; i++) arr[i] = decodeType(nestedType, arr[i])
         }
       } else if (obj[fieldName]) {
@@ -885,7 +979,7 @@ function decodeType(typ: string, obj: any): any {
         if (nestedType.endsWith('[]')) {
           const baseType = nestedType.slice(0, -2)
           const arr = obj[fieldName]
-          if (Array.isArray(arr)) {
+          if (globalThis.Array.isArray(arr)) {
             for (let i = 0; i < arr.length; i++) arr[i] = decodeType(baseType, arr[i])
           }
         } else {
@@ -897,11 +991,11 @@ function decodeType(typ: string, obj: any): any {
     if (d.endsWith('[]')) {
       const base = d.slice(0, -2)
       const arr = obj[base]
-      if (Array.isArray(arr)) {
+      if (globalThis.Array.isArray(arr)) {
         for (let i = 0; i < arr.length; i++) {
           const v = arr[i]
           if (typeof v === 'string') {
-            try { arr[i] = BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
+            try { arr[i] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
           }
         }
       }
@@ -909,7 +1003,7 @@ function decodeType(typ: string, obj: any): any {
     }
     const v = obj[d]
     if (typeof v === 'string') {
-      try { obj[d] = BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
+      try { obj[d] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
     }
   }
   return obj
@@ -917,7 +1011,7 @@ function decodeType(typ: string, obj: any): any {
 
 // Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
-  return JSON.stringify(obj, (_key, value) =>
+  return globalThis.JSON.stringify(obj, (_key, value) =>
     typeof value === 'bigint' ? value.toString() : value
   )
 }
@@ -926,8 +1020,8 @@ export const JsonEncode = <T = any>(obj: T): string => {
 export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {
   let parsed: any = data
   if (typeof data === 'string') {
-    try { parsed = JSON.parse(data) } catch (err) {
-      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as Error).message}` })
+    try { parsed = globalThis.JSON.parse(data) } catch (err) {
+      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
   return decodeType(typ, parsed) as T
@@ -940,7 +1034,7 @@ export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => 
 
 type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined }
 
-export class WebrpcError extends Error {
+export class WebrpcError extends globalThis.Error {
   code: number
   status: number
 
@@ -951,7 +1045,7 @@ export class WebrpcError extends Error {
     this.message = error.message || `endpoint error`
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
   // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
@@ -969,10 +1063,10 @@ export class WebrpcEndpointError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcEndpoint'
     this.code = typeof error.code === 'number' ? error.code : 0
-    this.message = error.message || `endpoint error`
+    this.message = error.message || 'endpoint error'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcEndpointError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcEndpointError.prototype)
   }
 }
 
@@ -981,10 +1075,10 @@ export class WebrpcRequestFailedError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcRequestFailed'
     this.code = typeof error.code === 'number' ? error.code : -1
-    this.message = error.message || `request failed`
+    this.message = error.message || 'request failed'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcRequestFailedError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcRequestFailedError.prototype)
   }
 }
 
@@ -993,10 +1087,10 @@ export class WebrpcBadRouteError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadRoute'
     this.code = typeof error.code === 'number' ? error.code : -2
-    this.message = error.message || `bad route`
+    this.message = error.message || 'bad route'
     this.status = typeof error.status === 'number' ? error.status : 404
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadRouteError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadRouteError.prototype)
   }
 }
 
@@ -1005,10 +1099,10 @@ export class WebrpcBadMethodError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadMethod'
     this.code = typeof error.code === 'number' ? error.code : -3
-    this.message = error.message || `bad method`
+    this.message = error.message || 'bad method'
     this.status = typeof error.status === 'number' ? error.status : 405
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadMethodError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadMethodError.prototype)
   }
 }
 
@@ -1017,10 +1111,10 @@ export class WebrpcBadRequestError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadRequest'
     this.code = typeof error.code === 'number' ? error.code : -4
-    this.message = error.message || `bad request`
+    this.message = error.message || 'bad request'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadRequestError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadRequestError.prototype)
   }
 }
 
@@ -1029,10 +1123,10 @@ export class WebrpcBadResponseError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcBadResponse'
     this.code = typeof error.code === 'number' ? error.code : -5
-    this.message = error.message || `bad response`
+    this.message = error.message || 'bad response'
     this.status = typeof error.status === 'number' ? error.status : 500
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcBadResponseError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcBadResponseError.prototype)
   }
 }
 
@@ -1041,10 +1135,10 @@ export class WebrpcServerPanicError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcServerPanic'
     this.code = typeof error.code === 'number' ? error.code : -6
-    this.message = error.message || `server panic`
+    this.message = error.message || 'server panic'
     this.status = typeof error.status === 'number' ? error.status : 500
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcServerPanicError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcServerPanicError.prototype)
   }
 }
 
@@ -1053,10 +1147,10 @@ export class WebrpcInternalErrorError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcInternalError'
     this.code = typeof error.code === 'number' ? error.code : -7
-    this.message = error.message || `internal error`
+    this.message = error.message || 'internal error'
     this.status = typeof error.status === 'number' ? error.status : 500
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcInternalErrorError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcInternalErrorError.prototype)
   }
 }
 
@@ -1065,10 +1159,10 @@ export class WebrpcClientAbortedError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcClientAborted'
     this.code = typeof error.code === 'number' ? error.code : -8
-    this.message = error.message || `request aborted by client`
+    this.message = error.message || 'request aborted by client'
     this.status = typeof error.status === 'number' ? error.status : 499
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcClientAbortedError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcClientAbortedError.prototype)
   }
 }
 
@@ -1077,10 +1171,10 @@ export class WebrpcStreamLostError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcStreamLost'
     this.code = typeof error.code === 'number' ? error.code : -9
-    this.message = error.message || `stream lost`
+    this.message = error.message || 'stream lost'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcStreamLostError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcStreamLostError.prototype)
   }
 }
 
@@ -1089,10 +1183,10 @@ export class WebrpcStreamFinishedError extends WebrpcError {
     super(error)
     this.name = error.name || 'WebrpcStreamFinished'
     this.code = typeof error.code === 'number' ? error.code : -10
-    this.message = error.message || `stream finished`
+    this.message = error.message || 'stream finished'
     this.status = typeof error.status === 'number' ? error.status : 200
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, WebrpcStreamFinishedError.prototype)
+    globalThis.Object.setPrototypeOf(this, WebrpcStreamFinishedError.prototype)
   }
 }
 
@@ -1106,10 +1200,10 @@ export class UnauthorizedError extends WebrpcError {
     super(error)
     this.name = error.name || 'Unauthorized'
     this.code = typeof error.code === 'number' ? error.code : 1
-    this.message = error.message || `unauthorized`
+    this.message = error.message || 'unauthorized'
     this.status = typeof error.status === 'number' ? error.status : 401
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, UnauthorizedError.prototype)
+    globalThis.Object.setPrototypeOf(this, UnauthorizedError.prototype)
   }
 }
 
@@ -1118,10 +1212,10 @@ export class ExpiredTokenError extends WebrpcError {
     super(error)
     this.name = error.name || 'ExpiredToken'
     this.code = typeof error.code === 'number' ? error.code : 2
-    this.message = error.message || `expired token`
+    this.message = error.message || 'expired token'
     this.status = typeof error.status === 'number' ? error.status : 401
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, ExpiredTokenError.prototype)
+    globalThis.Object.setPrototypeOf(this, ExpiredTokenError.prototype)
   }
 }
 
@@ -1130,10 +1224,10 @@ export class InvalidTokenError extends WebrpcError {
     super(error)
     this.name = error.name || 'InvalidToken'
     this.code = typeof error.code === 'number' ? error.code : 3
-    this.message = error.message || `invalid token`
+    this.message = error.message || 'invalid token'
     this.status = typeof error.status === 'number' ? error.status : 401
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, InvalidTokenError.prototype)
+    globalThis.Object.setPrototypeOf(this, InvalidTokenError.prototype)
   }
 }
 
@@ -1142,10 +1236,10 @@ export class DeactivatedError extends WebrpcError {
     super(error)
     this.name = error.name || 'Deactivated'
     this.code = typeof error.code === 'number' ? error.code : 4
-    this.message = error.message || `account deactivated`
+    this.message = error.message || 'account deactivated'
     this.status = typeof error.status === 'number' ? error.status : 403
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, DeactivatedError.prototype)
+    globalThis.Object.setPrototypeOf(this, DeactivatedError.prototype)
   }
 }
 
@@ -1154,10 +1248,10 @@ export class ConfirmAccountError extends WebrpcError {
     super(error)
     this.name = error.name || 'ConfirmAccount'
     this.code = typeof error.code === 'number' ? error.code : 5
-    this.message = error.message || `confirm your email`
+    this.message = error.message || 'confirm your email'
     this.status = typeof error.status === 'number' ? error.status : 403
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, ConfirmAccountError.prototype)
+    globalThis.Object.setPrototypeOf(this, ConfirmAccountError.prototype)
   }
 }
 
@@ -1166,10 +1260,10 @@ export class AccessDeniedError extends WebrpcError {
     super(error)
     this.name = error.name || 'AccessDenied'
     this.code = typeof error.code === 'number' ? error.code : 6
-    this.message = error.message || `access denied`
+    this.message = error.message || 'access denied'
     this.status = typeof error.status === 'number' ? error.status : 403
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, AccessDeniedError.prototype)
+    globalThis.Object.setPrototypeOf(this, AccessDeniedError.prototype)
   }
 }
 
@@ -1178,10 +1272,10 @@ export class MissingArgumentError extends WebrpcError {
     super(error)
     this.name = error.name || 'MissingArgument'
     this.code = typeof error.code === 'number' ? error.code : 7
-    this.message = error.message || `missing argument`
+    this.message = error.message || 'missing argument'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, MissingArgumentError.prototype)
+    globalThis.Object.setPrototypeOf(this, MissingArgumentError.prototype)
   }
 }
 
@@ -1190,10 +1284,10 @@ export class UnexpectedValueError extends WebrpcError {
     super(error)
     this.name = error.name || 'UnexpectedValue'
     this.code = typeof error.code === 'number' ? error.code : 8
-    this.message = error.message || `unexpected value`
+    this.message = error.message || 'unexpected value'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, UnexpectedValueError.prototype)
+    globalThis.Object.setPrototypeOf(this, UnexpectedValueError.prototype)
   }
 }
 
@@ -1202,10 +1296,10 @@ export class RateLimitedError extends WebrpcError {
     super(error)
     this.name = error.name || 'RateLimited'
     this.code = typeof error.code === 'number' ? error.code : 100
-    this.message = error.message || `too many requests`
+    this.message = error.message || 'too many requests'
     this.status = typeof error.status === 'number' ? error.status : 429
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, RateLimitedError.prototype)
+    globalThis.Object.setPrototypeOf(this, RateLimitedError.prototype)
   }
 }
 
@@ -1214,10 +1308,10 @@ export class DatabaseDownError extends WebrpcError {
     super(error)
     this.name = error.name || 'DatabaseDown'
     this.code = typeof error.code === 'number' ? error.code : 101
-    this.message = error.message || `service outage`
+    this.message = error.message || 'service outage'
     this.status = typeof error.status === 'number' ? error.status : 503
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, DatabaseDownError.prototype)
+    globalThis.Object.setPrototypeOf(this, DatabaseDownError.prototype)
   }
 }
 
@@ -1226,10 +1320,10 @@ export class ElasticDownError extends WebrpcError {
     super(error)
     this.name = error.name || 'ElasticDown'
     this.code = typeof error.code === 'number' ? error.code : 102
-    this.message = error.message || `search is degraded`
+    this.message = error.message || 'search is degraded'
     this.status = typeof error.status === 'number' ? error.status : 503
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, ElasticDownError.prototype)
+    globalThis.Object.setPrototypeOf(this, ElasticDownError.prototype)
   }
 }
 
@@ -1238,10 +1332,10 @@ export class NotImplementedError extends WebrpcError {
     super(error)
     this.name = error.name || 'NotImplemented'
     this.code = typeof error.code === 'number' ? error.code : 103
-    this.message = error.message || `not implemented`
+    this.message = error.message || 'not implemented'
     this.status = typeof error.status === 'number' ? error.status : 501
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, NotImplementedError.prototype)
+    globalThis.Object.setPrototypeOf(this, NotImplementedError.prototype)
   }
 }
 
@@ -1250,10 +1344,10 @@ export class UserNotFoundError extends WebrpcError {
     super(error)
     this.name = error.name || 'UserNotFound'
     this.code = typeof error.code === 'number' ? error.code : 200
-    this.message = error.message || `user not found`
+    this.message = error.message || 'user not found'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, UserNotFoundError.prototype)
+    globalThis.Object.setPrototypeOf(this, UserNotFoundError.prototype)
   }
 }
 
@@ -1262,10 +1356,10 @@ export class UserBusyError extends WebrpcError {
     super(error)
     this.name = error.name || 'UserBusy'
     this.code = typeof error.code === 'number' ? error.code : 201
-    this.message = error.message || `user busy`
+    this.message = error.message || 'user busy'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, UserBusyError.prototype)
+    globalThis.Object.setPrototypeOf(this, UserBusyError.prototype)
   }
 }
 
@@ -1274,10 +1368,10 @@ export class InvalidUsernameError extends WebrpcError {
     super(error)
     this.name = error.name || 'InvalidUsername'
     this.code = typeof error.code === 'number' ? error.code : 202
-    this.message = error.message || `invalid username`
+    this.message = error.message || 'invalid username'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, InvalidUsernameError.prototype)
+    globalThis.Object.setPrototypeOf(this, InvalidUsernameError.prototype)
   }
 }
 
@@ -1286,10 +1380,10 @@ export class FileTooBigError extends WebrpcError {
     super(error)
     this.name = error.name || 'FileTooBig'
     this.code = typeof error.code === 'number' ? error.code : 300
-    this.message = error.message || `file is too big (max 1GB)`
+    this.message = error.message || 'file is too big (max 1GB)'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, FileTooBigError.prototype)
+    globalThis.Object.setPrototypeOf(this, FileTooBigError.prototype)
   }
 }
 
@@ -1298,10 +1392,10 @@ export class FileInfectedError extends WebrpcError {
     super(error)
     this.name = error.name || 'FileInfected'
     this.code = typeof error.code === 'number' ? error.code : 301
-    this.message = error.message || `file is infected`
+    this.message = error.message || 'file is infected'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, FileInfectedError.prototype)
+    globalThis.Object.setPrototypeOf(this, FileInfectedError.prototype)
   }
 }
 
@@ -1310,10 +1404,10 @@ export class FileTypeError extends WebrpcError {
     super(error)
     this.name = error.name || 'FileType'
     this.code = typeof error.code === 'number' ? error.code : 302
-    this.message = error.message || `unsupported file type`
+    this.message = error.message || 'unsupported file type'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    Object.setPrototypeOf(this, FileTypeError.prototype)
+    globalThis.Object.setPrototypeOf(this, FileTypeError.prototype)
   }
 }
 
@@ -1431,7 +1525,7 @@ type WebrpcGenVersions = {
   schemaVersion: string;
 };
 
-export function VersionFromHeader(headers: Headers): WebrpcGenVersions {
+export function VersionFromHeader(headers: globalThis.Headers): WebrpcGenVersions {
   const headerValue = headers.get(WebrpcHeader)
   if (!headerValue) {
     return {

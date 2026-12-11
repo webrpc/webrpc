@@ -22,7 +22,7 @@ export const WebRPCSchemaHash = "34acbda930263bc185f5cc6ffa82972057008a02"
  * @property {string} username
  */
 
-  
+
 //
 // Client
 //
@@ -60,7 +60,7 @@ export class Example {
   queryOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'ping'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['Example', 'ping'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       queryKey: this.queryKey.ping(),
@@ -69,7 +69,7 @@ export class Example {
     /**
      * @param {{ userId: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'getUser', { userId: number }], queryFn: (context: { signal: AbortSignal }) => Promise<{ user: User }> }}
+     * @returns {{ queryKey: readonly ['Example', 'getUser', { userId: number }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ user: User }> }}
      */
     getUser: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -85,7 +85,7 @@ export class Example {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'ping'], mutationFn: () => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['Example', 'ping'], mutationFn: () => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       mutationKey: ['Example', 'ping'],
@@ -93,7 +93,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'getUser'], mutationFn: (req: { userId: number }) => Promise<{ user: User }> }}
+     * @returns {{ mutationKey: readonly ['Example', 'getUser'], mutationFn: (req: { userId: number }) => globalThis.Promise<{ user: User }> }}
      */
     getUser: (headers) => ({
       mutationKey: ['Example', 'getUser'],
@@ -107,6 +107,8 @@ export class Example {
       createHttpRequest('{}', headers, signal)).then((res) => {
       return buildResponse(res, true, signal)
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -120,12 +122,14 @@ export class Example {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -139,11 +143,11 @@ const webrpcHeaders = (headers, own) => {
   return { ...merged, ...own }
 }
 
-// errorText is the text of a thrown value for an error's cause. String() can throw too.
+// errorText is the text of a thrown value for an error's cause. Reading the
+// message can throw, and so can String().
 const errorText = (error) => {
-  if (error instanceof globalThis.Error) return error.message
   try {
-    return globalThis.String(error)
+    return globalThis.String(error instanceof globalThis.Error ? error.message : error)
   } catch {
     return 'unknown error'
   }
@@ -165,6 +169,16 @@ const webrpcSnapshot = (req) => {
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body, signal }
+}
+
+// webrpcIsAbort reports whether a failed request was aborted: the error is the
+// very reason the request's signal was aborted with, or an AbortError. The
+// reason is checked first, by identity, so nothing of it is read. A WebrpcError
+// that is not the reason is never an abort, whatever its name. Any other
+// failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error, signal) => {
+  if (signal?.aborted && globalThis.Object.is(error, signal.reason)) return true
+  return !(error instanceof WebrpcError) && error?.name === 'AbortError'
 }
 
 // buildResponse reads a webrpc response. signal is the request's AbortSignal:
@@ -194,7 +208,8 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
         )
       }
       const code = (typeof data.code === 'number') ? data.code : 0
-      throw (webrpcErrorByCode[code] || WebrpcError).new(data)
+      // An error object without a status of its own takes the HTTP status of the response.
+      throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })
     }
     // A method with named outputs responds with a JSON object of them.
     if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
@@ -208,15 +223,13 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     // An abort reaches the caller unchanged: an AbortError, or the reason the
     // request's signal was aborted with. Any other failure, also one that
     // races an abort, is a bad response.
-    if (error?.name === 'AbortError' || (signal?.aborted && globalThis.Object.is(error, signal.reason))) {
-      throw error
-    }
+    if (webrpcIsAbort(error, signal)) throw error
     // The body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${errorText(error)}` })
   })
 }
 
-  
+
 //
 // JSON helpers
 //

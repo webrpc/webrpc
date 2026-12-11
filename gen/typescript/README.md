@@ -85,9 +85,18 @@ function UserProfile({ userId }: { userId: number }) {
   ```
 * A method can't be named `QueryKey`, nor `QueryOptions` or `MutationOptions` in a service that
   gets that helper: it would replace the helper on the client, so `webrpc-gen` reports an error.
-  Rename the method.
+  The same holds for the client class's own members: `Fetch`, `Url`, `Hostname`, `Path` and
+  `Constructor`. Rename the method.
 
 See [_examples/tanstack-query](../../_examples/tanstack-query) for a React app.
+
+### Aborting a call
+
+Every unary method takes an optional `AbortSignal` as its last argument. An aborted call rejects
+with the abort itself: an `AbortError`, or the reason you passed to `abort(reason)`. It is not a
+`WebrpcError`. A `fetch` that rejects for any other reason is a `WebrpcRequestFailedError`. The
+other failures are as without a signal: an error the server sent rejects with its `WebrpcError`,
+and a JSON body the client can't read, or rejects while decoding, with a `WebrpcBadResponseError`.
 
 ### Enum style: `enum` vs `union`
 
@@ -189,24 +198,36 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - With `GET /a/{id}` and `QUERY /a/find`, `GET /a/find` binds `id=find`.
 - `{id}` binds to the required scalar field `id` on `GetUserRequest`.
 - `GET` and `DELETE`: every other field is a query param.
-- Lists repeat the key: `?ids=1&ids=2`.
+- Lists repeat the key: `?ids=1&ids=2`. A scalar takes the first value of a repeated key, as in Go; later values aren't checked.
+- A param's key is its field's Go JSON name (`+ go.tag.json`), as the Go server reads it. The value binds to the field's JSON name.
+- The client sends a field with `+ go.tag.json` under that name in the path and the query, the key the Go server reads. The JSON body keeps the JSON names.
 - `POST`, `PUT`, `PATCH` and `QUERY`: other fields come from the JSON body.
 - Precedence: body, then path, then query. A path param wins over a same-named body field.
 - A required list missing from the query binds to `[]`.
 - An optional list missing from the query stays `undefined`.
-- Body verbs require `Content-Type: application/json`, even with an empty body.
+- Body verbs require `Content-Type: application/json` unless the body is empty: no body, `Content-Length: 0`, or a body of unknown length that ends before its first byte.
 - Other content types get 400. This blocks cross-site `text/plain` posts, which skip CORS preflight.
 - A body of `null` is read as `{}`, as in Go. Other non-object bodies return 400.
-- `HEAD` is served by `GET` routes, without a body.
+- `HEAD` is served by `GET` routes, without a body. An error answers `HEAD` without its body too.
 - A 405 response sets `Allow`, and it lists `HEAD` next to `GET`.
 - A bad path param returns 400, e.g. `invalid path param 'id'`.
 - Timestamp params must be RFC 3339 with an uppercase `T` and `Z`, as in Go. `2026-02-30T...` returns 400.
-- Float params must be finite decimals. `0x10`, `NaN` and `Inf` return 400, and a `float32` above its max returns 400.
+- Float params must be finite decimals. `0x10`, `NaN` and `Inf` return 400. A `float32` rounds to `float32` first, as in Go: `16777217` is read as `16777216`, and a value that rounds past its max returns 400.
 - A missing required query param returns 400, e.g. `missing query param 'limit'`.
 - Integer params are range-checked per type. `int8` value `300` returns 400.
 - 64-bit integer params must be safe integers (`Number.isSafeInteger`). Larger values return 400.
 - `bigint` params are an optional `-` and decimal digits, of any size. `0x1f`, `1e3`, `+5`, `1_000` and whitespace return 400.
 - The JavaScript, Kotlin, Dart, Swift and OpenAPI targets exit with an error on routed methods.
+
+## Server request limits
+
+The generated server reads at most 100 KiB of JSON or 32 MiB of multipart data per request, including requests without a `Content-Length`. An oversized body gets HTTP 413 with a `WebrpcBadRequest` error. When `request.signal` aborts while the body is read (the client went away), the read stops and the call settles with a `WebrpcClientAborted` error (499), even if the host never ends the body stream. To change a limit, pass a byte count as the fourth argument to the handler:
+
+```ts
+await servePetStoreRpc(service, ctx, request, { maxBodySize: 256 * 1024, maxUploadSize: 8 * 1024 * 1024 })
+```
+
+For multipart uploads, send at most one text part named `json`. A single file field accepts one file part, and a list accepts multiple file parts with the same name.
 
 ## Streaming
 
@@ -236,6 +257,22 @@ await servePetStoreRpc(service, ctx, request, { streamKeepAliveInterval: 5_000 }
 - Host notes:
   - On `node:http`, write `response.body` with `pipeline(Readable.fromWeb(response.body), res)` (not `.pipe(res)`), so a client disconnect cancels the web stream and aborts `stream.signal`.
   - Disable response buffering or compression middleware on streaming endpoints, as buffering delays individual NDJSON lines.
+
+On the client, a stream method takes `{ onMessage, onError, onOpen, onClose, signal }` and returns
+`{ abort, closed }`. `onError(error, reconnect)` always gets a `WebrpcError`:
+
+- `WebrpcClientAbortedError` when you aborted the stream, with `abort()` or your `signal`. Its
+  `reconnect` throws. An abort from `onOpen` or `onMessage` stops delivery at once: no later
+  message reaches `onMessage`, and `onClose` is not called.
+- `WebrpcRequestFailedError` when `fetch` failed.
+- `WebrpcStreamLostError` when an open stream broke, ended in the middle of a line, or stayed
+  silent for 11 s (the server's 10 s keep-alive and a second).
+- `WebrpcBadResponseError` for a line that isn't a JSON object, or a response body that
+  something else is already reading.
+- The error the server sent.
+
+Each ends the stream; call `reconnect()` to send the request again. `closed` resolves when the
+stream has ended, and rejects when one of your callbacks throws.
 
 ## Usage
 

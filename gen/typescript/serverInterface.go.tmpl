@@ -10,7 +10,7 @@
 //
 
 {{- "\n" -}}{{ range $_, $service := $services }}
-export interface {{$service.Name}}Server<Context = unknown> {
+export interface {{$service.Name}}Server<_Context = unknown> {
   {{- range $_, $method := $service.Methods}}
   {{- if $method.StreamOutput }}
   {{- $reqType := printf "%s%s" $method.Name (ternary $opts.compat "Args" "Request") -}}
@@ -19,16 +19,17 @@ export interface {{$service.Name}}Server<Context = unknown> {
     {{- $reqType = printf "%s" (index $method.Inputs 0).Type -}}
     {{- $respType = printf "%s" (index $method.Outputs 0).Type -}}
   {{- end }}
-  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{$reqType}}, stream: WebrpcStreamWriter<{{$respType}}>): Promise<void>
+  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{$reqType}}, stream: WebrpcStreamWriter<{{$respType}}>): globalThis.Promise<void>
   {{- else if and $method.Succinct (not (MethodHasFileDownload $method)) }}
-  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{(index $method.Inputs 0).Type}}): Promise<{{(index $method.Outputs 0).Type}}>
+  {{- /* A JSON schema can declare a succinct method without an input or an output. */}}
+  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{if $method.Inputs}}{{template "type" dict "Type" (index $method.Inputs 0).Type "TypeMap" $typeMap}}{{else}}{}{{end}}): globalThis.Promise<{{if $method.Outputs}}{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" $typeMap}}{{else}}{}{{end}}>
   {{- else if MethodHasFileDownload $method }}
-  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{if $method.Succinct}}{{(index $method.Inputs 0).Type}}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}): Promise<Blob | File>
+  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{if and $method.Succinct $method.Inputs}}{{template "type" dict "Type" (index $method.Inputs 0).Type "TypeMap" $typeMap}}{{else if $method.Succinct}}{}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}): globalThis.Promise<globalThis.Blob | globalThis.File>
   {{- else}}
   {{- if $opts.compat }}
-  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{$method.Name}}Args): Promise<{{$method.Name}}Return>
+  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{$method.Name}}Args): globalThis.Promise<{{$method.Name}}Return>
   {{- else}}
-  {{firstLetterToLower $method.Name}}(ctx: Context, req: {{$method.Name}}Request): Promise<{{$method.Name}}Response>
+  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{$method.Name}}Request): globalThis.Promise<{{$method.Name}}Response>
   {{- end -}}
   {{- end}}
   {{- end}}

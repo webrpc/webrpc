@@ -48,7 +48,7 @@ export const WebRPCSchemaHash = "d3a5fb7204fce799bf9cd0ef9c77f78332ec9199"
  * @property {Branch} [branch]
  */
 
-  
+
 //
 // Client
 //
@@ -85,7 +85,7 @@ export class BigIntApi {
     /**
      * @param {{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['BigIntApi', 'echo', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }> }}
+     * @returns {{ queryKey: readonly ['BigIntApi', 'echo', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }> }}
      */
     echo: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -101,7 +101,7 @@ export class BigIntApi {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['BigIntApi', 'echo'], mutationFn: (req: { id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }) => Promise<{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }> }}
+     * @returns {{ mutationKey: readonly ['BigIntApi', 'echo'], mutationFn: (req: { id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }) => globalThis.Promise<{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }> }}
      */
     echo: (headers) => ({
       mutationKey: ['BigIntApi', 'echo'],
@@ -115,12 +115,14 @@ export class BigIntApi {
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['id', 'bigint'], ['ids', '[]bigint'], ['ledger', 'Ledger'], ['note', 'bigint', true]]))
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -134,11 +136,11 @@ const webrpcHeaders = (headers, own) => {
   return { ...merged, ...own }
 }
 
-// errorText is the text of a thrown value for an error's cause. String() can throw too.
+// errorText is the text of a thrown value for an error's cause. Reading the
+// message can throw, and so can String().
 const errorText = (error) => {
-  if (error instanceof globalThis.Error) return error.message
   try {
-    return globalThis.String(error)
+    return globalThis.String(error instanceof globalThis.Error ? error.message : error)
   } catch {
     return 'unknown error'
   }
@@ -165,6 +167,16 @@ const queryKeyReq = (req) => globalThis.JSON.parse(JsonEncode(req))
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body, signal }
+}
+
+// webrpcIsAbort reports whether a failed request was aborted: the error is the
+// very reason the request's signal was aborted with, or an AbortError. The
+// reason is checked first, by identity, so nothing of it is read. A WebrpcError
+// that is not the reason is never an abort, whatever its name. Any other
+// failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error, signal) => {
+  if (signal?.aborted && globalThis.Object.is(error, signal.reason)) return true
+  return !(error instanceof WebrpcError) && error?.name === 'AbortError'
 }
 
 // buildResponse reads a webrpc response. signal is the request's AbortSignal:
@@ -194,7 +206,8 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
         )
       }
       const code = (typeof data.code === 'number') ? data.code : 0
-      throw (webrpcErrorByCode[code] || WebrpcError).new(data)
+      // An error object without a status of its own takes the HTTP status of the response.
+      throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })
     }
     // A method with named outputs responds with a JSON object of them.
     if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
@@ -208,15 +221,13 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     // An abort reaches the caller unchanged: an AbortError, or the reason the
     // request's signal was aborted with. Any other failure, also one that
     // races an abort, is a bad response.
-    if (error?.name === 'AbortError' || (signal?.aborted && globalThis.Object.is(error, signal.reason))) {
-      throw error
-    }
+    if (webrpcIsAbort(error, signal)) throw error
     // The body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${errorText(error)}` })
   })
 }
 
-  
+
 
 //
 // Schema type table
@@ -278,7 +289,10 @@ const webrpcDecode = (type, value, lenient = false) => {
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
-      return value
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      // The pattern has no repeated group, so a long string needs no deep stack.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
     }
     if (!globalThis.Array.isArray(value)) {
       return invalid
@@ -350,7 +364,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

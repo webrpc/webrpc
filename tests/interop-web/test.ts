@@ -244,14 +244,26 @@ const errorSuite = async (client: typeof tsClient) => {
   })
   await assert.rejects(call(400, JSON.stringify({ msg: 'no code', status: 400 })), client.WebrpcEndpointError)
   // An object without a numeric code is an endpoint error (code 0), as in the TypeScript client.
-  for (const body of [{ unexpected: true }, { code: '7' }]) {
-    await assert.rejects(call(500, JSON.stringify(body)), (err: unknown) => {
+  for (const body of [{ unexpected: true }, { code: '7' }, { message: 'bad gateway' }, { status: '502' }]) {
+    await assert.rejects(call(502, JSON.stringify(body)), (err: unknown) => {
       assert.ok(err instanceof client.WebrpcEndpointError, `${JSON.stringify(body)}: ${err}`)
-      // The status comes from the error object; without one, it is the class default.
-      assert.deepEqual([err.name, err.code, err.status], ['WebrpcEndpoint', 0, 400])
+      // Without a status in the error object, it is the HTTP status, not the class default of 400.
+      assert.deepEqual([err.name, err.code, err.status], ['WebrpcEndpoint', 0, 502])
       return true
     })
   }
+  // The same holds for a known code: the HTTP status, not the class default of 404.
+  await assert.rejects(call(410, JSON.stringify({ error: 'UserNotFound', code: 1000 })), (err: unknown) => {
+    assert.ok(err instanceof client.UserNotFoundError)
+    assert.equal(err.status, 410)
+    return true
+  })
+  // A status in the error object wins over the HTTP status.
+  await assert.rejects(call(502, JSON.stringify({ error: 'UserNotFound', code: 1000, status: 404 })), (err: unknown) => {
+    assert.ok(err instanceof client.UserNotFoundError)
+    assert.equal(err.status, 404)
+    return true
+  })
   await assert.rejects(
     new client.Example('http://localhost', async () => { throw new TypeError('network down') }).ping(),
     (err: unknown) => err instanceof client.WebrpcRequestFailedError && String(err.cause).includes('network down'),
@@ -281,8 +293,10 @@ const errorSuite = async (client: typeof tsClient) => {
   })
 }
 
-// jsClientSuite checks the JavaScript client's own guards, with a stub fetch.
-const jsClientSuite = async (client: any) => {
+// clientGuardSuite checks a client's own guards, with a stub fetch. It runs
+// against the TypeScript client module and the JavaScript one. client is any,
+// because the suite also passes headers the types don't describe.
+const clientGuardSuite = async (client: any) => {
   // A method with named outputs needs a JSON object body, also without bigint. A
   // succinct method's body is its output struct as is, null included.
   for (const body of ['null', '[1]', '5', '"text"']) {
@@ -322,6 +336,52 @@ const jsClientSuite = async (client: any) => {
   }
   assert.equal(sent[0]!.get('content-type'), 'application/json')
 
+  // An abort at the fetch stage reaches the caller unchanged, as it does while the body
+  // is read: the AbortError, or the very reason the signal was aborted with.
+  const failing = new client.Example('http://localhost', async (_input: string, init: RequestInit) => {
+    init.signal?.throwIfAborted()
+    throw new TypeError('network down')
+  })
+  for (const reason of [undefined, new Error('stop'), NaN]) {
+    const signal = AbortSignal.abort(reason)
+    const error = await failing.ping(undefined, signal).catch((err: unknown) => err)
+    assert.ok(Object.is(error, signal.reason), `abort(${String(reason)}): got ${error}`)
+    assert.ok(!(error instanceof client.WebrpcError))
+    if (reason === undefined) assert.equal(error.name, 'AbortError')
+  }
+  // The reason is matched by identity, before anything of it is read: one whose name
+  // can't be read still reaches the caller unchanged.
+  {
+    const unreadable = new Error('stop')
+    Object.defineProperty(unreadable, 'name', { get() { throw new Error('name getter') } })
+    const signal = AbortSignal.abort(unreadable)
+    assert.equal(await failing.ping(undefined, signal).catch((err: unknown) => err), unreadable)
+  }
+  // A WebrpcError that is not the reason is never the abort, whatever its name.
+  {
+    const named = new client.WebrpcError({ name: 'AbortError', message: 'not an abort' })
+    const throwsNamed = new client.Example('http://localhost', async () => { throw named })
+    for (const signal of [undefined, AbortSignal.abort()]) {
+      await assert.rejects(throwsNamed.ping(undefined, signal), (err: any) =>
+        err !== named && err instanceof client.WebrpcRequestFailedError && err.cause === 'fetch(): not an abort')
+    }
+    // As the reason itself, it is the abort.
+    assert.equal(await failing.ping(undefined, AbortSignal.abort(named)).catch((err: unknown) => err), named)
+  }
+  // Any other failure is a failed request, also one that races an abort.
+  const networkDown = (err: any) => err instanceof client.WebrpcRequestFailedError && err.cause === 'fetch(): network down'
+  await assert.rejects(failing.ping(), networkDown)
+  const racing = new client.Example('http://localhost', async () => { throw new TypeError('network down') })
+  await assert.rejects(racing.ping(undefined, AbortSignal.abort()), networkDown)
+
+  // A thrown value whose text can't be read still becomes a WebrpcError (#692).
+  const hostile = new Error('hidden')
+  Object.defineProperty(hostile, 'message', { get() { throw new Error('message getter') } })
+  for (const thrown of [hostile, Object.create(null)]) {
+    const odd = new client.Example('http://localhost', async () => { throw thrown })
+    await assert.rejects(odd.ping(), (err: any) => err instanceof client.WebrpcRequestFailedError && err.cause === 'fetch(): unknown error')
+  }
+
   // A fetch that throws synchronously is a failed request too.
   const throwing = new client.Example('http://localhost', () => { throw new TypeError('sync failure') })
   await assert.rejects(throwing.ping(), (err: any) =>
@@ -338,7 +398,8 @@ const main = async () => {
   await hostnameNormalizationSuite(jsClient.Example)
   await errorSuite(tsClient)
   await errorSuite(jsClient)
-  await jsClientSuite(jsClient)
+  await clientGuardSuite(tsClient)
+  await clientGuardSuite(jsClient)
 
   // 1. + 2. TypeScript and JavaScript clients vs the Go example server.
   const goServer = spawn('go', ['run', '.'], {

@@ -10,7 +10,7 @@ import {
 import "./style.css";
 
 // Create API client
-const api = new Chat("http://localhost:4848", fetch);
+const api = new Chat(import.meta.env.VITE_API_URL || "http://localhost:4848", fetch);
 
 // Create signal for messages and log
 const messages = signal<Message[]>([]);
@@ -47,13 +47,25 @@ const onError = (error: WebrpcError, reconnect: () => void) => {
       connectionStatus.value = "finished";
       return;
     case WebrpcErrorCodes.WebrpcClientAborted:
-    case WebrpcErrorCodes.WebrpcRequestFailed /* THIS IS WRONG */:
+      // The user disconnected.
       appendLog({ type: "debug", log: `Disconnected` });
       connectionStatus.value = "disconnected";
       return;
   }
 
   appendLog({ type: "error", log: String(error) });
+
+  // Reconnect when the connection failed: the request did not get through,
+  // which is what a server that is down gives (cause "fetch(): ..."), or an
+  // open stream broke. Any other error is the server's answer, also one it
+  // sends with the code of a failed request, and asking again gets it again.
+  const fetchFailed =
+    error.code === WebrpcErrorCodes.WebrpcRequestFailed &&
+    String(error.cause ?? "").startsWith("fetch():");
+  if (!fetchFailed && error.code !== WebrpcErrorCodes.WebrpcStreamLost) {
+    connectionStatus.value = "disconnected";
+    return;
+  }
   connectionStatus.value = "connecting";
 
   const backoffTime = Math.min(maxDelay, Math.pow(2, retryCount)) * 1000;

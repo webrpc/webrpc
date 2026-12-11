@@ -1,0 +1,53 @@
+webrpc = v1
+name = names
+version = v1
+basepath = /rpc
+
+enum Object: string
+  - Label = "it's a label"
+
+enum Array: string
+  - Item
+
+enum String: string
+  - Item
+
+enum Math: string
+  - Item
+
+enum Uint8Array: string
+  - Item
+
+enum TextDecoder: string
+  - Item
+
+enum TextEncoder: string
+  - Item
+
+type ReadableStreamDefaultReader: string
+type ReturnType: string
+
+struct Response
+  - values: []Object
+  - amount: bigint
+
+struct Context
+  - value: string
+
+type Record: string
+
+# Each type shares its name with a generated value.
+type WebrpcHeader: string
+struct VersionFromHeader
+  - header: WebrpcHeader
+
+error 1000 Odd "it's a `tick` and ${x}" HTTP 418
+
+service BigInt
+  - Echo(Response) => (Response)
+  - Probe(n: float32) => (n: float32)
+    + GET /probe
+  - Upload(data: file) => (size: uint32)
+  - Read(Context) => (Context)
+  - Fail()
+  - Watch() => stream (value: string)
