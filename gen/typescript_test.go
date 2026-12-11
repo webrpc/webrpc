@@ -448,4 +448,24 @@ service Items
 	} {
 		assert.Contains(t, out.Code, want)
 	}
+
+	// go.tag.json takes any text, and a JSON schema can carry a backslash. A
+	// param's name is a string literal, so a quote or a backslash in it is escaped.
+	s = parseTypeScriptTestSchema(t, `{
+		"webrpc": "v1", "name": "items", "version": "v1.0.0", "basepath": "/rpc",
+		"types": [
+			{"kind": "struct", "name": "Req", "fields": [
+				{"name": "q", "type": "string", "meta": [{"go.tag.json": "it's"}]},
+				{"name": "path", "type": "string", "optional": true, "meta": [{"go.tag.json": "a\\b"}]}
+			]},
+			{"kind": "struct", "name": "Resp", "fields": [{"name": "ok", "type": "bool"}]}
+		],
+		"services": [{"name": "Items", "methods": [
+			{"name": "Search", "succinct": true, "routes": [{"verb": "GET", "path": "/search"}],
+				"inputs": [{"name": "req", "type": "Req"}], "outputs": [{"name": "resp", "type": "Resp"}]}
+		]}]
+	}`)
+	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, `params: [{ name: 'it\'s', key: 'q', type: 'string', optional: false, list: false }, { name: 'a\\b', key: 'path', type: 'string', optional: true, list: false }] },`)
 }

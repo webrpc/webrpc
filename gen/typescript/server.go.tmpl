@@ -95,7 +95,7 @@ const {{firstLetterToLower $service.Name}}RestRoutes: WebrpcRestRoute[] = [
         {{- end -}}
       {{- end -}}
     {{- end -}}
-    {{if $i}}, {{end}}{ name: '{{$p.Name}}'{{if eq $key "-"}}, key: null{{else if ne $key $p.Name}}, key: '{{$key}}'{{end}}, type: '{{$p.TypeExpr}}', optional: {{if $p.Optional}}true{{else}}false{{end}}, list: {{if $p.Repeated}}true{{else}}false{{end}} }{{end}}] },
+    {{if $i}}, {{end}}{ name: {{template "jsString" $p.Name}}{{if eq $key "-"}}, key: null{{else if ne $key $p.Name}}, key: {{template "jsString" $key}}{{end}}, type: '{{$p.TypeExpr}}', optional: {{if $p.Optional}}true{{else}}false{{end}}, list: {{if $p.Repeated}}true{{else}}false{{end}} }{{end}}] },
 {{- end}}
 {{- end}}
 ]
