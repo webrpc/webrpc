@@ -245,7 +245,7 @@ func (s *exampleService) serveGetUserJSON(ctx context.Context, w http.ResponseWr
 		Arg0 uint64 `json:"userID"`
 	}{}
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 		return
 	}
 
@@ -286,7 +286,7 @@ func (s *exampleService) serveFindUsersJSON(ctx context.Context, w http.Response
 		Arg0 string `json:"q"`
 	}{}
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 		return
 	}
 
@@ -556,6 +556,36 @@ func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError 
 	err.cause = cause
 	err.Cause = cause.Error()
 	return err
+}
+
+// webrpcExcerptError is a decoder's error as the cause of a WebRPCError. A
+// decoder can quote a bad value whole, so Error() returns an excerpt of its
+// message. errors.Is and errors.As still reach the decoder's error.
+type webrpcExcerptError struct {
+	err error
+}
+
+func (e webrpcExcerptError) Error() string { return webrpcExcerpt(e.err.Error()) }
+
+func (e webrpcExcerptError) Unwrap() error { return e.err }
+
+// webrpcExcerpt is the start of a text, for an error's cause: at most 200
+// characters, and then the length of the whole text. It counts code points.
+func webrpcExcerpt(text string) string {
+	if len(text) <= 200 {
+		return text
+	}
+	count, end := 0, 0
+	for i := range text {
+		if count == 200 {
+			end = i
+		}
+		count++
+	}
+	if count <= 200 {
+		return text
+	}
+	return fmt.Sprintf("%s\u2026 (%d chars)", text[:end], count)
 }
 
 // Webrpc errors

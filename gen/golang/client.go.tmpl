@@ -313,7 +313,7 @@ func (r *streamReader) read(v interface {}) error {
 		}
 
 		if err := {{$json}}.Unmarshal(line, &v); err != nil {
-			return r.handleReadError(err)
+			return r.handleReadError(webrpcExcerptError{err})
 		}
 		return nil
 	}

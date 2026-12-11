@@ -385,7 +385,7 @@ func doHTTPUploadRequestRaw(ctx context.Context, client HTTPClient, url string, 
 
 		var rpcErr WebRPCError
 		if err := {{$json}}.Unmarshal(respBody, &rpcErr); err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", err)
+			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
 		if rpcErr.Cause != "" {
 			rpcErr.cause = errors.New(rpcErr.Cause)
@@ -401,7 +401,7 @@ func doHTTPUploadRequestRaw(ctx context.Context, client HTTPClient, url string, 
 
 		err = {{$json}}.Unmarshal(respBody, &out)
 		if err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal JSON response body: %w", err)
+			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal JSON response body: %w", webrpcExcerptError{err})
 		}
 	}
 

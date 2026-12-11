@@ -81,9 +81,12 @@ Before, the TypeScript, JavaScript, Kotlin and Swift clients put the whole text 
 - In the TypeScript and JavaScript clients, the cause of a body that isn't JSON starts with the engine's own `JSON.parse` message, which is left as it is. That message can quote a little of the text: about 10 characters in V8, and up to about 200 in JavaScriptCore.
 - C#: the serializer's own message is cut by the same rule, since it can quote a value whole. A `WebrpcBadResponseException` for a response that fails to deserialize has no `InnerException` now: the serializer's exception prints that message in `ToString()`.
 - Swift: the decoder's own text in the cause is cut by the same rule, since it can quote a bad enum value or a map key whole.
+- Go: the decoder's own message in the cause is cut by the same rule, since it can quote a bad timestamp, bigint or number whole. `errors.As` and `errors.Is` still reach the decoder's error. The Go server cuts the same message in its `failed to unmarshal request data` error, and the value in its `invalid path param` and `invalid query param` errors.
+- Kotlin: a result that fails to decode throws a `WebRpcError` now, where it threw kotlinx's `SerializationException`. Its `error` is `WebrpcBadResponse`, its `code` is -5 and its `message` is `Unable to decode response`. Its `causeString` is kotlinx's own message, cut by the same rule, since that message can quote a bad value or a map key whole.
+- Kotlin: an error response whose body is no webrpc error has `code` -5 and `ErrorKind.WEBRPC_BAD_RESPONSE` now, like every other `WebrpcBadResponse`. It had -999 and `ErrorKind.UNKNOWN`. If you match that case by `ErrorKind.UNKNOWN`, match `ErrorKind.WEBRPC_BAD_RESPONSE`. A JSON object without a `code`, such as `{}` or `{"msg":"Gateway"}`, is no webrpc error either: it was a `WebrpcEndpoint` error with code -999.
 - Rust: serde's own message in the cause is cut by the same rule, since it can quote a bad string or enum value whole.
 - Python: the decoder's own message in the cause is cut by the same rule, since it can quote a bad bigint, timestamp or enum value whole. A cut message's exception is no longer the error's `__cause__`, since a traceback prints it whole; it stays in `__context__`.
-- The Go, Rust, Python and Dart clients never quoted the response text. The Go decoder can still quote one bad value whole ([#743](https://github.com/webrpc/webrpc/issues/743)).
+- The Go, Rust, Python and Dart clients never quoted the response text.
 
 ### TypeScript client bigint values
 

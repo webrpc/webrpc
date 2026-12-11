@@ -114,7 +114,7 @@ suspend fun readWebRpcResponseBody(response: WebRpcHttpRawResponse): String =
     withContext(Dispatchers.IO) {
         try {
             response.use { it.body?.readBytes()?.toString(Charsets.UTF_8).orEmpty() }
-        } catch (e: IOException) {
+        } catch (e: java.io.IOException) {
             throw WebRpcTransportException("WebRPC failed to read response body", e)
         }
     }
@@ -147,11 +147,11 @@ suspend inline fun <O> executeWebRpcUpload(
             files = files,
             headers = headers,
         )
-    } catch (e: CancellationException) {
+    } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: WebRpcTransportException) {
         throw e
-    } catch (e: Throwable) {
+    } catch (e: kotlin.Throwable) {
         throw WebRpcTransportException("WebRPC request failed", e)
     }
 
@@ -160,7 +160,12 @@ suspend inline fun <O> executeWebRpcUpload(
         throw decodeWebRpcError(response.statusCode, responseBody, json)
     }
 
-    return decodeSuccess(responseBody, json)
+    return try {
+        decodeSuccess(responseBody, json)
+    } catch (e: kotlin.IllegalArgumentException) {
+        // kotlinx's SerializationException is an IllegalArgumentException.
+        throw webRpcDecodeError(response.statusCode, e)
+    }
 }
 {{- end }}
 {{- if and $opts.client $opts.fileDownload }}
@@ -180,11 +185,11 @@ suspend fun executeWebRpcDownload(
             body = body,
             headers = headers,
         )
-    } catch (e: CancellationException) {
+    } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: WebRpcTransportException) {
         throw e
-    } catch (e: Throwable) {
+    } catch (e: kotlin.Throwable) {
         throw WebRpcTransportException("WebRPC request failed", e)
     }
 
@@ -209,11 +214,11 @@ suspend fun executeWebRpcUploadDownload(
             files = files,
             headers = headers,
         )
-    } catch (e: CancellationException) {
+    } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: WebRpcTransportException) {
         throw e
-    } catch (e: Throwable) {
+    } catch (e: kotlin.Throwable) {
         throw WebRpcTransportException("WebRPC request failed", e)
     }
 
@@ -258,7 +263,7 @@ private fun fileNameFromContentDisposition(header: String?): String? {
             // Protect '+' from URLDecoder's form-decoding: RFC 5987 values are
             // percent-encoded, where '+' is a literal plus sign.
             return URLDecoder.decode(extended.replace("+", "%2B"), "UTF-8")
-        } catch (_: Exception) {
+        } catch (_: kotlin.Exception) {
         }
     }
     val quoted = Regex("filename=\"((?:[^\"\\\\]|\\\\.)*)\"").find(header)?.groupValues?.get(1)
