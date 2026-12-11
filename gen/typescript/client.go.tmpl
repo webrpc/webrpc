@@ -161,7 +161,9 @@
     const form = new globalThis.FormData()
     form.append('json', JsonEncodeUploadArgs(req))
     {{- range $_, $part := MethodFileParts $method }}
-    appendFilePart{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, req{{if and (ne $part.FieldName "") (not $method.Succinct)}}[{{template "jsString" $part.ArgName}}]?.{{end}}[{{template "jsString" $part.PartName}}])
+    {{- if or (eq $part.FieldName "") (ne $part.PropertyName "-") }}
+    appendFilePart{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, req{{if and (ne $part.FieldName "") (not $method.Succinct)}}[{{template "jsString" $part.ArgName}}]?.{{end}}[{{template "jsString" $part.PropertyName}}])
+    {{- end }}
     {{- end }}
     return this.fetch(
       this.url('{{MethodRPCName .}}'),

@@ -20,6 +20,7 @@ generate: build
 	webrpc-gen -schema=$(RIDL) -target=javascript -server -service=Example -out=./server.gen.mjs
 	webrpc-gen -schema=./validate.ridl -target=typescript -server -out=./validate.gen.ts
 	webrpc-gen -schema=./ts-names.ridl -target=typescript -client -server -out=./tsNames.gen.ts
+	webrpc-gen -schema=./upload-names.ridl -target=typescript -client -out=./uploadNames.gen.ts
 	webrpc-gen -schema=./http.ridl -target=typescript -server -out=./http.gen.ts
 	webrpc-gen -schema=./validate.ridl -target=javascript -server -out=./validate.gen.mjs
 	webrpc-gen -schema=./jsserver.ridl -target=javascript -client -server -out=./jsserver.gen.mjs

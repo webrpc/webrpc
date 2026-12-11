@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import * as api from './tsNames.gen'
+import { Uploads } from './uploadNames.gen'
 
 const service: api.BigIntServer = {
   async echo(_ctx, req) {
@@ -12,7 +13,30 @@ const service: api.BigIntServer = {
   async fail() { throw new api.OddError() },
 }
 
+async function checkUploadProperties() {
+  const client = new Uploads('http://localhost', async (input, init) => {
+    const request = new Request(input, init)
+    const form = await request.formData()
+    const parts = [...form.entries()]
+    assert.deepEqual(parts.map(([name]) => name), ['json', 'json', 'extra'])
+    const metadata = form.get('json')
+    assert.ok(typeof metadata === 'string')
+    const placeholders = { payload: null, attachment: null }
+    assert.deepEqual(JSON.parse(metadata),
+      request.url.endsWith('/Upload') ? { req: placeholders } : placeholders)
+    const [, file] = form.getAll('json')
+    const extra = form.get('extra')
+    assert.ok(file instanceof File && extra instanceof File)
+    assert.deepEqual([await file.text(), await extra.text()], ['main file', 'other file'])
+    return Response.json({ size: file.size })
+  })
+  const doc = { payload: new File(['main file'], 'a'), attachment: new File(['other file'], 'b') }
+  await client.upload({ req: doc })
+  assert.deepEqual(await client.attach(doc), { size: 9 })
+}
+
 async function main() {
+  await checkUploadProperties()
   const version: api.VersionFromHeader = { header: api.WebrpcHeader }
   assert.equal(version.header, 'Webrpc')
   assert.equal(api.VersionFromHeader(new Headers()).schemaName, '')

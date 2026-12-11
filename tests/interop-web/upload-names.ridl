@@ -1,0 +1,18 @@
+webrpc = v1
+name = upload-names
+version = v1
+basepath = /rpc
+
+struct Document
+  - payload: file
+    + go.tag.json = json
+  - note?: file
+    + json = attachment
+    + go.tag.json = extra
+
+struct Receipt
+  - size: uint32
+
+service Uploads
+  - Upload(req: Document)
+  - Attach(Document) => (Receipt)
