@@ -192,12 +192,14 @@ try {
 try {
   await api.getUser({ userId: 1 }, undefined, signal)
 } catch (err) {
-  if (signal.aborted) return
+  // Only the abort itself: another failure can race a cancel, and should still be reported.
+  const aborted = signal.aborted && (err === signal.reason || (err as Error)?.name === 'AbortError')
+  if (aborted) return
   throw err
 }
 ```
 
-A request that fails for any other reason is still a `WebrpcRequestFailedError`.
+A request that fails for any other reason is still a `WebrpcRequestFailedError`, also when it happens while the signal is aborted.
 
 ### TypeScript client: a stream's `onError` always gets a `WebrpcError`
 

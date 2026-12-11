@@ -660,7 +660,8 @@ func TestJavaScriptClientAborts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"error?.name === 'AbortError' || (!!signal?.aborted && globalThis.Object.is(error, signal.reason))",
+		// The reason by identity first, and a WebrpcError that is not the reason is never an abort.
+		"  if (signal?.aborted && globalThis.Object.is(error, signal.reason)) return true\n  return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
 		"    if (webrpcIsAbort(error, signal)) throw error\n",
 	} {
 		if !strings.Contains(out.Code, want) {

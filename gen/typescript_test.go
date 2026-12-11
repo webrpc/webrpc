@@ -520,7 +520,8 @@ func TestTypeScriptClientAborts(t *testing.T) {
 	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
 	for _, want := range []string{
-		"error?.name === 'AbortError' || (!!signal?.aborted && Object.is(error, signal.reason))",
+		// The reason by identity first, and a WebrpcError that is not the reason is never an abort.
+		"  if (signal?.aborted && Object.is(error, signal.reason)) return true\n  return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
 		// The fetch stage and the body read share the rule.
 		"      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })",
 		"    if (webrpcIsAbort(error, signal)) throw error\n",
@@ -529,7 +530,7 @@ func TestTypeScriptClientAborts(t *testing.T) {
 		"        sseAbortError(error, options.onError)",
 		"                sseAbortError(error, onError, res.status)",
 		"            if (sseAborted(error, signal)) {\n                sseAbortError(error, onError)\n            } else {",
-		"!!signal?.aborted && (Object.is(error, signal.reason) || error?.name === 'AbortError')",
+		"    if (!signal?.aborted) return false\n    if (Object.is(error, signal.reason)) return true\n    return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
 	} {
 		assert.Contains(t, out.Code, want)
 	}
