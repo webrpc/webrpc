@@ -634,7 +634,7 @@ func TestJavaScriptQueryKeyBigInt(t *testing.T) {
 		"    ping: () => ['Accounts', 'ping'],",
 		"((req = undefined) => req === undefined ? /** @type {const} */ (['Accounts', 'getBalance']) : /** @type {const} */ (['Accounts', 'getBalance', queryKeyReq(req)])),",
 		"(req: { accountId: bigint }): readonly ['Accounts', 'getBalance', object] }} */",
-		"const queryKeyReq = (req) => globalThis.JSON.parse(JsonEncode(req))",
+		"const queryKeyReq = (req) => webrpcSnapshot(req)",
 		// The request copy keeps its BigInt values.
 		"const snapshot = webrpcSnapshot(req)",
 	} {

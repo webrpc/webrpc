@@ -1136,15 +1136,6 @@ const webrpcDecodeResult = (data: { [key: string]: unknown }, outputs: WebrpcFie
   return result
 }
 
-// webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
-// parse of its JSON encoding, so a toJSON method applies and BigInt values are
-// decimal strings. This copy is the query key's. A request that JSON can't
-// encode, such as undefined for an any input, stays as it is.
-const webrpcSnapshot = <T>(req: T): T => {
-  const json: string | undefined = JsonEncode(req)
-  return json === undefined ? req : globalThis.JSON.parse(json)
-}
-
 // webrpcTyped decodes a snapshot with the request type, given as a type
 // expression or as [name, type, optional] arguments, for the method call: its
 // bigint values are BigInt again. A snapshot the type doesn't fit is passed as
@@ -1166,9 +1157,18 @@ export const JsonEncode = <T = any>(obj: T): string => {
   )
 }
 
+// webrpcSnapshot copies a request as it is sent, for a query key and a
+// queryOptions helper: a parse of its JSON encoding, so a toJSON method applies
+// and BigInt values are decimal strings. A request that JSON can't encode, such
+// as undefined or a toJSON that returns undefined, stays as it is.
+const webrpcSnapshot = <T>(req: T): T => {
+  const json: string | undefined = JsonEncode(req)
+  return json === undefined ? req : globalThis.JSON.parse(json)
+}
+
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
 // TanStack Query hashes a key with JSON.stringify, which throws on a BigInt.
-const queryKeyReq = <T>(req: T): T => globalThis.JSON.parse(JsonEncode(req))
+const queryKeyReq = <T>(req: T): T => webrpcSnapshot(req) as any
 
 // Decode data (JSON string or already-parsed object) as the webrpc type typ, such as
 // 'User' or '[]User': undeclared struct keys are dropped and declared BigInt string

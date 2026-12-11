@@ -329,7 +329,7 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, onlyUpload.Code, "    upload: () => ['Files', 'upload'] as const,")
 	assert.NotContains(t, onlyUpload.Code, "queryKeyReq")
-	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))")
+	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => webrpcSnapshot(req) as any")
 	// The key's copy is req as it is sent, a parse of its JSON encoding; the
 	// request gets it decoded with the request type, so its BigInt values are back.
 	assert.Contains(t, out.Code, "const snapshot = webrpcSnapshot(req)")

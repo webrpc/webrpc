@@ -332,10 +332,10 @@ const errorText = (error) => {
   }
 }
 
-// webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
-// parse of its JSON encoding, so a toJSON method applies and BigInt values are
-// decimal strings. This copy is the query key's. A request that JSON can't
-// encode, such as undefined for an any input, stays as it is.
+// webrpcSnapshot copies a request as it is sent, for a query key and a
+// queryOptions helper: a parse of its JSON encoding, so a toJSON method applies
+// and BigInt values are decimal strings. A request that JSON can't encode, such
+// as undefined or a toJSON that returns undefined, stays as it is.
 const webrpcSnapshot = (req) => {
   const json = JsonEncode(req)
   return json === undefined ? req : globalThis.JSON.parse(json)

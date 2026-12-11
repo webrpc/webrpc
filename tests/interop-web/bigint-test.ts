@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { BigIntApi as TsClient, LedgerClientTest, JsonDecode, WebrpcBadResponseError as TsBadResponseError } from './bigintClient.gen'
 import { BigIntApiServer, serveBigIntApiRpc, JsonDecode as ServerJsonDecode } from './bigintServer.gen'
 // @ts-expect-error generated JS client has no declaration file
-import { BigIntApi as JsClient, WebrpcBadResponseError as JsBadResponseError } from './bigintClient.gen.mjs'
+import { BigIntApi as JsClient, LedgerClientTest as JsLedgerClientTest, WebrpcBadResponseError as JsBadResponseError } from './bigintClient.gen.mjs'
 // @ts-expect-error generated JS server has no declaration file
 import { serveBigIntApiRpc as serveBigIntApiRpcJs } from './bigintServer.gen.mjs'
 
@@ -200,8 +200,20 @@ const typedQueries = async () => {
   }
 }
 
+const unencodable = () => {
+  // A request whose toJSON returns undefined has no JSON encoding: in a schema with
+  // bigint and any values, its key and queryOptions' copy keep it as it is.
+  const req = { value: 1, toJSON: () => undefined }
+  for (const Client of [LedgerClientTest, JsLedgerClientTest]) {
+    const client = new Client('http://localhost', fetch)
+    assert.equal(client.queryKey.tag(req)[2], req)
+    assert.deepEqual(client.queryOptions.tag(req).queryKey, client.queryKey.tag(req))
+  }
+}
+
 const main = async () => {
   frozenInputs()
+  unencodable()
   queryKeys()
   await typedQueries()
   await serverShapes()

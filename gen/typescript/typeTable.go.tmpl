@@ -184,15 +184,6 @@ const webrpcDecodeResult = (data: { [key: string]: unknown }, outputs: {{$privat
 {{- end }}
 {{- if .Snapshot }}
 
-// webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
-// parse of its JSON encoding, so a toJSON method applies and BigInt values are
-// decimal strings. This copy is the query key's. A request that JSON can't
-// encode, such as undefined for an any input, stays as it is.
-const webrpcSnapshot = <T>(req: T): T => {
-  const json: string | undefined = JsonEncode(req)
-  return json === undefined ? req : globalThis.JSON.parse(json)
-}
-
 // webrpcTyped decodes a snapshot with the request type, given as a type
 // expression or as [name, type, optional] arguments, for the method call: its
 // bigint values are BigInt again. A snapshot the type doesn't fit is passed as
