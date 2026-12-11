@@ -229,7 +229,13 @@ No error. A stream that sends a line the client can't use now stops at that line
 
 **Fix**
 
-A stream line that is not JSON, or not a JSON object, used to call `onError` with a `WebrpcBadResponseError`, then `onMessage(undefined)`, and the client kept reading. It now calls `onError` once and ends the stream. `onMessage` only ever gets a message. Call `reconnect()` in `onError` to start again.
+A stream line that is not a JSON object now calls `onError` once with a `WebrpcBadResponseError` and ends the stream. `onMessage` only ever gets a message. Call `reconnect()` in `onError` to start again.
+
+Before, the client kept reading after such a line, and what it reported depended on the line:
+
+- A line that is not JSON called `onError`, then `onMessage(undefined)`.
+- A line of valid JSON that is not an object, such as `5` or an array, reached `onMessage` as it was, with no `onError`.
+- A `null` line called `onError`, then `onMessage(null)`.
 
 A stream that stays silent for 11 seconds still ends with a `WebrpcStreamLostError`. Its `cause` is now `reader.read(): Timeout, no data or heartbeat received`, where it was a `TypeError` about a released reader, and the connection is closed.
 
