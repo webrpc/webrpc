@@ -214,7 +214,6 @@ service Chat
 `
 	const output = "  - Watch(key: string) => stream (seq: uint32)\n"
 	const input = "  - stream Watch(seq: uint32)\n"
-	const outputErr = "javascript generator error: the JavaScript client does not support stream methods yet (Chat.Watch); generate the server alone (-server), or use the typescript target"
 	const route = "  - GetItem(id: uint64) => (name: string)\n    + GET /items/{id}\n"
 	const inputErr = "javascript generator error: stream input methods are not supported (Chat.Watch)\n"
 	tt := []struct {
@@ -223,7 +222,6 @@ service Chat
 		opts   map[string]interface{}
 		err    string
 	}{
-		{name: "stream output client", method: output, opts: map[string]interface{}{"client": ""}, err: outputErr},
 		{name: "method named QueryKey", method: "  - QueryKey()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.QueryKey collides with the queryKey helper of the generated client; rename the method"},
 		{name: "method named QueryOptions", method: "  - QueryOptions()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.QueryOptions collides with the queryOptions helper of the generated client; rename the method"},
 		{name: "method named queryOptions", method: "  - queryOptions()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the method Chat.queryOptions collides with the queryOptions helper of the generated client; rename the method"},
@@ -233,9 +231,6 @@ service Chat
 		{name: "service named like a generated binding", method: "\nservice JsonEncode\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncode collides with a generated name; rename the service"},
 		{name: "service named like an error class", method: "\nservice UserNotFoundError\n  - Ping()\n\nerror 1000 UserNotFound \"nope\" HTTP 404\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service UserNotFoundError collides with the class of schema error UserNotFound; rename the service"},
 		{name: "service named like the upload helper", method: "  - Up(data: file)\n\nservice JsonEncodeUploadArgs\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncodeUploadArgs collides with a generated name; rename the service"},
-		// The client half fails even when the server is generated too.
-		{name: "stream output client and server", method: output, opts: map[string]interface{}{"client": "", "server": ""}, err: outputErr},
-		{name: "REST route client", method: route, opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the JavaScript client does not support REST routes yet (Chat.GetItem declares 'GET /rpc/items/{id}'); generate the server alone (-server), or use the golang or typescript target"},
 		{name: "stream input", method: input, opts: map[string]interface{}{"client": "", "server": ""}, err: inputErr},
 		{name: "stream input server", method: input, opts: map[string]interface{}{"server": ""}, err: inputErr},
 		{name: "stream output named webrpcError", method: "  - Watch() => stream (webrpcError: uint32)\n", opts: map[string]interface{}{"server": ""}, err: "javascript generator error: the stream output webrpcError of Chat.Watch uses the wire name \"webrpcError\", which is reserved for stream errors"},
@@ -335,9 +330,12 @@ service Chat
 		{name: "struct WebrpcError", method: "\nstruct WebrpcError\n  - id: uint64\n", opts: both},
 		{name: "struct Chat", method: "\nstruct Chat\n  - id: uint64\n", opts: both},
 		{name: "enum Chat on the server", method: "\nenum Chat: uint32\n  - A\n", opts: map[string]interface{}{"server": ""}},
-		// The server serves streams and REST routes; types alone have neither.
+		// The client and the server serve streams and REST routes; types alone have neither.
 		{name: "stream output server", method: output, opts: map[string]interface{}{"server": ""}},
+		{name: "stream output client", method: output, opts: map[string]interface{}{"client": ""}},
+		{name: "stream output client and server", method: output, opts: both},
 		{name: "REST route server", method: route, opts: map[string]interface{}{"server": ""}},
+		{name: "REST route client and server", method: route, opts: both},
 		{name: "types only: REST route", method: route, opts: map[string]interface{}{}},
 		{name: "enum DefaultStreamKeepAliveInterval without streams", method: "\nenum DefaultStreamKeepAliveInterval: uint32\n  - A\n", opts: map[string]interface{}{"server": ""}},
 	} {
@@ -882,5 +880,227 @@ func TestJavaScriptClientAborts(t *testing.T) {
 	const handler = "      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })"
 	if n := strings.Count(out.Code, handler); n != 2 {
 		t.Errorf("expected both fetch rejection handlers to rethrow an abort, got %d", n)
+	}
+}
+
+// A routed method calls its REST route, and is async so that an invalid path
+// param rejects; an unrouted one keeps its RPC path.
+func TestJavaScriptClientRestRoutes(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = items
+version = v1.0.0
+basepath = /v1
+
+service Items
+  - GetItem(id: uint64, details?: bool) => (name: string)
+      + GET /items/{id}
+  - Purge()
+      + POST /items/purge
+  - Ping()
+`
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"  getItem = async (req, headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'GET', '/v1/items/{id}', false, req, headers, signal)).then((res) => {",
+		"  purge = async (headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'POST', '/v1/items/purge', true, {}, headers, signal)).then((res) => {\n      return buildResponse(res, true, signal)",
+		"  ping = (headers, signal) => {\n    return this.fetch(\n      this.url('Ping'),",
+		"const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null, wireNames = {}) => {",
+		// The routed call rethrows an abort at the fetch stage too (#684).
+		"      // An abort reaches the caller unchanged, as it does while the body is read.\n      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })\n    })\n  }\n\n  ping = ",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
+	}
+}
+
+// A stream method returns { abort, closed }, and decodes each message's bigint
+// values like a unary result; a message that fails to decode ends the stream
+// with an error.
+func TestJavaScriptClientStreams(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = feed
+version = v1.0.0
+basepath = /rpc
+
+service Feed
+  - Ticks(from: bigint) => stream (n: bigint, label?: string)
+  - Items(Query) => stream (Item)
+
+struct Query
+  - id: bigint
+
+struct Item
+  - id: bigint
+`
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"   * @param {{ from: bigint }} req\n   * @param {{ onMessage: (message: { n: bigint, label?: string }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options\n   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}\n   */\n  ticks = (req, options) => {",
+		"(res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecodeResult(_data, [['n', 'bigint'], ['label', 'string', true]])),",
+		"(res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecode('Item', _data, true)),",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
+	}
+
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found: skipping the runtime check")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/client.gen.mjs", []byte(out.Code), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check := `
+import assert from 'node:assert/strict'
+import { Feed, WebrpcError } from './client.gen.mjs'
+const feed = (body) => new Feed('http://localhost', async () => new Response(body))
+const run = async (call) => {
+  const got = [], errs = []
+  await call({ onMessage: (m) => got.push(m), onError: (e) => errs.push(e) }).closed
+  return { got, errs }
+}
+let r = await run((o) => feed('\n{"n":"9007199254740993"}\n{"n":"1","label":"x"}\n').ticks({ from: 1n }, o))
+assert.deepEqual(r, { got: [{ n: 9007199254740993n }, { n: 1n, label: 'x' }], errs: [] })
+r = await run((o) => feed('{"id":"5"}\n').items({ id: 1n }, o))
+assert.deepEqual(r, { got: [{ id: 5n }], errs: [] })
+r = await run((o) => feed('{"n":"1"}\n{"n":"x"}\n{"n":"2"}\n').ticks({ from: 1n }, o))
+assert.deepEqual(r.got, [{ n: 1n }])
+assert.equal(r.errs.length, 1)
+assert.ok(r.errs[0] instanceof WebrpcError, String(r.errs[0]))
+`
+	if err := os.WriteFile(dir+"/check.mjs", []byte(check), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if msg, err := exec.Command(node, dir+"/check.mjs").CombinedOutput(); err != nil {
+		t.Errorf("node check.mjs: %v\n%s", err, msg)
+	}
+}
+
+// A routed call sends a succinct field by its Go JSON name (go.tag.json) in the
+// path and the query, as the Go server reads it; the request uses its JSON name.
+func TestJavaScriptClientRestWireNames(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = items
+version = v1.0.0
+basepath = /rpc
+
+struct Req
+  - id: uint64
+    + go.tag.json = item_id
+  - page?: uint32
+    + go.tag.json = page_no
+  - renamed?: string
+    + json = other
+  - hidden?: string
+    + json = -
+    + go.tag.json = secret
+
+struct Resp
+  - ok: bool
+
+service Items
+  - Get(Req) => (Resp)
+      + GET /items/{item_id}
+  - Put(Req) => (Resp)
+      + PUT /items/{item_id}
+`
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{item_id}', false, req, headers, signal, { id: 'item_id', page: 'page_no' })",
+		// A body verb sends the other fields in the JSON body, by their JSON names.
+		"createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{item_id}', true, req, headers, signal, { id: 'item_id' })",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
+	}
+
+	// go.tag.json takes any text, and a JSON schema can carry a backslash. The
+	// map's names are string literals, so a quote or a backslash in one is escaped.
+	quoted, err := schema.ParseSchemaJSON([]byte(`{
+		"webrpc": "v1", "name": "quoted", "version": "v1.0.0", "basepath": "/rpc",
+		"types": [
+			{"kind": "struct", "name": "Req", "fields": [
+				{"name": "q", "type": "string", "meta": [{"go.tag.json": "it's"}]},
+				{"name": "path", "type": "string", "optional": true, "meta": [{"go.tag.json": "a\\b"}]}
+			]},
+			{"kind": "struct", "name": "Resp", "fields": [{"name": "ok", "type": "bool"}]}
+		],
+		"services": [{"name": "Quoted", "methods": [
+			{"name": "Search", "succinct": true, "routes": [{"verb": "GET", "path": "/search"}],
+				"inputs": [{"name": "req", "type": "Req"}], "outputs": [{"name": "resp", "type": "Resp"}]}
+		]}]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	quotedOut, err := Generate(quoted, "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `headers, signal, { q: 'it\'s', path: 'a\\b' })`; !strings.Contains(quotedOut.Code, want) {
+		t.Errorf("expected generated JS client to contain %q", want)
+	}
+
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found: skipping the runtime check")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/client.gen.mjs", []byte(out.Code), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/quoted.gen.mjs", []byte(quotedOut.Code), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check := `
+import assert from 'node:assert/strict'
+import { Items } from './client.gen.mjs'
+import { Quoted } from './quoted.gen.mjs'
+const sent = []
+const api = new Items('http://localhost', async (url, init) => {
+  sent.push([url, init.body])
+  return new Response('{"ok":true}')
+})
+await api.get({ id: 7, page: 2, other: 'x', ['__proto__']: 'p' })
+await api.put({ id: 7, page: 2 })
+// A missing or null path field rejects before fetch, rather than sending "undefined" or "null".
+for (const req of [{ page: 2 }, { id: null }]) {
+  await assert.rejects(api.get(req), (e) => e.name === 'WebrpcBadRequest' && e.cause === "missing path param 'item_id'")
+}
+// The body of a body verb is the request's JSON, as for an RPC call. A property
+// named __proto__, which no schema field can be, is still a query param like any other.
+assert.deepEqual(sent, [
+  ['http://localhost/rpc/items/7?page_no=2&other=x&__proto__=p', undefined],
+  ['http://localhost/rpc/items/7', '{"id":7,"page":2}'],
+])
+sent.length = 0
+await new Quoted('http://localhost', async (url, init) => {
+  sent.push([url, init.body])
+  return new Response('{"ok":true}')
+}).search({ q: 'x', path: 'y' })
+assert.deepEqual(sent, [['http://localhost/rpc/search?it%27s=x&a%5Cb=y', undefined]])
+`
+	if err := os.WriteFile(dir+"/check.mjs", []byte(check), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if msg, err := exec.Command(node, dir+"/check.mjs").CombinedOutput(); err != nil {
+		t.Errorf("node check.mjs: %v\n%s", err, msg)
 	}
 }

@@ -4,9 +4,9 @@ name = query-tests
 version = v1.0.0
 basepath = /rpc
 
-# The Catalog service of service.ridl without its stream methods, which the
-# JavaScript client doesn't support yet. The JavaScript client generated from
-# it runs the same tests as the TypeScript client, against the TypeScript server.
+# service.ridl without its stream input method, which the JavaScript target
+# doesn't support. The JavaScript client generated from it runs the same tests
+# as the TypeScript client, against the TypeScript server.
 service Catalog
   - Count() => (count: uint32)
   - Lookup(filter: Filter) => (id: bigint)
@@ -15,6 +15,10 @@ service Catalog
   - Upload(data: file) => (size: uint32)
   - Download() => (data: file)
   - Intents() => (intents: []Intent)
+  - Watch() => stream (n: uint32)
+
+service Events
+  - QueryOptions() => stream (n: uint32)
 
 enum Intent: uint32
   - Browse
