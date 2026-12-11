@@ -39,6 +39,9 @@ generate: build
 	webrpc-gen -schema=../schema/pathcase_rest.ridl -target=typescript -server -out=./pathcaseRestServer.gen.ts
 	webrpc-gen -schema=../schema/stream.ridl -target=typescript -client -out=./streamClient.gen.ts
 	webrpc-gen -schema=../schema/stream.ridl -target=typescript -server -out=./streamServer.gen.ts
+	webrpc-gen -schema=$(REST_RIDL) -target=javascript -server -service=TestApiRest -out=./restServer.gen.mjs
+	webrpc-gen -schema=./rest-params.ridl -target=javascript -server -service=ParamRest -out=./paramRestServer.gen.mjs
+	webrpc-gen -schema=../schema/stream.ridl -target=javascript -server -out=./streamServer.gen.mjs
 	webrpc-gen -schema=./succinct.json -target=typescript -client -server -out=./succinct.gen.ts
 
 # End-to-end interoperability tests of the file upload/download wire contract
