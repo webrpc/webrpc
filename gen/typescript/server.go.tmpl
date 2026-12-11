@@ -91,7 +91,7 @@ const dispatch{{$service.Name}}Request = async <Context>(service: {{$service.Nam
   {{- range $_, $method := $service.Methods}}
   {{- $methodReqName := "" -}}
   {{- if $method.Succinct -}}
-    {{- $methodReqName = (index $method.Inputs 0).Type -}}
+    {{- if $method.Inputs -}}{{- $methodReqName = (index $method.Inputs 0).Type -}}{{- end -}}
   {{- else -}}
     {{- if $opts.compat -}}
       {{- $methodReqName = printf "%sArgs" $method.Name -}}
