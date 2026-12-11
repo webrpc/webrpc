@@ -838,7 +838,7 @@ const runInProcessTests = async (): Promise<void> => {
   try {
     // A line that is not JSON, or not a JSON object, ends the stream with one bad
     // response. It never reaches onMessage, and nothing after it is read.
-    for (const [bad, cause] of [['not json', /^JSON\.parse\(\): .*stream line: not json$/], ['5', /expected a JSON object/], ['null', /expected a JSON object/]] as const) {
+    for (const [bad, cause] of [['not json', /^JSON\.parse\(\): .*stream line: not json$/], ['5', /expected a JSON object/], ['[{"key":"k","seq":9}]', /expected a JSON object/], ['null', /expected a JSON object/]] as const) {
       const { ctl, errs, got, isClosed } = watchStub(async () => new Response(`\n{"key":"k","seq":1}\n${bad}\n{"key":"k","seq":2}\n`))
       await ctl.closed
       assert.deepEqual(got, [{ key: 'k', seq: 1 }], bad)
