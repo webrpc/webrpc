@@ -48,8 +48,7 @@ export class Example {
   queryKey = {
     /** @returns {readonly ['Example', 'ping']} */
     ping: () => ['Example', 'ping'],
-    /** @type {{ (): readonly ['Example', 'getUser'], (req: { userId: number }): readonly ['Example', 'getUser', { userId: number }] }} */
-    getUser: (req) => req === undefined ? ['Example', 'getUser'] : ['Example', 'getUser', req],
+    getUser: /** @type {{ (): readonly ['Example', 'getUser'], (req: { userId: number }): readonly ['Example', 'getUser', { userId: number }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Example', 'getUser']) : /** @type {const} */ (['Example', 'getUser', req])),
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:

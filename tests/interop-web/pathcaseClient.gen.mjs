@@ -40,8 +40,7 @@ export class PathCase {
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    /** @type {{ (): readonly ['PathCase', 'getUser'], (req: { id: number }): readonly ['PathCase', 'getUser', { id: number }] }} */
-    getUser: (req) => req === undefined ? ['PathCase', 'getUser'] : ['PathCase', 'getUser', req],
+    getUser: /** @type {{ (): readonly ['PathCase', 'getUser'], (req: { id: number }): readonly ['PathCase', 'getUser', { id: number }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['PathCase', 'getUser']) : /** @type {const} */ (['PathCase', 'getUser', req])),
     /** @returns {readonly ['PathCase', 'ping']} */
     ping: () => ['PathCase', 'ping'],
   }

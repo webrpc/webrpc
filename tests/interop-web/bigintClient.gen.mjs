@@ -72,8 +72,7 @@ export class BigIntApi {
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    /** @type {{ (): readonly ['BigIntApi', 'echo'], (req: { id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }): readonly ['BigIntApi', 'echo', object] }} */
-    echo: (req) => req === undefined ? ['BigIntApi', 'echo'] : ['BigIntApi', 'echo', queryKeyReq(req)],
+    echo: /** @type {{ (): readonly ['BigIntApi', 'echo'], (req: { id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }): readonly ['BigIntApi', 'echo', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['BigIntApi', 'echo']) : /** @type {const} */ (['BigIntApi', 'echo', queryKeyReq(req)])),
   }
 
   // queryOptions.<method>(req) is a TanStack Query options object:
@@ -143,8 +142,7 @@ export class LedgerClientTest {
   queryKey = {
     /** @returns {readonly ['LedgerClientTest', 'watch']} */
     watch: () => ['LedgerClientTest', 'watch'],
-    /** @type {{ (): readonly ['LedgerClientTest', 'follow'], (req: Ledger): readonly ['LedgerClientTest', 'follow', object] }} */
-    follow: (req) => req === undefined ? ['LedgerClientTest', 'follow'] : ['LedgerClientTest', 'follow', queryKeyReq(req)],
+    follow: /** @type {{ (): readonly ['LedgerClientTest', 'follow'], (req: Ledger): readonly ['LedgerClientTest', 'follow', object] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['LedgerClientTest', 'follow']) : /** @type {const} */ (['LedgerClientTest', 'follow', queryKeyReq(req)])),
     /** @returns {readonly ['LedgerClientTest', 'total']} */
     total: () => ['LedgerClientTest', 'total'],
     /** @returns {readonly ['LedgerClientTest', 'upload']} */

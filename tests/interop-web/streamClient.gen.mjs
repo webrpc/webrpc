@@ -91,22 +91,16 @@ export class Stream {
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    /** @type {{ (): readonly ['Stream', 'countdown'], (req: { from: number }): readonly ['Stream', 'countdown', { from: number }] }} */
-    countdown: (req) => req === undefined ? ['Stream', 'countdown'] : ['Stream', 'countdown', req],
-    /** @type {{ (): readonly ['Stream', 'watch'], (req: WatchRequest): readonly ['Stream', 'watch', WatchRequest] }} */
-    watch: (req) => req === undefined ? ['Stream', 'watch'] : ['Stream', 'watch', req],
-    /** @type {{ (): readonly ['Stream', 'countdownFail'], (req: { from: number }): readonly ['Stream', 'countdownFail', { from: number }] }} */
-    countdownFail: (req) => req === undefined ? ['Stream', 'countdownFail'] : ['Stream', 'countdownFail', req],
-    /** @type {{ (): readonly ['Stream', 'pulse'], (req: { count: number }): readonly ['Stream', 'pulse', { count: number }] }} */
-    pulse: (req) => req === undefined ? ['Stream', 'pulse'] : ['Stream', 'pulse', req],
+    countdown: /** @type {{ (): readonly ['Stream', 'countdown'], (req: { from: number }): readonly ['Stream', 'countdown', { from: number }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Stream', 'countdown']) : /** @type {const} */ (['Stream', 'countdown', req])),
+    watch: /** @type {{ (): readonly ['Stream', 'watch'], (req: WatchRequest): readonly ['Stream', 'watch', WatchRequest] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Stream', 'watch']) : /** @type {const} */ (['Stream', 'watch', req])),
+    countdownFail: /** @type {{ (): readonly ['Stream', 'countdownFail'], (req: { from: number }): readonly ['Stream', 'countdownFail', { from: number }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Stream', 'countdownFail']) : /** @type {const} */ (['Stream', 'countdownFail', req])),
+    pulse: /** @type {{ (): readonly ['Stream', 'pulse'], (req: { count: number }): readonly ['Stream', 'pulse', { count: number }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Stream', 'pulse']) : /** @type {const} */ (['Stream', 'pulse', req])),
     /** @returns {readonly ['Stream', 'failImmediately']} */
     failImmediately: () => ['Stream', 'failImmediately'],
     /** @returns {readonly ['Stream', 'nullList']} */
     nullList: () => ['Stream', 'nullList'],
-    /** @type {{ (): readonly ['Stream', 'streamShapes'], (req: { count: number }): readonly ['Stream', 'streamShapes', { count: number }] }} */
-    streamShapes: (req) => req === undefined ? ['Stream', 'streamShapes'] : ['Stream', 'streamShapes', req],
-    /** @type {{ (): readonly ['Stream', 'streamShapesSuccinct'], (req: StreamShapeQuery): readonly ['Stream', 'streamShapesSuccinct', StreamShapeQuery] }} */
-    streamShapesSuccinct: (req) => req === undefined ? ['Stream', 'streamShapesSuccinct'] : ['Stream', 'streamShapesSuccinct', req],
+    streamShapes: /** @type {{ (): readonly ['Stream', 'streamShapes'], (req: { count: number }): readonly ['Stream', 'streamShapes', { count: number }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Stream', 'streamShapes']) : /** @type {const} */ (['Stream', 'streamShapes', req])),
+    streamShapesSuccinct: /** @type {{ (): readonly ['Stream', 'streamShapesSuccinct'], (req: StreamShapeQuery): readonly ['Stream', 'streamShapesSuccinct', StreamShapeQuery] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Stream', 'streamShapesSuccinct']) : /** @type {const} */ (['Stream', 'streamShapesSuccinct', req])),
   }
 
   /**

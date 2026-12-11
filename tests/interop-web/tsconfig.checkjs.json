@@ -1,0 +1,14 @@
+{
+  // Generated JavaScript must also type-check for users with checkJs.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["*.gen.mjs", "checkjs-types.mjs"]
+}

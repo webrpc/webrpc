@@ -148,7 +148,7 @@ service Users
 		" * @typedef {object} User",
 		" * @property {bigint} balance",
 		"   * GetUser returns a user.\n   *\n   * @deprecated Use GetUserV2.\n   */\n  getUser = (req, headers, signal) => {",
-		"getUser: (req) => req === undefined ? ['Users', 'getUser'] : ['Users', 'getUser', queryKeyReq(req)],",
+		"((req = undefined) => req === undefined ? /** @type {const} */ (['Users', 'getUser']) : /** @type {const} */ (['Users', 'getUser', queryKeyReq(req)])),",
 		".then((_data) => webrpcDecodeResult(_data, [['user', 'User']]))",
 		"User: { struct: [['id', 'uint64'], ['balance', 'bigint']] },",
 		"export const JsonDecode = (data, type = 'any') =>",
@@ -590,7 +590,7 @@ service Users
 		"mutationFn: (req) => this.download(req, headers),",
 		// Without req, the key is the prefix of every query of the method. Without a
 		// bigint in the schema, the key holds the request itself.
-		"    /** @type {{ (): readonly ['Users', 'getUser'], (req: { id: number, name?: string }): readonly ['Users', 'getUser', { id: number, name?: string }] }} */\n    getUser: (req) => req === undefined ? ['Users', 'getUser'] : ['Users', 'getUser', req],",
+		"    getUser: /** @type {{ (): readonly ['Users', 'getUser'], (req: { id: number, name?: string }): readonly ['Users', 'getUser', { id: number, name?: string }] }} */ ((req = undefined) => req === undefined ? /** @type {const} */ (['Users', 'getUser']) : /** @type {const} */ (['Users', 'getUser', req])),",
 		"    ping: () => ['Users', 'ping'],",
 		// A method that uploads a file has only the prefix key.
 		"    upload: () => ['Users', 'upload'],",
@@ -632,7 +632,7 @@ func TestJavaScriptQueryKeyBigInt(t *testing.T) {
 	code := gen(ridl, client)
 	for _, want := range []string{
 		"    ping: () => ['Accounts', 'ping'],",
-		"    getBalance: (req) => req === undefined ? ['Accounts', 'getBalance'] : ['Accounts', 'getBalance', queryKeyReq(req)],",
+		"((req = undefined) => req === undefined ? /** @type {const} */ (['Accounts', 'getBalance']) : /** @type {const} */ (['Accounts', 'getBalance', queryKeyReq(req)])),",
 		"(req: { accountId: bigint }): readonly ['Accounts', 'getBalance', object] }} */",
 		"const queryKeyReq = (req) => globalThis.JSON.parse(JsonEncode(req))",
 		// The request copy keeps its BigInt values.
