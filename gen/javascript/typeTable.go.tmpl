@@ -110,7 +110,7 @@ const webrpcDecode = (type, value, lenient = false) => {
       if (lenient) {
         // A response's bigint is a decimal string: anything else, such as a JSON
         // number that has already lost precision, is a bad response.
-        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${webrpcExcerpt(typeof value === 'string' ? value : globalThis.String(globalThis.JSON.stringify(value)))}` })
       }
       return invalid
 {{- if $opts.fileUpload }}

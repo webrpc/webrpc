@@ -556,7 +556,7 @@ service Users
 	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
 	for _, want := range []string{
-		"cause: `expected a JSON object: response text: ${text}`},",
+		"cause: `expected a JSON object: response text: ${webrpcExcerpt(text)}`},",
 		// Only a succinct method with an output passes its body through as is.
 		"      return buildResponse(res, true, signal)\n",
 		"      return buildResponse(res, false, signal)\n",
@@ -668,7 +668,7 @@ func TestTypeScriptClientStreamReadLoop(t *testing.T) {
 	require.NoError(t, err)
 	for _, want := range []string{
 		// A bad line: one error, then the loop returns before onMessage.
-		"cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}`,\n                        }),\n                        retryFetch\n                    )\n                    return\n",
+		"cause: `JSON.parse(): ${errorText(error)}: stream line: ${webrpcExcerpt(line)}`,\n                        }),\n                        retryFetch\n                    )\n                    return\n",
 		"throw new globalThis.Error(\"expected a JSON object\")",
 		// The timer is cleared however the loop ends, and an early end cancels the body.
 		"    } finally {\n        globalThis.clearTimeout(idleTimer)\n        // Reading stopped before the end: release the connection.\n        if (!done) reader.cancel().catch(() => {})\n    }",

@@ -174,7 +174,7 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 
 {{- "\n\n" -}}
 
-{{template "errors" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts}}
+{{template "errors" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts "Excerpt" (or $opts.client $opts.server $usesBigInts)}}
 
 //
 // Webrpc

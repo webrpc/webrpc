@@ -85,7 +85,9 @@ try {
   success body that is not a JSON object, and a body that fails to read (`cause` starts with
   `res.text():`) are a `WebrpcBadResponseError`; a `fetch` that throws or rejects, also
   synchronously, is a `WebrpcRequestFailedError`. An aborted call rejects with the abort itself:
-  an `AbortError`, or the reason you passed to `abort(reason)`.
+  an `AbortError`, or the reason you passed to `abort(reason)`. The `cause` of a
+  `WebrpcBadResponseError` quotes at most 200 characters of the response text, and then the
+  text's length, as in `… (1834 chars)`.
 * Requests carry the `Webrpc` header, which names the generator and schema versions; turn it off
   with `-webrpcHeader=false`. A header of yours with the name of one the client sets
   (`Webrpc`, or `Content-Type` on JSON requests), in any letter case, is dropped.

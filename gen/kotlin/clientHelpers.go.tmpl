@@ -285,11 +285,21 @@ fun decodeWebRpcError(
             error = "WebrpcBadResponse",
             code = ErrorKind.UNKNOWN.code,
             message = "Unable to decode error response",
-            causeString = body,
+            causeString = webRpcExcerpt(body),
             status = statusCode,
             errorKind = ErrorKind.UNKNOWN,
         )
     }
+}
+
+// The start of a server's text, for an error's cause: at most 200 characters,
+// and then the length of the whole text. It counts code points, so the cut
+// never splits a surrogate pair.
+private fun webRpcExcerpt(text: String): String {
+    if (text.length <= 200) return text
+    val count = text.codePointCount(0, text.length)
+    if (count <= 200) return text
+    return text.substring(0, text.offsetByCodePoints(0, 200)) + "\u2026 ($count chars)"
 }
 // endregion
 

@@ -32,6 +32,12 @@ func main() {
 		w.WriteHeader(http.StatusBadGateway)
 		w.Write([]byte("<html>502 Bad Gateway</html>"))
 	})
+	// A long error page: 504 characters, with a surrogate pair at the 200th.
+	mux.HandleFunc("/long-error/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusBadGateway)
+		w.Write([]byte(strings.Repeat("a", 199) + "\U0001F600" + strings.Repeat("b", 300) + "TAIL"))
+	})
 	// An error response whose body stalls until the client gives up.
 	mux.HandleFunc("/stall-error/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

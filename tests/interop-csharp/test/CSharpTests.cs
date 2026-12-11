@@ -465,6 +465,15 @@ namespace Interop.Tests
                 Assert.True(ex.Cause != null && ex.Cause.Contains("502 Bad Gateway"), "cause: " + ex.Cause);
             });
 
+            // The cause holds the first 200 characters of the body and its length,
+            // cut after the surrogate pair, not through it (#733).
+            await check.Run("CSharp.BadResponse(long error body)", async () =>
+            {
+                var ex = await Assert.Throws<WebrpcBadResponseException>(() => new CSharpClient(url + "/long-error", http).GetTypesAsync());
+                Assert.Equal("failed to unmarshal server error (HTTP 502): " + new string('a', 199) + "\U0001F600\u2026 (504 chars)", ex.Cause, "cause");
+                Assert.True(!ex.ToString().Contains("TAIL"), "the whole body is in: " + ex);
+            });
+
             await check.Run("CSharp.BadRoute", async () =>
             {
                 var ex = await Assert.Throws<WebrpcException>(() => new CSharpClient(url + "/nope", http).GetTypesAsync());

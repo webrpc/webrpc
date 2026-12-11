@@ -105,7 +105,7 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
       if (typeof value === 'bigint') return value
       // A signed decimal integer, as Go's BigInt reads it.
       if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
-      if (use === 'response') throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+      if (use === 'response') throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${webrpcExcerpt(typeof value === 'string' ? value : globalThis.String(globalThis.JSON.stringify(value)))}` })
       return invalid
 {{- if $opts.fileUpload }}
     case 'file':

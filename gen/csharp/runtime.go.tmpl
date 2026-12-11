@@ -247,8 +247,7 @@
             }
             if (envelope == null)
             {
-                var text = body.Length > 512 ? body.Substring(0, 512) + "..." : body;
-                return new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal server error (HTTP " + status + "): " + text, error);
+                return new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal server error (HTTP " + status + "): " + WebrpcJson.Excerpt(body), error);
             }
             return WebrpcException.FromEnvelope(envelope, status);
         }

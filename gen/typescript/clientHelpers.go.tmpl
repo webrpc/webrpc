@@ -99,7 +99,7 @@ const buildResponse = (res: globalThis.Response, emptyOk: boolean = false, signa
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${webrpcExcerpt(text)}`},
       )
     }
     if (!res.ok) {
@@ -107,7 +107,7 @@ const buildResponse = (res: globalThis.Response, emptyOk: boolean = false, signa
       if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
         throw WebrpcBadResponseError.new({
           status: res.status,
-          cause: `expected a JSON error object: response text: ${text}`},
+          cause: `expected a JSON error object: response text: ${webrpcExcerpt(text)}`},
         )
       }
       const code: number = (typeof data.code === 'number') ? data.code : 0
@@ -118,7 +118,7 @@ const buildResponse = (res: globalThis.Response, emptyOk: boolean = false, signa
     if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `expected a JSON object: response text: ${text}`},
+        cause: `expected a JSON object: response text: ${webrpcExcerpt(text)}`},
       )
     }
     return data

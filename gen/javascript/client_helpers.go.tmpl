@@ -123,7 +123,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     } catch(error) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `JSON.parse(): ${errorText(error)}: response text: ${text}`},
+        cause: `JSON.parse(): ${errorText(error)}: response text: ${webrpcExcerpt(text)}`},
       )
     }
     if (!res.ok) {
@@ -131,7 +131,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
       if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
         throw WebrpcBadResponseError.new({
           status: res.status,
-          cause: `expected a JSON error object: response text: ${text}`},
+          cause: `expected a JSON error object: response text: ${webrpcExcerpt(text)}`},
         )
       }
       const code = (typeof data.code === 'number') ? data.code : 0
@@ -142,7 +142,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     if (!succinct && (data === null || typeof data !== 'object' || globalThis.Array.isArray(data))) {
       throw WebrpcBadResponseError.new({
         status: res.status,
-        cause: `expected a JSON object: response text: ${text}`},
+        cause: `expected a JSON object: response text: ${webrpcExcerpt(text)}`},
       )
     }
     return data
@@ -308,7 +308,7 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
           onError(
             error instanceof WebrpcError
               ? error
-              : WebrpcBadResponseError.new({ status: res.status, cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}` }),
+              : WebrpcBadResponseError.new({ status: res.status, cause: `JSON.parse(): ${errorText(error)}: stream line: ${webrpcExcerpt(line)}` }),
             retryFetch,
           )
           return

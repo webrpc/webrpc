@@ -1490,8 +1490,7 @@ namespace Interop.Test
             }
             if (envelope == null)
             {
-                var text = body.Length > 512 ? body.Substring(0, 512) + "..." : body;
-                return new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal server error (HTTP " + status + "): " + text, error);
+                return new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal server error (HTTP " + status + "): " + WebrpcJson.Excerpt(body), error);
             }
             return WebrpcException.FromEnvelope(envelope, status);
         }
@@ -1724,6 +1723,32 @@ namespace Interop.Test
             }
             return reader.GetString();
         }
+
+        // The start of a server's text, for an error's cause: at most 200
+        // characters, and then the length of the whole text. It counts code
+        // points, so the cut never splits a surrogate pair.
+        internal static string Excerpt(string text)
+        {
+            if (text.Length <= 200)
+            {
+                return text;
+            }
+            var count = 0;
+            var end = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    i++;
+                }
+                count++;
+                if (count == 200)
+                {
+                    end = i + 1;
+                }
+            }
+            return count <= 200 ? text : text.Substring(0, end) + "\u2026 (" + count + " chars)";
+        }
     }
 
     /// <summary>
@@ -1802,7 +1827,7 @@ namespace Interop.Test
             }
             if (!global::System.Numerics.BigInteger.TryParse(text, global::System.Globalization.NumberStyles.AllowLeadingSign, global::System.Globalization.CultureInfo.InvariantCulture, out var value))
             {
-                throw new global::System.Text.Json.JsonException("invalid bigint: " + text);
+                throw new global::System.Text.Json.JsonException("invalid bigint: " + WebrpcJson.Excerpt(text));
             }
             return value;
         }
