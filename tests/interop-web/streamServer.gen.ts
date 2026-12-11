@@ -305,9 +305,12 @@ const webrpcEmptyBody = async (request: Request): Promise<boolean> => {
       }
     }
   } catch (err) {
+    // Whether the client went away first: on some hosts cancelling the body
+    // aborts the request, and the server's own error must survive that.
+    const abortedFirst = signal?.aborted
     void reader.cancel().catch(() => {})
     // A host that errors the body on abort doesn't win: the client went away.
-    throw signal?.aborted ? clientAborted() : err
+    throw abortedFirst ? clientAborted() : err
   } finally {
     signal?.removeEventListener('abort', onAbort)
     reader.releaseLock()
@@ -315,7 +318,11 @@ const webrpcEmptyBody = async (request: Request): Promise<boolean> => {
 }
 
 const webrpcRequestBodyText = async (request: Request, options: WebrpcServerOptions, skipContentTypeCheck = false): Promise<string> => {
-  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) return ''
+  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
+    return ''
+  }
   const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
   if (!skipContentTypeCheck && contentType !== 'application/json') {
     // A body of unknown length may still be empty, as when a host passes a

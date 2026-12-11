@@ -121,6 +121,16 @@ const bodySuite = async () => {
   // Already aborted before the read.
   const gone = await serveAlphaRpc(alpha, null, new Request('http://localhost/rpc/Alpha/Get', { method: 'POST', headers: json, body: stream(['{"n":"1"}']), signal: AbortSignal.abort(), duplex: 'half' } as RequestInit))
   assert.equal(gone.status, 499)
+  // A host whose body cancel aborts the request (some Node adapters do) keeps the
+  // server's own error: the size limit's cancel doesn't turn the 413 into a 499.
+  {
+    const ac = new AbortController()
+    const body = new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new Uint8Array(64).fill(32)), cancel: () => ac.abort() }, { highWaterMark: 0 })
+    const req = new Request('http://localhost/rpc/Alpha/Get', { method: 'POST', headers: json, body, signal: ac.signal, duplex: 'half' } as RequestInit)
+    const res = (await serveAlphaRpc(alpha, null, req, { maxBodySize: 100 }))!
+    assert.equal(res.status, 413, 'a cancel that aborts keeps the 413')
+    assert.equal(req.signal.aborted, true, 'the cancel aborted the request')
+  }
   // A host listener on request.signal, registered before the call, that closes
   // or errors the body on abort doesn't win: the call still settles as aborted.
   for (const end of ['close', 'error'] as const) {

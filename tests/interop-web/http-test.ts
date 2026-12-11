@@ -68,6 +68,27 @@ async function main() {
       assert.equal((await res.json()).cause, 'request aborted while reading the body')
       assert.equal(cancelled, true, `${rpc}: aborted probe cancels the body`)
     }
+    // An already-aborted request settles as aborted (499), also without a body:
+    // none at all, or Content-Length: 0.
+    for (const [label, init] of [
+      ['bodyless', {}],
+      ['Content-Length: 0', { headers: { 'Content-Length': '0' }, body: '' }],
+    ] as const) {
+      const res = (await serve(new Request(`http://localhost/rpc/${rpc}/${method}`, { method: 'POST', ...init, signal: AbortSignal.abort() })))!
+      assert.equal(res.status, 499, `${rpc}: ${label}, already aborted`)
+      assert.equal((await res.json()).cause, 'request aborted while reading the body')
+    }
+    // A host whose body cancel aborts the request (some Node adapters do) keeps
+    // the server's own error: the probe's cancel doesn't turn the 400 into a 499.
+    {
+      const ac = new AbortController()
+      const body = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode('{}')), cancel: () => ac.abort() })
+      const req = new Request(`http://localhost/rpc/${rpc}/${method}`, { method: 'POST', body, signal: ac.signal, duplex: 'half' } as RequestInit)
+      const res = (await serve(req))!
+      assert.equal(res.status, 400, `${rpc}: probe, a cancel that aborts keeps the 400`)
+      assert.match((await res.json()).cause, /unsupported Content-Type/)
+      assert.equal(req.signal.aborted, true, `${rpc}: probe, the cancel aborted the request`)
+    }
     // A host listener on request.signal, registered before the call, that closes
     // or errors the body on abort doesn't win: the call still settles as aborted.
     for (const end of ['close', 'error'] as const) {

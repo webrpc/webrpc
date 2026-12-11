@@ -88,6 +88,8 @@ const webrpcReadBody = async (request, limit) => {
     throw tooLarge()
   }
   if (request.body === null) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
     return new globalThis.Uint8Array(0)
   }
   const reader = request.body.getReader()
@@ -111,10 +113,13 @@ const webrpcReadBody = async (request, limit) => {
       chunks.push(value)
     }
   } catch (err) {
+    // Whether the client went away first: on some hosts cancelling the body
+    // aborts the request, and the server's own error (a 413) must survive that.
+    const abortedFirst = signal?.aborted
     // Not awaited: cancelling a tee'd (cloned) body waits for its other branch.
     reader.cancel().catch(() => {})
     // A host that errors the body on abort doesn't win: the client went away.
-    throw signal?.aborted ? clientAborted() : err
+    throw abortedFirst ? clientAborted() : err
   } finally {
     signal?.removeEventListener('abort', onAbort)
   }
@@ -145,6 +150,8 @@ const webrpcEmptyBody = async (request) => {
 // Content-Length: 0, or a body of unknown length that ends before its first byte.
 const webrpcRequestBodyText = async (request, options) => {
   if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
     return ''
   }
   if (webrpcContentType(request) !== 'application/json') {
