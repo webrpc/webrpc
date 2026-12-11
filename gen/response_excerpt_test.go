@@ -184,11 +184,13 @@ func TestDecoderMessageExcerpt(t *testing.T) {
 		{
 			name: "kotlin client", target: "kotlin", schema: unary, opts: opts{"client": ""},
 			want: map[string]int{
+				"            code = ErrorKind.WEBRPC_BAD_RESPONSE.code,\n            message = \"Unable to decode error response\",\n            causeString = webRpcExcerpt(body),\n            status = statusCode,\n            errorKind = ErrorKind.WEBRPC_BAD_RESPONSE,": 1,
 				"fun webRpcDecodeError(statusCode: Int, error: Throwable): WebRpcError =":                                                                                                                  1,
 				"        code = ErrorKind.WEBRPC_BAD_RESPONSE.code,\n        message = \"Unable to decode response\",\n        causeString = webRpcExcerpt(error.message.orEmpty()),":                      1,
 				"    } catch (e: IllegalArgumentException) {\n        // kotlinx's SerializationException is an IllegalArgumentException.\n        throw webRpcDecodeError(response.statusCode, e)\n    }": 2,
 			},
-			unwanted: []string{"return decodeSuccess("},
+			// An error body that is no webrpc error is a WebrpcBadResponse too: -5, not the fallback kind.
+			unwanted: []string{"return decodeSuccess(", "code = ErrorKind.UNKNOWN.code,\n            message = \"Unable to decode error response\"", "errorKind = ErrorKind.UNKNOWN,"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

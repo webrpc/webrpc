@@ -288,11 +288,11 @@ fun decodeWebRpcError(
     } catch (_: Throwable) {
         WebRpcError(
             error = "WebrpcBadResponse",
-            code = ErrorKind.UNKNOWN.code,
+            code = ErrorKind.WEBRPC_BAD_RESPONSE.code,
             message = "Unable to decode error response",
             causeString = webRpcExcerpt(body),
             status = statusCode,
-            errorKind = ErrorKind.UNKNOWN,
+            errorKind = ErrorKind.WEBRPC_BAD_RESPONSE,
         )
     }
 }
