@@ -121,6 +121,11 @@ func (m *Method) Parse(schema *WebRPCSchema, service *Service) error {
 		if input.Name == "" {
 			return fmt.Errorf("schema error: detected empty input argument name for method '%s' in service '%s'", m.Name, serviceName)
 		}
+		// A JSON schema's argument names are free text, but __proto__ would set
+		// a prototype in the JavaScript decoders instead of a property.
+		if input.Name == "__proto__" {
+			return fmt.Errorf("schema error: invalid input argument name '%s' for method '%s' in service '%s'", input.Name, m.Name, serviceName)
+		}
 		err := input.Type.Parse(schema)
 		if err != nil {
 			return err
@@ -135,6 +140,9 @@ func (m *Method) Parse(schema *WebRPCSchema, service *Service) error {
 		output.OutputArg = true // back-ref
 		if output.Name == "" {
 			return fmt.Errorf("schema error: detected empty output name for method '%s' in service '%s'", m.Name, serviceName)
+		}
+		if output.Name == "__proto__" {
+			return fmt.Errorf("schema error: invalid output name '%s' for method '%s' in service '%s'", output.Name, m.Name, serviceName)
 		}
 		err := output.Type.Parse(schema)
 		if err != nil {
