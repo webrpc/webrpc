@@ -39,6 +39,19 @@ async function main() {
       assert.equal((await res.json()).error, 'WebrpcBadRequest')
     }
 
+    // A body of unknown length that turns out empty, as a host that passes a stream
+    // for every POST sends it, may omit the Content-Type; a non-empty one may not.
+    const unknownLength = (chunks: string[]) => serve(new Request(`http://localhost/rpc/${rpc}/${method}`, {
+      method: 'POST',
+      body: new ReadableStream({ start(c) { for (const chunk of chunks) c.enqueue(new TextEncoder().encode(chunk)); c.close() } }),
+      duplex: 'half',
+    } as RequestInit))
+    assert.equal((await unknownLength([]))?.status, 200, `${rpc}: empty body of unknown length`)
+    assert.equal((await unknownLength(['']))?.status, 200, `${rpc}: an empty chunk is no byte`)
+    const typed = await unknownLength(['{}'])
+    assert.equal(typed?.status, 400, `${rpc}: a non-empty body still needs application/json`)
+    assert.match((await typed!.json()).cause, /unsupported Content-Type/)
+
     const interrupted = (reason: Error) => serve(new Request(`http://localhost/rpc/${rpc}/Upload`, {
       method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=test' },
       body: new ReadableStream({ pull(controller) { controller.error(reason) } }),
@@ -78,8 +91,12 @@ async function main() {
   const unread = () => new ReadableStream<Uint8Array>({
     pull(controller) { pulls++; controller.close() },
   }, { highWaterMark: 0 })
-  const wrongType = await call('HttpApi/Ping', { body: unread(), duplex: 'half' })
-  assert.equal(wrongType.status, 400)
+  // An empty body of unknown length may omit the Content-Type (Hono's Node adapter
+  // passes a stream for every POST): it is read only to find its end.
+  const emptyUntyped = await call('HttpApi/Ping', { body: unread(), duplex: 'half' })
+  assert.equal(emptyUntyped.status, 200)
+  assert.equal(pulls, 1)
+  pulls = 0
   const declared = await call('HttpApi/Ping', { headers: { ...json, 'Content-Length': '102401' }, body: unread(), duplex: 'half' })
   assert.equal(declared.status, 413)
   assert.equal(pulls, 0)

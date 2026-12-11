@@ -195,8 +195,9 @@ The handler matches the TypeScript server:
 
 * It accepts only `POST` (other methods get 405 with `Allow: POST`). A request with a body must
   declare `Content-Type: application/json`, checked before the body is read (a CSRF guard). Only
-  a request known to have no body, with `Content-Length: 0` or no body at all, may omit it, and is
-  read as `{}`; so is an empty or `null` JSON body. A body that is not a JSON object is a 400.
+  an empty body may omit it: no body at all, `Content-Length: 0`, or a body of unknown length
+  that ends before its first byte (read only that far). It is read as `{}`; so is an empty or
+  `null` JSON body. A body that is not a JSON object is a 400.
 * Bodies are read up to a cap, also without `Content-Length`: `options.maxBodySize` for JSON
   (default 100 KiB) and `options.maxUploadSize` for upload methods (default 32 MiB), passed as
   `serveExampleRpc(service, ctx, request, { maxBodySize: 1 << 20 })`. A larger body is a 413.

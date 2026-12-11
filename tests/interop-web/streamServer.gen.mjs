@@ -205,15 +205,32 @@ const webrpcReadBody = async (request, limit) => {
   return body
 }
 
-// webrpcRequestBodyText checks the Content-Type before reading any body (a
+// webrpcEmptyBody reads a body of unknown length up to its first byte, and
+// reports whether it ended without one.
+const webrpcEmptyBody = async (request) => {
+  try {
+    await webrpcReadBody(request, 0)
+    return true
+  } catch (err) {
+    if (err instanceof WebrpcError && err.status === 413) return false
+    throw err
+  }
+}
+
+// webrpcRequestBodyText checks the Content-Type before parsing any body (a
 // CSRF guard: a cross-site form post cannot send application/json without a
-// CORS preflight). Only a body known to be empty without reading it (no body,
-// or Content-Length: 0) may omit the header.
+// CORS preflight). Only an empty body may omit the header: no body,
+// Content-Length: 0, or a body of unknown length that ends before its first byte.
 const webrpcRequestBodyText = async (request, options) => {
   if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) {
     return ''
   }
   if (webrpcContentType(request) !== 'application/json') {
+    // A body of unknown length may still be empty, as when a host passes a
+    // stream for every POST: it is read up to its first byte, never parsed.
+    if (request.headers.get('Content-Length') === null && await webrpcEmptyBody(request)) {
+      return ''
+    }
     throw webrpcUnsupportedContentType(request, 'application/json')
   }
   const body = await webrpcReadBody(request, options.maxBodySize ?? webrpcDefaultMaxBodySize)

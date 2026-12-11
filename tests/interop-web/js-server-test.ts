@@ -131,12 +131,13 @@ const bodySuite = async () => {
   assert.equal(await status(call('Upload', { body: form() }, { maxUploadSize: 500 })), 413, 'options.maxUploadSize')
   assert.equal(await status(call('Upload', { body: form() })), 200, 'upload under the default cap')
 
-  // The Content-Type is checked before the body is read.
-  let pulled = false
-  const noType = await call('Get', { body: stream(['{"n":"1"}'], () => { pulled = true }), duplex: 'half' })
+  // The Content-Type is checked before the body is parsed. A body of unknown
+  // length without one is read only to its first byte, to tell an empty body.
+  let pulls = 0
+  const noType = await call('Get', { body: stream(['{"n"', ':"1"}'], () => { pulls++ }), duplex: 'half' })
   assert.equal(noType.status, 400)
   assert.match((await errorJson(noType)).cause, /unsupported Content-Type/)
-  assert.equal(pulled, false, 'a body without Content-Type is not read')
+  assert.equal(pulls, 1, 'a body without Content-Type is read no further than its first chunk')
   assert.equal(await status(call('Get', { headers: { 'Content-Type': 'text/plain' }, body: '{"n":"1"}' })), 400, 'wrong Content-Type')
   assert.equal(await status(call('Status', { headers: { 'Content-Length': '0' }, body: '' })), 400, 'Content-Length: 0 is {}: required code is missing')
   assert.equal(await status(call('Respond', {})), 200, 'no body and no Content-Type is {}')

@@ -173,10 +173,25 @@ const webrpcReadBody = async (request: Request, limit: number) => {
   return bytes
 }
 
+// webrpcEmptyBody reads a body of unknown length up to its first byte, and
+// reports whether it ended without one.
+const webrpcEmptyBody = async (request: Request): Promise<boolean> => {
+  try {
+    await webrpcReadBody(request, 0)
+    return true
+  } catch (err) {
+    if (err instanceof WebrpcError && err.status === 413) return false
+    throw err
+  }
+}
+
 const webrpcRequestBodyText = async (request: Request, options: WebrpcServerOptions, skipContentTypeCheck = false): Promise<string> => {
   if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) return ''
   const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
   if (!skipContentTypeCheck && contentType !== 'application/json') {
+    // A body of unknown length may still be empty, as when a host passes a
+    // stream for every POST: it is read up to its first byte, never parsed.
+    if (request.headers.get('Content-Length') === null && await webrpcEmptyBody(request)) return ''
     throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
   }
   const bytes = await webrpcReadBody(request, options.maxBodySize ?? (100 << 10))
