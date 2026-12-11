@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 20
+          fetch-depth: 0
         #  fetch-tags: true # Bug: https://github.com/actions/checkout/issues/1781
       - run: git fetch --tags
       - run: git describe --tags
@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 20
+          fetch-depth: 0
       - run: git fetch --tags
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -93,7 +93,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 20
+          fetch-depth: 0
       - run: git fetch --tags
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -126,7 +126,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 20
+          fetch-depth: 0
         #  fetch-tags: true # Bug: https://github.com/actions/checkout/issues/1781
       - run: git fetch --tags
       - run: git describe --tags

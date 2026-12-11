@@ -165,6 +165,16 @@ try {
 
 Requests now carry the `Webrpc` header, as the TypeScript client's do. If your server or proxy answers CORS preflights with an allowlist of request headers, add `Webrpc` to it, or generate the client with `-webrpcHeader=false`.
 
+### TypeScript and JavaScript clients: `err.status` is the HTTP status when the error body has none
+
+**Error**
+
+No error. `err.status` changes for some failed calls.
+
+**Fix**
+
+When a failed response is a JSON object without a numeric `status`, the error's `status` is now the HTTP status of the response. It used to be the default of the error class, so a proxy's `{"message":"bad gateway"}` with HTTP 502 gave a `WebrpcEndpointError` with `status` 400; it now has `status` 502. A `status` in the body still wins, and webrpc servers always send one, so errors from a webrpc server are unchanged. If your code compares `err.status` with 400 to catch such answers, check `err instanceof WebrpcEndpointError` or `err.code` instead.
+
 ### TypeScript server: REST params follow the Go server
 
 **Error**
