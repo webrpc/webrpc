@@ -46,9 +46,9 @@
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
-  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
   {{- range $_, $method := $service.Methods}}
   {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
@@ -62,9 +62,10 @@
      */
     {{$name}}: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, {{if $method.Succinct}}{{template "jsString" (index $method.Inputs 0).Type}}{{else}}[{{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}[{{template "jsString" $in.Name}}, {{template "jsString" $in.Type}}{{if $in.Optional}}, true{{end}}]{{end}}]{{end}})
       return {
         queryKey: this.queryKey.{{$name}}(snapshot),
-        queryFn: ({ signal }) => this.{{$name}}(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.{{$name}}(typed, headers, signal),
       }
     },
   {{- else }}
@@ -154,7 +155,7 @@
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal{{template "clientStreamDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal{{template "clientStreamDecode" dict "Method" $method}}),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }
@@ -180,7 +181,7 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method}}
       {{- end }}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -191,7 +192,7 @@
     {{- $route := MethodCanonicalRoute $method }}
     return this.fetch(
       ...createHttpRestRequest(this.hostname, {{template "jsString" $route.Verb}}, {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{template "restQueryNames" $route}}, {{if $method.Inputs | len}}req{{else}}{}{{end}}, headers, signal)).then((res) => {
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method}}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -204,7 +205,7 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method}}
       {{- end }}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -231,21 +232,22 @@
 {{- end -}}
 
 {{- define "clientDecode" -}}
-{{- /* Converts the bigint values of a method's response data to BigInt. */ -}}
+{{- /* Decodes a method's response data: drops undeclared keys and converts bigint values to BigInt.
+       A method with no outputs decodes against an empty list, so its result is {}. */ -}}
 {{- $method := .Method -}}
-{{- if and .UsesBigInt $method.Succinct $method.Outputs -}}
+{{- if and $method.Succinct $method.Outputs -}}
 .then((_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true))
-{{- else if and .UsesBigInt $method.Outputs -}}
+{{- else -}}
 .then((_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]))
 {{- end -}}
 {{- end -}}
 
 {{- define "clientStreamDecode" -}}
-{{- /* The decode argument of webrpcReadStream: converts the bigint values of a stream message. */ -}}
+{{- /* The decode argument of webrpcReadStream: decodes a stream message as clientDecode does. */ -}}
 {{- $method := .Method -}}
-{{- if and .UsesBigInt $method.Succinct $method.Outputs -}}
+{{- if and $method.Succinct $method.Outputs -}}
 , (_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true)
-{{- else if and .UsesBigInt $method.Outputs -}}
+{{- else -}}
 , (_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}])
 {{- end -}}
 {{- end -}}

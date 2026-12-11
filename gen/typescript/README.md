@@ -44,6 +44,10 @@ function UserProfile({ userId }: { userId: number }) {
 * `client.queryOptions.<method>(req, headers?)` returns `{ queryKey, queryFn }`. The `queryFn`
   passes TanStack's `AbortSignal` to the request, so cancelled queries abort it. The key and the
   request share one copy of `req`, taken when you call it, so changing `req` later affects neither.
+  The key's copy is `req` encoded as JSON and parsed again, as it is sent, so a `toJSON`
+  method applies and it matches `queryKey.<method>(req)`. The request gets that copy decoded
+  with the method's request type, so its `bigint` values are `BigInt` again and it sends what
+  a direct call sends.
 * `client.mutationOptions.<method>(headers?)` returns `{ mutationKey, mutationFn }`; call
   `mutate(req)`.
 * Spread either object to add options:
@@ -222,6 +226,12 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - 64-bit integer params must be safe integers (`Number.isSafeInteger`). Larger values return 400.
 - `bigint` params are an optional `-` and decimal digits, of any size. `0x1f`, `1e3`, `+5`, `1_000` and whitespace return 400.
 - The JavaScript, Kotlin, Dart, Swift and OpenAPI targets exit with an error on routed methods.
+
+## Undeclared keys
+
+A decoded struct holds only its declared fields, as in Go: the server drops undeclared keys from the arguments, REST body fields included, and the client drops them from responses and stream messages, at any depth. Map keys and `any` values are kept. Decoding never writes to its input.
+
+Each client method decodes against its own outputs, so a method with no outputs resolves with `{}`. Same-named methods of two services share one merged `<Method>Request` and `<Method>Response` interface, so the client and server methods of such a name are typed with their own arguments and outputs, written out, and `JsonDecode(data, '<Method>Response')` decodes against the merged interface.
 
 ## Server request limits
 

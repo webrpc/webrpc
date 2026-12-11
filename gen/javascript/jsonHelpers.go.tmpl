@@ -10,29 +10,24 @@
   return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
 }
 
-// JsonDecode parses JSON (or takes an already parsed value){{if .Decode}} and converts
-// the bigint values of the webrpc type expression type, such as 'User' or
-// '[]User', to BigInt{{end}}.
-{{$export}}const JsonDecode = (data, {{if .Decode}}type{{else}}_type{{end}} = 'any') => {
-  {{- if .Decode }}
+// JsonDecode parses JSON (or takes an already parsed value) and decodes it as
+// the webrpc type expression type, such as 'User' or '[]User': undeclared
+// struct keys are dropped and bigint values become BigInt.
+{{$export}}const JsonDecode = (data, type = 'any') => {
   return webrpcDecode(type, jsonParse(data), true)
-  {{- else }}
-  return jsonParse(data)
-  {{- end }}
 }
 
 {{- if .DecodeResult }}
 
-// webrpcDecodeResult converts the bigint values of a method's outputs, given
-// as [name, type, optional], to BigInt. buildResponse has checked that data is
-// a JSON object. A required output that is null is decoded too, so a required
-// bigint that is null is a bad response.
+// webrpcDecodeResult decodes a method's outputs, given as [name, type,
+// optional], into a new object: undeclared keys are dropped and bigint values
+// become BigInt. buildResponse has checked that data is a JSON object. A
+// required output that is null is decoded too, so a required bigint that is
+// null is a bad response.
 const webrpcDecodeResult = (data, outputs) => {
-  for (const [name, type, optional] of outputs) {
-    if (!globalThis.Object.hasOwn(data, name) || (optional && data[name] == null)) continue
-    data[name] = webrpcDecode(type, data[name], true)
-  }
-  return data
+  const result = {}
+  webrpcDecodeFields(data, outputs, result, true)
+  return result
 }
 {{- end }}
 

@@ -13,20 +13,11 @@
     headers?: object, signal?: globalThis.AbortSignal
 {{- end -}}
 
-{{else if $opts.compat }}
-
-{{- if gt (len $method.Inputs) 0}}req: {{$method.Name}}Args, {{end}}
-{{- if $method.StreamOutput -}}
-    options: WebrpcStreamOptions<{{$method.Name}}Return>
-{{- else -}}
-    headers?: object, signal?: globalThis.AbortSignal
-{{- end -}}
-
 {{- else}}
 
-{{- if gt (len $method.Inputs) 0}}req: {{$method.Name}}Request, {{end}}
+{{- if gt (len $method.Inputs) 0}}req: {{template "methodReqType" .}}, {{end}}
 {{- if $method.StreamOutput -}}
-    options: WebrpcStreamOptions<{{$method.Name}}Response>
+    options: WebrpcStreamOptions<{{template "methodRespType" .}}>
 {{- else -}}
     headers?: object, signal?: globalThis.AbortSignal
 {{- end -}}

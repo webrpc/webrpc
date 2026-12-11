@@ -42,12 +42,8 @@ func TestResponseExcerpt(t *testing.T) {
 			want: map[string]int{"const webrpcExcerpt = ": 1, "${webrpcExcerpt(": 1},
 		},
 		{
-			name: "typescript types with a bigint", target: "typescript", schema: ridl, opts: opts{},
-			want: map[string]int{"const webrpcExcerpt = ": 1, "${webrpcExcerpt(": 1},
-		},
-		{
 			// Nothing reads a response, so there is no helper to leave unused.
-			name: "typescript types", target: "typescript", schema: plain, opts: opts{},
+			name: "typescript types", target: "typescript", schema: ridl, opts: opts{},
 			want: map[string]int{"webrpcExcerpt": 0},
 		},
 		{
@@ -77,7 +73,7 @@ func TestResponseExcerpt(t *testing.T) {
 				"\"failed to unmarshal server error (HTTP \" + status + \"): \" + WebrpcJson.Excerpt(body)": 1,
 				"JsonException(\"invalid bigint: \" + WebrpcJson.Excerpt(text));":                           1,
 			},
-			unwanted: []string{"512", "+ text)", "+ text,", "+ body)", "+ body,"},
+			unwanted: []string{"Substring(0, 512)", "+ text)", "+ text,", "+ body)", "+ body,"},
 		},
 		{
 			name: "csharp client with newtonsoft", target: "csharp", schema: ridl, opts: opts{"client": "", "json": "newtonsoft"},
@@ -85,7 +81,7 @@ func TestResponseExcerpt(t *testing.T) {
 				"internal static string Excerpt(string text)":                                  1,
 				"JsonSerializationException(\"invalid bigint: \" + WebrpcJson.Excerpt(text));": 1,
 			},
-			unwanted: []string{"512", "+ text)", "+ text,", "+ body)", "+ body,"},
+			unwanted: []string{"Substring(0, 512)", "+ text)", "+ text,", "+ body)", "+ body,"},
 		},
 		{
 			name: "kotlin client", target: "kotlin", schema: ridl, opts: opts{"client": ""},

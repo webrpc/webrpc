@@ -48,7 +48,7 @@
   private url(name: string): string {
     return this.hostname + this.path + name
   }
-  
+
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
@@ -69,21 +69,19 @@
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and decoded again.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
   {{- range $_, $method := $service.Methods}}
   {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
   {{- if $method.Inputs | len }}
     {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}, headers?: object) => {
-      {{- if $usesBigInts }}
-      const snapshot = webrpcDecode({{if $method.Succinct}}{{template "jsString" (index $method.Inputs 0).Type}}{{else}}'{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}'{{end}}, globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}
-      {{- else }}
-      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}
-      {{- end }}
+      const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, {{if $method.Succinct}}{{template "jsString" (index $method.Inputs 0).Type}}{{else}}[{{range $i, $in := $method.Inputs}}{{if $i}}, {{end}}[{{template "jsString" $in.Name}}, {{template "jsString" $in.Type}}{{if $in.Optional}}, true{{end}}]{{end}}]{{end}})
       return {
         queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(snapshot),
-        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(typed, headers, signal),
       }
     },
   {{- else }}
@@ -144,7 +142,7 @@
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch, abortSignal{{if and $usesBigInts $method.Outputs}}, data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}{{end}})
+        await sseResponse(res, options, _fetch, abortSignal, data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}})
       }, (error) => {
         sseFetchError(error, options, _fetch, abortSignal)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -169,7 +167,7 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if and $usesBigInts $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}).then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}})
       {{- end }}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -203,7 +201,7 @@
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
       {{- end }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if and $usesBigInts $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}).then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}})
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -220,12 +218,11 @@ export { $Object as Object }
 {{- end -}}
 {{end -}}
 {{if $opts.streaming}}
-  {{template "sse"}}
+{{template "sse"}}
 {{end}}
 {{- end -}}
 
 
-{{- /* The HTTP body or NDJSON line is already parsed. */ -}}
 {{- /* restQueryNames prints the query param names of a route as an array: the
        fields that a verb without a body sends, less those in the path. A hidden
        field is not one of them, so its value never leaves the client in a URL. */ -}}
@@ -236,7 +233,13 @@ export { $Object as Object }
 [{{range $_, $p := RouteParams .}}{{if not (exists $inPath $p.Name)}}{{if $n}}, {{end}}{{$n = add $n 1}}{{template "jsString" $p.Name}}{{end}}{{end}}]
 {{- end -}}
 
+{{- /* The HTTP body or NDJSON line is already parsed. A method decodes against its own
+       outputs: same-named methods of two services share one merged interface. */ -}}
 {{- define "decodeOutput" -}}
-{{- if and .Method.Succinct (index .Method.Outputs 0).Optional -}}data == null ? data : {{end -}}
+{{- if and .Method.Succinct .Method.Outputs -}}
+{{- if (index .Method.Outputs 0).Optional -}}data == null ? data : {{end -}}
 webrpcDecode({{template "jsString" .Name}}, data, 'response') as {{template "methodRespType" .}}
+{{- else -}}
+webrpcDecodeResult(data, [{{range $i, $out := .Method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]) as {{if .Method.Succinct}}{}{{else}}{{template "methodRespType" .}}{{end}}
+{{- end -}}
 {{- end -}}

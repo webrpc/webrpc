@@ -326,6 +326,30 @@ func TestBasePathValidation(t *testing.T) {
 	})
 }
 
+// A JSON schema's argument and output names are free text, but not __proto__:
+// the JavaScript decoders would set a prototype instead of a property.
+func TestMethodArgumentNameProto(t *testing.T) {
+	parse := func(inputs, outputs string) error {
+		_, err := ParseSchemaJSON([]byte(`{
+			"webrpc": "v1",
+			"name": "example",
+			"version": "v0.0.1",
+			"basepath": "/rpc",
+			"types": [],
+			"errors": [],
+			"services": [
+				{ "name": "Example", "methods": [ { "name": "Echo", "inputs": ` + inputs + `, "outputs": ` + outputs + ` } ] }
+			]
+		}`))
+		return err
+	}
+	assert.NoError(t, parse(`[{ "name": "user's text", "type": "any" }]`, `[{ "name": "_id", "type": "any" }]`))
+	assert.EqualError(t, parse(`[{ "name": "__proto__", "type": "any" }]`, `[]`),
+		"schema error: invalid input argument name '__proto__' for method 'Echo' in service 'Example'")
+	assert.EqualError(t, parse(`[]`, `[{ "name": "__proto__", "type": "any" }]`),
+		"schema error: invalid output name '__proto__' for method 'Echo' in service 'Example'")
+}
+
 func TestMatchServices(t *testing.T) {
 	type args struct {
 		s        *WebRPCSchema

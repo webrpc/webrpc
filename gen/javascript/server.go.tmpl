@@ -103,15 +103,15 @@ const {{$name}}RestRoutes = [
       {{- if and $method.Succinct $method.Inputs }}
       {{- $input := index $method.Inputs 0 }}
       const input = webrpcDecodeSuccinct(payload, {{template "jsString" $input.Type}}, {{template "jsString" $input.Name}})
-      {{- else if and (not $method.Succinct) $method.Inputs }}
-      webrpcDecodeArgs(payload, [
+      {{- else }}
+      const input = webrpcDecodeArgs(payload, [
         {{- range $i, $input := $method.Inputs }}{{if $i}}, {{end}}[{{template "jsString" $input.Name}}, {{template "jsString" $input.Type}}{{if $input.Optional}}, true{{end}}]{{end -}}
       ])
       {{- end }}
       {{- if $method.StreamOutput }}
-      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, {{if and $method.Succinct $method.Inputs}}input{{else}}payload{{end}}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, input, stream))
       {{- else }}
-      const result = await service.{{firstLetterToLower $method.Name}}(ctx, {{if and $method.Succinct $method.Inputs}}input{{else}}payload{{end}})
+      const result = await service.{{firstLetterToLower $method.Name}}(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       {{- if MethodHasFileDownload $method }}
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : {{if $hasRoutes}}status{{else}}200{{end}})
@@ -249,25 +249,14 @@ const webrpcParseRequestBody = (body, objectOnly = true) => {
   return data
 }
 
-// webrpcDecodeArgs validates the arguments of a method against their schema
-// types, in place: an absent or null optional argument is removed, and bigint
-// values, also nested, become BigInt.
+// webrpcDecodeArgs decodes the arguments of a method, given as [name, type,
+// optional], into a new object: undeclared keys are dropped, an absent or null
+// optional argument is left out, and bigint values, also nested, become BigInt.
 const webrpcDecodeArgs = (payload, args) => {
-  for (const [name, type, optional] of args) {
-    if (!globalThis.Object.hasOwn(payload, name)) {
-      if (optional) continue
-      throw new WebrpcBadRequestError({ cause: `missing argument \`${name}\`` })
-    }
-    if (optional && payload[name] == null) {
-      delete payload[name]
-      continue
-    }
-    const value = webrpcDecode(type, payload[name])
-    if (value === webrpcInvalid) {
-      throw new WebrpcBadRequestError({ cause: `invalid argument: ${name}` })
-    }
-    payload[name] = value
-  }
+  const input = {}
+  const problem = webrpcDecodeFields(payload, args, input)
+  if (problem) throw new WebrpcBadRequestError({ cause: problem })
+  return input
 }
 
 // webrpcDecodeSuccinct decodes the whole request as the declared input type.

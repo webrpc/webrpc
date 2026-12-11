@@ -113,6 +113,29 @@
 {{- template "checkNames" (dict "Schema" . "Opts" $opts) -}}
 {{- $usesBigInts := SchemaUsesBigInts .WebRPCSchema -}}
 {{- $jsonKeys := and $opts.client (or $usesBigInts (SchemaUsesAny .WebRPCSchema)) -}}
+{{- /* Whether a client method decodes its outputs with webrpcDecodeResult: all but
+       succinct methods with an output and file downloads. */ -}}
+{{- $decodeResult := false -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if not (or (and $method.Succinct $method.Outputs) (MethodHasFileDownload $method)) -}}
+        {{- $decodeResult = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- /* Whether a queryOptions helper copies a request with webrpcSnapshot. */ -}}
+{{- $snapshot := false -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if and ($method.Inputs | len) (not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method))) -}}
+        {{- $snapshot = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 
 /* eslint-disable */
 // {{ regexReplaceAll "[\r\n\u2028\u2029]" .SchemaName " " }} {{ regexReplaceAll "[\r\n\u2028\u2029]" .SchemaVersion " " }}{{if $opts.schemaHash}} {{.SchemaHash}}{{end}}
@@ -160,8 +183,8 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 {{- if $opts.server -}}
 {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts}}
 {{- end -}}
-{{- if or $opts.server $usesBigInts -}}
-{{template "typeTable" dict "Types" .Types "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts}}
+{{- if or $opts.server $opts.client -}}
+{{template "typeTable" dict "Types" .Types "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "DecodeResult" $decodeResult "Snapshot" $snapshot}}
 {{- end -}}
 
 {{- "\n" -}}
@@ -170,11 +193,11 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 {{template "fileHelpers" dict "Opts" $opts}}
 {{- end -}}
 
-{{ template "bigintHelpers" dict "Schema" .WebRPCSchema "Services" .Services "Opts" $opts "UsesBigInts" $usesBigInts "JsonKeys" $jsonKeys }}
+{{ template "bigintHelpers" dict "Schema" .WebRPCSchema "Services" .Services "Opts" $opts "UsesBigInts" $usesBigInts "JsonKeys" $jsonKeys "Decode" (or $opts.server $opts.client) "Snapshot" $snapshot }}
 
 {{- "\n\n" -}}
 
-{{template "errors" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts "Excerpt" (or $opts.client $opts.server $usesBigInts)}}
+{{template "errors" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts "Excerpt" (or $opts.client $opts.server)}}
 
 //
 // Webrpc

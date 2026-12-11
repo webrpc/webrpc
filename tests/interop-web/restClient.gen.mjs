@@ -166,9 +166,9 @@ export class TestApiRest {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
-  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
     /**
      * @param {GetItemRequest} req
@@ -177,9 +177,10 @@ export class TestApiRest {
      */
     getItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'GetItemRequest')
       return {
         queryKey: this.queryKey.getItem(snapshot),
-        queryFn: ({ signal }) => this.getItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.getItem(typed, headers, signal),
       }
     },
     /**
@@ -189,9 +190,10 @@ export class TestApiRest {
      */
     listItems: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'ListItemsRequest')
       return {
         queryKey: this.queryKey.listItems(snapshot),
-        queryFn: ({ signal }) => this.listItems(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.listItems(typed, headers, signal),
       }
     },
     /**
@@ -201,9 +203,10 @@ export class TestApiRest {
      */
     createItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'CreateItemRequest')
       return {
         queryKey: this.queryKey.createItem(snapshot),
-        queryFn: ({ signal }) => this.createItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.createItem(typed, headers, signal),
       }
     },
     /**
@@ -213,9 +216,10 @@ export class TestApiRest {
      */
     updateItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64'], ['name', 'string']])
       return {
         queryKey: this.queryKey.updateItem(snapshot),
-        queryFn: ({ signal }) => this.updateItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.updateItem(typed, headers, signal),
       }
     },
     /**
@@ -225,9 +229,10 @@ export class TestApiRest {
      */
     patchItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64'], ['name', 'string', true]])
       return {
         queryKey: this.queryKey.patchItem(snapshot),
-        queryFn: ({ signal }) => this.patchItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.patchItem(typed, headers, signal),
       }
     },
     /**
@@ -237,9 +242,10 @@ export class TestApiRest {
      */
     upsertItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['item', 'Item']])
       return {
         queryKey: this.queryKey.upsertItem(snapshot),
-        queryFn: ({ signal }) => this.upsertItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.upsertItem(typed, headers, signal),
       }
     },
     /**
@@ -249,9 +255,10 @@ export class TestApiRest {
      */
     deleteItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64']])
       return {
         queryKey: this.queryKey.deleteItem(snapshot),
-        queryFn: ({ signal }) => this.deleteItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.deleteItem(typed, headers, signal),
       }
     },
     /**
@@ -269,9 +276,10 @@ export class TestApiRest {
      */
     queryItems: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['q', 'string']])
       return {
         queryKey: this.queryKey.queryItems(snapshot),
-        queryFn: ({ signal }) => this.queryItems(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.queryItems(typed, headers, signal),
       }
     },
     /**
@@ -281,9 +289,10 @@ export class TestApiRest {
      */
     echoParams: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['str', 'string'], ['num', 'int64'], ['flag', 'bool'], ['fl', 'float64'], ['ts', 'timestamp'], ['status', 'Status'], ['tags', '[]string'], ['opt', 'string', true]])
       return {
         queryKey: this.queryKey.echoParams(snapshot),
-        queryFn: ({ signal }) => this.echoParams(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.echoParams(typed, headers, signal),
       }
     },
     /**
@@ -293,9 +302,10 @@ export class TestApiRest {
      */
     getChild: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64'], ['childId', 'uint64']])
       return {
         queryKey: this.queryKey.getChild(snapshot),
-        queryFn: ({ signal }) => this.getChild(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.getChild(typed, headers, signal),
       }
     },
     /**
@@ -305,9 +315,10 @@ export class TestApiRest {
      */
     getItemStatus: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64']])
       return {
         queryKey: this.queryKey.getItemStatus(snapshot),
-        queryFn: ({ signal }) => this.getItemStatus(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.getItemStatus(typed, headers, signal),
       }
     },
     /**
@@ -325,9 +336,10 @@ export class TestApiRest {
      */
     lookupItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64']])
       return {
         queryKey: this.queryKey.lookupItem(snapshot),
-        queryFn: ({ signal }) => this.lookupItem(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.lookupItem(typed, headers, signal),
       }
     },
     /**
@@ -337,9 +349,10 @@ export class TestApiRest {
      */
     findItems: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['q', 'string']])
       return {
         queryKey: this.queryKey.findItems(snapshot),
-        queryFn: ({ signal }) => this.findItems(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.findItems(typed, headers, signal),
       }
     },
     /**
@@ -349,9 +362,10 @@ export class TestApiRest {
      */
     echoBigInt: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'bigint'], ['n', 'bigint']])
       return {
         queryKey: this.queryKey.echoBigInt(snapshot),
-        queryFn: ({ signal }) => this.echoBigInt(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.echoBigInt(typed, headers, signal),
       }
     },
     /**
@@ -361,9 +375,10 @@ export class TestApiRest {
      */
     rpcMethod: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['id', 'uint64']])
       return {
         queryKey: this.queryKey.rpcMethod(snapshot),
-        queryFn: ({ signal }) => this.rpcMethod(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.rpcMethod(typed, headers, signal),
       }
     },
   }
@@ -578,7 +593,7 @@ export class TestApiRest {
   deleteItem = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'DELETE', '/rpc/items/{id}', false, [], req, headers, signal)).then((res) => {
-      return buildResponse(res, true, signal)
+      return buildResponse(res, true, signal).then((_data) => webrpcDecodeResult(_data, []))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -589,7 +604,7 @@ export class TestApiRest {
   purgeItems = async (headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/purge', true, [], {}, headers, signal)).then((res) => {
-      return buildResponse(res, true, signal)
+      return buildResponse(res, true, signal).then((_data) => webrpcDecodeResult(_data, []))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -644,7 +659,7 @@ export class TestApiRest {
   resetItems = async (headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/reset', true, [], {}, headers, signal)).then((res) => {
-      return buildResponse(res, true, signal)
+      return buildResponse(res, true, signal).then((_data) => webrpcDecodeResult(_data, []))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -722,23 +737,32 @@ const errorText = (error) => {
   }
 }
 
-// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
-// keeps BigInt values as they are. It throws on a value it can't clone, such as
-// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
-// encoding, with BigInt values as decimal strings. The copy is only ever
-// encoded again, for the query key and the request, so both are the same either way.
+// webrpcSnapshot copies a request as it is sent, for a query key and a
+// queryOptions helper: a parse of its JSON encoding, so a toJSON method applies
+// and BigInt values are decimal strings. A request that JSON can't encode, such
+// as undefined or a toJSON that returns undefined, stays as it is.
 const webrpcSnapshot = (req) => {
-  try {
-    return globalThis.structuredClone(req)
-  } catch {
-    return globalThis.JSON.parse(JsonEncode(req))
+  const json = JsonEncode(req)
+  return json === undefined ? req : globalThis.JSON.parse(json)
+}
+
+// webrpcTyped decodes a snapshot with the request type, given as a type
+// expression or as [name, type, optional] arguments, for the method call: its
+// bigint values are BigInt again. A snapshot the type doesn't fit is passed as
+// it is, for the server to reject as it would a direct call's request.
+const webrpcTyped = (snapshot, type) => {
+  if (typeof type === 'string') {
+    const decoded = webrpcDecode(type, snapshot)
+    return decoded === webrpcInvalid ? snapshot : decoded
   }
+  const args = {}
+  return webrpcIsObject(snapshot) && webrpcDecodeFields(snapshot, type, args) === undefined ? args : snapshot
 }
 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
 // TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
 // type is fixed per method, so a converted BigInt can't collide with a string in its place.
-const queryKeyReq = (req) => globalThis.JSON.parse(JsonEncode(req))
+const queryKeyReq = (req) => webrpcSnapshot(req)
 
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
@@ -852,25 +876,26 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
 //
 
 // webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
-// JavaScript typeof.
-const webrpcCoreTypes = {
-  bool: 'boolean',
-  byte: 'number',
-  float32: 'number',
-  float64: 'number',
-  int: 'number',
-  int16: 'number',
-  int32: 'number',
-  int64: 'number',
-  int8: 'number',
-  string: 'string',
-  timestamp: 'string',
-  uint: 'number',
-  uint16: 'number',
-  uint32: 'number',
-  uint64: 'number',
-  uint8: 'number',
-}
+// JavaScript typeof. A JSON scalar needs no conversion, so decoding one is a
+// single typeof check: the fast path for most fields.
+const webrpcCoreTypes = new globalThis.Map([
+  ['bool', 'boolean'],
+  ['byte', 'number'],
+  ['float32', 'number'],
+  ['float64', 'number'],
+  ['int', 'number'],
+  ['int16', 'number'],
+  ['int32', 'number'],
+  ['int64', 'number'],
+  ['int8', 'number'],
+  ['string', 'string'],
+  ['timestamp', 'string'],
+  ['uint', 'number'],
+  ['uint16', 'number'],
+  ['uint32', 'number'],
+  ['uint64', 'number'],
+  ['uint8', 'number'],
+])
 
 // webrpcTypes describes the schema types: an enum's wire values, a struct's
 // fields as [wire name, type, optional], or an alias's underlying type.
@@ -907,11 +932,16 @@ const webrpcIsBytes = (elem) => {
 
 // webrpcDecode checks value against the webrpc type expression type, such as
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
-// values as BigInt and null optional struct fields removed; or webrpcInvalid.
+// values as BigInt, each struct as a new object of its declared fields only,
+// and null optional struct fields removed; or webrpcInvalid.
 // Lenient, for responses, it only converts bigint values, leaving any other
 // mismatch as is, and throws WebrpcBadResponseError on a malformed bigint.
 const webrpcDecode = (type, value, lenient = false) => {
   const invalid = lenient ? value : webrpcInvalid
+  const scalar = webrpcCoreTypes.get(type)
+  if (scalar !== undefined) {
+    return typeof value === scalar ? value : invalid
+  }
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
@@ -923,12 +953,18 @@ const webrpcDecode = (type, value, lenient = false) => {
     if (!globalThis.Array.isArray(value)) {
       return invalid
     }
+    // A changed element, such as any struct, goes into a copy: the input is never written.
+    let out = value
     for (let i = 0; i < value.length; i++) {
-      const decoded = webrpcDecode(elem, value[i], lenient)
+      const current = value[i]
+      const decoded = webrpcDecode(elem, current, lenient)
       if (decoded === webrpcInvalid) return webrpcInvalid
-      value[i] = decoded
+      if (!globalThis.Object.is(decoded, current)) {
+        if (out === value) out = value.slice()
+        out[i] = decoded
+      }
     }
-    return value
+    return out
   }
   if (type.startsWith('map<')) {
     if (!webrpcIsObject(value)) {
@@ -936,12 +972,18 @@ const webrpcDecode = (type, value, lenient = false) => {
     }
     // Map keys are core types, so the first comma ends the key type.
     const valueType = type.slice(type.indexOf(',') + 1, -1)
+    // A map keeps all its keys; a changed value goes into a copy, as in a list.
+    let out = value
     for (const key of globalThis.Object.keys(value)) {
-      const decoded = webrpcDecode(valueType, value[key], lenient)
+      const current = value[key]
+      const decoded = webrpcDecode(valueType, current, lenient)
       if (decoded === webrpcInvalid) return webrpcInvalid
-      if (decoded !== value[key]) value[key] = decoded
+      if (!globalThis.Object.is(decoded, current)) {
+        if (out === value) out = { ...value }
+        out[key] = decoded
+      }
     }
-    return value
+    return out
   }
   switch (type) {
     case 'any':
@@ -959,9 +1001,6 @@ const webrpcDecode = (type, value, lenient = false) => {
       }
       return invalid
   }
-  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
-    return typeof value === webrpcCoreTypes[type] ? value : invalid
-  }
   if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
     return invalid
   }
@@ -975,20 +1014,36 @@ const webrpcDecode = (type, value, lenient = false) => {
   if (!webrpcIsObject(value)) {
     return invalid
   }
-  for (const [name, fieldType, optional] of schemaType.struct) {
+  const decoded = {}
+  return webrpcDecodeFields(value, schemaType.struct, decoded, lenient) ? webrpcInvalid : decoded
+}
+
+// webrpcDecodeFields decodes the declared fields of value, given as [wire name,
+// type, optional], into out, and returns the problem with the first bad one.
+// Undeclared keys never reach out, as Go's decoder fills only declared fields.
+// Struct fields and a method's arguments and results all decode here.
+const webrpcDecodeFields = (value, fields, out, lenient = false) => {
+  for (const [name, type, optional] of fields) {
     if (!globalThis.Object.hasOwn(value, name)) {
       if (optional || lenient) continue
-      return webrpcInvalid
+      return `missing argument \`${name}\``
     }
-    if (optional && value[name] == null) {
-      if (!lenient) delete value[name]
+    const current = value[name]
+    // A scalar field of its type is copied with no further work, so a struct
+    // of scalars is one tight loop.
+    if (typeof current === webrpcCoreTypes.get(type)) {
+      out[name] = current
       continue
     }
-    const decoded = webrpcDecode(fieldType, value[name], lenient)
-    if (decoded === webrpcInvalid) return webrpcInvalid
-    value[name] = decoded
+    if (optional && current == null) {
+      // A request drops a null optional field; a response keeps it as sent.
+      if (lenient) out[name] = current
+      continue
+    }
+    const decoded = webrpcDecode(type, current, lenient)
+    if (decoded === webrpcInvalid) return `invalid argument: ${name}`
+    out[name] = decoded
   }
-  return value
 }
 
 //
@@ -1000,23 +1055,22 @@ export const JsonEncode = (obj) => {
   return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
 }
 
-// JsonDecode parses JSON (or takes an already parsed value) and converts
-// the bigint values of the webrpc type expression type, such as 'User' or
-// '[]User', to BigInt.
+// JsonDecode parses JSON (or takes an already parsed value) and decodes it as
+// the webrpc type expression type, such as 'User' or '[]User': undeclared
+// struct keys are dropped and bigint values become BigInt.
 export const JsonDecode = (data, type = 'any') => {
   return webrpcDecode(type, jsonParse(data), true)
 }
 
-// webrpcDecodeResult converts the bigint values of a method's outputs, given
-// as [name, type, optional], to BigInt. buildResponse has checked that data is
-// a JSON object. A required output that is null is decoded too, so a required
-// bigint that is null is a bad response.
+// webrpcDecodeResult decodes a method's outputs, given as [name, type,
+// optional], into a new object: undeclared keys are dropped and bigint values
+// become BigInt. buildResponse has checked that data is a JSON object. A
+// required output that is null is decoded too, so a required bigint that is
+// null is a bad response.
 const webrpcDecodeResult = (data, outputs) => {
-  for (const [name, type, optional] of outputs) {
-    if (!globalThis.Object.hasOwn(data, name) || (optional && data[name] == null)) continue
-    data[name] = webrpcDecode(type, data[name], true)
-  }
-  return data
+  const result = {}
+  webrpcDecodeFields(data, outputs, result, true)
+  return result
 }
 
 const jsonParse = (data) => {

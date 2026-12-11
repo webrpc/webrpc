@@ -32,6 +32,26 @@ func isStructType(v interface{}) bool {
 	}
 }
 
+// tsSharedMethodName reports whether a method of another service has the same
+// name and named arguments. TypeScript merges their Request and Response
+// interfaces, so the method's own types are written out instead.
+func tsSharedMethodName(m *schema.Method) bool {
+	if m.Service == nil || m.Service.Schema == nil {
+		return false
+	}
+	for _, service := range m.Service.Schema.Services {
+		if service == m.Service {
+			continue
+		}
+		for _, other := range service.Methods {
+			if other.Name == m.Name && !other.Succinct {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // tsMethodShapes describes the synthetic interfaces also accepted by JsonDecode.
 // Methods sharing an interface name across services contribute fields to it,
 // as they do in TypeScript declaration merging.
