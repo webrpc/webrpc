@@ -12,6 +12,57 @@ Clients now decode every response, not only in schemas that use `bigint`. A null
 
 Decoding never writes to its input. `JsonDecode` returns a new object for a struct, and a list or map is copied when one of its elements changes. Code that expected the decoded value to be the object it passed in should use the return value.
 
+### `go.tag.json` can't rename a field
+
+**Error**
+
+```
+schema error: go.tag.json key 'created_at' differs from the wire name 'createdAt' in field 'createdAt' in type 'User': go.tag.json can't rename a field; use '+ json = created_at' to rename it for every target
+```
+
+**Fix**
+
+`go.tag.json` is for Go struct tag options such as `,omitempty`. Its key, the part before the first comma, must now be the field's wire name: its `+ json` value, or else the field name. Before, another key renamed the field in Go only. The other targets kept the wire name, so a TypeScript client and a Go server disagreed about the field without any error.
+
+Rename the field with `+ json`, which every target follows, and keep `go.tag.json` for the options:
+
+```ridl
+  - createdAt?: timestamp
+    + json = created_at
+    + go.tag.json = created_at,omitempty
+```
+
+The generated Go code doesn't change: the Go struct tag is still the `go.tag.json` value as written. The other targets now use `created_at` too, so regenerate their clients and servers together. To keep the name the other targets used, make the key `createdAt` instead; then Go's JSON key changes.
+
+- An empty key is an error too: `go.tag.json ',omitempty' has no key`. With `+ go.tag.json = ,omitempty` on `createdAt`, Go named the key `CreatedAt`. Write the key: `+ go.tag.json = createdAt,omitempty`. That changes Go's key to `createdAt`, the name the other targets already use. To keep `CreatedAt` in every target instead, use `+ json = CreatedAt` with `+ go.tag.json = CreatedAt,omitempty`.
+- `+ go.tag.json = -` still leaves the field out of Go's JSON. `-,omitempty` is an error: Go reads it as the literal key `-`.
+- The same rule covers `go.tag.json` on a method argument of a JSON schema.
+- REST path and query keys and multipart part names are always the wire name now. The Go server and client, the TypeScript and JavaScript servers and clients, and the C#, Dart, Kotlin and Swift clients no longer read `go.tag.json` for them.
+- A struct field with `+ go.tag.json = -` is never a route param or a file part: see the next entry.
+
+### A hidden struct field is never bound from a route or a file part
+
+A struct field with `+ json = -` or `+ go.tag.json = -` is hidden: it is server-side data. No target sends or binds it as a path param, a query param or a multipart file part now, so a request can't set it.
+
+Before, the Go server bound a hidden field of a request struct from the query key `-` on a `GET` or `DELETE` route, and a hidden file field from the part named `-`. A caller could set the field with `GET /users?-=x`. The Go client sent it the same way, the Rust client sent a hidden file field as the part `-`, and the C# client failed to generate.
+
+- A route whose path names a hidden field fails:
+
+  ```
+  schema error: path param '{secret}' of method 'Users.Find' names a field that '+ json = -' leaves out of JSON: a hidden field is never bound from a route, so remove the meta or the param
+  ```
+
+- A hidden field of a `GET` or `DELETE` request struct can now have any type. It was rejected unless it was a scalar or a list of scalars, as a query param must be.
+- A method argument with `json = -`, which only a JSON schema can declare, is not hidden. It is an input that travels in the route alone: the path or the query binds it by its name, and it is never in the body. That is unchanged.
+- The TypeScript and JavaScript REST clients build the query of a `GET` or `DELETE` call from the route's params alone. Before, they sent every key of the request object, so a field with `+ go.tag.json = -`, or a key the schema doesn't declare, went into the URL. The query keys now follow the schema's field order, not the order of the request object's keys.
+- A required field with `+ go.tag.json = -` in the request struct of a `GET` or `DELETE` route fails:
+
+  ```
+  schema error: field 'internal' of method 'Users.Find' is required and hidden with '+ go.tag.json = -', but route 'GET /find/{id}' has no body and never binds a hidden field, so no request can supply it: make the field optional, or hide it in every target with '+ json = -'
+  ```
+
+  `go.tag.json = -` hides the field in Go alone. The other targets keep it, and their servers rejected every request without it. A field with `+ json = -` is in no target's wire type, so it can stay required.
+
 ### TypeScript client bigint values
 
 The TypeScript client now returns native `bigint` values wherever the schema declares `bigint`, including maps, nested lists, aliases and stream messages. Servers must encode these values as decimal strings on the wire. A JSON number or `null` in a required bigint slot raises `WebrpcBadResponseError`.
@@ -273,11 +324,10 @@ If your `onError` stops on a `WebrpcRequestFailedError`, as the `webrpc-streamin
 
 **Error**
 
-No error. Four REST cases now behave as on the Go server.
+No error. Three REST cases now behave as on the Go server.
 
 **Fix**
 
-- A field with `+ go.tag.json` is read from the query or path by that name, as the Go server reads it. `?page_no=3` for a field `page` with `go.tag.json = page_no` now sets `page`. It used to set a property `page_no`, and the field's own name is no longer a query key. Callers that sent `?page=3` must send `?page_no=3`.
 - An error response to a `HEAD` request has no body. The status and headers are unchanged.
 - A `float32` param rounds to `float32` first: `16777217` is read as `16777216`, and `3.4028235e38` is accepted where it returned 400.
 - A scalar param takes the first value of a repeated query key, and later values aren't checked: `?limit=4&limit=x` is `limit = 4`, where it returned 400. A list still checks every value.
@@ -299,15 +349,6 @@ Before, the client kept reading after such a line, and what it reported depended
 
 A stream that stays silent for 11 seconds still ends with a `WebrpcStreamLostError`. Its `cause` is now `reader.read(): Timeout, no data or heartbeat received`, where it was a `TypeError` about a released reader, and the connection is closed.
 
-### TypeScript client: REST path and query keys honor `go.tag.json`
-
-**Error**
-
-No error. A routed call sends some path and query params under another name.
-
-**Fix**
-
-A field with `+ go.tag.json` is now sent under that name in a route's path and query string, the key the Go server reads. For a field `page` with `go.tag.json = page_no`, the client sends `?page_no=3`, where it sent `?page=3`. As a path param, the value now fills the path, where the client sent the text `undefined`. The JSON body is unchanged. A server that read the old query key must read the new one; the generated Go server already does, and the generated TypeScript server does from this release.
 ### TypeScript client: stream and path param edge cases
 
 **Error**

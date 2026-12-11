@@ -251,7 +251,7 @@ export class Keys implements KeysClient {
 
   put = async (req: PutRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<PutResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/docs/{id}', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/docs/{id}', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['doc', 'Doc']]) as PutResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -274,7 +274,7 @@ export class Keys implements KeysClient {
 
   lookup = async (req: LookupRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<LookupResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/lookup', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/lookup', false, ['id', 'name'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['doc', 'Doc']]) as LookupResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -376,20 +376,18 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: gl
 // Checks the raw value: decoding would wrongly reject an encoded "%2e%2e", which is sent safely.
 const isDotPathSegment = (segment: string): boolean => segment === '' || segment === '.' || segment === '..'
 
-// Path fields fill the template; the rest go to the query string, or to the JSON body for body verbs.
-// wire maps a field's JSON name to its path or query key, where the two differ
-// (go.tag.json): the Go server reads the key. The JSON body keeps the JSON names.
-const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null, wire: { [field: string]: string } = {}): [string, object] => {
+// Path fields fill the template. The fields named in query go to the query string;
+// a body verb has none and sends req as its JSON body. No other key of req is in the URL.
+const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, query: string[], req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null): [string, object] => {
   // fields has no prototype, so a field named __proto__ is an entry like any other.
   const fields: { [key: string]: any } = globalThis.Object.create(null)
   for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
-    fields[globalThis.Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value
+    fields[name] = value
   }
-  const query = new globalThis.URLSearchParams()
+  const search = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.
   path = path.replace(/\{(\w+)\}/g, (_, name) => {
     const field = fields[name]
-    delete fields[name]
     // A missing or null field has no segment: String() would send "undefined" or "null".
     if (field == null) {
       throw WebrpcBadRequestError.new({ cause: `missing path param '${name}'` })
@@ -401,14 +399,13 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
     }
     return globalThis.encodeURIComponent(value)
   })
-  if (!hasBody) {
-    for (const [name, value] of globalThis.Object.entries(fields)) {
-      for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
-        query.append(name, globalThis.String(v))
-      }
+  for (const name of query) {
+    const value = fields[name]
+    for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
+      search.append(name, globalThis.String(v))
     }
   }
-  const qs = query.toString()
+  const qs = search.toString()
   const own: { [name: string]: string } = { [WebrpcHeader]: WebrpcHeaderValue }
   if (hasBody) {
     own['Content-Type'] = 'application/json'
@@ -817,10 +814,10 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 
 
 // Routes are generated data, so the server never parses RIDL param strings.
-// A param's name is its path or query key. key, when it differs, is the request
-// property it binds to; null is a field left out of the JSON encoding, which is
-// checked but not bound.
-type WebrpcRestParam = { name: string, key?: string | null, type: string, optional: boolean, list: boolean }
+// A param's name is its path or query key, and the request property it binds
+// to. A hidden field (json = - or go.tag.json = -) is no param: a request
+// can't set it.
+type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }
 
 type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 
@@ -862,14 +859,14 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: globalThis.Map
   const url = new globalThis.URL(request.url)
   const text = route.hasBody ? await webrpcRequestBodyText(request, options, !route.hasBodyFields) : ''
   const data: { [key: string]: any } = route.hasBody ? webrpcJsonBody(text) : {}
-  for (const { name, key = name, type, optional, list } of route.params) {
+  for (const { name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
     // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
     const all = kind === 'path' ? [pathParams.get(name)!] : url.searchParams.getAll(name)
     const values = list ? all : all.slice(0, 1)
     if (values.length === 0) {
       if (list && !optional) {
-        if (key !== null) data[key] = []
+        data[name] = []
       } else if (!optional) {
         throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
       }
@@ -880,7 +877,7 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: globalThis.Map
       if (value === undefined) throw new WebrpcBadRequestError({ cause: `invalid ${kind} param '${name}': "${v}" is not a valid ${type}` })
       return value
     })
-    if (key !== null) data[key] = list ? coerced : coerced[0]
+    data[name] = list ? coerced : coerced[0]
   }
   return data
 }

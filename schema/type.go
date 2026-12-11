@@ -76,7 +76,6 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 	// NOTE: Allow structs with no fields.
 	fieldList := map[string]string{}
 	var jsonFieldList []string
-	var goJSONFieldList []string
 	for _, field := range t.Fields {
 		if string(field.Name) == "" {
 			return fmt.Errorf("schema error: detected empty field name in type '%s", typName)
@@ -100,8 +99,7 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 		// and in JavaScript/TypeScript generated code.
 		jsonFieldName := fieldName
 		jsonOmitted := false
-		goJSONFieldName := fieldName
-		goJSONOmitted := false
+		goTag, hasGoTag := "", false
 		for _, meta := range field.TypeExtra.Meta {
 			if jsonMeta, ok := meta["json"]; ok {
 				jsonMetaString, ok := jsonMeta.(string)
@@ -113,8 +111,6 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 					// `json = -` omits the field from JSON in generated clients/servers.
 					jsonFieldName = ""
 					jsonOmitted = true
-					goJSONFieldName = ""
-					goJSONOmitted = true
 				} else {
 					if !IsValidArgName(jsonMetaString) {
 						return fmt.Errorf("schema error: invalid json name '%s' in field '%s' in type '%s'", jsonMetaString, fieldName, typName)
@@ -122,8 +118,6 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 
 					jsonFieldName = jsonMetaString
 					jsonOmitted = false
-					goJSONFieldName = jsonMetaString
-					goJSONOmitted = false
 				}
 			}
 			if t.Kind == TypeKind_Struct {
@@ -132,25 +126,21 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 					if !ok {
 						return fmt.Errorf("schema error: invalid go.tag.json type '%T' in field '%s' in type '%s': must be string", goTagMeta, fieldName, typName)
 					}
-					if goTagString == "-" {
-						goJSONFieldName = ""
-						goJSONOmitted = true
-					} else {
-						goJSONOmitted = false
-						if tagName, _, _ := strings.Cut(goTagString, ","); tagName != "" {
-							// Note: "-," and "-,omitempty" yield tagName == "-", which is the literal JSON key "-".
-							goJSONFieldName = tagName
-						} else {
-							// Options-only tag (e.g. ",omitempty"): Go uses the generated Go struct field identifier.
-							goJSONFieldName = fieldGoName(field)
-						}
-					}
+					goTag, hasGoTag = goTagString, true
 				}
 			}
 		}
 
-		// Ensure no dupes on effective JSON wire names (both json and go.tag.json),
-		// using strings.EqualFold to match Go's encoding/json semantics.
+		// go.tag.json carries Go tag options. It can't rename the field: Go
+		// would then use a JSON key that no other target knows.
+		if hasGoTag {
+			if problem, fix := goTagJSONProblem(goTag, jsonFieldName, jsonOmitted, fieldGoName(field)); problem != "" {
+				return fmt.Errorf("schema error: %s in field '%s' in type '%s': %s", problem, fieldName, typName, fix)
+			}
+		}
+
+		// Ensure no dupes on JSON wire names, using strings.EqualFold to match
+		// Go's encoding/json semantics. Go's JSON key is the wire name too.
 		if !jsonOmitted {
 			for _, seen := range jsonFieldList {
 				if strings.EqualFold(seen, jsonFieldName) {
@@ -158,14 +148,6 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 				}
 			}
 			jsonFieldList = append(jsonFieldList, jsonFieldName)
-		}
-		if t.Kind == TypeKind_Struct && !goJSONOmitted {
-			for _, seen := range goJSONFieldList {
-				if strings.EqualFold(seen, goJSONFieldName) {
-					return fmt.Errorf("schema error: detected duplicate json name '%s' in field '%s' in type '%s'", goJSONFieldName, fieldName, typName)
-				}
-			}
-			goJSONFieldList = append(goJSONFieldList, goJSONFieldName)
 		}
 	}
 
@@ -240,6 +222,53 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 	}
 
 	return nil
+}
+
+// goTagJSONProblem checks a go.tag.json value against the wire name of its
+// field or argument, the `json` meta or else the name; omitted says that
+// `json = -` leaves it out of JSON. The Go generator copies the value into the
+// struct tag as it is. go.tag.json is for tag options such as ",omitempty", so
+// its key, the part before the first comma, must be the wire name; the value
+// "-" alone hides the field from Go's JSON. An empty key is no shorthand: Go
+// names the key after the Go field then: goName, or "" for a method argument.
+// It returns what is wrong and how to fix it, or two empty strings.
+func goTagJSONProblem(tag, wireName string, omitted bool, goName string) (problem, fix string) {
+	key, options, hasOptions := strings.Cut(tag, ",")
+	if hasOptions {
+		options = "," + options
+	}
+	switch {
+	case tag == "-":
+		return "", ""
+	case key == "-":
+		return fmt.Sprintf("go.tag.json '%s' is the literal JSON key '-' in Go", tag), "use '+ go.tag.json = -', without a comma, to leave the field out of Go's JSON"
+	case key == "" && omitted:
+		return fmt.Sprintf("go.tag.json '%s' has no key", tag), "'+ json = -' leaves the field out of JSON; use '+ go.tag.json = -' to leave it out of Go's JSON too"
+	case key == "":
+		problem = fmt.Sprintf("go.tag.json '%s' has no key", tag)
+		fix = fmt.Sprintf("write the key, '+ go.tag.json = %s%s'", wireName, options)
+		if goName == "" {
+			return problem, fix
+		}
+		if goName != wireName && IsValidArgName(goName) {
+			fix += fmt.Sprintf(". Without a key Go names it '%s'; to keep that name in every target, use '+ json = %s' with '+ go.tag.json = %s%s'", goName, goName, goName, options)
+		}
+		return problem, fix + ". To leave the field out of Go's JSON, use '+ go.tag.json = -'"
+	case omitted:
+		problem = fmt.Sprintf("go.tag.json key '%s' names a field that '+ json = -' leaves out of JSON", key)
+	case key != wireName:
+		problem = fmt.Sprintf("go.tag.json key '%s' differs from the wire name '%s'", key, wireName)
+	default:
+		return "", ""
+	}
+	switch {
+	case IsValidArgName(key):
+		return problem, fmt.Sprintf("go.tag.json can't rename a field; use '+ json = %s' to rename it for every target", key)
+	case omitted:
+		return problem, "use '+ go.tag.json = -' to leave it out of Go's JSON too"
+	default:
+		return problem, fmt.Sprintf("go.tag.json can't rename a field; make its key '%s'", wireName)
+	}
 }
 
 func (t *Type) RequiredFields() []*TypeField {

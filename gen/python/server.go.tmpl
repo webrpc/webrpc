@@ -819,8 +819,7 @@ _Route(
             ),
 {{- if .Route}}
 {{- $params := RouteParams .Route}}
-{{- $bound := 0}}{{range $_, $p := $params}}{{if ne $p.Name "-"}}{{$bound = add $bound 1}}{{end}}{{end}}
-{{- if $bound}}
+{{- if $params}}
             params={{template "pyParams" dict "Route" .Route "Method" $method "M" $m}},
 {{- end}}
 {{- $codes := RouteSuccessCodes .Route}}

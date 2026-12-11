@@ -291,7 +291,7 @@ export class LedgerClientTest implements LedgerClientTestClient {
   }
   total = async (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<TotalResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/total', false, {}, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/total', false, [], {}, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['total', 'Amount']]) as TotalResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -567,20 +567,18 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: gl
 // Checks the raw value: decoding would wrongly reject an encoded "%2e%2e", which is sent safely.
 const isDotPathSegment = (segment: string): boolean => segment === '' || segment === '.' || segment === '..'
 
-// Path fields fill the template; the rest go to the query string, or to the JSON body for body verbs.
-// wire maps a field's JSON name to its path or query key, where the two differ
-// (go.tag.json): the Go server reads the key. The JSON body keeps the JSON names.
-const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null, wire: { [field: string]: string } = {}): [string, object] => {
+// Path fields fill the template. The fields named in query go to the query string;
+// a body verb has none and sends req as its JSON body. No other key of req is in the URL.
+const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, query: string[], req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null): [string, object] => {
   // fields has no prototype, so a field named __proto__ is an entry like any other.
   const fields: { [key: string]: any } = globalThis.Object.create(null)
   for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
-    fields[globalThis.Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value
+    fields[name] = value
   }
-  const query = new globalThis.URLSearchParams()
+  const search = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.
   path = path.replace(/\{(\w+)\}/g, (_, name) => {
     const field = fields[name]
-    delete fields[name]
     // A missing or null field has no segment: String() would send "undefined" or "null".
     if (field == null) {
       throw WebrpcBadRequestError.new({ cause: `missing path param '${name}'` })
@@ -592,14 +590,13 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
     }
     return globalThis.encodeURIComponent(value)
   })
-  if (!hasBody) {
-    for (const [name, value] of globalThis.Object.entries(fields)) {
-      for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
-        query.append(name, globalThis.String(v))
-      }
+  for (const name of query) {
+    const value = fields[name]
+    for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
+      search.append(name, globalThis.String(v))
     }
   }
-  const qs = query.toString()
+  const qs = search.toString()
   const own: { [name: string]: string } = { [WebrpcHeader]: WebrpcHeaderValue }
   if (hasBody) {
     own['Content-Type'] = 'application/json'

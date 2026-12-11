@@ -287,8 +287,10 @@ do. A routed method answers on its routes alone, not on its RPC path.
   (a `float32` rounds to `float32` first), `timestamp` must be RFC 3339, and `bigint` is read
   as `BigInt`. An invalid or missing required param is a 400. A repeated query key gives a list
   every value, and a scalar its first value; later values aren't checked.
-* A param's key is its field's Go JSON name (`+ go.tag.json`), as the Go server reads it; the
-  value binds to the field's JSON name.
+* A param's key is its field's JSON name: its `+ json` value, or else the field name, as on
+  the Go server. A hidden field, with `+ json = -` or `+ go.tag.json = -`, is never a path
+  or query param: the client doesn't put it in the URL, and a request can't set it. The
+  client's query holds the route's params alone.
 * Request data is the JSON body, then the path params, then the query params; a later source
   wins. Body checks and caps are those of an RPC request. A route whose fields all come from the
   path or query still has its body parsed, but none of its keys reach the method, as in Go.
@@ -303,8 +305,8 @@ the route's template, URL-encoded, and the other fields go to the query string (
 repeated keys), or to the JSON body for a verb with a body. A path field that is missing or
 null, or whose value is empty, `.` or `..`, rejects with `WebrpcBadRequestError` before the
 request is sent: there is no segment to send, or URL parsers would drop it. A
-field with `+ go.tag.json` goes in the path or query by that Go JSON name, which the Go server
-reads. The method's call signature and result are those of an RPC method.
+field goes in the path, the query or the body by its JSON name. The method's call signature
+and result are those of an RPC method.
 
 ## File uploads and downloads
 

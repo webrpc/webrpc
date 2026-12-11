@@ -125,6 +125,7 @@ func TestSchemaBigIntFieldsByType(t *testing.T) {
 						"type": "timestamp",
 						"optional": true,
 						"meta": [
+							{ "json": "created_at" },
 							{ "go.tag.json": "created_at,omitempty" },
 							{ "go.tag.db": "created_at" }
 						]

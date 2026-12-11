@@ -34,7 +34,7 @@ struct OptionalValues
   - hidden?: ZeroValue
     + json = -
   - bareTag?: ZeroValue
-    + go.tag.json = bare
+    + go.tag.json = bareTag
 
 struct Object
   - value: string

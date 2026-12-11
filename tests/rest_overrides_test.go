@@ -45,6 +45,14 @@ func TestRESTOverridesRoundTrip(t *testing.T) {
 		}
 	}
 
+	// A hidden field is server-side data: the client doesn't send it (#738).
+	secret := "s"
+	if got, err := api.Search(ctx, client.SearchRequest{Key: "abc", Tag: "ABC", Limit: 3, Secret: &secret, Internal: &secret}); err != nil {
+		t.Fatalf("Search with hidden fields: %v", err)
+	} else if got.Echo != "key=abc tag=abc limit=3" || rec.urls[len(rec.urls)-1] != "/by/abc?n=3&t=ABC" {
+		t.Errorf("Search with hidden fields: echo %q, URL %q", got.Echo, rec.urls[len(rec.urls)-1])
+	}
+
 	if err := api.Index(ctx); err != nil {
 		t.Errorf("Index(): %v", err)
 	}
@@ -107,6 +115,8 @@ func TestRESTOverridesRawRequests(t *testing.T) {
 		body   string
 	}{
 		{"raw string value", "/by/abc?n=1", http.StatusOK, "key=abc"},
+		// No query key sets a field hidden with json = - or go.tag.json = - (#738).
+		{"hidden fields don't bind", "/by/abc?n=1&-=s&secret=s&internal=i&Internal=i", http.StatusOK, `"key=abc tag= limit=1"`},
 		{"text override decodes raw value", "/by/x?n=1&t=XyZ", http.StatusOK, "tag=xyz"},
 		{"escaped slashes stay in one segment", "/by/a%2F..%2Fb?n=1", http.StatusOK, "key=a/../b"},
 		{"escaped https value", "/by/https:%2F%2Fx?n=1", http.StatusOK, "key=https://x"},

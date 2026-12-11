@@ -1125,3 +1125,138 @@ func TestRouteSuccinctInputValidation(t *testing.T) {
 		assert.Empty(t, RouteParams(s.Services[0].Methods[1].Routes[0]))
 	})
 }
+
+const hiddenTypes = `
+	{"kind": "struct", "name": "Box", "fields": [{"name": "id", "type": "uint64"}]},
+	{"kind": "struct", "name": "FindRequest", "fields": [
+		{"name": "id", "type": "uint64"},
+		{"name": "term", "type": "string", "optional": true},
+		{"name": "secret", "type": "string", "optional": true, "meta": [{"json": "-"}]},
+		{"name": "internal", "type": "string", "optional": true, "meta": [{"go.tag.json": "-"}]},
+		{"name": "owner", "type": "uint64", "optional": true, "meta": [{"json": "owner_id"}, {"go.tag.json": "-"}]},
+		{"name": "box", "type": "Box", "optional": true, "meta": [{"json": "-"}]}
+	]},
+	{"kind": "struct", "name": "Upload", "fields": [
+		{"name": "name", "type": "string"},
+		{"name": "doc", "type": "file"},
+		{"name": "shadow", "type": "file", "optional": true, "meta": [{"json": "-"}]},
+		{"name": "scratch", "type": "[]file", "meta": [{"go.tag.json": "-"}]}
+	]}
+`
+
+func hiddenFindService(verb, path string) string {
+	return fmt.Sprintf(`{"name": "Hidden", "methods": [{
+		"name": "Find", "succinct": true,
+		"routes": [{"verb": %q, "path": %q}],
+		"inputs": [{"name": "req", "type": "FindRequest"}],
+		"outputs": []
+	}]}`, verb, path)
+}
+
+// A struct field hidden with json = - or go.tag.json = - is server-side data:
+// no route binds it, so a request can't set it (#738).
+func TestRouteHiddenStructFields(t *testing.T) {
+	paramNames := func(r *MethodRoute) []string {
+		names := []string{}
+		for _, p := range RouteParams(r) {
+			names = append(names, p.Name)
+		}
+		return names
+	}
+
+	// The hidden box is no scalar, which a query param must be: it is none.
+	s, err := parseRouteTestSchema(t, "/rpc", hiddenTypes, hiddenFindService("GET", "/find/{id}"))
+	require.NoError(t, err)
+	route := s.Services[0].Methods[0].Routes[0]
+	assert.Equal(t, []string{"id", "term"}, paramNames(route))
+	assert.False(t, RouteHasBodyFields(route))
+
+	s, err = parseRouteTestSchema(t, "/rpc", hiddenTypes, hiddenFindService("PUT", "/find/{id}"))
+	require.NoError(t, err)
+	route = s.Services[0].Methods[0].Routes[0]
+	assert.Equal(t, []string{"id"}, paramNames(route))
+	assert.True(t, RouteHasBodyFields(route))
+
+	for _, f := range s.GetTypeByName("FindRequest").Fields {
+		assert.Equal(t, f.Name != "id" && f.Name != "term", f.Hidden(), f.Name)
+	}
+
+	for path, meta := range map[string]string{
+		"/find/{secret}":   "json = -",
+		"/find/{internal}": "go.tag.json = -",
+		"/find/{owner}":    "go.tag.json = -",
+		"/find/{owner_id}": "go.tag.json = -",
+	} {
+		_, err := parseRouteTestSchema(t, "/rpc", hiddenTypes, hiddenFindService("GET", path))
+		require.Error(t, err, path)
+		param := path[len("/find/"):]
+		assert.ErrorContains(t, err, fmt.Sprintf("schema error: path param '%s' of method 'Hidden.Find' names a field that '+ %s' leaves out of JSON: a hidden field is never bound from a route, so remove the meta or the param", param, meta))
+	}
+}
+
+// go.tag.json = - hides a field in Go alone. The other targets keep it, so a
+// required one makes their servers reject every request of a route without a
+// body, which can't carry it. json = - removes the field from every target.
+func TestRouteRequiredHiddenField(t *testing.T) {
+	types := func(meta string) string {
+		return fmt.Sprintf(`{"kind": "struct", "name": "FindRequest", "fields": [
+			{"name": "id", "type": "uint64"},
+			{"name": "internal", "type": "string", "meta": [{%s: "-"}]}
+		]}`, meta)
+	}
+	for _, verb := range []string{"GET", "DELETE"} {
+		_, err := parseRouteTestSchema(t, "/rpc", types(`"go.tag.json"`), hiddenFindService(verb, "/find/{id}"))
+		require.Error(t, err, verb)
+		assert.ErrorContains(t, err, fmt.Sprintf("schema error: field 'internal' of method 'Hidden.Find' is required and hidden with '+ go.tag.json = -', but route '%s /find/{id}' has no body and never binds a hidden field, so no request can supply it: make the field optional, or hide it in every target with '+ json = -'", verb))
+	}
+
+	// A body carries it.
+	_, err := parseRouteTestSchema(t, "/rpc", types(`"go.tag.json"`), hiddenFindService("PUT", "/find/{id}"))
+	require.NoError(t, err)
+	// No target expects a field left out with json = -.
+	_, err = parseRouteTestSchema(t, "/rpc", types(`"json"`), hiddenFindService("GET", "/find/{id}"))
+	require.NoError(t, err)
+}
+
+// A method argument with json = - is not hidden: the author declared it as an
+// input that travels in the route alone, never in the body.
+func TestRouteOnlyArguments(t *testing.T) {
+	s, err := parseRouteTestSchema(t, "/rpc", "", `{"name": "Hidden", "methods": [
+		{
+			"name": "Find",
+			"routes": [{"verb": "GET", "path": "/hidden"}],
+			"inputs": [{"name": "name", "type": "string"}, {"name": "secret", "type": "string", "optional": true, "meta": [{"json": "-"}]}],
+			"outputs": []
+		},
+		{
+			"name": "Update",
+			"routes": [{"verb": "POST", "path": "/hidden/{secret}"}],
+			"inputs": [{"name": "name", "type": "string"}, {"name": "secret", "type": "string", "meta": [{"json": "-"}]}],
+			"outputs": []
+		}
+	]}`)
+	require.NoError(t, err)
+	for _, m := range s.Services[0].Methods {
+		names := []string{}
+		for _, p := range RouteParams(m.Routes[0]) {
+			names = append(names, p.Name)
+		}
+		assert.Contains(t, names, "secret", m.Name)
+	}
+}
+
+// A hidden file field of an upload struct is no multipart part, so no target
+// sends or binds it. A file argument is always a part.
+func TestMethodFilePartsSkipHiddenFields(t *testing.T) {
+	s, err := parseRouteTestSchema(t, "/rpc", hiddenTypes, `{"name": "Files", "methods": [{
+		"name": "Send",
+		"inputs": [{"name": "up", "type": "Upload"}, {"name": "more", "type": "file", "meta": [{"json": "-"}]}],
+		"outputs": []
+	}]}`)
+	require.NoError(t, err)
+	names := []string{}
+	for _, part := range MethodFileParts(s.Services[0].Methods[0]) {
+		names = append(names, part.PartName)
+	}
+	assert.Equal(t, []string{"doc", "more"}, names)
+}

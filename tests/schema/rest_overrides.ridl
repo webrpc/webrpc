@@ -5,7 +5,8 @@ version = v1.0.0
 basepath = /
 
 # Go-only REST cases: go.field.type overrides, string and float32 params, the root route,
-# and a trailing literal after a param (the shadowed-receiver regression).
+# a trailing literal after a param (the shadowed-receiver regression), and hidden
+# fields, which no route binds.
 service RestOverrides
   - Index()
       + GET /
@@ -48,6 +49,10 @@ struct SearchRequest
     + go.type.import = github.com/webrpc/webrpc/tests/overrides/types
   - limit: uint32
     + json = n
+  - secret?: string
+    + json = -
+  - internal?: string
+    + go.tag.json = -
 
 struct SearchResponse
   - echo: string

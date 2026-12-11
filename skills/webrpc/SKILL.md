@@ -426,8 +426,14 @@ service Users
     + json = -                 # server-only: dropped from Go json AND the TS interface
 ```
 - `+ json = -` vs `+ go.tag.json = -`: the latter is Go-only — the field stays in the TS
-  interface but is always `undefined` at runtime (the TS type lies). Use `go.tag.json`
-  only for Go tag options like `,omitempty`.
+  interface but is always `undefined` at runtime (the TS type lies). Either way the field
+  is hidden: no client puts it in a REST path, a query or a file part, and no server binds
+  it from one. In the request struct of a `GET` or `DELETE` route, a `go.tag.json = -`
+  field must be optional, or `webrpc-gen` fails.
+- `go.tag.json` is only for Go tag options: `+ go.tag.json = createdAt,omitempty`. Its
+  key (the part before the comma) must be the field's wire name, or `webrpc-gen` fails;
+  `,omitempty` without a key fails too. Rename a field with `+ json = name`, which every
+  target follows.
 - The generator title-cases names naively (`userId` → `UserId`); fix acronyms with
   `go.field.name` (`ID`, `URL`, `URI`, `API`, `JSON`, `HTTP`, `RPC`, `IP`, `DB`, ...).
 

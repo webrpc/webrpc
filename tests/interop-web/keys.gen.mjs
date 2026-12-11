@@ -200,7 +200,7 @@ export class Keys {
 
   put = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/docs/{id}', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/docs/{id}', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['doc', 'Doc']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -223,7 +223,7 @@ export class Keys {
 
   lookup = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/lookup', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/lookup', false, ['id', 'name'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['doc', 'Doc']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -340,22 +340,20 @@ const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
 const isDotPathSegment = (segment) => segment === '' || segment === '.' || segment === '..'
 
 // createHttpRestRequest returns the URL and the fetch init of a REST route call.
-// Path fields fill the route's template; the other fields go to the query
-// string, or to the JSON body for a verb with a body. wireNames maps a field's
-// JSON name to its path or query key where they differ: the Go JSON name of a
-// field with go.tag.json, which the Go server reads.
-const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null, wireNames = {}) => {
+// Path fields fill the route's template. The fields named in query go to the
+// query string; a verb with a body has none and sends req as its JSON body. No
+// other key of req is in the URL.
+const createHttpRestRequest = (hostname, method, path, hasBody, query, req, headers = {}, signal = null) => {
   // fields has no prototype, so a field named __proto__ is an entry like any
   // other, and a path param never reads an Object.prototype member.
   const fields = globalThis.Object.create(null)
   for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
-    fields[globalThis.Object.hasOwn(wireNames, name) ? wireNames[name] : name] = value
+    fields[name] = value
   }
-  const query = new globalThis.URLSearchParams()
+  const search = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.
   path = path.replace(/\{(\w+)\}/g, (_, name) => {
     const field = fields[name]
-    delete fields[name]
     // A missing or null field has no segment: String() would send "undefined" or "null".
     if (field == null) {
       throw WebrpcBadRequestError.new({ cause: `missing path param '${name}'` })
@@ -367,14 +365,13 @@ const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {
     }
     return globalThis.encodeURIComponent(value)
   })
-  if (!hasBody) {
-    for (const [name, value] of globalThis.Object.entries(fields)) {
-      for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
-        query.append(name, globalThis.String(v))
-      }
+  for (const name of query) {
+    const value = fields[name]
+    for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
+      search.append(name, globalThis.String(v))
     }
   }
-  const qs = query.toString()
+  const qs = search.toString()
   const own = hasBody ? { 'Content-Type': 'application/json' } : {}
   own[WebrpcHeader] = WebrpcHeaderValue
   return [hostname + path + (qs ? '?' + qs : ''), { method, headers: webrpcHeaders(headers, own), body: hasBody ? JsonEncode(req) : undefined, signal }]
@@ -763,10 +760,10 @@ const webrpcErrorResponse = (err, headers) => {
 }
 
 // A REST route is generated data: { method, path, name, hasBody, hasBodyFields,
-// success?, params: [{ name, key?, type, optional, list }] }, so the server never
-// parses RIDL param strings. A param's name is its path or query key; key, when
-// it differs, is the request property it binds to (null: a field left out of
-// the JSON encoding, which is checked but not bound).
+// success?, params: [{ name, type, optional, list }] }, so the server never
+// parses RIDL param strings. A param's name is its path or query key, and the
+// request property it binds to. A hidden field (json = - or go.tag.json = -)
+// is no param: a request can't set it.
 
 // webrpcRestRoute matches a request to a route, as { route, pathParams }; a 405
 // Response when the path matches only routes of other HTTP methods; or null,
@@ -813,14 +810,14 @@ const webrpcRestData = async (route, pathParams, request, options) => {
     // decoder fills only declared fields.
     if (route.hasBodyFields) data = body
   }
-  for (const { name, key = name, type, optional, list } of route.params) {
+  for (const { name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
     // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
     const all = kind === 'path' ? [pathParams.get(name)] : url.searchParams.getAll(name)
     const values = list ? all : all.slice(0, 1)
     if (values.length === 0) {
       if (list && !optional) {
-        if (key !== null) data[key] = []
+        data[name] = []
       } else if (!optional) {
         throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
       }
@@ -831,7 +828,7 @@ const webrpcRestData = async (route, pathParams, request, options) => {
       if (value === undefined) throw new WebrpcBadRequestError({ cause: `invalid ${kind} param '${name}': "${v}" is not a valid ${type}` })
       return value
     })
-    if (key !== null) data[key] = list ? coerced : coerced[0]
+    data[name] = list ? coerced : coerced[0]
   }
   return data
 }
