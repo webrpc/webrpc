@@ -16,7 +16,7 @@
 {{- /* Fail on unsupported option. */ -}}
 {{- range $k, $v := .Opts }}
   {{- if not (exists $opts $k) -}}
-    {{- fail (printf "-%v=%q is not supported target option" $k $v) -}}
+    {{- fail (printf "-%v=%q is not supported target option (supported: -%s; run webrpc-gen -target=%s -help for details)" $k $v (join (keys $opts | sortAlpha) ", -") $.WebrpcTarget) -}}
   {{- end -}}
 {{- end -}}
 

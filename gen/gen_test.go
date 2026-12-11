@@ -295,3 +295,16 @@ struct Bad
 		})
 	}
 }
+
+func TestUnsupportedOptionErrorIncludesGuidance(t *testing.T) {
+	for _, target := range []string{"typescript", "golang", "kotlin", "dart", "csharp", "python", "rust", "swift"} {
+		t.Run(target, func(t *testing.T) {
+			_, err := Generate(testSchema, target, &Config{TemplateOptions: map[string]any{"bogus": "1"}})
+			require.Error(t, err)
+			msg := err.Error()
+			require.Contains(t, msg, `-bogus="1" is not supported target option`)
+			require.Contains(t, msg, "supported: -client")
+			require.Contains(t, msg, "run webrpc-gen -target="+target+" -help for details")
+		})
+	}
+}
