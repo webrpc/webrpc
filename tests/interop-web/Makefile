@@ -39,6 +39,7 @@ generate: build
 	webrpc-gen -schema=../schema/pathcase_rest.ridl -target=typescript -server -out=./pathcaseRestServer.gen.ts
 	webrpc-gen -schema=../schema/stream.ridl -target=typescript -client -out=./streamClient.gen.ts
 	webrpc-gen -schema=../schema/stream.ridl -target=typescript -server -out=./streamServer.gen.ts
+	webrpc-gen -schema=./succinct.json -target=typescript -client -server -out=./succinct.gen.ts
 
 # End-to-end interoperability tests of the file upload/download wire contract
 # between the Go and TypeScript/JavaScript generators.

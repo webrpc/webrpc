@@ -39,7 +39,7 @@
 {{- $hasSuccinct := false -}}
 {{- range $_, $service := $services -}}
 {{- range $_, $method := $service.Methods -}}
-{{- if and $method.Succinct (not $method.StreamOutput) (not (MethodHasRoute $method)) -}}
+{{- if and $method.Succinct (gt (len $method.Inputs) 0) (gt (len $method.Outputs) 0) (not $method.StreamOutput) (not (MethodHasRoute $method)) (not (MethodHasFileUpload $method)) (not (MethodHasFileDownload $method)) -}}
 {{- $hasSuccinct = true -}}
 {{- end -}}
 {{- end -}}
@@ -314,7 +314,7 @@ func (s *{{$serviceName}}) handle{{$method.Name}}(w http.ResponseWriter, r *http
 		{{"\n"}}
 		{{- if MethodHasFileUpload $method }}
 		s.serve{{firstLetterToUpper $method.Name}}Multipart(ctx, w, r)
-		{{- else if and $method.Succinct (not $method.StreamOutput) (not (MethodHasFileDownload $method)) }}
+		{{- else if and $method.Succinct (gt (len $method.Inputs) 0) (gt (len $method.Outputs) 0) (not $method.StreamOutput) (not (MethodHasFileDownload $method)) }}
 		succinctHandler(s.{{$name}}Server.{{$method.Name}}, s.sendErrorJSON)(ctx, w, r)
 		{{- else }}
 		s.serve{{firstLetterToUpper $method.Name}}JSON{{if $method.StreamOutput}}Stream{{end}}(ctx, w, r)
@@ -359,7 +359,7 @@ func (s *{{$serviceName}}) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		{{- if MethodHasFileUpload $method }}
 		handler = s.serve{{$method.Name | firstLetterToUpper}}Multipart
 		expectedContentType = "multipart/form-data"
-		{{- else if and $method.Succinct (not $method.StreamOutput) (not (MethodHasFileDownload $method)) }}
+		{{- else if and $method.Succinct (gt (len $method.Inputs) 0) (gt (len $method.Outputs) 0) (not $method.StreamOutput) (not (MethodHasFileDownload $method)) }}
 		handler = succinctHandler(s.{{$name}}Server.{{$method.Name}}, s.sendErrorJSON)
 		{{- else }}
 		handler = s.serve{{$method.Name | firstLetterToUpper}}JSON{{if $method.StreamOutput}}Stream{{end}}
@@ -503,11 +503,15 @@ func (s *{{$serviceName}}) serve{{firstLetterToUpper $method.Name}}Multipart(ctx
 
 	{{- if gt (len $method.Outputs) 0}}
 
+	{{ if $method.Succinct -}}
+	respPayload := ret0
+	{{- else -}}
 	respPayload := struct {
 	{{- range $i, $output := $method.Outputs}}
 		Ret{{$i}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta "JsonTags" true}}
 	{{- end }}
 	}{ {{- range $i, $_ := $method.Outputs}}{{if gt $i 0}}, {{end}}ret{{$i}}{{end}}}
+	{{- end }}
 	{{- end }}
 
 	{{- if $method.Outputs | len}}
@@ -532,7 +536,7 @@ func (s *{{$serviceName}}) serve{{firstLetterToUpper $method.Name}}Multipart(ctx
 	{{- end}}
 	{{- end}}
 }
-{{- else if or (not $method.Succinct) (MethodHasFileDownload $method) }}
+{{- else if or (not $method.Succinct) (eq (len $method.Inputs) 0) (eq (len $method.Outputs) 0) (MethodHasFileDownload $method) }}
 
 func (s *{{$serviceName}}) serve{{firstLetterToUpper $method.Name}}JSON(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	{{ if gt (len $method.Inputs) 0 -}}
@@ -545,7 +549,7 @@ func (s *{{$serviceName}}) serve{{firstLetterToUpper $method.Name}}JSON(ctx cont
 
 	{{ if $method.Succinct -}}
 	{{- $input := index $method.Inputs 0 -}}
-	reqPayload := {{$typePrefix}}{{$input.Type}}{}
+	var reqPayload {{template "field" dict "Name" $input.Name "Type" $input.Type "Optional" $input.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $input.Meta "Succinct" $method.Succinct}}
 	{{- else -}}
 	reqPayload := struct {
 	{{- range $i, $input := $method.Inputs}}
@@ -581,11 +585,15 @@ func (s *{{$serviceName}}) serve{{firstLetterToUpper $method.Name}}JSON(ctx cont
 
 	{{- if gt (len $method.Outputs) 0}}
 
+	{{ if $method.Succinct -}}
+	respPayload := ret0
+	{{- else -}}
 	respPayload := struct {
 	{{- range $i, $output := $method.Outputs}}
 		Ret{{$i}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta "JsonTags" true}}
 	{{- end }}
 	}{ {{- range $i, $_ := $method.Outputs}}{{if gt $i 0}}, {{end}}ret{{$i}}{{end}}}
+	{{- end }}
 	{{- end }}
 
 	{{- if $method.Outputs | len}}
