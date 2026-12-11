@@ -122,6 +122,9 @@ schema error: go.tag.json key 'created_at' differs from the wire name 'createdAt
 To rename a field, use `+ json = name`: every target follows it.
 `+ go.tag.json = -` leaves the field out of Go's JSON only.
 
+A struct field with `+ json = -` or `+ go.tag.json = -` is hidden. No REST path
+param, query param or file part binds it, so a request can't set it.
+
 ## Optional JSON fields
 
 With `encoding/json` or a compatible encoder, optional (`?`) pointer fields

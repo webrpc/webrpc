@@ -46,7 +46,7 @@ webrpc_rest_format_enum(&{{.Expr}})?
     {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $fident) -}}
     {{- $rec := dict -}}
     {{- template "rustIsRecursiveEdge" (dict "Struct" $st "Field" $field "Out" $rec) -}}
-    {{- $reqFields = append $reqFields (dict "Wire" (get $w "v") "Json" (get $w "v") "Ident" (get $fident "v") "Expr" (printf "req.%s" (get $fident "v")) "Type" $field.Type "Optional" $field.Optional "Recursive" (get $rec "v")) -}}
+    {{- $reqFields = append $reqFields (dict "Wire" (get $w "v") "Json" (get $w "v") "Ident" (get $fident "v") "Expr" (printf "req.%s" (get $fident "v")) "Type" $field.Type "Optional" $field.Optional "Recursive" (get $rec "v") "Hidden" $field.Hidden) -}}
   {{- end -}}
 {{- else -}}
   {{- range $_, $in := $method.Inputs -}}
@@ -58,7 +58,7 @@ webrpc_rest_format_enum(&{{.Expr}})?
     {{- /* The method takes the argument as rustByRef says. */ -}}
     {{- $o := dict -}}
     {{- template "rustByRef" (dict "Arg" $in "Out" $o) -}}
-    {{- $reqFields = append $reqFields (dict "Wire" $in.Name "Json" (get $aw "v") "Ident" (get $aident "v") "Expr" (get $aident "v") "Type" $in.Type "Optional" $in.Optional "Recursive" false "Arg" $in "Borrowed" (get $o "v")) -}}
+    {{- $reqFields = append $reqFields (dict "Wire" $in.Name "Json" (get $aw "v") "Ident" (get $aident "v") "Expr" (get $aident "v") "Type" $in.Type "Optional" $in.Optional "Recursive" false "Arg" $in "Borrowed" (get $o "v") "Hidden" false) -}}
   {{- end -}}
 {{- end -}}
 {{- /* Index request fields by wire name for path expansion, and detect serializable body fields. */ -}}
@@ -136,14 +136,14 @@ webrpc_rest_format_enum(&{{.Expr}})?
 {{- if not $hasBody}}
 {{- $hasQuery := false -}}
 {{- range $_, $f := $reqFields -}}
-  {{- if and (ne $f.Wire "-") (not (exists $inPath $f.Wire)) -}}
+  {{- if and (not $f.Hidden) (not (exists $inPath $f.Wire)) -}}
     {{- $hasQuery = true -}}
   {{- end -}}
 {{- end -}}
 {{- if $hasQuery}}
         let mut webrpc_has_query = false;
 {{- range $_, $f := $reqFields -}}
-{{- if and (ne $f.Wire "-") (not (exists $inPath $f.Wire))}}
+{{- if and (not $f.Hidden) (not (exists $inPath $f.Wire))}}
 {{- $r := dict -}}
 {{- template "rustResolve" (dict "Type" $f.Type "Out" $r) -}}
 {{- $rt := get $r "v" -}}

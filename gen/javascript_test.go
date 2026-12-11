@@ -776,7 +776,7 @@ process.stdout.write(res.status + ' ' + JSON.stringify({ n: body.n }) + ' ' + JS
 
 // A route param of a succinct method is read by its field's wire name, the json
 // meta or else the field name, and binds to it. go.tag.json only adds Go tag
-// options. A field left out of the JSON encoding is checked but not bound.
+// options. A hidden field, with json = - or go.tag.json = -, is no param.
 func TestJavaScriptServerRestParamKeys(t *testing.T) {
 	const ridl = `
 webrpc = v1
@@ -795,6 +795,8 @@ struct Req
     + json = other
   - hidden?: string
     + json = -
+  - internal?: string
+    + go.tag.json = -
 
 struct Resp
   - ok: bool
@@ -807,7 +809,7 @@ service Items
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "params: [{ name: 'item_id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }, { name: '-', key: null, type: 'string', optional: true, list: false }] },"
+	want := "params: [{ name: 'item_id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }] },"
 	if !strings.Contains(out.Code, want) {
 		t.Errorf("expected generated JS server to contain %q", want)
 	}

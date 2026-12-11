@@ -122,29 +122,76 @@ func resolveRouteScalar(vt *VarType) (*VarType, bool) {
 	return vt, slices.Contains(routeParamCoreTypes, vt.Type)
 }
 
-// routeField is one bindable field of a method's request: a succinct input
-// struct field (by its json name), or a method input argument (by its name).
+// routeField is one field of a method's request: a succinct input struct
+// field (by its json name), or a method input argument (by its name).
 type routeField struct {
 	name     string
 	typ      *VarType
 	optional bool
+	hidden   string // the meta that hides a struct field, see hiddenFromJSON; no route binds it
 }
 
-// methodRouteFields lists the request fields a route can bind to. For a
-// succinct method these are the input struct's fields; otherwise the method's
-// input arguments.
+// methodRouteFields lists the request fields of a method. For a succinct
+// method these are the input struct's fields; otherwise the method's input
+// arguments. A route can bind to those that are not hidden.
 func methodRouteFields(m *Method) []*routeField {
 	var fields []*routeField
 	if m.Succinct && len(m.Inputs) == 1 && m.Inputs[0].Type != nil && m.Inputs[0].Type.Type == T_Struct {
 		for _, f := range m.Inputs[0].Type.Struct.Type.Fields {
-			fields = append(fields, &routeField{name: f.SchemaJSONName(), typ: f.Type, optional: f.Optional})
+			fields = append(fields, &routeField{name: f.SchemaJSONName(), typ: f.Type, optional: f.Optional, hidden: hiddenFromJSON(f.Meta)})
 		}
 		return fields
 	}
+	// An argument with json = - is not hidden: it is route-only, bound by its
+	// name and left out of the body.
 	for _, in := range m.Inputs {
 		fields = append(fields, &routeField{name: in.Name, typ: in.Type, optional: in.Optional})
 	}
 	return fields
+}
+
+// hiddenFromJSON returns the meta that leaves a struct field out of JSON:
+// "json = -", or "go.tag.json = -", which hides it in Go alone. It returns ""
+// for any other field. A hidden field is server-side data. No target binds it
+// from a path param, a query param or a file part, so that a client can't set
+// it.
+func hiddenFromJSON(metas []TypeFieldMeta) string {
+	hidden := map[string]bool{}
+	for _, meta := range metas {
+		for _, key := range []string{"json", "go.tag.json"} {
+			if v, ok := meta[key].(string); ok {
+				hidden[key] = v == "-"
+			}
+		}
+	}
+	switch {
+	case hidden["json"]:
+		return "json = -"
+	case hidden["go.tag.json"]:
+		return "go.tag.json = -"
+	}
+	return ""
+}
+
+// Hidden reports whether the field is left out of JSON, with json = - or, in
+// Go alone, go.tag.json = -. No target sends or binds a hidden field of a
+// request struct as a path param, a query param or a file part.
+func (field *TypeField) Hidden() bool {
+	return hiddenFromJSON(field.Meta) != ""
+}
+
+// hiddenRouteField looks up the hidden request struct field called name, by
+// its own or its json name, and returns the meta that hides it.
+func hiddenRouteField(m *Method, name string) string {
+	if !m.Succinct || len(m.Inputs) != 1 || m.Inputs[0].Type == nil || m.Inputs[0].Type.Type != T_Struct {
+		return ""
+	}
+	for _, f := range m.Inputs[0].Type.Struct.Type.Fields {
+		if f.Hidden() && (f.Name == name || f.SchemaJSONName() == name) {
+			return hiddenFromJSON(f.Meta)
+		}
+	}
+	return ""
 }
 
 // validateRouteDefinitions checks each declared route's own syntax, verb,
@@ -330,12 +377,17 @@ func (s *WebRPCSchema) validateMethodRoute(svc *Service, m *Method, route *Metho
 	fields := methodRouteFields(m)
 	fieldsByName := map[string]*routeField{}
 	for _, f := range fields {
-		fieldsByName[f.name] = f
+		if f.hidden == "" {
+			fieldsByName[f.name] = f
+		}
 	}
 
 	for _, p := range params {
 		f, ok := fieldsByName[p]
 		if !ok {
+			if meta := hiddenRouteField(m, p); meta != "" {
+				return fmt.Errorf("schema error: path param '{%s}' of method '%s' names a field that '+ %s' leaves out of JSON: a hidden field is never bound from a route, so remove the meta or the param", p, methodID, meta)
+			}
 			return fmt.Errorf("schema error: path param '{%s}' of method '%s' does not match any request field", p, methodID)
 		}
 		if f.optional {
@@ -354,7 +406,7 @@ func (s *WebRPCSchema) validateMethodRoute(svc *Service, m *Method, route *Metho
 	// param is sent as a query param, and must be a scalar or []scalar.
 	if !routeVerbHasBody(route.Verb) {
 		for _, f := range fields {
-			if seenParams[f.name] {
+			if seenParams[f.name] || f.hidden != "" {
 				continue
 			}
 			if resolved, ok := resolveRouteScalar(f.typ); ok {

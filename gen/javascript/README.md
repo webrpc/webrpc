@@ -283,7 +283,8 @@ do. A routed method answers on its routes alone, not on its RPC path.
   as `BigInt`. An invalid or missing required param is a 400. A repeated query key gives a list
   every value, and a scalar its first value; later values aren't checked.
 * A param's key is its field's JSON name: its `+ json` value, or else the field name, as on
-  the Go server.
+  the Go server. A hidden field, with `+ json = -` or `+ go.tag.json = -`, is never a path
+  or query param: a request can't set it.
 * Request data is the JSON body, then the path params, then the query params; a later source
   wins. Body checks and caps are those of an RPC request. A route whose fields all come from the
   path or query still has its body parsed, but none of its keys reach the method, as in Go.

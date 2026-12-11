@@ -512,10 +512,10 @@ const webrpcErrorResponse = (err, headers) => {
 }
 
 // A REST route is generated data: { method, path, name, hasBody, hasBodyFields,
-// success?, params: [{ name, key?, type, optional, list }] }, so the server never
+// success?, params: [{ name, type, optional, list }] }, so the server never
 // parses RIDL param strings. A param's name is its path or query key, and the
-// request property it binds to; key is null for a field left out of the JSON
-// encoding, which is checked but not bound.
+// request property it binds to. A hidden field (json = - or go.tag.json = -)
+// is no param: a request can't set it.
 
 // webrpcRestRoute matches a request to a route, as { route, pathParams }; a 405
 // Response when the path matches only routes of other HTTP methods; or null,
@@ -562,14 +562,14 @@ const webrpcRestData = async (route, pathParams, request, options) => {
     // decoder fills only declared fields.
     if (route.hasBodyFields) data = body
   }
-  for (const { name, key = name, type, optional, list } of route.params) {
+  for (const { name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
     // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
     const all = kind === 'path' ? [pathParams.get(name)] : url.searchParams.getAll(name)
     const values = list ? all : all.slice(0, 1)
     if (values.length === 0) {
       if (list && !optional) {
-        if (key !== null) data[key] = []
+        data[name] = []
       } else if (!optional) {
         throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
       }
@@ -580,7 +580,7 @@ const webrpcRestData = async (route, pathParams, request, options) => {
       if (value === undefined) throw new WebrpcBadRequestError({ cause: `invalid ${kind} param '${name}': "${v}" is not a valid ${type}` })
       return value
     })
-    if (key !== null) data[key] = list ? coerced : coerced[0]
+    data[name] = list ? coerced : coerced[0]
   }
   return data
 }

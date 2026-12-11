@@ -184,7 +184,8 @@
     {{- end -}}
     {{- /* The file slots of an upload, in wire order: a file or []file argument,
            whose part is named after it, or a top-level field of a struct
-           argument, whose part is named after the field's JSON key. */ -}}
+           argument, whose part is named after the field's JSON key. A hidden
+           field (json = - or go.tag.json = -) is no part. */ -}}
     {{- $slots := list -}}
     {{- range $i, $arg := $in -}}
       {{- $tn := printf "%v" $arg.A.Type -}}
@@ -193,7 +194,7 @@
       {{- else if hasKey $fields $tn -}}
         {{- range $_, $f := get $fields $tn -}}
           {{- $ftn := printf "%v" $f.F.Type -}}
-          {{- if in $ftn "file" "[]file" -}}
+          {{- if and (in $ftn "file" "[]file") (not $f.F.Hidden) -}}
             {{- $slots = append $slots (dict "Part" $f.Key "Arg" $arg "Index" $i "Field" $f "Repeated" (eq $ftn "[]file") "Optional" $f.F.Optional "Pos" (len $slots)) -}}
           {{- end -}}
         {{- end -}}

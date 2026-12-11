@@ -431,7 +431,7 @@ func TestTypeScriptClientHelperNameCollisions(t *testing.T) {
 
 // A route param of a succinct method is read by its field's wire name, the json
 // meta or else the field name, and binds to it. go.tag.json only adds Go tag
-// options. A field left out of the JSON encoding is checked but not bound.
+// options. A hidden field, with json = - or go.tag.json = -, is no param.
 func TestTypeScriptServerRestParams(t *testing.T) {
 	s := parseTypeScriptTestSchema(t, `
 webrpc = v1
@@ -450,6 +450,8 @@ struct Req
     + json = other
   - hidden?: string
     + json = -
+  - internal?: string
+    + go.tag.json = -
 
 struct Resp
   - ok: bool
@@ -461,9 +463,9 @@ service Items
 	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
 	require.NoError(t, err)
 	for _, want := range []string{
-		"params: [{ name: 'item_id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }, { name: '-', key: null, type: 'string', optional: true, list: false }] },",
-		"type WebrpcRestParam = { name: string, key?: null, type: string, optional: boolean, list: boolean }",
-		"for (const { name, key = name, type, optional, list } of route.params) {",
+		"params: [{ name: 'item_id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }] },",
+		"type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }",
+		"for (const { name, type, optional, list } of route.params) {",
 		// A scalar takes the first of repeated values.
 		"const values = list ? all : all.slice(0, 1)",
 		// A float32 rounds to float32 before the finiteness check.

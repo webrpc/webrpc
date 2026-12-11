@@ -54,7 +54,7 @@ class {{.Name}}Impl implements {{.Name}} {
                 {{- $partName = get $meta "json" | split "," | first -}}
             {{- end -}}
         {{- end -}}
-        {{- if ne $partName "-"}}
+        {{- if not $field.Hidden}}
         {{- if eq $fieldTypeExpr "file"}}
         {{- if $field.Optional}}
             if ({{$input.Name}}.{{template "fieldName" dict "Field" $field}} != null) WebrpcFilePart('{{$partName}}', {{$input.Name}}.{{template "fieldName" dict "Field" $field}}!),

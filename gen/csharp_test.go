@@ -309,13 +309,6 @@ func TestCSharpErrors(t *testing.T) {
 			err:    `method Items.GetItem has two outputs named "item"`,
 		},
 		{
-			name: "ignored route field",
-			schema: strings.Replace(csharpTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - Find(FindRequest) => (FindResponse)\n      + GET /items", 1) +
-				"\nstruct FindRequest\n  - ident: string\n    + json = -\n\nstruct FindResponse\n  - ok: bool\n",
-			opts: map[string]interface{}{"client": ""},
-			err:  "field FindRequest.ident is left out with + json = -, but a REST route or file upload of a method uses it",
-		},
-		{
 			name:   "no unique name",
 			schema: csharpTestSchema + "\nenum Kind: string\n  - Value\n" + csharpUnderscoreChain("  - Value", 33),
 			err:    `can't find a unique C# name for "Value" in type Kind`,

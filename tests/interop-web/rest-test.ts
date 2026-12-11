@@ -804,6 +804,11 @@ const paramSuite = async (addr: string) => {
   const jsonKey = await fetch(`${addr}/rpc/params/search?term=t&page=3`)
   assert.deepEqual(JSON.parse((await jsonKey.json()).echo), { term: 't' }, 'the RIDL field name is not the query key')
 
+  // A hidden field is server-side data: no query key sets it (#738).
+  const hidden = await fetch(`${addr}/rpc/params/search?term=t&internal=i&secret=s&-=s`)
+  assert.equal(hidden.status, 200)
+  assert.deepEqual(JSON.parse((await hidden.json()).echo), { term: 't' }, 'a hidden field must not bind')
+
   // A scalar takes the first of repeated keys, as in Go, and later ones are not checked;
   // a list checks every value.
   const firstScalar = await fetch(`${addr}/rpc/params/search?term=t&term=u&page_no=4&page_no=x`)

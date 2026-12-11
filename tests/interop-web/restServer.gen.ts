@@ -668,9 +668,9 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 
 // Routes are generated data, so the server never parses RIDL param strings.
 // A param's name is its path or query key, and the request property it binds
-// to. key is null for a field left out of the JSON encoding, which is checked
-// but not bound.
-type WebrpcRestParam = { name: string, key?: null, type: string, optional: boolean, list: boolean }
+// to. A hidden field (json = - or go.tag.json = -) is no param: a request
+// can't set it.
+type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }
 
 type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 
@@ -712,14 +712,14 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: globalThis.Map
   const url = new globalThis.URL(request.url)
   const text = route.hasBody ? await webrpcRequestBodyText(request, options, !route.hasBodyFields) : ''
   const data: { [key: string]: any } = route.hasBody ? webrpcJsonBody(text) : {}
-  for (const { name, key = name, type, optional, list } of route.params) {
+  for (const { name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
     // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
     const all = kind === 'path' ? [pathParams.get(name)!] : url.searchParams.getAll(name)
     const values = list ? all : all.slice(0, 1)
     if (values.length === 0) {
       if (list && !optional) {
-        if (key !== null) data[key] = []
+        data[name] = []
       } else if (!optional) {
         throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
       }
@@ -730,7 +730,7 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: globalThis.Map
       if (value === undefined) throw new WebrpcBadRequestError({ cause: `invalid ${kind} param '${name}': "${v}" is not a valid ${type}` })
       return value
     })
-    if (key !== null) data[key] = list ? coerced : coerced[0]
+    data[name] = list ? coerced : coerced[0]
   }
   return data
 }

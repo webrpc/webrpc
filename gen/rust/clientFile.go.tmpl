@@ -1,6 +1,7 @@
 {{- /* clientFileCollect emits statements that push all file parts of .Method
        into `webrpc_parts: ::std::vec::Vec<(&'static str, WebrpcFile)>` in
-       MethodFileParts order, without ever destructuring a schema struct. */ -}}
+       MethodFileParts order, without ever destructuring a schema struct. A
+       hidden struct field (json = - or go.tag.json = -) is no part. */ -}}
 {{- define "clientFileCollect" -}}
 {{- $method := .Method -}}
 {{- range $i, $in := $method.Inputs -}}
@@ -35,7 +36,7 @@
     {{- range $_, $field := $in.Type.Struct.Type.Fields -}}
       {{- $ffs := dict -}}
       {{- template "rustFileShape" (dict "Type" $field.Type "Out" $ffs) -}}
-      {{- if ne (get $ffs "v") "" -}}
+      {{- if and (ne (get $ffs "v") "") (not $field.Hidden) -}}
         {{- $hasFieldFiles = true -}}
       {{- end -}}
     {{- end -}}
@@ -48,7 +49,7 @@
         {{- $ffs := dict -}}
         {{- template "rustFileShape" (dict "Type" $field.Type "Out" $ffs) -}}
         {{- $fshape := get $ffs "v" -}}
-        {{- if ne $fshape "" -}}
+        {{- if and (ne $fshape "") (not $field.Hidden) -}}
           {{- $w := dict -}}
           {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
           {{- $partName := get $w "v" -}}

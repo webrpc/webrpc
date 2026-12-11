@@ -35,7 +35,8 @@ func MethodHasFileDownload(m *Method) bool {
 
 // MethodFileParts returns the multipart file parts of a method's upload
 // request, in the order the client is expected to send them (after the
-// leading "json" part).
+// leading "json" part). A hidden file field of a struct (see TypeField.Hidden)
+// is not a part: no target sends or binds it.
 func MethodFileParts(m *Method) []*FilePart {
 	if m == nil || m.StreamInput || m.StreamOutput {
 		return nil
@@ -58,7 +59,7 @@ func MethodFileParts(m *Method) []*FilePart {
 		if in.Type.Type == T_Struct && in.Type.Struct != nil && in.Type.Struct.Type != nil {
 			for _, field := range in.Type.Struct.Type.Fields {
 				repeated, ok := fileArgShape(field.Type)
-				if !ok {
+				if !ok || field.Hidden() {
 					continue
 				}
 				parts = append(parts, &FilePart{

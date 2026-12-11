@@ -426,7 +426,8 @@ service Users
     + json = -                 # server-only: dropped from Go json AND the TS interface
 ```
 - `+ json = -` vs `+ go.tag.json = -`: the latter is Go-only — the field stays in the TS
-  interface but is always `undefined` at runtime (the TS type lies).
+  interface but is always `undefined` at runtime (the TS type lies). Either way the field
+  is hidden: no target sends or binds it as a REST path param, query param or file part.
 - `go.tag.json` is only for Go tag options: `+ go.tag.json = createdAt,omitempty`. Its
   key (the part before the comma) must be the field's wire name, or `webrpc-gen` fails;
   `,omitempty` without a key fails too. Rename a field with `+ json = name`, which every

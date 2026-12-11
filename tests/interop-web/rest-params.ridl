@@ -9,7 +9,8 @@ basepath = /rpc
 #
 # Search binds query params whose JSON name differs from their field name: the
 # JSON name is the query key and the request property. go.tag.json only adds Go
-# tag options to it.
+# tag options to it. A hidden field, with json = - or go.tag.json = -, is no
+# param: a request can't set it.
 struct SearchRequest
   - term: string
   - dashed?: string
@@ -18,6 +19,10 @@ struct SearchRequest
     + json = page_no
     + go.tag.json = page_no,omitempty
   - ids?: []uint8
+  - secret?: string
+    + json = -
+  - internal?: string
+    + go.tag.json = -
 
 struct SearchResponse
   - echo: string

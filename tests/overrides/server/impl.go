@@ -11,7 +11,12 @@ type Impl struct{}
 func (Impl) Index(ctx context.Context) error { return nil }
 
 func (Impl) Search(ctx context.Context, req SearchRequest) (*SearchResponse, error) {
-	return &SearchResponse{Echo: fmt.Sprintf("key=%s tag=%s limit=%d", req.Key, req.Tag, req.Limit)}, nil
+	echo := fmt.Sprintf("key=%s tag=%s limit=%d", req.Key, req.Tag, req.Limit)
+	// Secret and Internal are hidden fields: server-side data that no request sets.
+	if req.Secret != nil || req.Internal != "" {
+		echo += " hidden=set"
+	}
+	return &SearchResponse{Echo: echo}, nil
 }
 
 func (Impl) Scale(ctx context.Context, factor float32) (float32, error) {

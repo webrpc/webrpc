@@ -29,7 +29,24 @@ The generated Go code doesn't change: the Go struct tag is still the `go.tag.jso
 - An empty key is an error too: `go.tag.json ',omitempty' has no key`. With `+ go.tag.json = ,omitempty` on `createdAt`, Go named the key `CreatedAt`. Write the key: `+ go.tag.json = createdAt,omitempty`. That changes Go's key to `createdAt`, the name the other targets already use. To keep `CreatedAt` in every target instead, use `+ json = CreatedAt` with `+ go.tag.json = CreatedAt,omitempty`.
 - `+ go.tag.json = -` still leaves the field out of Go's JSON. `-,omitempty` is an error: Go reads it as the literal key `-`.
 - The same rule covers `go.tag.json` on a method argument of a JSON schema.
-- REST path and query keys and multipart part names are always the wire name now. The Go server and client, the TypeScript and JavaScript servers and clients, and the C#, Dart, Kotlin and Swift clients no longer read `go.tag.json` for them. A route param or file part of a field with `+ go.tag.json = -` was named `-`; it now has the field's wire name.
+- REST path and query keys and multipart part names are always the wire name now. The Go server and client, the TypeScript and JavaScript servers and clients, and the C#, Dart, Kotlin and Swift clients no longer read `go.tag.json` for them.
+- A struct field with `+ go.tag.json = -` is never a route param or a file part: see the next entry.
+
+### A hidden struct field is never bound from a route or a file part
+
+A struct field with `+ json = -` or `+ go.tag.json = -` is hidden: it is server-side data. No target sends or binds it as a path param, a query param or a multipart file part now, so a request can't set it.
+
+Before, the Go server bound a hidden field of a request struct from the query key `-` on a `GET` or `DELETE` route, and a hidden file field from the part named `-`. A caller could set the field with `GET /users?-=x`. The Go client sent it the same way, the Rust client sent a hidden file field as the part `-`, and the C# client failed to generate.
+
+- A route whose path names a hidden field fails:
+
+  ```
+  schema error: path param '{secret}' of method 'Users.Find' names a field that '+ json = -' leaves out of JSON: a hidden field is never bound from a route, so remove the meta or the param
+  ```
+
+- A hidden field of a `GET` or `DELETE` request struct can now have any type. It was rejected unless it was a scalar or a list of scalars, as a query param must be.
+- A method argument with `json = -`, which only a JSON schema can declare, is not hidden. It is an input that travels in the route alone: the path or the query binds it by its name, and it is never in the body. That is unchanged.
+- The TypeScript and JavaScript REST clients send every key of the request object, so they still put a field with `+ go.tag.json = -` in the query of a `GET` or `DELETE` call. No server reads it.
 
 ### TypeScript client bigint values
 

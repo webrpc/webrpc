@@ -624,7 +624,9 @@ or `_`, and a stream output named `webrpcError`, also fail generation.
 - `serde_json` needs the `float_roundtrip` feature, or a float written by Go
   can come back one unit in the last place off.
 - `go.*` metas are ignored. `webrpc-gen` rejects a `go.tag.json` whose key
-  differs from the field's JSON name, so Go uses the same wire names.
+  differs from the field's JSON name, so Go uses the same wire names. The one
+  exception is `go.tag.json = -`: like `json = -`, it hides a struct field, and
+  a hidden field is never a REST path param, query param or file part.
 - The server reads at most `max_body_size` of a request body; Go caps only
   uploads. An upload of more than one file is held in memory, and a streamed
   file reports a broken or oversized body to the handler instead of

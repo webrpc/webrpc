@@ -5,8 +5,8 @@
        param, "query" for a field of a route without a body, "" for a body
        field. A bound field also has Repeated, Bytes, Scalar (the resolved
        scalar or list element type) and TypeName (its name in binding errors).
-       Names follow rustWireName, as the Rust client and serde do, so a field
-       with the wire name "-" is never bound. .Out "bound" and "query" report
+       Names follow rustWireName, as the Rust client and serde do. A hidden
+       struct field (json = - or go.tag.json = -) is never bound. .Out "bound" and "query" report
        any bound field and any query param. */ -}}
 {{- define "serverRestFields" -}}
 {{- $method := .Method -}}
@@ -20,7 +20,7 @@
     {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
     {{- $id := dict -}}
     {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $id) -}}
-    {{- $fields = append $fields (dict "Wire" (get $w "v") "Json" (get $w "v") "Ident" (get $id "v") "Type" $field.Type "Optional" $field.Optional "Field" $field "Arg" "") -}}
+    {{- $fields = append $fields (dict "Wire" (get $w "v") "Json" (get $w "v") "Ident" (get $id "v") "Type" $field.Type "Optional" $field.Optional "Field" $field "Arg" "" "Hidden" $field.Hidden) -}}
   {{- end -}}
 {{- else -}}
   {{- range $_, $arg := $method.Inputs -}}
@@ -29,7 +29,7 @@
     {{- /* An argument binds to the URL by its name, as in Go; in the body its key is its json name. */ -}}
     {{- $aw := dict -}}
     {{- template "rustWireName" (dict "Field" $arg "Out" $aw) -}}
-    {{- $fields = append $fields (dict "Wire" $arg.Name "Json" (get $aw "v") "Ident" (get $id "v") "Type" $arg.Type "Optional" $arg.Optional "Field" "" "Arg" $arg) -}}
+    {{- $fields = append $fields (dict "Wire" $arg.Name "Json" (get $aw "v") "Ident" (get $id "v") "Type" $arg.Type "Optional" $arg.Optional "Field" "" "Arg" $arg "Hidden" false) -}}
   {{- end -}}
 {{- end -}}
 {{- $inPath := dict -}}
@@ -39,7 +39,7 @@
 {{- set .Out "query" false -}}
 {{- range $_, $f := $fields -}}
   {{- $bind := "" -}}
-  {{- if eq $f.Wire "-" -}}
+  {{- if $f.Hidden -}}
   {{- else if exists $inPath $f.Wire -}}
     {{- $bind = "path" -}}
     {{- set $matched $f.Wire true -}}
