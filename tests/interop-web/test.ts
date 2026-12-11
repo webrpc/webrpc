@@ -244,14 +244,26 @@ const errorSuite = async (client: typeof tsClient) => {
   })
   await assert.rejects(call(400, JSON.stringify({ msg: 'no code', status: 400 })), client.WebrpcEndpointError)
   // An object without a numeric code is an endpoint error (code 0), as in the TypeScript client.
-  for (const body of [{ unexpected: true }, { code: '7' }]) {
-    await assert.rejects(call(500, JSON.stringify(body)), (err: unknown) => {
+  for (const body of [{ unexpected: true }, { code: '7' }, { message: 'bad gateway' }, { status: '502' }]) {
+    await assert.rejects(call(502, JSON.stringify(body)), (err: unknown) => {
       assert.ok(err instanceof client.WebrpcEndpointError, `${JSON.stringify(body)}: ${err}`)
-      // The status comes from the error object; without one, it is the class default.
-      assert.deepEqual([err.name, err.code, err.status], ['WebrpcEndpoint', 0, 400])
+      // Without a status in the error object, it is the HTTP status, not the class default of 400.
+      assert.deepEqual([err.name, err.code, err.status], ['WebrpcEndpoint', 0, 502])
       return true
     })
   }
+  // The same holds for a known code: the HTTP status, not the class default of 404.
+  await assert.rejects(call(410, JSON.stringify({ error: 'UserNotFound', code: 1000 })), (err: unknown) => {
+    assert.ok(err instanceof client.UserNotFoundError)
+    assert.equal(err.status, 410)
+    return true
+  })
+  // A status in the error object wins over the HTTP status.
+  await assert.rejects(call(502, JSON.stringify({ error: 'UserNotFound', code: 1000, status: 404 })), (err: unknown) => {
+    assert.ok(err instanceof client.UserNotFoundError)
+    assert.equal(err.status, 404)
+    return true
+  })
   await assert.rejects(
     new client.Example('http://localhost', async () => { throw new TypeError('network down') }).ping(),
     (err: unknown) => err instanceof client.WebrpcRequestFailedError && String(err.cause).includes('network down'),

@@ -706,3 +706,17 @@ assert.deepEqual(await answer('{}').fire({ n: 1n }), {})
 		t.Errorf("node check.mjs: %v\n%s", err, msg)
 	}
 }
+
+// An error object without a status of its own takes the HTTP status of the
+// response, not the error class's default (#687).
+func TestJavaScriptClientErrorStatus(t *testing.T) {
+	s := parseCSharpTestSchema(t, "webrpc = v1\nname = t\nversion = v1\nbasepath = /rpc\nservice Svc\n  - Ping()\n")
+	out, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })"
+	if !strings.Contains(out.Code, want) {
+		t.Errorf("expected generated JS client to contain %q", want)
+	}
+}
