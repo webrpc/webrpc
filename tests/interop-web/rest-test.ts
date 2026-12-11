@@ -24,6 +24,7 @@ import { TestApiRest, Status, UnexpectedValueError as ClientUnexpectedValueError
 import { TestApiRestServer, Item, UnexpectedValueError, serveTestApiRestRpc, withStatus } from './restServer.gen'
 import { ParamRest, WebrpcBadRequestError as ParamBadRequestError } from './paramRestClient.gen'
 import { ParamRestServer, serveParamRestRpc } from './paramRestServer.gen'
+import { serveHttpApiRpc, type HttpApiServer } from './http.gen'
 
 // Go REST server and client, built by `make build-test` and found on PATH.
 const GO_REST_SERVER_PORT = 14245
@@ -822,8 +823,10 @@ const headErrorSuite = async () => {
   assert.equal(missing.headers.get('Content-Type'), 'application/json')
   const postOnly = await head('/params/make')
   assert.deepEqual([postOnly.status, postOnly.body, postOnly.headers.get('Allow')], [405, null, 'POST'], 'a POST-only route answers HEAD without a body')
-  const rpcPath = await head('/ParamRest/Probe')
-  assert.equal(rpcPath.body, null, 'the RPC path answers HEAD without a body')
+  // The RPC path of an unrouted method, on a service that has routes. ParamRest has none to
+  // show it: its POST /ParamRest/{x} alias matches every RPC path. The service is never called.
+  const rpcPath = (await serveHttpApiRpc({} as HttpApiServer, null, new Request('http://x/rpc/HttpApi/Ping', { method: 'HEAD' })))!
+  assert.deepEqual([rpcPath.status, rpcPath.body, rpcPath.headers.get('Allow')], [405, null, 'POST'], 'the RPC path answers HEAD without a body')
 }
 
 // aliasSuite covers methods with several routes: the client calls the canonical
