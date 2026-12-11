@@ -600,6 +600,7 @@ service Users
 		// Thrown values become error causes through errorText, which can't throw.
 		"cause: `fetch(): ${errorText(error)}`",
 		"cause: `res.text(): ${errorText(error)}`",
+		"  try {\n    return globalThis.String(error instanceof globalThis.Error ? error.message : error)\n  } catch {\n    return 'unknown error'\n  }",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated JS client to contain %q", want)

@@ -94,7 +94,9 @@ See [_examples/tanstack-query](../../_examples/tanstack-query) for a React app.
 
 Every unary method takes an optional `AbortSignal` as its last argument. An aborted call rejects
 with the abort itself: an `AbortError`, or the reason you passed to `abort(reason)`. It is not a
-`WebrpcError`. A request that fails for any other reason is a `WebrpcRequestFailedError`.
+`WebrpcError`. A `fetch` that rejects for any other reason is a `WebrpcRequestFailedError`. The
+other failures are as without a signal: an error the server sent rejects with its `WebrpcError`,
+and a response body the client can't use with a `WebrpcBadResponseError`.
 
 ### Enum style: `enum` vs `union`
 

@@ -485,11 +485,11 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: Ab
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-// errorText is the text of a thrown value for an error's cause. String() can throw too.
+// errorText is the text of a thrown value for an error's cause. Reading the
+// message can throw, and so can String().
 const errorText = (error: unknown): string => {
-  if (error instanceof Error) return error.message
   try {
-    return String(error)
+    return String(error instanceof Error ? error.message : error)
   } catch {
     return 'unknown error'
   }
