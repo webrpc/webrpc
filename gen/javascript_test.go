@@ -1,8 +1,6 @@
 package gen
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -188,19 +186,7 @@ service Users
 	}
 }
 
-// The templates exit the process on unsupported input, so the error cases run
-// in a subprocess of the test binary.
 func TestJavaScriptGenerationErrors(t *testing.T) {
-	if opts := os.Getenv("WEBRPC_TEST_JS_OPTS"); opts != "" {
-		var templateOptions map[string]interface{}
-		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Generate(parseCSharpTestSchema(t, os.Getenv("WEBRPC_TEST_JS_SCHEMA")), "javascript", &Config{TemplateOptions: templateOptions}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(0)
-	}
 
 	const ridl = `
 webrpc = v1
@@ -215,7 +201,7 @@ service Chat
 	const output = "  - Watch(key: string) => stream (seq: uint32)\n"
 	const input = "  - stream Watch(seq: uint32)\n"
 	const route = "  - GetItem(id: uint64) => (name: string)\n    + GET /items/{id}\n"
-	const inputErr = "javascript generator error: stream input methods are not supported (Chat.Watch)\n"
+	const inputErr = "javascript generator error: stream input methods are not supported (Chat.Watch)"
 	tt := []struct {
 		name   string
 		method string
@@ -357,23 +343,26 @@ service Chat
 	})
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
-			opts, err := json.Marshal(tc.opts)
-			if err != nil {
-				t.Fatal(err)
+			_, err := Generate(parseCSharpTestSchema(t, ridl+tc.method), "javascript", &Config{TemplateOptions: tc.opts})
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.err)
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestJavaScriptGenerationErrors$")
-			cmd.Env = append(os.Environ(), "WEBRPC_TEST_JS_OPTS="+string(opts), "WEBRPC_TEST_JS_SCHEMA="+ridl+tc.method)
-			out, err := cmd.CombinedOutput()
-
-			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 1 {
-				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
-			}
-			if !strings.Contains(string(out), tc.err) {
-				t.Errorf("expected error %q, got:\n%s", tc.err, out)
+			if !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("expected error %q, got:\n%v", tc.err, err)
 			}
 		})
 	}
+	t.Run("succinct stream non-struct output", func(t *testing.T) {
+		s, err := schema.ParseSchemaJSON([]byte(`{"webrpc":"v1","name":"s","version":"v1.0.0","basepath":"/rpc","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"string"}]}]}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "javascript generator error: the succinct stream method S.Watch must have one struct input and one struct output"
+		_, err = Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("expected error %q, got %v", want, err)
+		}
+	})
 }
 
 // TestJavaScriptDuplicateFilePartGuard verifies that the JS template's
@@ -409,17 +398,6 @@ func TestJavaScriptDuplicateFilePartGuard(t *testing.T) {
 		}},
 	}
 
-	if opts := os.Getenv("WEBRPC_TEST_JS_DUP_PART_OPTS"); opts != "" {
-		var templateOptions map[string]interface{}
-		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Generate(s, "javascript", &Config{TemplateOptions: templateOptions}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(0)
-	}
-
 	// Types-only output has no multipart code and succeeds.
 	if _, err := Generate(s, "javascript", &Config{}); err != nil {
 		t.Fatalf("types-only generation failed: %v", err)
@@ -434,20 +412,12 @@ func TestJavaScriptDuplicateFilePartGuard(t *testing.T) {
 		{name: "client", opts: map[string]interface{}{"client": ""}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			opts, err := json.Marshal(tc.opts)
-			if err != nil {
-				t.Fatal(err)
+			_, err := Generate(s, "javascript", &Config{TemplateOptions: tc.opts})
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", wantErr)
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestJavaScriptDuplicateFilePartGuard$")
-			cmd.Env = append(os.Environ(), "WEBRPC_TEST_JS_DUP_PART_OPTS="+string(opts))
-			out, err := cmd.CombinedOutput()
-
-			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 1 {
-				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
-			}
-			if !strings.Contains(string(out), wantErr) {
-				t.Errorf("expected error %q, got:\n%s", wantErr, out)
+			if !strings.Contains(err.Error(), wantErr) {
+				t.Errorf("expected error %q, got:\n%v", wantErr, err)
 			}
 		})
 	}
