@@ -572,7 +572,10 @@ const errorText = (error: unknown): string => {
   }
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
+// buildResponse reads a webrpc response. A succinct method's body is its output
+// struct's value, passed through as is; a succinct method without an output is
+// checked like one with named outputs.
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null, succinct: boolean = false): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -596,6 +599,13 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
       }
       const code: number = (typeof data.code === 'number') ? data.code : 0
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
+    }
+    // A method with named outputs responds with a JSON object of them.
+    if (!succinct && (data === null || typeof data !== 'object' || Array.isArray(data))) {
+      throw WebrpcBadResponseError.new({
+        status: res.status,
+        cause: `expected a JSON object: response text: ${text}`},
+      )
     }
     return data
   }, (error) => {

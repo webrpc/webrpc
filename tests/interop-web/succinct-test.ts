@@ -3,7 +3,7 @@
 // must compile and work for them.
 import assert from 'node:assert/strict'
 
-import { Succinct, serveSuccinctRpc, type SuccinctServer } from './succinct.gen'
+import { Succinct, WebrpcBadResponseError, serveSuccinctRpc, type SuccinctServer } from './succinct.gen'
 
 const fired: number[] = []
 const service: SuccinctServer<null> = {
@@ -13,6 +13,7 @@ const service: SuccinctServer<null> = {
   },
   poll: async () => ({ n: 7 }),
   ping: async () => ({}),
+  count: async () => 5,
   export: async () => new Blob(['exported']),
 }
 
@@ -32,6 +33,21 @@ const main = async () => {
   assert.deepEqual(await client.ping(), {})
   assert.deepEqual(bodies, ['{"n":3}', '{}', '{}'])
   assert.equal(await (await (await client.export()).blob()).text(), 'exported')
+
+  // A succinct output can be a scalar: the body is the value itself.
+  const count: number = await client.count()
+  assert.equal(count, 5)
+
+  // Only a method with a succinct output passes its body through. Without an output the
+  // result is typed {}, so a body that is no JSON object is a bad response.
+  for (const body of ['null', '5', '[]']) {
+    const odd = new Succinct('http://localhost', async () => new Response(body))
+    for (const call of [() => odd.ping(), () => odd.fire({ n: 1 })]) {
+      await assert.rejects(call(), (err: any) =>
+        err instanceof WebrpcBadResponseError && err.cause === `expected a JSON object: response text: ${body}`)
+    }
+  }
+  assert.deepEqual(await new Succinct('http://localhost', async () => new Response('')).ping(), {})
 
   // The TanStack Query helpers exist for them too.
   assert.deepEqual(client.queryKey.fire({ n: 3 }), ['Succinct', 'fire', { n: 3 }])
