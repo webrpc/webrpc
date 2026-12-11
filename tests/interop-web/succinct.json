@@ -58,6 +58,17 @@
           "outputs": []
         },
         {
+          "name": "Count",
+          "succinct": true,
+          "inputs": [],
+          "outputs": [
+            {
+              "name": "n",
+              "type": "uint32"
+            }
+          ]
+        },
+        {
           "name": "Export",
           "succinct": true,
           "inputs": [],
