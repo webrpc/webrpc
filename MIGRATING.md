@@ -159,6 +159,19 @@ try {
 
 Requests now carry the `Webrpc` header, as the TypeScript client's do. If your server or proxy answers CORS preflights with an allowlist of request headers, add `Webrpc` to it, or generate the client with `-webrpcHeader=false`.
 
+### TypeScript server: REST params follow the Go server
+
+**Error**
+
+No error. Four REST cases now behave as on the Go server.
+
+**Fix**
+
+- A field with `+ go.tag.json` is read from the query or path by that name, as the Go server reads it. `?page_no=3` for a field `page` with `go.tag.json = page_no` now sets `page`. It used to set a property `page_no`, and the field's own name is no longer a query key. Callers that sent `?page=3` must send `?page_no=3`.
+- An error response to a `HEAD` request has no body. The status and headers are unchanged.
+- A `float32` param rounds to `float32` first: `16777217` is read as `16777216`, and `3.4028235e38` is accepted where it returned 400.
+- A scalar param takes the first value of a repeated query key, and later values aren't checked: `?limit=4&limit=x` is `limit = 4`, where it returned 400. A list still checks every value.
+
 ## v0.58.0
 
 ### TypeScript method interfaces and schema types must have distinct names

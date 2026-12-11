@@ -63,24 +63,25 @@ export const servePathCaseRestRpc = async <Context>(service: PathCaseRestServer<
   const pathname = new URL(request.url).pathname
   const method = pathname.startsWith('/v1/pathCaseRest/') ? pathname.slice('/v1/pathCaseRest/'.length) : ''
   const rpcPath = method !== '' && !method.includes('/')
+  // A response to HEAD has the status and headers, without the body; also an error.
+  const head = (response: Response): Response => request.method === 'HEAD' ? webrpcHeadResponse(response) : response
   // Only a known unrouted method name skips the REST probe; any other path may match an alias or a param route.
   if (!(request.method === 'POST' && rpcPath && pathCaseRestUnroutedMethods.has(method))) {
     const rest = webrpcRestRoute(pathCaseRestRestRoutes, request)
-    if (rest instanceof Response) return rest
+    if (rest instanceof Response) return head(rest)
     if (rest) {
       try {
         const data = await webrpcRestData(rest.route, rest.pathParams, request)
-        const response = await dispatchPathCaseRestRequest(service, ctx, rest.route.name, request, data, rest.route.success)
-        return request.method === 'HEAD' ? webrpcHeadResponse(response) : response
+        return head(await dispatchPathCaseRestRequest(service, ctx, rest.route.name, request, data, rest.route.success))
       } catch (err) {
-        return webrpcErrorResponse(err)
+        return head(webrpcErrorResponse(err))
       }
     }
   }
   if (!rpcPath || !pathCaseRestUnroutedMethods.has(method)) return null
 
   if (request.method !== 'POST') {
-    return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
+    return head(webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' }))
   }
 
   try {
@@ -210,7 +211,10 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 
 
 // Routes are generated data, so the server never parses RIDL param strings.
-type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }
+// A param's name is its path or query key. key, when it differs, is the request
+// property it binds to; null is a field left out of the JSON encoding, which is
+// checked but not bound.
+type WebrpcRestParam = { name: string, key?: string | null, type: string, optional: boolean, list: boolean }
 
 type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 
@@ -252,12 +256,17 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: Map<string, st
   const url = new URL(request.url)
   const text = route.hasBody ? await webrpcRequestBodyText(request, !route.hasBodyFields) : ''
   const data: { [key: string]: any } = route.hasBody ? webrpcJsonBody(text) : {}
-  for (const { name, type, optional, list } of route.params) {
+  for (const { name, key = name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
-    const values = kind === 'path' ? [pathParams.get(name)!] : url.searchParams.getAll(name)
+    // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
+    const all = kind === 'path' ? [pathParams.get(name)!] : url.searchParams.getAll(name)
+    const values = list ? all : all.slice(0, 1)
     if (values.length === 0) {
-      if (list && !optional) data[name] = []
-      else if (!optional) throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
+      if (list && !optional) {
+        if (key !== null) data[key] = []
+      } else if (!optional) {
+        throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
+      }
       continue
     }
     const coerced = values.map((v) => {
@@ -265,7 +274,7 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: Map<string, st
       if (value === undefined) throw new WebrpcBadRequestError({ cause: `invalid ${kind} param '${name}': "${v}" is not a valid ${type}` })
       return value
     })
-    data[name] = list ? coerced : coerced[0]
+    if (key !== null) data[key] = list ? coerced : coerced[0]
   }
   return data
 }
@@ -335,9 +344,10 @@ const webrpcRestParam = (value: string, type: string): any => {
   }
   if (type.startsWith('float')) {
     if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(value)) return undefined
-    const n = Number(value)
-    const max = type === 'float32' ? 3.4028234663852886e38 : Number.MAX_VALUE
-    return Number.isFinite(n) && Math.abs(n) <= max ? n : undefined
+    // A float32 rounds to float32 first, as Go's strconv.ParseFloat(s, 32):
+    // 16777217 is 16777216, and a value past the float32 max is infinite.
+    const n = type === 'float32' ? Math.fround(Number(value)) : Number(value)
+    return Number.isFinite(n) ? n : undefined
   }
   if (type === 'timestamp') return webrpcIsRfc3339(value) ? value : undefined
   return value
@@ -374,6 +384,8 @@ const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => 
   }
 }
 
+// webrpcHeadResponse is the response to a HEAD request: the headers and status of the
+// GET route's response, or of an error, without the body.
 const webrpcHeadResponse = (response: Response): Response => new Response(null, { status: response.status, headers: response.headers })
 
 
