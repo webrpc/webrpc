@@ -280,7 +280,8 @@ do. A routed method answers on its routes alone, not on its RPC path.
 * A param's key is its field's Go JSON name (`+ go.tag.json`), as the Go server reads it; the
   value binds to the field's JSON name.
 * Request data is the JSON body, then the path params, then the query params; a later source
-  wins. Body checks and caps are those of an RPC request.
+  wins. Body checks and caps are those of an RPC request. A route whose fields all come from the
+  path or query still has its body parsed, but none of its keys reach the method, as in Go.
 * A static segment beats a param (`/items/search` over `/items/{id}`). `HEAD` is served by
   every `GET` route, without the body; an error answers `HEAD` without its body too. A path
   that matches only routes of other methods is a 405, with an `Allow` header listing them.

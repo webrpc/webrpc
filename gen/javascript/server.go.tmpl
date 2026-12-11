@@ -491,7 +491,14 @@ const webrpcRestRoute = (routes, request) => {
 // path params, then query params; later sources win.
 const webrpcRestData = async (route, pathParams, request, options) => {
   const url = new globalThis.URL(request.url)
-  const data = route.hasBody ? webrpcParseRequestBody(await webrpcRequestBodyText(request, options, !route.hasBodyFields)) : {}
+  let data = {}
+  if (route.hasBody) {
+    const body = webrpcParseRequestBody(await webrpcRequestBodyText(request, options, !route.hasBodyFields))
+    // A route without body fields reads nothing from its body: it is still
+    // parsed, as Go decodes it, but its keys don't reach the method, as Go's
+    // decoder fills only declared fields.
+    if (route.hasBodyFields) data = body
+  }
   for (const { name, key = name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
     // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
