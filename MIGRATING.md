@@ -46,7 +46,14 @@ Before, the Go server bound a hidden field of a request struct from the query ke
 
 - A hidden field of a `GET` or `DELETE` request struct can now have any type. It was rejected unless it was a scalar or a list of scalars, as a query param must be.
 - A method argument with `json = -`, which only a JSON schema can declare, is not hidden. It is an input that travels in the route alone: the path or the query binds it by its name, and it is never in the body. That is unchanged.
-- The TypeScript and JavaScript REST clients send every key of the request object, so they still put a field with `+ go.tag.json = -` in the query of a `GET` or `DELETE` call. No server reads it.
+- The TypeScript and JavaScript REST clients build the query of a `GET` or `DELETE` call from the route's params alone. Before, they sent every key of the request object, so a field with `+ go.tag.json = -`, or a key the schema doesn't declare, went into the URL.
+- A required field with `+ go.tag.json = -` in the request struct of a `GET` or `DELETE` route fails:
+
+  ```
+  schema error: field 'internal' of method 'Users.Find' is required and hidden with '+ go.tag.json = -', but route 'GET /find/{id}' has no body and never binds a hidden field, so no request can supply it: make the field optional, or hide it in every target with '+ json = -'
+  ```
+
+  `go.tag.json = -` hides the field in Go alone. The other targets keep it, and their servers rejected every request without it. A field with `+ json = -` is in no target's wire type, so it can stay required.
 
 ### TypeScript client bigint values
 

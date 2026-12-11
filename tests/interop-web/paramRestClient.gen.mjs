@@ -266,7 +266,7 @@ export class ParamRest {
 
   probe = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, ['constructor', 'toString', 'i8', 'u8', 'i32', 'flag'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -277,7 +277,7 @@ export class ParamRest {
 
   make = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/params/make', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/params/make', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -288,7 +288,7 @@ export class ParamRest {
 
   tag = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/tags/{name}', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/tags/{name}', false, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -299,7 +299,7 @@ export class ParamRest {
 
   numbers = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/numbers', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/numbers', false, ['f32', 'f64', 'ts'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -310,7 +310,7 @@ export class ParamRest {
 
   search = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/search', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/search', false, ['term', 'dashed_term', 'page_no', 'ids'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal, true)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -321,7 +321,7 @@ export class ParamRest {
 
   legacy = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/legacy', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/legacy', false, ['name'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -332,7 +332,7 @@ export class ParamRest {
 
   both = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/both', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/both', false, ['q', 'n'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -343,7 +343,7 @@ export class ParamRest {
 
   wild = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/ParamRest/{x}', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/ParamRest/{x}', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -354,7 +354,7 @@ export class ParamRest {
 
   rename = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/params/items/{item_id}', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/params/items/{item_id}', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal, true)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -411,20 +411,20 @@ const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
 const isDotPathSegment = (segment) => segment === '' || segment === '.' || segment === '..'
 
 // createHttpRestRequest returns the URL and the fetch init of a REST route call.
-// Path fields fill the route's template; the other fields go to the query
-// string, or to the JSON body for a verb with a body.
-const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null) => {
+// Path fields fill the route's template. The fields named in query go to the
+// query string; a verb with a body has none and sends req as its JSON body. No
+// other key of req is in the URL.
+const createHttpRestRequest = (hostname, method, path, hasBody, query, req, headers = {}, signal = null) => {
   // fields has no prototype, so a field named __proto__ is an entry like any
   // other, and a path param never reads an Object.prototype member.
   const fields = globalThis.Object.create(null)
   for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
     fields[name] = value
   }
-  const query = new globalThis.URLSearchParams()
+  const search = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.
   path = path.replace(/\{(\w+)\}/g, (_, name) => {
     const field = fields[name]
-    delete fields[name]
     // A missing or null field has no segment: String() would send "undefined" or "null".
     if (field == null) {
       throw WebrpcBadRequestError.new({ cause: `missing path param '${name}'` })
@@ -436,14 +436,13 @@ const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {
     }
     return globalThis.encodeURIComponent(value)
   })
-  if (!hasBody) {
-    for (const [name, value] of globalThis.Object.entries(fields)) {
-      for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
-        query.append(name, globalThis.String(v))
-      }
+  for (const name of query) {
+    const value = fields[name]
+    for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
+      search.append(name, globalThis.String(v))
     }
   }
-  const qs = query.toString()
+  const qs = search.toString()
   const own = hasBody ? { 'Content-Type': 'application/json' } : {}
   own[WebrpcHeader] = WebrpcHeaderValue
   return [hostname + path + (qs ? '?' + qs : ''), { method, headers: webrpcHeaders(headers, own), body: hasBody ? JsonEncode(req) : undefined, signal }]

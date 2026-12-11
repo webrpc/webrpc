@@ -406,7 +406,15 @@ func (s *WebRPCSchema) validateMethodRoute(svc *Service, m *Method, route *Metho
 	// param is sent as a query param, and must be a scalar or []scalar.
 	if !routeVerbHasBody(route.Verb) {
 		for _, f := range fields {
-			if seenParams[f.name] || f.hidden != "" {
+			if f.hidden != "" {
+				// go.tag.json = - hides the field in Go alone: the other targets
+				// keep it, and reject a request without a required one.
+				if f.hidden == "go.tag.json = -" && !f.optional {
+					return fmt.Errorf("schema error: field '%s' of method '%s' is required and hidden with '+ go.tag.json = -', but route '%s %s' has no body and never binds a hidden field, so no request can supply it: make the field optional, or hide it in every target with '+ json = -'", f.name, methodID, route.Verb, route.Path)
+				}
+				continue
+			}
+			if seenParams[f.name] {
 				continue
 			}
 			if resolved, ok := resolveRouteScalar(f.typ); ok {

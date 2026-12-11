@@ -815,6 +815,10 @@ const paramSuite = async (addr: string) => {
   const renamed = await recorded.rename({ item_id: 7, label: 'x' })
   assert.deepEqual(JSON.parse(renamed.echo), { item_id: 7, label: 'x' }, 'the client must send item_id in the path')
   assert.deepEqual(sent, [`PUT ${addr}/rpc/params/items/7 {"item_id":7,"label":"x"}`], 'the body must use the JSON names')
+  // The query holds the route's params alone. A hidden field's value never leaves the
+  // client in a URL, and neither does a key the schema doesn't declare (#738).
+  await recorded.search({ term: 't', internal: 'secret', ...({ secret: 's', extra: 'x' } as object) })
+  assert.equal(sent.at(-1), `GET ${addr}/rpc/params/search?term=t`, 'a hidden field must not be in the URL')
   const renameWire = await fetch(`${addr}/rpc/params/items/7`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"label":"x"}' })
   assert.deepEqual(JSON.parse((await renameWire.json()).echo), { item_id: 7, label: 'x' }, 'item_id in the path must bind')
 

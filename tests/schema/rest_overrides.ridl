@@ -51,7 +51,7 @@ struct SearchRequest
     + json = n
   - secret?: string
     + json = -
-  - internal: string
+  - internal?: string
     + go.tag.json = -
 
 struct SearchResponse

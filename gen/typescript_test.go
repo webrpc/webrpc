@@ -708,6 +708,8 @@ struct Req
     + json = other
   - hidden?: string
     + json = -
+  - internal?: string
+    + go.tag.json = -
 
 struct Resp
   - ok: bool
@@ -723,9 +725,11 @@ service Items
 	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
 	for _, want := range []string{
-		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{item_id}', false, req, headers, signal)).then((res) => {",
-		"...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{item_id}', true, req, headers, signal)).then((res) => {",
-		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/items', false, req, headers, signal)).then((res) => {",
+		// The query names are the route's params: a hidden field is not one (#738).
+		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{item_id}', false, ['plain', 'other'], req, headers, signal)).then((res) => {",
+		"...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{item_id}', true, [], req, headers, signal)).then((res) => {",
+		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/items', false, ['after'], req, headers, signal)).then((res) => {",
+		"path: string, hasBody: boolean, query: string[], req: object, headers: object = {}, ",
 		"signal: globalThis.AbortSignal | null = null): [string, object] => {",
 		"    fields[name] = value\n",
 	} {

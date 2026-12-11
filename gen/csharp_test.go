@@ -169,6 +169,36 @@ func TestCSharpTypesOnly(t *testing.T) {
 }
 
 // Members renamed to avoid a clash get "_" suffixes until they are unique.
+// A struct member can be a file that no method uploads: a field hidden with
+// go.tag.json = - is no file part. The model still names WebrpcFile, so the
+// helper is generated. A field left out with json = - has no member.
+func TestCSharpHiddenFileField(t *testing.T) {
+	const header = "webrpc = v1\nname = files\nversion = v1.0.0\nbasepath = /rpc\n\nstruct Memo\n  - name: string\n  - scratch?: file\n"
+	const service = "\nstruct Resp\n  - ok: bool\n\nservice Files\n  - Keep(Memo) => (Resp)\n"
+	for _, opts := range []map[string]interface{}{{"client": ""}, {}} {
+		out, err := Generate(parseCSharpTestSchema(t, header+"    + go.tag.json = -\n"+service), "csharp", &Config{TemplateOptions: opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"WebrpcFile? Scratch { get; set; }", "sealed class WebrpcFile : global::System.IDisposable"} {
+			if !strings.Contains(out.Code, want) {
+				t.Errorf("%v: expected %q", opts, want)
+			}
+		}
+		if strings.Contains(out.Code, "AddFile(") {
+			t.Errorf("%v: a hidden field is no file part", opts)
+		}
+
+		out, err = Generate(parseCSharpTestSchema(t, header+"    + json = -\n"+service), "csharp", &Config{TemplateOptions: opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.Code, "WebrpcFile") {
+			t.Errorf("%v: a field without a member needs no WebrpcFile", opts)
+		}
+	}
+}
+
 func TestCSharpMemberNames(t *testing.T) {
 	schema := parseCSharpTestSchema(t, `
 webrpc = v1

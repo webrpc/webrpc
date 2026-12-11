@@ -13,7 +13,7 @@ func (Impl) Index(ctx context.Context) error { return nil }
 func (Impl) Search(ctx context.Context, req SearchRequest) (*SearchResponse, error) {
 	echo := fmt.Sprintf("key=%s tag=%s limit=%d", req.Key, req.Tag, req.Limit)
 	// Secret and Internal are hidden fields: server-side data that no request sets.
-	if req.Secret != nil || req.Internal != "" {
+	if req.Secret != nil || req.Internal != nil {
 		echo += " hidden=set"
 	}
 	return &SearchResponse{Echo: echo}, nil

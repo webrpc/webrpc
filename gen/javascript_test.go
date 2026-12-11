@@ -907,10 +907,10 @@ service Items
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"  getItem = async (req, headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'GET', '/v1/items/{id}', false, req, headers, signal)).then((res) => {",
-		"  purge = async (headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'POST', '/v1/items/purge', true, {}, headers, signal)).then((res) => {\n      return buildResponse(res, true, signal)",
+		"  getItem = async (req, headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'GET', '/v1/items/{id}', false, ['details'], req, headers, signal)).then((res) => {",
+		"  purge = async (headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'POST', '/v1/items/purge', true, [], {}, headers, signal)).then((res) => {\n      return buildResponse(res, true, signal)",
 		"  ping = (headers, signal) => {\n    return this.fetch(\n      this.url('Ping'),",
-		"const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null) => {",
+		"const createHttpRestRequest = (hostname, method, path, hasBody, query, req, headers = {}, signal = null) => {",
 		// The routed call rethrows an abort at the fetch stage too (#684).
 		"      // An abort reaches the caller unchanged, as it does while the body is read.\n      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })\n    })\n  }\n\n  ping = ",
 	} {
@@ -1011,6 +1011,8 @@ struct Req
     + json = other
   - hidden?: string
     + json = -
+  - internal?: string
+    + go.tag.json = -
 
 struct Resp
   - ok: bool
@@ -1026,9 +1028,10 @@ service Items
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{item_id}', false, req, headers, signal)",
-		"createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{item_id}', true, req, headers, signal)",
-		"const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null) => {",
+		// The query names are the route's params: a hidden field is not one.
+		"createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{item_id}', false, ['page_no', 'other'], req, headers, signal)",
+		"createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{item_id}', true, [], req, headers, signal)",
+		"const createHttpRestRequest = (hostname, method, path, hasBody, query, req, headers = {}, signal = null) => {",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated JS client to contain %q", want)
@@ -1054,16 +1057,17 @@ const api = new Items('http://localhost', async (url, init) => {
   sent.push([url, init.body])
   return new Response('{"ok":true}')
 })
-await api.get({ item_id: 7, page_no: 2, other: 'x', ['__proto__']: 'p' })
+await api.get({ item_id: 7, page_no: 2, other: 'x', internal: 'secret', hidden: 'h', ['__proto__']: 'p' })
 await api.put({ item_id: 7, page_no: 2 })
 // A missing or null path field rejects before fetch, rather than sending "undefined" or "null".
 for (const req of [{ page_no: 2 }, { item_id: null }]) {
   await assert.rejects(api.get(req), (e) => e.name === 'WebrpcBadRequest' && e.cause === "missing path param 'item_id'")
 }
-// The body of a body verb is the request's JSON, as for an RPC call. A property
-// named __proto__, which no schema field can be, is still a query param like any other.
+// The query holds the route's params alone: not a hidden field, with json = - or
+// go.tag.json = -, and not a key the schema doesn't declare (#738). The body of a
+// body verb is the request's JSON, as for an RPC call.
 assert.deepEqual(sent, [
-  ['http://localhost/rpc/items/7?page_no=2&other=x&__proto__=p', undefined],
+  ['http://localhost/rpc/items/7?page_no=2&other=x', undefined],
   ['http://localhost/rpc/items/7', '{"item_id":7,"page_no":2}'],
 ])
 `

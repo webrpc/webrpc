@@ -304,7 +304,7 @@ export class ParamRest implements ParamRestClient {
 
   probe = async (req: ProbeRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<ProbeResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, ['constructor', 'toString', 'i8', 'u8', 'i32', 'flag'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -315,7 +315,7 @@ export class ParamRest implements ParamRestClient {
 
   make = async (req: MakeRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<MakeResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/params/make', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/params/make', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -326,7 +326,7 @@ export class ParamRest implements ParamRestClient {
 
   tag = async (req: TagRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<TagResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/tags/{name}', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/tags/{name}', false, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -337,7 +337,7 @@ export class ParamRest implements ParamRestClient {
 
   numbers = async (req: NumbersRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<NumbersResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/numbers', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/numbers', false, ['f32', 'f64', 'ts'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -348,7 +348,7 @@ export class ParamRest implements ParamRestClient {
 
   search = async (req: SearchRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<SearchResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/search', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/search', false, ['term', 'dashed_term', 'page_no', 'ids'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal, true)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -359,7 +359,7 @@ export class ParamRest implements ParamRestClient {
 
   legacy = async (req: LegacyRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<LegacyResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/legacy', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/legacy', false, ['name'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -370,7 +370,7 @@ export class ParamRest implements ParamRestClient {
 
   both = async (req: BothRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<BothResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/both', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/both', false, ['q', 'n'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -381,7 +381,7 @@ export class ParamRest implements ParamRestClient {
 
   wild = async (req: WildRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<WildResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/ParamRest/{x}', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/ParamRest/{x}', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -392,7 +392,7 @@ export class ParamRest implements ParamRestClient {
 
   rename = async (req: RenameRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<SearchResponse> => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/params/items/{item_id}', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/params/items/{item_id}', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal, true)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -424,18 +424,18 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: gl
 // Checks the raw value: decoding would wrongly reject an encoded "%2e%2e", which is sent safely.
 const isDotPathSegment = (segment: string): boolean => segment === '' || segment === '.' || segment === '..'
 
-// Path fields fill the template; the rest go to the query string, or to the JSON body for body verbs.
-const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null): [string, object] => {
+// Path fields fill the template. The fields named in query go to the query string;
+// a body verb has none and sends req as its JSON body. No other key of req is in the URL.
+const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, query: string[], req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null): [string, object] => {
   // fields has no prototype, so a field named __proto__ is an entry like any other.
   const fields: { [key: string]: any } = globalThis.Object.create(null)
   for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
     fields[name] = value
   }
-  const query = new globalThis.URLSearchParams()
+  const search = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.
   path = path.replace(/\{(\w+)\}/g, (_, name) => {
     const field = fields[name]
-    delete fields[name]
     // A missing or null field has no segment: String() would send "undefined" or "null".
     if (field == null) {
       throw WebrpcBadRequestError.new({ cause: `missing path param '${name}'` })
@@ -447,14 +447,13 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
     }
     return globalThis.encodeURIComponent(value)
   })
-  if (!hasBody) {
-    for (const [name, value] of globalThis.Object.entries(fields)) {
-      for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
-        query.append(name, globalThis.String(v))
-      }
+  for (const name of query) {
+    const value = fields[name]
+    for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
+      search.append(name, globalThis.String(v))
     }
   }
-  const qs = query.toString()
+  const qs = search.toString()
   const own: { [name: string]: string } = { [WebrpcHeader]: WebrpcHeaderValue }
   if (hasBody) {
     own['Content-Type'] = 'application/json'

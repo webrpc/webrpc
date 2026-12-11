@@ -835,6 +835,10 @@ const paramSuite = async (addr: string) => {
   })
   await recorded.search({ term: 't', dashed_term: 'd', page_no: 3, ids: [1, 2] })
   assert.equal(sent.at(-1), `GET ${addr}/rpc/params/search?term=t&dashed_term=d&page_no=3&ids=1&ids=2`)
+  // The query holds the route's params alone. A hidden field's value never leaves the
+  // client in a URL, and neither does a key the schema doesn't declare (#738).
+  await recorded.search({ term: 't', internal: 'secret', ...({ secret: 's', extra: 'x' } as object) })
+  assert.equal(sent.at(-1), `GET ${addr}/rpc/params/search?term=t`, 'a hidden field must not be in the URL')
   const renamed = await recorded.rename({ item_id: 7, label: 'x' })
   assert.equal(sent.at(-1), `PUT ${addr}/rpc/params/items/7 {"item_id":7,"label":"x"}`)
   assert.equal(JSON.parse(renamed.echo).item_id, 7)

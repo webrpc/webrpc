@@ -1132,8 +1132,8 @@ const hiddenTypes = `
 		{"name": "id", "type": "uint64"},
 		{"name": "term", "type": "string", "optional": true},
 		{"name": "secret", "type": "string", "optional": true, "meta": [{"json": "-"}]},
-		{"name": "internal", "type": "string", "meta": [{"go.tag.json": "-"}]},
-		{"name": "owner", "type": "uint64", "meta": [{"json": "owner_id"}, {"go.tag.json": "-"}]},
+		{"name": "internal", "type": "string", "optional": true, "meta": [{"go.tag.json": "-"}]},
+		{"name": "owner", "type": "uint64", "optional": true, "meta": [{"json": "owner_id"}, {"go.tag.json": "-"}]},
 		{"name": "box", "type": "Box", "optional": true, "meta": [{"json": "-"}]}
 	]},
 	{"kind": "struct", "name": "Upload", "fields": [
@@ -1192,6 +1192,30 @@ func TestRouteHiddenStructFields(t *testing.T) {
 		param := path[len("/find/"):]
 		assert.ErrorContains(t, err, fmt.Sprintf("schema error: path param '%s' of method 'Hidden.Find' names a field that '+ %s' leaves out of JSON: a hidden field is never bound from a route, so remove the meta or the param", param, meta))
 	}
+}
+
+// go.tag.json = - hides a field in Go alone. The other targets keep it, so a
+// required one makes their servers reject every request of a route without a
+// body, which can't carry it. json = - removes the field from every target.
+func TestRouteRequiredHiddenField(t *testing.T) {
+	types := func(meta string) string {
+		return fmt.Sprintf(`{"kind": "struct", "name": "FindRequest", "fields": [
+			{"name": "id", "type": "uint64"},
+			{"name": "internal", "type": "string", "meta": [{%s: "-"}]}
+		]}`, meta)
+	}
+	for _, verb := range []string{"GET", "DELETE"} {
+		_, err := parseRouteTestSchema(t, "/rpc", types(`"go.tag.json"`), hiddenFindService(verb, "/find/{id}"))
+		require.Error(t, err, verb)
+		assert.ErrorContains(t, err, fmt.Sprintf("schema error: field 'internal' of method 'Hidden.Find' is required and hidden with '+ go.tag.json = -', but route '%s /find/{id}' has no body and never binds a hidden field, so no request can supply it: make the field optional, or hide it in every target with '+ json = -'", verb))
+	}
+
+	// A body carries it.
+	_, err := parseRouteTestSchema(t, "/rpc", types(`"go.tag.json"`), hiddenFindService("PUT", "/find/{id}"))
+	require.NoError(t, err)
+	// No target expects a field left out with json = -.
+	_, err = parseRouteTestSchema(t, "/rpc", types(`"json"`), hiddenFindService("GET", "/find/{id}"))
+	require.NoError(t, err)
 }
 
 // A method argument with json = - is not hidden: the author declared it as an

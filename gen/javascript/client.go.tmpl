@@ -190,7 +190,7 @@
   {{- else if MethodHasRoute $method }}
     {{- $route := MethodCanonicalRoute $method }}
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, {{template "jsString" $route.Verb}}, {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if $method.Inputs | len}}req{{else}}{}{{end}}, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, {{template "jsString" $route.Verb}}, {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{template "restQueryNames" $route}}, {{if $method.Inputs | len}}req{{else}}{}{{end}}, headers, signal)).then((res) => {
       return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -219,6 +219,16 @@
 {{end -}}
 {{end -}}
 {{end -}}
+
+{{- /* restQueryNames prints the query param names of a route as an array: the
+       fields that a verb without a body sends, less those in the path. A hidden
+       field is not one of them, so its value never leaves the client in a URL. */ -}}
+{{- define "restQueryNames" -}}
+{{- $inPath := dict -}}
+{{- range $_, $name := (RouteShapeOf .).Params}}{{set $inPath $name true}}{{end -}}
+{{- $n := 0 -}}
+[{{range $_, $p := RouteParams .}}{{if not (exists $inPath $p.Name)}}{{if $n}}, {{end}}{{$n = add $n 1}}{{template "jsString" $p.Name}}{{end}}{{end}}]
+{{- end -}}
 
 {{- define "clientDecode" -}}
 {{- /* Converts the bigint values of a method's response data to BigInt. */ -}}

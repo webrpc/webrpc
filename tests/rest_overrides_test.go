@@ -47,7 +47,7 @@ func TestRESTOverridesRoundTrip(t *testing.T) {
 
 	// A hidden field is server-side data: the client doesn't send it (#738).
 	secret := "s"
-	if got, err := api.Search(ctx, client.SearchRequest{Key: "abc", Tag: "ABC", Limit: 3, Secret: &secret, Internal: "i"}); err != nil {
+	if got, err := api.Search(ctx, client.SearchRequest{Key: "abc", Tag: "ABC", Limit: 3, Secret: &secret, Internal: &secret}); err != nil {
 		t.Fatalf("Search with hidden fields: %v", err)
 	} else if got.Echo != "key=abc tag=abc limit=3" || rec.urls[len(rec.urls)-1] != "/by/abc?n=3&t=ABC" {
 		t.Errorf("Search with hidden fields: echo %q, URL %q", got.Echo, rec.urls[len(rec.urls)-1])
