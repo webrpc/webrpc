@@ -282,8 +282,9 @@ do. A routed method answers on its routes alone, not on its RPC path.
 The client calls a routed method on its route, as the TypeScript client does: path fields fill
 the route's template, URL-encoded, and the other fields go to the query string (a list as
 repeated keys), or to the JSON body for a verb with a body. A path field whose value is empty,
-`.` or `..` rejects with `WebrpcBadRequestError`, as URL parsers would drop the segment. The
-method's call signature and result are those of an RPC method.
+`.` or `..` rejects with `WebrpcBadRequestError`, as URL parsers would drop the segment. A
+field with `+ go.tag.json` goes in the path or query by that Go JSON name, which the Go server
+reads. The method's call signature and result are those of an RPC method.
 
 ## File uploads and downloads
 

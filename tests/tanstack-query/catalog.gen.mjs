@@ -448,10 +448,15 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
 
 // webrpcStreamAborted reports whether a stream failed because the stream itself
 // was aborted: its signal is aborted, and the error is the abort reason or an
-// AbortError. An AbortError while the signal is live is a failure of that
-// attempt, so the stream can reconnect.
-const webrpcStreamAborted = (error, signal) =>
-  !!signal?.aborted && (globalThis.Object.is(error, signal.reason) || error?.name === 'AbortError')
+// AbortError. The reason is checked first, by identity, so nothing of it is
+// read. A WebrpcError that is not the reason is never the abort, whatever its
+// name: it is an error the server sent. An AbortError while the signal is live
+// is a failure of that attempt, so the stream can reconnect.
+const webrpcStreamAborted = (error, signal) => {
+  if (!signal?.aborted) return false
+  if (globalThis.Object.is(error, signal.reason)) return true
+  return !(error instanceof WebrpcError) && error?.name === 'AbortError'
+}
 
 // webrpcStreamAbortError reports the stream's own abort to onError. An aborted
 // stream can't reconnect.
@@ -491,8 +496,9 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
       await buildResponse(res, false, signal)
     } catch (error) {
       // buildResponse passes an abort through as it is: an AbortError or the
-      // signal's own reason, which can be any value, even a WebrpcError. So the
-      // abort is checked before the error's type.
+      // signal's own reason, which can be any value, even a WebrpcError.
+      // webrpcStreamAborted tells that reason from an error the server sent,
+      // which goes to onError as it is.
       if (webrpcStreamAborted(error, signal)) {
         webrpcStreamAbortError(error, onError, res.status)
       } else if (error instanceof WebrpcError) {

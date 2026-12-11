@@ -1052,6 +1052,29 @@ const runJsClientTests = async (): Promise<void> => {
     assert.match(String(errs[0]!.cause), cause)
     assert.equal(isClosed(), false)
   }
+  // An error the server sent is reported as it is, also when it is named AbortError and
+  // the stream is aborted while its body is read. Only the abort reason itself, or an
+  // AbortError that is no WebrpcError, is the stream's abort.
+  {
+    const ext = new AbortController()
+    const errs: unknown[] = []
+    const sent = '{"error":"AbortError","code":1234,"msg":"server says abort","status":409}'
+    await new StreamClient('http://x', async () =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            ext.abort()
+            c.enqueue(new TextEncoder().encode(sent))
+            c.close()
+          },
+        }),
+        { status: 409 },
+      )).watch({ key: 'k', count: 1 }, { onMessage: () => {}, onError: (e) => { errs.push(e) }, signal: ext.signal }).closed
+    assert.equal(ext.signal.aborted, true)
+    assert.equal(errs.length, 1)
+    assert.ok(errs[0] instanceof ClientWebrpcError, `expected a WebrpcError, got ${errs[0]}`)
+    assert.deepEqual([errs[0].name, errs[0].code, errs[0].status, errs[0].message], ['AbortError', 1234, 409, 'server says abort'])
+  }
   // A callback that throws rejects closed, and the response body is cancelled.
   {
     let cancelled = false

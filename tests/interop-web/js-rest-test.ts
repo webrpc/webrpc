@@ -798,6 +798,12 @@ const paramSuite = async (addr: string) => {
   assert.deepEqual(JSON.parse((await goKey.json()).echo), { term: 't', page: 3 }, 'page_no must bind to page')
   const jsonKey = await fetch(`${addr}/rpc/params/search?term=t&page=3`)
   assert.deepEqual(JSON.parse((await jsonKey.json()).echo), { term: 't' }, 'the JSON name is not the query key')
+  // The JavaScript client sends page under its go.tag.json key. The TypeScript client
+  // does the same from #718 on, and then this check runs for both.
+  if ((ParamRest as unknown) === jsParamClient.ParamRest) {
+    const paged = await api.search({ term: 't', page: 3 })
+    assert.deepEqual(JSON.parse(paged.echo), { term: 't', page: 3 }, 'the client must send page as page_no')
+  }
 
   // A scalar takes the first of repeated keys, as in Go, and later ones are not checked;
   // a list checks every value.
