@@ -254,9 +254,11 @@ do. A routed method answers on its routes alone, not on its RPC path.
 * A route's declared success status is the response status, unless the method returns
   `withStatus(status, result)`.
 
-The client doesn't call REST routes yet: generating it (`-client`) from a schema with one fails
-with a clear error, so generate the server alone (`-server`), or use the `golang` or
-`typescript` target for the client.
+The client calls a routed method on its route, as the TypeScript client does: path fields fill
+the route's template, URL-encoded, and the other fields go to the query string (a list as
+repeated keys), or to the JSON body for a verb with a body. A path field whose value is empty,
+`.` or `..` rejects with `WebrpcBadRequestError`, as URL parsers would drop the segment. The
+method's call signature and result are those of an RPC method.
 
 ## File uploads and downloads
 
