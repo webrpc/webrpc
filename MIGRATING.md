@@ -189,11 +189,17 @@ try {
 }
 
 // After
+import { WebrpcError } from './client.gen'
+
 try {
   await api.getUser({ userId: 1 }, undefined, signal)
 } catch (err) {
-  // Only the abort itself: another failure can race a cancel, and should still be reported.
-  const aborted = signal.aborted && (err === signal.reason || (err as Error)?.name === 'AbortError')
+  // Only the abort itself: the reason you aborted with, or an AbortError. Another failure
+  // can race a cancel and should still be reported. A WebrpcError is never the abort by
+  // its name: the server can send an error named AbortError.
+  const aborted =
+    (signal.aborted && err === signal.reason) ||
+    (!(err instanceof WebrpcError) && (err as Error)?.name === 'AbortError')
   if (aborted) return
   throw err
 }
