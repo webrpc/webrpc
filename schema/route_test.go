@@ -1068,13 +1068,16 @@ func TestRouteSuccinctInputValidation(t *testing.T) {
 			verb     string
 			path     string
 			inputTyp string
+			wantErr  string
 		}{
-			{name: "scalar GET", verb: "GET", path: "/items/{id}", inputTyp: "uint64"},
-			{name: "scalar POST", verb: "POST", path: "/items", inputTyp: "string"},
-			{name: "list", verb: "POST", path: "/items", inputTyp: "[]string"},
-			{name: "map", verb: "POST", path: "/items", inputTyp: "map<string,any>"},
-			{name: "enum", verb: "POST", path: "/items", inputTyp: "Kind"},
-			{name: "alias of scalar", verb: "GET", path: "/items/{id}", inputTyp: "UserID"},
+			{name: "scalar GET", verb: "GET", path: "/items/{id}", inputTyp: "uint64", wantErr: "succinct method input must be a struct, got 'uint64'"},
+			{name: "scalar POST", verb: "POST", path: "/items", inputTyp: "string", wantErr: "succinct method input must be a struct, got 'string'"},
+			{name: "list", verb: "POST", path: "/items", inputTyp: "[]string", wantErr: "succinct method input must be a struct, got '[]string'"},
+			{name: "map", verb: "POST", path: "/items", inputTyp: "map<string,any>", wantErr: "succinct method input must be a struct, got 'map<string,any>'"},
+			{name: "enum", verb: "POST", path: "/items", inputTyp: "Kind", wantErr: "succinct method input must be a struct, got 'Kind'"},
+			{name: "alias of scalar", verb: "GET", path: "/items/{id}", inputTyp: "UserID", wantErr: "succinct method input 'UserID' is a type alias; use the struct type directly"},
+			{name: "alias of struct", verb: "GET", path: "/users/{userId}", inputTyp: "GetUserRequestAlias", wantErr: "succinct method input 'GetUserRequestAlias' is a type alias; use the struct type directly"},
+			{name: "chained alias of struct", verb: "GET", path: "/v2/users/{userId}", inputTyp: "ChainedRequestAlias", wantErr: "succinct method input 'ChainedRequestAlias' is a type alias; use the struct type directly"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				_, err := parseRouteTestSchema(t, "/api", extraTypes, `
@@ -1090,28 +1093,21 @@ func TestRouteSuccinctInputValidation(t *testing.T) {
 					}
 				`)
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), "succinct method input must be a struct, got '"+tc.inputTyp+"'")
+				assert.Contains(t, err.Error(), tc.wantErr)
 			})
 		}
 	})
 
-	t.Run("accepts struct alias, chained struct alias, and empty input", func(t *testing.T) {
+	t.Run("accepts direct struct and empty input", func(t *testing.T) {
 		s, err := parseRouteTestSchema(t, "/api", extraTypes, `
 			{
 				"name": "Users",
 				"methods": [
 					{
-						"name": "GetAlias",
+						"name": "Get",
 						"succinct": true,
 						"routes": [{"verb": "GET", "path": "/users/{userId}"}],
-						"inputs": [{"name": "req", "type": "GetUserRequestAlias"}],
-						"outputs": [{"name": "user", "type": "User"}]
-					},
-					{
-						"name": "GetChainedAlias",
-						"succinct": true,
-						"routes": [{"verb": "GET", "path": "/v2/users/{userId}"}],
-						"inputs": [{"name": "req", "type": "ChainedRequestAlias"}],
+						"inputs": [{"name": "req", "type": "GetUserRequest"}],
 						"outputs": [{"name": "user", "type": "User"}]
 					},
 					{
@@ -1126,7 +1122,6 @@ func TestRouteSuccinctInputValidation(t *testing.T) {
 		`)
 		require.NoError(t, err)
 		assert.Len(t, RouteParams(s.Services[0].Methods[0].Routes[0]), 2)
-		assert.Len(t, RouteParams(s.Services[0].Methods[1].Routes[0]), 2)
-		assert.Empty(t, RouteParams(s.Services[0].Methods[2].Routes[0]))
+		assert.Empty(t, RouteParams(s.Services[0].Methods[1].Routes[0]))
 	})
 }
