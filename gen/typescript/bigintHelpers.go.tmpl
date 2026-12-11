@@ -6,14 +6,14 @@
 
 {{- /* queryKeyReq is used by the query key of each method with inputs, except uploads. */ -}}
 {{- $keyReq := false -}}
-{{- if and $usesBigInts $opts.client -}}
+{{- if and .JsonKeys $opts.client -}}
   {{- range $_, $service := $services -}}
     {{- range $_, $method := $service.Methods -}}
       {{- if and ($method.Inputs | len) (not (MethodHasFileUpload $method)) -}}{{- $keyReq = true -}}{{- end -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- if $keyReq -}}
+{{- if and $keyReq $usesBigInts -}}
   {{- range $_, $type := $schema.Types -}}
     {{- if eq $type.Name "WebrpcQueryKeyReq" -}}
       {{- fail (printf "typescript generator error: the schema %s %s collides with a helper of the generated client; rename it" $type.Kind $type.Name) -}}
@@ -21,76 +21,7 @@
   {{- end -}}
 {{- end -}}
 
-{{- if $usesBigInts}}
-//
-// BigInt helpers
-//
-
-const webrpcBigIntFields: { [typ: string]: (string | [string, string])[] } = {
-{{- $big := SchemaBigIntFieldsByType $schema $opts.compat }}
-{{- $n := len $big -}}
-{{- $state := dict "i" 0 -}}
-{{- range $typeName, $entries := $big }}
-  {{$typeName}}: [
-    {{- range $i, $e := $entries -}}
-      {{- if $i}}, {{end -}}
-      {{- if and (not (isString $e)) (eq (len $e) 2) -}}[{{template "jsString" (index $e 0)}}, {{template "jsString" (index $e 1)}}]{{else}}{{template "jsString" $e}}{{end}}
-    {{- end -}}
-  ]{{ $i := index $state "i" }}{{ if lt (add $i 1) $n }},{{ end }}
-  {{- set $state "i" (add $i 1) -}}
-{{- end }}
-}
-
-// Decode in-place: mutate object graph; throw if expected numeric string is invalid.
-function decodeType(typ: string, obj: any): any {
-  if (obj == null || typeof obj !== 'object') return obj
-  const descs = webrpcBigIntFields[typ] || []
-  if (!descs.length) return obj
-  for (const d of descs) {
-    if (globalThis.Array.isArray(d)) {
-      const [fieldName, nestedType] = d
-      if (fieldName.endsWith('[]')) {
-        const base = fieldName.slice(0, -2)
-        const arr = obj[base]
-        if (globalThis.Array.isArray(arr)) {
-          for (let i = 0; i < arr.length; i++) arr[i] = decodeType(nestedType, arr[i])
-        }
-      } else if (obj[fieldName]) {
-        // Handle nestedType that might be an array type like 'Message[]'
-        if (nestedType.endsWith('[]')) {
-          const baseType = nestedType.slice(0, -2)
-          const arr = obj[fieldName]
-          if (globalThis.Array.isArray(arr)) {
-            for (let i = 0; i < arr.length; i++) arr[i] = decodeType(baseType, arr[i])
-          }
-        } else {
-          obj[fieldName] = decodeType(nestedType, obj[fieldName])
-        }
-      }
-      continue
-    }
-    if (d.endsWith('[]')) {
-      const base = d.slice(0, -2)
-      const arr = obj[base]
-      if (globalThis.Array.isArray(arr)) {
-        for (let i = 0; i < arr.length; i++) {
-          const v = arr[i]
-          if (typeof v === 'string') {
-            try { arr[i] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
-          }
-        }
-      }
-      continue
-    }
-    const v = obj[d]
-    if (typeof v === 'string') {
-      try { obj[d] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
-    }
-  }
-  return obj
-}
-
-// Encode object to JSON with BigInts converted to decimal strings.
+{{- "\n\n" -}}// Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
   return globalThis.JSON.stringify(obj, (_key, value) =>
     typeof value === 'bigint' ? value.toString() : value
@@ -98,38 +29,24 @@ export const JsonEncode = <T = any>(obj: T): string => {
 }
 
 {{ if $keyReq -}}
+{{- if $usesBigInts -}}
 // The form of a request inside a query key: BigInt values are decimal strings.
 export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
 
+{{ end -}}
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
-// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
-// type is fixed per method, so a converted BigInt can't collide with a string in its place.
-const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt.
+const queryKeyReq = <T>(req: T): {{if $usesBigInts}}WebrpcQueryKeyReq<T>{{else}}T{{end}} => globalThis.JSON.parse(JsonEncode(req))
 
 {{ end -}}
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
-export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {
-  let parsed: any = data
+export const JsonDecode = <T = any>(data: unknown, {{if $usesBigInts}}typ{{else}}_typ{{end}}: string = ''): T => {
+  let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
-  return decodeType(typ, parsed) as T
+  return {{if $usesBigInts}}webrpcDecode(typ, parsed, 'response'){{else}}parsed{{end}} as T
 }
-{{- else}}
-{{- "\n\n" -}}export const JsonEncode = <T = any>(obj: T): string => {
-  return globalThis.JSON.stringify(obj)
-}
-
-export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
-  let parsed: any = data
-  if (typeof data === 'string') {
-    try { parsed = globalThis.JSON.parse(data) } catch (err) {
-      throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
-    }
-  }
-  return parsed as T
-}
-{{- end }}
 {{end -}}

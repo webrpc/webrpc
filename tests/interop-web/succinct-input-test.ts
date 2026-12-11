@@ -11,6 +11,9 @@ const integer: InputsServer['integer'] = async (_ctx, value) => {
 const service: InputsServer = {
   integer,
   aliasedInteger: integer,
+  async echoAmount(_ctx, value) { return value },
+  async echoAmounts(_ctx, values) { return values },
+  async literal(_ctx, req) { return req },
   async flag(_ctx, value) {
     assert.equal(value, false)
     return { values: [] }
@@ -62,6 +65,14 @@ async function check(Client: typeof Inputs, serve: typeof serveInputsRpc) {
     assert.equal((await bad.json()).error, 'WebrpcBadRequest')
   }
   assert.deepEqual(await api.labels({ greeting: 'hello' }), { values: ['hello'] })
+  const big = 9007199254740993n
+  assert.equal(await api.echoAmount(big), big)
+  assert.deepEqual(await api.echoAmounts([big, -big]), [big, -big])
+  const literal = { 'amount[]': big, amount: 'unchanged' }
+  assert.deepEqual(await api.literal(literal), literal)
+  const opts = api.queryOptions.literal(literal)
+  assert.deepEqual(opts.queryKey[2], { 'amount[]': big.toString(), amount: 'unchanged' })
+  assert.deepEqual(await opts.queryFn({ signal: new AbortController().signal }), literal)
   const emptyMap = await post('Labels', null)
   assert.equal(emptyMap.status, 200, 'null is an empty map')
   assert.deepEqual(await emptyMap.json(), { values: [] })

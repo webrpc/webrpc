@@ -96,7 +96,7 @@ export class Chat implements ChatClient {
   // The copy is req encoded as JSON and decoded again.
   queryOptions = {
     sendMessage: (req: SendMessageRequest, headers?: object) => {
-      const snapshot = JsonDecode<SendMessageRequest>(JsonEncode(req), 'SendMessageRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as SendMessageRequest
       return {
         queryKey: this.queryKey.sendMessage(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<SendMessageResponse> => this.sendMessage(snapshot, headers, signal),
@@ -117,9 +117,7 @@ export class Chat implements ChatClient {
     return this.fetch(
       this.url('SendMessage'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, true, signal).then(_data => {
-        return JsonDecode<SendMessageResponse>(_data, 'SendMessageResponse')
-      })
+      return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -214,7 +212,8 @@ const sseResponse = async (
     res: globalThis.Response,
     options: WebrpcStreamOptions<any>,
     retryFetch: () => globalThis.Promise<void>,
-    signal?: globalThis.AbortSignal
+    signal?: globalThis.AbortSignal,
+    decode?: (data: any) => unknown
 ) => {
     const {onMessage, onOpen, onClose, onError} = options;
 
@@ -334,21 +333,21 @@ const sseResponse = async (
                     if (data === null || typeof data !== "object" || globalThis.Array.isArray(data)) {
                         throw new globalThis.Error("expected a JSON object")
                     }
+                    if (globalThis.Object.prototype.hasOwnProperty.call(data, "webrpcError")) {
+                        const error = data.webrpcError
+                        const code: number = typeof error?.code === "number" ? error.code : 0
+                        throw (webrpcErrorByCode[code] || WebrpcError).new(error ?? {})
+                    }
+                    if (decode) data = decode(data)
                 } catch (error) {
                     // A bad line ends the stream: what follows it can't be trusted.
                     onError(
-                        WebrpcBadResponseError.new({
+                        error instanceof WebrpcError ? error : WebrpcBadResponseError.new({
                             status: res.status,
                             cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}`,
                         }),
                         retryFetch
                     )
-                    return
-                }
-                if (globalThis.Object.prototype.hasOwnProperty.call(data, "webrpcError")) {
-                    const error = data.webrpcError
-                    const code: number = typeof error?.code === "number" ? error.code : 0
-                    onError((webrpcErrorByCode[code] || WebrpcError).new(error ?? {}), retryFetch)
                     return
                 }
                 onMessage(data)
@@ -493,12 +492,16 @@ export interface WebrpcStreamController {
 
 
 
+// Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
-  return globalThis.JSON.stringify(obj)
+  return globalThis.JSON.stringify(obj, (_key, value) =>
+    typeof value === 'bigint' ? value.toString() : value
+  )
 }
 
-export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
-  let parsed: any = data
+// Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
+export const JsonDecode = <T = any>(data: unknown, _typ: string = ''): T => {
+  let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })

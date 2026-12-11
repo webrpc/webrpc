@@ -814,7 +814,6 @@ const webrpcRestParam = (value: string, type: string): any => {
 const webrpcHeadResponse = (response: globalThis.Response): globalThis.Response => new globalThis.Response(null, { status: response.status, headers: response.headers })
 
 
-
 //
 // Schema type table
 //
@@ -859,6 +858,29 @@ const webrpcTypes: { [name: string]: WebrpcShape } = {
   User: { struct: [['id', 'uint64'], ['USERNAME', 'string'], ['role', 'string']] },
   Complex: { struct: [['meta', 'map<string,any>'], ['metaNestedExample', 'map<string,map<string,uint32>>'], ['namesList', '[]string'], ['numsList', '[]int64'], ['doubleArray', '[][]string'], ['listOfMaps', '[]map<string,uint32>'], ['listOfUsers', '[]User'], ['mapOfUsers', 'map<string,User>'], ['user', 'User'], ['status', 'Status']] },
   EnumData: { struct: [['dict', 'map<Access,uint64>'], ['list', '[]Status']] },
+  DeleteItemRequest: { struct: [['id', 'uint64']] },
+  EchoBigIntRequest: { struct: [['id', 'bigint'], ['n', 'bigint']] },
+  EchoBigIntResponse: { struct: [['id', 'bigint'], ['n', 'bigint']] },
+  EchoParamsRequest: { struct: [['str', 'string'], ['num', 'int64'], ['flag', 'bool'], ['fl', 'float64'], ['ts', 'timestamp'], ['status', 'Status'], ['tags', '[]string'], ['opt', 'string', true]] },
+  EchoParamsResponse: { struct: [['echo', 'string']] },
+  FindItemsRequest: { struct: [['q', 'string']] },
+  FindItemsResponse: { struct: [['items', '[]Item']] },
+  GetChildRequest: { struct: [['id', 'uint64'], ['childId', 'uint64']] },
+  GetChildResponse: { struct: [['path', 'string']] },
+  GetItemStatusRequest: { struct: [['id', 'uint64']] },
+  GetItemStatusResponse: { struct: [['status', 'string']] },
+  LookupItemRequest: { struct: [['id', 'uint64']] },
+  LookupItemResponse: { struct: [['item', 'Item']] },
+  PatchItemRequest: { struct: [['id', 'uint64'], ['name', 'string', true]] },
+  PatchItemResponse: { struct: [['item', 'Item']] },
+  QueryItemsRequest: { struct: [['q', 'string']] },
+  QueryItemsResponse: { struct: [['items', '[]Item']] },
+  RpcMethodRequest: { struct: [['id', 'uint64']] },
+  RpcMethodResponse: { struct: [['item', 'Item']] },
+  UpdateItemRequest: { struct: [['id', 'uint64'], ['name', 'string']] },
+  UpdateItemResponse: { struct: [['item', 'Item']] },
+  UpsertItemRequest: { struct: [['item', 'Item']] },
+  UpsertItemResponse: { struct: [['item', 'Item']] },
 }
 
 // webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
@@ -872,35 +894,41 @@ const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
 // webrpcDecode checks value against the webrpc type expression type, such as
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
 // values as BigInt and null optional struct fields removed; or webrpcInvalid.
-const webrpcDecode = (type: string, value: unknown): unknown => {
+// Responses convert declared bigints and reject malformed ones. A request snapshot
+// restores valid bigints too, but leaves validation to the server when the request is sent.
+const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
+  const invalid = use ? value : webrpcInvalid
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcByteElements.has(elem)) {
+      if (use) return value
       // Go's standard base64 encoding requires padding and ignores CR and LF.
       const base64 = value.replace(/[\r\n]/g, '')
-      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : webrpcInvalid
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
     }
-    if (elem === 'byte') return webrpcInvalid
+    if (elem === 'byte') return invalid
     if (!globalThis.Array.isArray(value)) {
-      return webrpcInvalid
+      return invalid
     }
     for (let i = 0; i < value.length; i++) {
-      const decoded = webrpcDecode(elem, value[i])
+      const current = value[i]
+      const decoded = webrpcDecode(elem, current, use)
       if (decoded === webrpcInvalid) return webrpcInvalid
-      value[i] = decoded
+      if (!globalThis.Object.is(decoded, current)) value[i] = decoded
     }
     return value
   }
   if (type.startsWith('map<')) {
     if (!webrpcIsObject(value)) {
-      return webrpcInvalid
+      return invalid
     }
     // Map keys are core types, so the first comma ends the key type.
     const valueType = type.slice(type.indexOf(',') + 1, -1)
     for (const key of globalThis.Object.keys(value)) {
-      const decoded = webrpcDecode(valueType, value[key])
+      const current = value[key]
+      const decoded = webrpcDecode(valueType, current, use)
       if (decoded === webrpcInvalid) return webrpcInvalid
-      if (decoded !== value[key]) value[key] = decoded
+      if (!globalThis.Object.is(decoded, current)) value[key] = decoded
     }
     return value
   }
@@ -908,106 +936,51 @@ const webrpcDecode = (type: string, value: unknown): unknown => {
     case 'any':
       return value
     case 'null':
-      return value === null ? null : webrpcInvalid
+      return value === null ? null : invalid
     case 'bigint':
       if (typeof value === 'bigint') return value
       // A signed decimal integer, as Go's BigInt reads it.
       if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
-      return webrpcInvalid
+      if (use === 'response') throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+      return invalid
   }
   if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
-    return typeof value === webrpcCoreTypes[type] ? value : webrpcInvalid
+    return typeof value === webrpcCoreTypes[type] ? value : invalid
   }
   if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
-    return webrpcInvalid
+    return invalid
   }
   const schemaType = webrpcTypes[type]!
   if ('alias' in schemaType) {
-    return webrpcDecode(schemaType.alias, value)
+    return webrpcDecode(schemaType.alias, value, use)
   }
   if ('enum' in schemaType) {
-    return typeof value === 'string' && schemaType.enum.includes(value) ? value : webrpcInvalid
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : invalid
   }
   if (!webrpcIsObject(value)) {
-    return webrpcInvalid
+    return invalid
   }
-  return webrpcDecodeFields(value, schemaType.struct) ? webrpcInvalid : value
+  return webrpcDecodeFields(value, schemaType.struct, use) ? webrpcInvalid : value
 }
 
 // Both named RPC arguments and struct fields use their declared RIDL type.
-const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[]): string | undefined => {
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], use?: 'response' | 'snapshot'): string | undefined => {
   for (const [name, type, optional] of fields) {
     if (!globalThis.Object.hasOwn(value, name)) {
-      if (optional) continue
+      if (optional || use) continue
       return `missing argument \`${name}\``
     }
-    if (optional && value[name] == null) {
-      delete value[name]
+    const current = value[name]
+    if (optional && current == null) {
+      if (!use) delete value[name]
       continue
     }
-    const decoded = webrpcDecode(type, value[name])
+    const decoded = webrpcDecode(type, current, use)
     if (decoded === webrpcInvalid) return `invalid argument: ${name}`
-    value[name] = decoded
+    if (!globalThis.Object.is(decoded, current)) value[name] = decoded
   }
 }
 
-//
-// BigInt helpers
-//
-
-const webrpcBigIntFields: { [typ: string]: (string | [string, string])[] } = {
-  EchoBigIntRequest: ['id', 'n'],
-  EchoBigIntResponse: ['id', 'n']
-}
-
-// Decode in-place: mutate object graph; throw if expected numeric string is invalid.
-function decodeType(typ: string, obj: any): any {
-  if (obj == null || typeof obj !== 'object') return obj
-  const descs = webrpcBigIntFields[typ] || []
-  if (!descs.length) return obj
-  for (const d of descs) {
-    if (globalThis.Array.isArray(d)) {
-      const [fieldName, nestedType] = d
-      if (fieldName.endsWith('[]')) {
-        const base = fieldName.slice(0, -2)
-        const arr = obj[base]
-        if (globalThis.Array.isArray(arr)) {
-          for (let i = 0; i < arr.length; i++) arr[i] = decodeType(nestedType, arr[i])
-        }
-      } else if (obj[fieldName]) {
-        // Handle nestedType that might be an array type like 'Message[]'
-        if (nestedType.endsWith('[]')) {
-          const baseType = nestedType.slice(0, -2)
-          const arr = obj[fieldName]
-          if (globalThis.Array.isArray(arr)) {
-            for (let i = 0; i < arr.length; i++) arr[i] = decodeType(baseType, arr[i])
-          }
-        } else {
-          obj[fieldName] = decodeType(nestedType, obj[fieldName])
-        }
-      }
-      continue
-    }
-    if (d.endsWith('[]')) {
-      const base = d.slice(0, -2)
-      const arr = obj[base]
-      if (globalThis.Array.isArray(arr)) {
-        for (let i = 0; i < arr.length; i++) {
-          const v = arr[i]
-          if (typeof v === 'string') {
-            try { arr[i] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
-          }
-        }
-      }
-      continue
-    }
-    const v = obj[d]
-    if (typeof v === 'string') {
-      try { obj[d] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
-    }
-  }
-  return obj
-}
 
 // Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
@@ -1017,14 +990,14 @@ export const JsonEncode = <T = any>(obj: T): string => {
 }
 
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
-export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {
-  let parsed: any = data
+export const JsonDecode = <T = any>(data: unknown, typ: string = ''): T => {
+  let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
-  return decodeType(typ, parsed) as T
+  return webrpcDecode(typ, parsed, 'response') as T
 }
 
 

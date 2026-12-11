@@ -124,6 +124,8 @@ func templateFuncMap(opts map[string]interface{}) map[string]interface{} {
 		"replaceAll": strings.ReplaceAll,
 
 		// Schema bigint analysis + helpers
+		"SchemaUsesAny":            schema.SchemaUsesAny,
+		"tsMethodShapes":           tsMethodShapes,
 		"SchemaUsesBigInts":        schema.SchemaUsesBigInts,        // v0.30.0
 		"SchemaBigIntFieldsByType": schema.SchemaBigIntFieldsByType, // v0.30.0
 

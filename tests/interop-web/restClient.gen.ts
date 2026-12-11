@@ -365,49 +365,49 @@ export class TestApiRest implements TestApiRestClient {
   // The copy is req encoded as JSON and decoded again.
   queryOptions = {
     getItem: (req: GetItemRequest, headers?: object) => {
-      const snapshot = JsonDecode<GetItemRequest>(JsonEncode(req), 'GetItemRequest')
+      const snapshot = webrpcDecode('GetItemRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as GetItemRequest
       return {
         queryKey: this.queryKey.getItem(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetItemResponse> => this.getItem(snapshot, headers, signal),
       }
     },
     listItems: (req: ListItemsRequest, headers?: object) => {
-      const snapshot = JsonDecode<ListItemsRequest>(JsonEncode(req), 'ListItemsRequest')
+      const snapshot = webrpcDecode('ListItemsRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as ListItemsRequest
       return {
         queryKey: this.queryKey.listItems(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<ListItemsResponse> => this.listItems(snapshot, headers, signal),
       }
     },
     createItem: (req: CreateItemRequest, headers?: object) => {
-      const snapshot = JsonDecode<CreateItemRequest>(JsonEncode(req), 'CreateItemRequest')
+      const snapshot = webrpcDecode('CreateItemRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as CreateItemRequest
       return {
         queryKey: this.queryKey.createItem(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<CreateItemResponse> => this.createItem(snapshot, headers, signal),
       }
     },
     updateItem: (req: UpdateItemRequest, headers?: object) => {
-      const snapshot = JsonDecode<UpdateItemRequest>(JsonEncode(req), 'UpdateItemRequest')
+      const snapshot = webrpcDecode('UpdateItemRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as UpdateItemRequest
       return {
         queryKey: this.queryKey.updateItem(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<UpdateItemResponse> => this.updateItem(snapshot, headers, signal),
       }
     },
     patchItem: (req: PatchItemRequest, headers?: object) => {
-      const snapshot = JsonDecode<PatchItemRequest>(JsonEncode(req), 'PatchItemRequest')
+      const snapshot = webrpcDecode('PatchItemRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as PatchItemRequest
       return {
         queryKey: this.queryKey.patchItem(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<PatchItemResponse> => this.patchItem(snapshot, headers, signal),
       }
     },
     upsertItem: (req: UpsertItemRequest, headers?: object) => {
-      const snapshot = JsonDecode<UpsertItemRequest>(JsonEncode(req), 'UpsertItemRequest')
+      const snapshot = webrpcDecode('UpsertItemRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as UpsertItemRequest
       return {
         queryKey: this.queryKey.upsertItem(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<UpsertItemResponse> => this.upsertItem(snapshot, headers, signal),
       }
     },
     deleteItem: (req: DeleteItemRequest, headers?: object) => {
-      const snapshot = JsonDecode<DeleteItemRequest>(JsonEncode(req), 'DeleteItemRequest')
+      const snapshot = webrpcDecode('DeleteItemRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as DeleteItemRequest
       return {
         queryKey: this.queryKey.deleteItem(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<DeleteItemResponse> => this.deleteItem(snapshot, headers, signal),
@@ -418,28 +418,28 @@ export class TestApiRest implements TestApiRestClient {
       queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<PurgeItemsResponse> => this.purgeItems(headers, signal),
     }),
     queryItems: (req: QueryItemsRequest, headers?: object) => {
-      const snapshot = JsonDecode<QueryItemsRequest>(JsonEncode(req), 'QueryItemsRequest')
+      const snapshot = webrpcDecode('QueryItemsRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as QueryItemsRequest
       return {
         queryKey: this.queryKey.queryItems(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<QueryItemsResponse> => this.queryItems(snapshot, headers, signal),
       }
     },
     echoParams: (req: EchoParamsRequest, headers?: object) => {
-      const snapshot = JsonDecode<EchoParamsRequest>(JsonEncode(req), 'EchoParamsRequest')
+      const snapshot = webrpcDecode('EchoParamsRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as EchoParamsRequest
       return {
         queryKey: this.queryKey.echoParams(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<EchoParamsResponse> => this.echoParams(snapshot, headers, signal),
       }
     },
     getChild: (req: GetChildRequest, headers?: object) => {
-      const snapshot = JsonDecode<GetChildRequest>(JsonEncode(req), 'GetChildRequest')
+      const snapshot = webrpcDecode('GetChildRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as GetChildRequest
       return {
         queryKey: this.queryKey.getChild(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetChildResponse> => this.getChild(snapshot, headers, signal),
       }
     },
     getItemStatus: (req: GetItemStatusRequest, headers?: object) => {
-      const snapshot = JsonDecode<GetItemStatusRequest>(JsonEncode(req), 'GetItemStatusRequest')
+      const snapshot = webrpcDecode('GetItemStatusRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as GetItemStatusRequest
       return {
         queryKey: this.queryKey.getItemStatus(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetItemStatusResponse> => this.getItemStatus(snapshot, headers, signal),
@@ -450,28 +450,28 @@ export class TestApiRest implements TestApiRestClient {
       queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<ResetItemsResponse> => this.resetItems(headers, signal),
     }),
     lookupItem: (req: LookupItemRequest, headers?: object) => {
-      const snapshot = JsonDecode<LookupItemRequest>(JsonEncode(req), 'LookupItemRequest')
+      const snapshot = webrpcDecode('LookupItemRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as LookupItemRequest
       return {
         queryKey: this.queryKey.lookupItem(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<LookupItemResponse> => this.lookupItem(snapshot, headers, signal),
       }
     },
     findItems: (req: FindItemsRequest, headers?: object) => {
-      const snapshot = JsonDecode<FindItemsRequest>(JsonEncode(req), 'FindItemsRequest')
+      const snapshot = webrpcDecode('FindItemsRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as FindItemsRequest
       return {
         queryKey: this.queryKey.findItems(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<FindItemsResponse> => this.findItems(snapshot, headers, signal),
       }
     },
     echoBigInt: (req: EchoBigIntRequest, headers?: object) => {
-      const snapshot = JsonDecode<EchoBigIntRequest>(JsonEncode(req), 'EchoBigIntRequest')
+      const snapshot = webrpcDecode('EchoBigIntRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as EchoBigIntRequest
       return {
         queryKey: this.queryKey.echoBigInt(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<EchoBigIntResponse> => this.echoBigInt(snapshot, headers, signal),
       }
     },
     rpcMethod: (req: RpcMethodRequest, headers?: object) => {
-      const snapshot = JsonDecode<RpcMethodRequest>(JsonEncode(req), 'RpcMethodRequest')
+      const snapshot = webrpcDecode('RpcMethodRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as RpcMethodRequest
       return {
         queryKey: this.queryKey.rpcMethod(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<RpcMethodResponse> => this.rpcMethod(snapshot, headers, signal),
@@ -555,9 +555,7 @@ export class TestApiRest implements TestApiRestClient {
   getItem = async (req: GetItemRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<GetItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal, true).then(_data => {
-        return JsonDecode<GetItemResponse>(_data, 'GetItemResponse')
-      })
+      return buildResponse(res, false, signal, true).then(data => webrpcDecode('GetItemResponse', data, 'response') as GetItemResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -568,9 +566,7 @@ export class TestApiRest implements TestApiRestClient {
   listItems = async (req: ListItemsRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<ListItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal, true).then(_data => {
-        return JsonDecode<ListItemsResponse>(_data, 'ListItemsResponse')
-      })
+      return buildResponse(res, false, signal, true).then(data => webrpcDecode('ListItemsResponse', data, 'response') as ListItemsResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -581,9 +577,7 @@ export class TestApiRest implements TestApiRestClient {
   createItem = async (req: CreateItemRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<CreateItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal, true).then(_data => {
-        return JsonDecode<CreateItemResponse>(_data, 'CreateItemResponse')
-      })
+      return buildResponse(res, false, signal, true).then(data => webrpcDecode('CreateItemResponse', data, 'response') as CreateItemResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -594,9 +588,7 @@ export class TestApiRest implements TestApiRestClient {
   updateItem = async (req: UpdateItemRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<UpdateItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{id}', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<UpdateItemResponse>(_data, 'UpdateItemResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('UpdateItemResponse', data, 'response') as UpdateItemResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -607,9 +599,7 @@ export class TestApiRest implements TestApiRestClient {
   patchItem = async (req: PatchItemRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<PatchItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PATCH', '/rpc/items/{id}', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<PatchItemResponse>(_data, 'PatchItemResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('PatchItemResponse', data, 'response') as PatchItemResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -620,9 +610,7 @@ export class TestApiRest implements TestApiRestClient {
   upsertItem = async (req: UpsertItemRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<UpsertItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<UpsertItemResponse>(_data, 'UpsertItemResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('UpsertItemResponse', data, 'response') as UpsertItemResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -633,9 +621,7 @@ export class TestApiRest implements TestApiRestClient {
   deleteItem = async (req: DeleteItemRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<DeleteItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'DELETE', '/rpc/items/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, true, signal).then(_data => {
-        return JsonDecode<DeleteItemResponse>(_data, 'DeleteItemResponse')
-      })
+      return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -646,9 +632,7 @@ export class TestApiRest implements TestApiRestClient {
   purgeItems = async (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<PurgeItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/purge', true, {}, headers, signal)).then((res) => {
-      return buildResponse(res, true, signal).then(_data => {
-        return JsonDecode<PurgeItemsResponse>(_data, 'PurgeItemsResponse')
-      })
+      return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -659,9 +643,7 @@ export class TestApiRest implements TestApiRestClient {
   queryItems = async (req: QueryItemsRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<QueryItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'QUERY', '/rpc/items/search', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<QueryItemsResponse>(_data, 'QueryItemsResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('QueryItemsResponse', data, 'response') as QueryItemsResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -672,9 +654,7 @@ export class TestApiRest implements TestApiRestClient {
   echoParams = async (req: EchoParamsRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<EchoParamsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/echo/params', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<EchoParamsResponse>(_data, 'EchoParamsResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('EchoParamsResponse', data, 'response') as EchoParamsResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -685,9 +665,7 @@ export class TestApiRest implements TestApiRestClient {
   getChild = async (req: GetChildRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<GetChildResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/children/{childId}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<GetChildResponse>(_data, 'GetChildResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('GetChildResponse', data, 'response') as GetChildResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -698,9 +676,7 @@ export class TestApiRest implements TestApiRestClient {
   getItemStatus = async (req: GetItemStatusRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<GetItemStatusResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/status/latest', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<GetItemStatusResponse>(_data, 'GetItemStatusResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('GetItemStatusResponse', data, 'response') as GetItemStatusResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -711,9 +687,7 @@ export class TestApiRest implements TestApiRestClient {
   resetItems = async (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<ResetItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/reset', true, {}, headers, signal)).then((res) => {
-      return buildResponse(res, true, signal).then(_data => {
-        return JsonDecode<ResetItemsResponse>(_data, 'ResetItemsResponse')
-      })
+      return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -724,9 +698,7 @@ export class TestApiRest implements TestApiRestClient {
   lookupItem = async (req: LookupItemRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<LookupItemResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/lookup/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<LookupItemResponse>(_data, 'LookupItemResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('LookupItemResponse', data, 'response') as LookupItemResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -737,9 +709,7 @@ export class TestApiRest implements TestApiRestClient {
   findItems = async (req: FindItemsRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<FindItemsResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/find', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<FindItemsResponse>(_data, 'FindItemsResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('FindItemsResponse', data, 'response') as FindItemsResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -750,9 +720,7 @@ export class TestApiRest implements TestApiRestClient {
   echoBigInt = async (req: EchoBigIntRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<EchoBigIntResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/big/{id}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<EchoBigIntResponse>(_data, 'EchoBigIntResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('EchoBigIntResponse', data, 'response') as EchoBigIntResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -764,9 +732,7 @@ export class TestApiRest implements TestApiRestClient {
     return this.fetch(
       this.url('RpcMethod'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<RpcMethodResponse>(_data, 'RpcMethodResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('RpcMethodResponse', data, 'response') as RpcMethodResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -913,62 +879,172 @@ export type Fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestIni
 
 
 //
-// BigInt helpers
+// Schema type table
 //
 
-const webrpcBigIntFields: { [typ: string]: (string | [string, string])[] } = {
-  EchoBigIntRequest: ['id', 'n'],
-  EchoBigIntResponse: ['id', 'n']
+// webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
+// JavaScript typeof.
+const webrpcCoreTypes: { [name: string]: string } = {
+  bool: 'boolean',
+  byte: 'number',
+  float32: 'number',
+  float64: 'number',
+  int: 'number',
+  int16: 'number',
+  int32: 'number',
+  int64: 'number',
+  int8: 'number',
+  string: 'string',
+  timestamp: 'string',
+  uint: 'number',
+  uint16: 'number',
+  uint32: 'number',
+  uint64: 'number',
+  uint8: 'number',
 }
 
-// Decode in-place: mutate object graph; throw if expected numeric string is invalid.
-function decodeType(typ: string, obj: any): any {
-  if (obj == null || typeof obj !== 'object') return obj
-  const descs = webrpcBigIntFields[typ] || []
-  if (!descs.length) return obj
-  for (const d of descs) {
-    if (globalThis.Array.isArray(d)) {
-      const [fieldName, nestedType] = d
-      if (fieldName.endsWith('[]')) {
-        const base = fieldName.slice(0, -2)
-        const arr = obj[base]
-        if (globalThis.Array.isArray(arr)) {
-          for (let i = 0; i < arr.length; i++) arr[i] = decodeType(nestedType, arr[i])
-        }
-      } else if (obj[fieldName]) {
-        // Handle nestedType that might be an array type like 'Message[]'
-        if (nestedType.endsWith('[]')) {
-          const baseType = nestedType.slice(0, -2)
-          const arr = obj[fieldName]
-          if (globalThis.Array.isArray(arr)) {
-            for (let i = 0; i < arr.length; i++) arr[i] = decodeType(baseType, arr[i])
-          }
-        } else {
-          obj[fieldName] = decodeType(nestedType, obj[fieldName])
-        }
-      }
-      continue
-    }
-    if (d.endsWith('[]')) {
-      const base = d.slice(0, -2)
-      const arr = obj[base]
-      if (globalThis.Array.isArray(arr)) {
-        for (let i = 0; i < arr.length; i++) {
-          const v = arr[i]
-          if (typeof v === 'string') {
-            try { arr[i] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
-          }
-        }
-      }
-      continue
-    }
-    const v = obj[d]
-    if (typeof v === 'string') {
-      try { obj[d] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
-    }
-  }
-  return obj
+// webrpcTypes describes the schema types: an enum's wire values, a struct's
+// fields as [wire name, type, optional], or an alias's underlying type.
+type $WebrpcField = [name: string, type: string, optional?: boolean]
+type $WebrpcShape = { alias: string } | { enum: string[] } | { struct: $WebrpcField[] }
+const webrpcTypes: { [name: string]: $WebrpcShape } = {
+  Status: { enum: ['AVAILABLE', 'NOT_AVAILABLE'] },
+  Access: { enum: ['NONE', 'READ', 'WRITE', 'ADMIN', 'OWNER'] },
+  Item: { struct: [['id', 'uint64'], ['name', 'string']] },
+  GetItemRequest: { struct: [['id', 'uint64'], ['details', 'bool', true]] },
+  GetItemResponse: { struct: [['item', 'Item']] },
+  ListItemsRequest: { struct: [['q', 'string', true], ['tags', '[]string'], ['limit', 'uint32']] },
+  ListItemsResponse: { struct: [['items', '[]Item']] },
+  OptFields: { struct: [['reqBool', 'bool'], ['reqInt', 'int64'], ['reqString', 'string'], ['reqList', '[]string'], ['reqMap', 'map<string,uint32>'], ['optBool', 'bool', true], ['optInt', 'int64', true], ['optString', 'string', true], ['optList', '[]string', true], ['optMap', 'map<string,uint32>', true]] },
+  CreateItemRequest: { struct: [['item', 'Item']] },
+  CreateItemResponse: { struct: [['item', 'Item']] },
+  Simple: { struct: [['id', 'int'], ['name', 'string']] },
+  User: { struct: [['id', 'uint64'], ['USERNAME', 'string'], ['role', 'string']] },
+  Complex: { struct: [['meta', 'map<string,any>'], ['metaNestedExample', 'map<string,map<string,uint32>>'], ['namesList', '[]string'], ['numsList', '[]int64'], ['doubleArray', '[][]string'], ['listOfMaps', '[]map<string,uint32>'], ['listOfUsers', '[]User'], ['mapOfUsers', 'map<string,User>'], ['user', 'User'], ['status', 'Status']] },
+  EnumData: { struct: [['dict', 'map<Access,uint64>'], ['list', '[]Status']] },
+  DeleteItemRequest: { struct: [['id', 'uint64']] },
+  EchoBigIntRequest: { struct: [['id', 'bigint'], ['n', 'bigint']] },
+  EchoBigIntResponse: { struct: [['id', 'bigint'], ['n', 'bigint']] },
+  EchoParamsRequest: { struct: [['str', 'string'], ['num', 'int64'], ['flag', 'bool'], ['fl', 'float64'], ['ts', 'timestamp'], ['status', 'Status'], ['tags', '[]string'], ['opt', 'string', true]] },
+  EchoParamsResponse: { struct: [['echo', 'string']] },
+  FindItemsRequest: { struct: [['q', 'string']] },
+  FindItemsResponse: { struct: [['items', '[]Item']] },
+  GetChildRequest: { struct: [['id', 'uint64'], ['childId', 'uint64']] },
+  GetChildResponse: { struct: [['path', 'string']] },
+  GetItemStatusRequest: { struct: [['id', 'uint64']] },
+  GetItemStatusResponse: { struct: [['status', 'string']] },
+  LookupItemRequest: { struct: [['id', 'uint64']] },
+  LookupItemResponse: { struct: [['item', 'Item']] },
+  PatchItemRequest: { struct: [['id', 'uint64'], ['name', 'string', true]] },
+  PatchItemResponse: { struct: [['item', 'Item']] },
+  QueryItemsRequest: { struct: [['q', 'string']] },
+  QueryItemsResponse: { struct: [['items', '[]Item']] },
+  RpcMethodRequest: { struct: [['id', 'uint64']] },
+  RpcMethodResponse: { struct: [['item', 'Item']] },
+  UpdateItemRequest: { struct: [['id', 'uint64'], ['name', 'string']] },
+  UpdateItemResponse: { struct: [['item', 'Item']] },
+  UpsertItemRequest: { struct: [['item', 'Item']] },
+  UpsertItemResponse: { struct: [['item', 'Item']] },
 }
+
+// webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
+const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
+
+const webrpcIsObject = (value: unknown): value is { [key: string]: unknown } => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
+
+// Go encodes slices of byte, uint8 and aliases of either as base64 strings.
+const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
+
+// webrpcDecode checks value against the webrpc type expression type, such as
+// "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
+// values as BigInt and null optional struct fields removed; or webrpcInvalid.
+// Responses convert declared bigints and reject malformed ones. A request snapshot
+// restores valid bigints too, but leaves validation to the server when the request is sent.
+const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
+  const invalid = use ? value : webrpcInvalid
+  if (type.startsWith('[]')) {
+    const elem = type.slice(2)
+    if (typeof value === 'string' && webrpcByteElements.has(elem)) {
+      if (use) return value
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
+    }
+    if (elem === 'byte') return invalid
+    if (!globalThis.Array.isArray(value)) {
+      return invalid
+    }
+    for (let i = 0; i < value.length; i++) {
+      const current = value[i]
+      const decoded = webrpcDecode(elem, current, use)
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (!globalThis.Object.is(decoded, current)) value[i] = decoded
+    }
+    return value
+  }
+  if (type.startsWith('map<')) {
+    if (!webrpcIsObject(value)) {
+      return invalid
+    }
+    // Map keys are core types, so the first comma ends the key type.
+    const valueType = type.slice(type.indexOf(',') + 1, -1)
+    for (const key of globalThis.Object.keys(value)) {
+      const current = value[key]
+      const decoded = webrpcDecode(valueType, current, use)
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (!globalThis.Object.is(decoded, current)) value[key] = decoded
+    }
+    return value
+  }
+  switch (type) {
+    case 'any':
+      return value
+    case 'null':
+      return value === null ? null : invalid
+    case 'bigint':
+      if (typeof value === 'bigint') return value
+      // A signed decimal integer, as Go's BigInt reads it.
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      if (use === 'response') throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+      return invalid
+  }
+  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
+    return typeof value === webrpcCoreTypes[type] ? value : invalid
+  }
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
+    return invalid
+  }
+  const schemaType = webrpcTypes[type]!
+  if ('alias' in schemaType) {
+    return webrpcDecode(schemaType.alias, value, use)
+  }
+  if ('enum' in schemaType) {
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : invalid
+  }
+  if (!webrpcIsObject(value)) {
+    return invalid
+  }
+  return webrpcDecodeFields(value, schemaType.struct, use) ? webrpcInvalid : value
+}
+
+// Both named RPC arguments and struct fields use their declared RIDL type.
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: $WebrpcField[], use?: 'response' | 'snapshot'): string | undefined => {
+  for (const [name, type, optional] of fields) {
+    if (!globalThis.Object.hasOwn(value, name)) {
+      if (optional || use) continue
+      return `missing argument \`${name}\``
+    }
+    const current = value[name]
+    if (optional && current == null) {
+      if (!use) delete value[name]
+      continue
+    }
+    const decoded = webrpcDecode(type, current, use)
+    if (decoded === webrpcInvalid) return `invalid argument: ${name}`
+    if (!globalThis.Object.is(decoded, current)) value[name] = decoded
+  }
+}
+
 
 // Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
@@ -981,19 +1057,18 @@ export const JsonEncode = <T = any>(obj: T): string => {
 export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
-// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
-// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt.
 const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))
 
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
-export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {
-  let parsed: any = data
+export const JsonDecode = <T = any>(data: unknown, typ: string = ''): T => {
+  let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
-  return decodeType(typ, parsed) as T
+  return webrpcDecode(typ, parsed, 'response') as T
 }
 
 

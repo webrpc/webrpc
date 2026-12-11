@@ -7,6 +7,10 @@ import { Succinct, WebrpcBadResponseError, serveSuccinctRpc, type SuccinctServer
 
 const fired: number[] = []
 const service: SuccinctServer<null> = {
+  text: async (_ctx, s) => s,
+  bytes: async (_ctx, bytes) => bytes,
+  wide: async (_ctx, n) => n,
+  anyValue: async (_ctx, v) => v,
   fire: async (_ctx, req) => {
     fired.push(req.n)
     return {}
@@ -37,6 +41,19 @@ const main = async () => {
   // A succinct output can be a scalar: the body is the value itself.
   const count: number = await client.count()
   assert.equal(count, 5)
+
+  for (const s of ['hello', '42', 'null', '']) assert.equal(await client.text(s), s)
+  assert.equal(await client.bytes('AQID'), 'AQID')
+  assert.equal(await client.wide(Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER)
+  // This schema has no declared bigint. An any value follows the same JSON rules in a key and on the wire.
+  const any = { nested: [9007199254740993n] }
+  const encoded = { nested: ['9007199254740993'] }
+  assert.deepEqual(client.queryKey.anyValue(any)[2], encoded)
+  const options = client.queryOptions.anyValue(any)
+  any.nested[0] = 0n
+  assert.deepEqual(options.queryKey[2], encoded)
+  assert.deepEqual(await options.queryFn({ signal: new AbortController().signal }), encoded)
+  assert.deepEqual(await client.anyValue(7n), '7')
 
   // Only a method with a succinct output passes its body through. Without an output the
   // result is typed {}, so a body that is no JSON object is a bad response.

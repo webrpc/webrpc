@@ -4,6 +4,12 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### TypeScript client bigint values
+
+The TypeScript client now returns native `bigint` values wherever the schema declares `bigint`, including maps, nested lists, aliases and stream messages. Servers must encode these values as decimal strings on the wire. A JSON number or `null` in a required bigint slot raises `WebrpcBadResponseError`.
+
+A native `bigint` inside an `any` field now encodes as a decimal string even in schemas without a declared `bigint`. Previously encoding threw. TanStack Query keys use the same strings. An `any` field containing a decimal string still decodes as a string.
+
 ### TypeScript server rejects non-object RPC requests
 
 If a call now returns HTTP 400 with `request data must be a JSON object`, send the method's arguments as a JSON object. For a method with no arguments, use `{}`. An empty body and JSON `null` still work for object requests. A succinct method in a JSON schema takes its declared input directly, so a string or list input is sent as a string or list. For a succinct map, JSON `null` decodes to an empty map.

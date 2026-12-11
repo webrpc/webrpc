@@ -55,9 +55,11 @@ function UserProfile({ userId }: { userId: number }) {
   a cache entry. Use one `QueryClient` per account, or prefix the key with a scope that is not a
   secret, such as an account ID: `{ ...options, queryKey: [accountId, ...options.queryKey] }`.
   Never put a token in a key.
-* In a schema with `bigint` fields, the key holds a copy of the request with each `BigInt` as a
+* In a schema with `bigint` or `any` fields, the key holds a copy of the request with each `BigInt` as a
   decimal string, because TanStack Query hashes keys with `JSON.stringify`. The request that is
-  sent keeps its `BigInt` values.
+  sent encodes native `BigInt` values as decimal strings. On receipt, declared `bigint` values
+  become native `bigint` again, including in maps, lists and stream messages. An `any` value
+  keeps its JSON representation.
 * The client's errors are the generated error classes, such as `UserNotFoundError`. They all
   extend `WebrpcError`. TanStack Query types `error` as `Error`, because an abort or your own
   code can throw something else, so narrow it before you read the webrpc fields:

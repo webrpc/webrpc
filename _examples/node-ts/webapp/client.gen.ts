@@ -169,21 +169,21 @@ export class Example implements ExampleClient {
   // The copy is req encoded as JSON and decoded again.
   queryOptions = {
     ping: (req: PingRequest, headers?: object) => {
-      const snapshot = JsonDecode<PingRequest>(JsonEncode(req), 'PingRequest')
+      const snapshot = webrpcDecode('PingRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as PingRequest
       return {
         queryKey: this.queryKey.ping(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<PingResponse> => this.ping(snapshot, headers, signal),
       }
     },
     getUser: (req: GetUserRequest, headers?: object) => {
-      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      const snapshot = webrpcDecode('GetUserRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as GetUserRequest
       return {
         queryKey: this.queryKey.getUser(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
       }
     },
     getArticle: (req: GetArticleRequest, headers?: object) => {
-      const snapshot = JsonDecode<GetArticleRequest>(JsonEncode(req), 'GetArticleRequest')
+      const snapshot = webrpcDecode('GetArticleRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as GetArticleRequest
       return {
         queryKey: this.queryKey.getArticle(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetArticleResponse> => this.getArticle(snapshot, headers, signal),
@@ -220,9 +220,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('Ping'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, true, signal).then(_data => {
-        return JsonDecode<PingResponse>(_data, 'PingResponse')
-      })
+      return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -234,9 +232,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<GetUserResponse>(_data, 'GetUserResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('GetUserResponse', data, 'response') as GetUserResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -248,9 +244,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetArticle'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal, true).then(_data => {
-        return JsonDecode<GetArticleResponse>(_data, 'GetArticleResponse')
-      })
+      return buildResponse(res, false, signal, true).then(data => webrpcDecode('GetArticleResponse', data, 'response') as GetArticleResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -265,9 +259,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('UploadAvatar'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<UploadAvatarResponse>(_data, 'UploadAvatarResponse')
-      })
+      return buildResponse(res, false, signal).then(data => webrpcDecode('UploadAvatarResponse', data, 'response') as UploadAvatarResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -381,6 +373,150 @@ export type Fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestIni
 
 
 
+
+//
+// Schema type table
+//
+
+// webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
+// JavaScript typeof.
+const webrpcCoreTypes: { [name: string]: string } = {
+  bool: 'boolean',
+  byte: 'number',
+  float32: 'number',
+  float64: 'number',
+  int: 'number',
+  int16: 'number',
+  int32: 'number',
+  int64: 'number',
+  int8: 'number',
+  string: 'string',
+  timestamp: 'string',
+  uint: 'number',
+  uint16: 'number',
+  uint32: 'number',
+  uint64: 'number',
+  uint8: 'number',
+}
+
+// webrpcTypes describes the schema types: an enum's wire values, a struct's
+// fields as [wire name, type, optional], or an alias's underlying type.
+type $WebrpcField = [name: string, type: string, optional?: boolean]
+type $WebrpcShape = { alias: string } | { enum: string[] } | { struct: $WebrpcField[] }
+const webrpcTypes: { [name: string]: $WebrpcShape } = {
+  Kind: { enum: ['USER', 'ADMIN'] },
+  User: { struct: [['id', 'uint64'], ['USERNAME', 'string'], ['role', 'Kind'], ['meta', 'map<string,any>'], ['balance', 'bigint'], ['createdAt', 'timestamp', true], ['extra', 'Extra']] },
+  Extra: { struct: [['info', 'string'], ['amount', 'bigint'], ['points', '[]bigint']] },
+  Page: { struct: [['num', 'uint32']] },
+  GetArticleRequest: { struct: [['articleId', 'uint32'], ['byBN', 'bigint']] },
+  GetArticleResponse: { struct: [['title', 'string'], ['content', 'string', true], ['largeNum', 'bigint']] },
+  DownloadAvatarRequest: { struct: [['userId', 'uint64']] },
+  GetUserRequest: { struct: [['userId', 'uint64']] },
+  GetUserResponse: { struct: [['code', 'uint32'], ['user', 'User']] },
+  PingRequest: { struct: [['counter', 'bigint', true]] },
+  UploadAvatarRequest: { struct: [['userId', 'uint64'], ['avatar', 'file']] },
+  UploadAvatarResponse: { struct: [['size', 'uint64'], ['name', 'string']] },
+}
+
+// webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
+const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
+
+const webrpcIsObject = (value: unknown): value is { [key: string]: unknown } => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
+
+// Go encodes slices of byte, uint8 and aliases of either as base64 strings.
+const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
+
+// webrpcDecode checks value against the webrpc type expression type, such as
+// "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
+// values as BigInt and null optional struct fields removed; or webrpcInvalid.
+// Responses convert declared bigints and reject malformed ones. A request snapshot
+// restores valid bigints too, but leaves validation to the server when the request is sent.
+const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
+  const invalid = use ? value : webrpcInvalid
+  if (type.startsWith('[]')) {
+    const elem = type.slice(2)
+    if (typeof value === 'string' && webrpcByteElements.has(elem)) {
+      if (use) return value
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
+    }
+    if (elem === 'byte') return invalid
+    if (!globalThis.Array.isArray(value)) {
+      return invalid
+    }
+    for (let i = 0; i < value.length; i++) {
+      const current = value[i]
+      const decoded = webrpcDecode(elem, current, use)
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (!globalThis.Object.is(decoded, current)) value[i] = decoded
+    }
+    return value
+  }
+  if (type.startsWith('map<')) {
+    if (!webrpcIsObject(value)) {
+      return invalid
+    }
+    // Map keys are core types, so the first comma ends the key type.
+    const valueType = type.slice(type.indexOf(',') + 1, -1)
+    for (const key of globalThis.Object.keys(value)) {
+      const current = value[key]
+      const decoded = webrpcDecode(valueType, current, use)
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (!globalThis.Object.is(decoded, current)) value[key] = decoded
+    }
+    return value
+  }
+  switch (type) {
+    case 'any':
+      return value
+    case 'null':
+      return value === null ? null : invalid
+    case 'bigint':
+      if (typeof value === 'bigint') return value
+      // A signed decimal integer, as Go's BigInt reads it.
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      if (use === 'response') throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+      return invalid
+    case 'file':
+      return value instanceof globalThis.Blob ? value : invalid
+  }
+  if (globalThis.Object.hasOwn(webrpcCoreTypes, type)) {
+    return typeof value === webrpcCoreTypes[type] ? value : invalid
+  }
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
+    return invalid
+  }
+  const schemaType = webrpcTypes[type]!
+  if ('alias' in schemaType) {
+    return webrpcDecode(schemaType.alias, value, use)
+  }
+  if ('enum' in schemaType) {
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : invalid
+  }
+  if (!webrpcIsObject(value)) {
+    return invalid
+  }
+  return webrpcDecodeFields(value, schemaType.struct, use) ? webrpcInvalid : value
+}
+
+// Both named RPC arguments and struct fields use their declared RIDL type.
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: $WebrpcField[], use?: 'response' | 'snapshot'): string | undefined => {
+  for (const [name, type, optional] of fields) {
+    if (!globalThis.Object.hasOwn(value, name)) {
+      if (optional || use) continue
+      return `missing argument \`${name}\``
+    }
+    const current = value[name]
+    if (optional && current == null) {
+      if (!use) delete value[name]
+      continue
+    }
+    const decoded = webrpcDecode(type, current, use)
+    if (decoded === webrpcInvalid) return `invalid argument: ${name}`
+    if (!globalThis.Object.is(decoded, current)) value[name] = decoded
+  }
+}
 //
 // File helpers
 //
@@ -473,67 +609,6 @@ const fileNameFromContentDisposition = (header: string | null): string | undefin
   return undefined
 }
 
-//
-// BigInt helpers
-//
-
-const webrpcBigIntFields: { [typ: string]: (string | [string, string])[] } = {
-  Extra: ['amount', 'points[]'],
-  GetArticleRequest: ['byBN'],
-  GetArticleResponse: ['largeNum'],
-  GetUserResponse: [['user', 'User']],
-  PingRequest: ['counter'],
-  User: ['balance', ['extra', 'Extra']]
-}
-
-// Decode in-place: mutate object graph; throw if expected numeric string is invalid.
-function decodeType(typ: string, obj: any): any {
-  if (obj == null || typeof obj !== 'object') return obj
-  const descs = webrpcBigIntFields[typ] || []
-  if (!descs.length) return obj
-  for (const d of descs) {
-    if (globalThis.Array.isArray(d)) {
-      const [fieldName, nestedType] = d
-      if (fieldName.endsWith('[]')) {
-        const base = fieldName.slice(0, -2)
-        const arr = obj[base]
-        if (globalThis.Array.isArray(arr)) {
-          for (let i = 0; i < arr.length; i++) arr[i] = decodeType(nestedType, arr[i])
-        }
-      } else if (obj[fieldName]) {
-        // Handle nestedType that might be an array type like 'Message[]'
-        if (nestedType.endsWith('[]')) {
-          const baseType = nestedType.slice(0, -2)
-          const arr = obj[fieldName]
-          if (globalThis.Array.isArray(arr)) {
-            for (let i = 0; i < arr.length; i++) arr[i] = decodeType(baseType, arr[i])
-          }
-        } else {
-          obj[fieldName] = decodeType(nestedType, obj[fieldName])
-        }
-      }
-      continue
-    }
-    if (d.endsWith('[]')) {
-      const base = d.slice(0, -2)
-      const arr = obj[base]
-      if (globalThis.Array.isArray(arr)) {
-        for (let i = 0; i < arr.length; i++) {
-          const v = arr[i]
-          if (typeof v === 'string') {
-            try { arr[i] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
-          }
-        }
-      }
-      continue
-    }
-    const v = obj[d]
-    if (typeof v === 'string') {
-      try { obj[d] = globalThis.BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
-    }
-  }
-  return obj
-}
 
 // Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
@@ -546,19 +621,18 @@ export const JsonEncode = <T = any>(obj: T): string => {
 export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
 
 // queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
-// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
-// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt.
 const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))
 
 // Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
-export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {
-  let parsed: any = data
+export const JsonDecode = <T = any>(data: unknown, typ: string = ''): T => {
+  let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
-  return decodeType(typ, parsed) as T
+  return webrpcDecode(typ, parsed, 'response') as T
 }
 
 
