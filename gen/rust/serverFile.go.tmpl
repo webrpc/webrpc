@@ -145,7 +145,7 @@ fn webrpc_file_counts(json: &[u8], paths: &[(&str, ::std::option::Option<&str>)]
     let mut counts = ::std::vec![::std::option::Option::None; paths.len()];
     let mut deserializer = ::serde_json::Deserializer::from_slice(json);
     let seed = WebrpcCountObject { paths, outer: ::std::option::Option::None, counts: &mut counts };
-    ::serde::de::DeserializeSeed::deserialize(seed, &mut deserializer).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))?;
+    ::serde::de::DeserializeSeed::deserialize(seed, &mut deserializer).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {}", webrpc_excerpt(err))))?;
     ::std::result::Result::Ok(counts)
 }
 

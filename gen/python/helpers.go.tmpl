@@ -176,4 +176,18 @@ def _enum[E: StrEnum](cls: type[E], value: Any) -> E:
         return cls(text)
     except ValueError:
         raise ValueError(f"unknown {cls.__name__} value {text!r}") from None
+
+
+def _excerpt(text: str) -> str:
+    """The start of a decoder's message, for an error's cause: at most 200
+    characters, and then the length of the whole message."""
+    return text if len(text) <= 200 else f"{text[:200]}\u2026 ({len(text)} chars)"
+
+
+def _chained(err: BaseException) -> BaseException | None:
+    """The __cause__ for a decoder's exception, whose message a cause quotes
+    through _excerpt: the message can quote a bad bigint, timestamp or enum
+    value whole. A cut one is not chained, since a traceback would print it
+    whole; it stays in __context__."""
+    return err if len(str(err)) <= 200 else None
 {{- end -}}

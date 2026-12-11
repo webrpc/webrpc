@@ -317,6 +317,26 @@ async fn request_body() {
 }
 
 #[tokio::test]
+async fn decoder_message_in_the_cause_is_cut() {
+    // serde quotes a bad string whole; the cause holds the first 200
+    // characters of its message and the length of the whole one (#743).
+    let long = "\u{e9}".repeat(1000);
+    let body = json!({"id": long, "tags": []}).to_string().into_bytes();
+    let reply = post(&server(), "/rpc/ServerRpc/Echo", body.leak()).await;
+    assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+    let cause = reply.json()["cause"].as_str().unwrap().to_owned();
+    let rest = cause
+        .strip_prefix("failed to unmarshal request data: invalid type: string \"")
+        .unwrap_or_else(|| panic!("{cause}"));
+    let (excerpt, marker) = rest.split_once('\u{2026}').unwrap();
+    assert_eq!(excerpt.chars().count(), 200 - 22, "{cause}");
+    assert!(
+        marker.starts_with(" (10") && marker.ends_with(" chars)"),
+        "{cause}"
+    );
+}
+
+#[tokio::test]
 async fn body_limit() {
     let options = ServerOptions::default().max_body_size(10);
     let server = server().with_options(options);

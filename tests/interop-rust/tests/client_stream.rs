@@ -310,6 +310,31 @@ async fn missing_required_output_and_duplicate_key_fail_with_bad_response() {
 }
 
 #[tokio::test]
+async fn decoder_message_in_the_cause_is_cut() {
+    // serde quotes a bad string whole; the cause holds the first 200
+    // characters of its message and the length of the whole one (#743).
+    let line = format!(
+        "{{\"n\":\"{}\",\"at\":\"2026-01-01T00:00:01Z\"}}\n",
+        "\u{e9}".repeat(1000)
+    );
+    let transport = ScriptTransport::ok(vec![data(line.leak())]);
+    let client = api::StreamClient::new("http://stream.test", transport);
+    let mut reader = client.countdown(1).await.expect("open");
+    let err = reader.next().await.unwrap().unwrap_err();
+    assert_eq!(err.code, api::WebrpcError::WEBRPC_BAD_RESPONSE.code);
+    let cause = err.cause.unwrap();
+    let rest = cause
+        .strip_prefix("reading stream: invalid type: string \"")
+        .unwrap_or_else(|| panic!("{cause}"));
+    let (excerpt, marker) = rest.split_once('\u{2026}').unwrap();
+    assert_eq!(excerpt.chars().count(), 200 - 22, "{cause}");
+    assert!(
+        marker.starts_with(" (10") && marker.ends_with(" chars)"),
+        "{cause}"
+    );
+}
+
+#[tokio::test]
 async fn malformed_and_duplicate_webrpc_error_probe_failures() {
     // Even on a zero-output stream (Pulse), {"webrpcError":"invalid"} must fail
     // with WEBRPC_BAD_RESPONSE and NEVER become an empty Ok(()) item.

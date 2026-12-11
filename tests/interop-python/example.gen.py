@@ -464,6 +464,20 @@ def _enum[E: StrEnum](cls: type[E], value: Any) -> E:
         raise ValueError(f"unknown {cls.__name__} value {text!r}") from None
 
 
+def _excerpt(text: str) -> str:
+    """The start of a decoder's message, for an error's cause: at most 200
+    characters, and then the length of the whole message."""
+    return text if len(text) <= 200 else f"{text[:200]}\u2026 ({len(text)} chars)"
+
+
+def _chained(err: BaseException) -> BaseException | None:
+    """The __cause__ for a decoder's exception, whose message a cause quotes
+    through _excerpt: the message can quote a bad bigint, timestamp or enum
+    value whole. A cut one is not chained, since a traceback would print it
+    whole; it stays in __context__."""
+    return err if len(str(err)) <= 200 else None
+
+
 @dataclass(frozen=True, slots=True)
 class HTTPRequest:
     """One HTTP request. url is percent-encoded: the absolute URL on the client,
@@ -876,7 +890,7 @@ def _result[T](response: HTTPResponse, decode: Callable[[Any], T], empty: Callab
     try:
         return decode(_json_loads(response.body))
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
-        raise WebrpcBadResponse(f"failed to decode response: {err}") from err
+        raise WebrpcBadResponse(f"failed to decode response: {_excerpt(str(err))}") from _chained(err)
 
 
 class ExampleServiceClient:
@@ -1257,7 +1271,7 @@ class _Server:
         try:
             data: Any = _json_loads(body) if body else None
         except (ValueError, RecursionError) as err:
-            raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+            raise WebrpcBadRequest(f"failed to unmarshal request data: {_excerpt(str(err))}") from _chained(err)
         if data is None:
             data = {}
         if not isinstance(data, dict):
@@ -1269,7 +1283,7 @@ class _Server:
         try:
             args = route.method.args(fields, hidden)
         except (ValueError, TypeError, KeyError, AttributeError) as err:
-            raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+            raise WebrpcBadRequest(f"failed to unmarshal request data: {_excerpt(str(err))}") from _chained(err)
         return args
 
     def _success(self, ctx: RequestContext, route: _Route, result: Any) -> HTTPResponse:

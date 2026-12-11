@@ -11,6 +11,7 @@ import pathlib
 import socket
 import sys
 import threading
+import traceback
 import unittest
 from datetime import UTC, datetime
 from wsgiref.simple_server import WSGIRequestHandler, make_server
@@ -294,6 +295,57 @@ class FailureTest(unittest.TestCase):
         # An empty body or null is {}.
         for body in (b"", b"null"):
             self.assertEqual(server.handle(_post("/v1/ExampleService/GetItems", body)).status, 200)
+
+
+class DecoderExcerptTest(unittest.TestCase):
+    """A decoder's message in a cause is cut to its first 200 characters, and
+    then the length of the whole message (#743): it can quote a bad value whole."""
+
+    LONG = "\u00e9" * 1000
+
+    def assert_excerpt(self, err, prefix, start):
+        cause = err.cause
+        self.assertTrue(cause.startswith(prefix), cause)
+        message = str(err.__context__)
+        self.assertIn(self.LONG, message)
+        self.assertEqual(cause, f"{prefix}{message[:200]}\u2026 ({len(message)} chars)")
+        self.assertTrue(message.startswith(start), message)
+        # A traceback would print the decoder's message whole: it isn't chained.
+        self.assertIsNone(err.__cause__)
+        self.assertNotIn(self.LONG, "".join(traceback.format_exception(err)))
+
+    def get_item(self, **fields):
+        response = api.ExampleServiceServer(Service()).handle(_post("/v1/ExampleService/GetItem", b'{"itemId": "7"}'))
+        body = json.loads(response.body)
+        body["item"].update(fields)
+        client = api.ExampleServiceClient("http://test", lambda request: api.HTTPResponse(200, {}, json.dumps(body).encode()))
+        with self.assertRaises(api.WebrpcBadResponse) as caught:
+            client.get_item("7")
+        return caught.exception
+
+    def test_response(self):
+        cases = [
+            ("balance", "expected a bigint, got '\u00e9\u00e9"),
+            ("createdAt", "expected an RFC 3339 timestamp with an offset, got '\u00e9\u00e9"),
+            ("tier", "unknown ItemTier value '\u00e9\u00e9"),
+        ]
+        for field, start in cases:
+            with self.subTest(field):
+                self.assert_excerpt(self.get_item(**{field: self.LONG}), "failed to decode response: ", start)
+
+    def test_request(self):
+        errors = []
+        server = api.ExampleServiceServer(Service(), on_error=lambda ctx, err: errors.append(err))
+        response = server.handle(_post("/v1/ExampleService/CreateItem", json.dumps({"item": {"name": "n", "tier": self.LONG}}).encode()))
+        self.assertEqual(response.status, 400)
+        (err,) = errors
+        self.assert_excerpt(err, "failed to unmarshal request data: ", "unknown ItemTier value '\u00e9\u00e9")
+        self.assertEqual(json.loads(response.body)["cause"], err.cause)
+
+    def test_short_message_stays_whole(self):
+        err = self.get_item(balance="x" * 175)
+        self.assertEqual(err.cause, f"failed to decode response: expected a bigint, got '{'x' * 175}'")
+        self.assertIsInstance(err.__cause__, ValueError)
 
 
 class ContentLengthTest(unittest.TestCase):

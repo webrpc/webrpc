@@ -47,7 +47,7 @@ class _StreamDecoder[T]:
         try:
             data = _json_loads(line)
         except (ValueError, RecursionError) as err:
-            raise WebrpcBadResponse(f"failed to decode stream item: {err}") from err
+            raise WebrpcBadResponse(f"failed to decode stream item: {_excerpt(str(err))}") from _chained(err)
         if isinstance(data, dict):
             error: Any = cast(dict[str, Any], data).get("webrpcError")
             if error is not None:
@@ -59,7 +59,7 @@ class _StreamDecoder[T]:
         try:
             return self._decode(data)
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
-            raise WebrpcBadResponse(f"failed to decode stream item: {err}") from err
+            raise WebrpcBadResponse(f"failed to decode stream item: {_excerpt(str(err))}") from _chained(err)
 
     def end(self) -> None:
         """At the end of the body: a line without its LF is a truncated stream."""
