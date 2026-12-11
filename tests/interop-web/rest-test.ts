@@ -205,6 +205,9 @@ const createParamService = (): ParamRestServer => ({
   async wild(_ctx, { x }) {
     return { echo: `wild:${x}` }
   },
+  async rename(_ctx, args) {
+    return { echo: JSON.stringify(args) }
+  },
 })
 
 const createHttpServer = (handle: (request: Request) => Promise<Response | null>): http.Server => {
@@ -784,6 +787,19 @@ const paramSuite = async (addr: string) => {
   assert.deepEqual(JSON.parse(searched.echo), { term: 't', dashed_term: 'd' }, 'dashed_term must bind')
   const wire = await fetch(`${addr}/rpc/params/search?term=t&dashed=x`)
   assert.deepEqual(JSON.parse((await wire.json()).echo), { term: 't' }, 'the RIDL field name must not bind')
+
+  // The client sends a go.tag.json field under that name, the key the Go server reads (#716).
+  const sent: string[] = []
+  const recorded = new ParamRest(addr, (input: RequestInfo, init?: RequestInit) => {
+    sent.push(`${init?.method} ${input} ${init?.body ?? ''}`.trim())
+    return fetch(input, init)
+  })
+  await recorded.search({ term: 't', dashed_term: 'd', page: 3, ids: [1, 2] })
+  assert.equal(sent.at(-1), `GET ${addr}/rpc/params/search?term=t&dashed_term=d&page_no=3&ids=1&ids=2`)
+  // As a path param too. The JSON body keeps the JSON names.
+  const renamed = await recorded.rename({ id: 7, label: 'x' })
+  assert.equal(sent.at(-1), `PUT ${addr}/rpc/params/items/7 {"id":7,"label":"x"}`)
+  assert.equal(JSON.parse(renamed.echo).id, 7)
 }
 
 // aliasSuite covers methods with several routes: the client calls the canonical
