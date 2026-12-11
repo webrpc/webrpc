@@ -235,7 +235,6 @@ service Chat
 		{name: "service named like the upload helper", method: "  - Up(data: file)\n\nservice JsonEncodeUploadArgs\n  - Ping()\n", opts: map[string]interface{}{"client": ""}, err: "javascript generator error: schema service JsonEncodeUploadArgs collides with a generated name; rename the service"},
 		// The client half fails even when the server is generated too.
 		{name: "stream output client and server", method: output, opts: map[string]interface{}{"client": "", "server": ""}, err: outputErr},
-		{name: "REST route client", method: route, opts: map[string]interface{}{"client": ""}, err: "javascript generator error: the JavaScript client does not support REST routes yet (Chat.GetItem declares 'GET /rpc/items/{id}'); generate the server alone (-server), or use the golang or typescript target"},
 		{name: "stream input", method: input, opts: map[string]interface{}{"client": "", "server": ""}, err: inputErr},
 		{name: "stream input server", method: input, opts: map[string]interface{}{"server": ""}, err: inputErr},
 		{name: "stream output named webrpcError", method: "  - Watch() => stream (webrpcError: uint32)\n", opts: map[string]interface{}{"server": ""}, err: "javascript generator error: the stream output webrpcError of Chat.Watch uses the wire name \"webrpcError\", which is reserved for stream errors"},
@@ -338,6 +337,7 @@ service Chat
 		// The server serves streams and REST routes; types alone have neither.
 		{name: "stream output server", method: output, opts: map[string]interface{}{"server": ""}},
 		{name: "REST route server", method: route, opts: map[string]interface{}{"server": ""}},
+		{name: "REST route client and server", method: route, opts: both},
 		{name: "types only: REST route", method: route, opts: map[string]interface{}{}},
 		{name: "enum DefaultStreamKeepAliveInterval without streams", method: "\nenum DefaultStreamKeepAliveInterval: uint32\n  - A\n", opts: map[string]interface{}{"server": ""}},
 	} {
@@ -881,5 +881,40 @@ func TestJavaScriptClientAborts(t *testing.T) {
 	const handler = "      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })"
 	if n := strings.Count(out.Code, handler); n != 2 {
 		t.Errorf("expected both fetch rejection handlers to rethrow an abort, got %d", n)
+	}
+}
+
+// A routed method calls its REST route, and is async so that an invalid path
+// param rejects; an unrouted one keeps its RPC path.
+func TestJavaScriptClientRestRoutes(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = items
+version = v1.0.0
+basepath = /v1
+
+service Items
+  - GetItem(id: uint64, details?: bool) => (name: string)
+      + GET /items/{id}
+  - Purge()
+      + POST /items/purge
+  - Ping()
+`
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"  getItem = async (req, headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'GET', '/v1/items/{id}', false, req, headers, signal)).then((res) => {",
+		"  purge = async (headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'POST', '/v1/items/purge', true, {}, headers, signal)).then((res) => {\n      return buildResponse(res, true, signal)",
+		"  ping = (headers, signal) => {\n    return this.fetch(\n      this.url('Ping'),",
+		"const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null) => {",
+		// The routed call rethrows an abort at the fetch stage too (#684).
+		"      // An abort reaches the caller unchanged, as it does while the body is read.\n      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })\n    })\n  }\n\n  ping = ",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
 	}
 }

@@ -24,19 +24,35 @@
 //
 // Usage: make test (or: npm install && npm test)
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { ChildProcess, spawn } from 'node:child_process'
 import http from 'node:http'
 import { once } from 'node:events'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { TestApiRest, Status, UnexpectedValueError as ClientUnexpectedValueError, WebrpcBadRequestError, WebrpcBadResponseError, WebrpcEndpointError, WebrpcError } from './restClient.gen'
+import * as tsRestClient from './restClient.gen'
+// @ts-expect-error generated JS client has no declaration file
+import * as jsRestClient from './restClient.gen.mjs'
 import type { TestApiRestServer, Item } from './restServer.gen'
 // @ts-expect-error generated JS server has no declaration file
 import { UnexpectedValueError, serveTestApiRestRpc, withStatus } from './restServer.gen.mjs'
-import { ParamRest, WebrpcBadRequestError as ParamBadRequestError } from './paramRestClient.gen'
+import * as tsParamClient from './paramRestClient.gen'
+// @ts-expect-error generated JS client has no declaration file
+import * as jsParamClient from './paramRestClient.gen.mjs'
 import type { ParamRestServer } from './paramRestServer.gen'
 // @ts-expect-error generated JS server has no declaration file
 import { serveParamRestRpc } from './paramRestServer.gen.mjs'
+
+// The client under test, TypeScript or JavaScript: the suites read these
+// bindings when they run, and useClient switches them.
+let { TestApiRest, Status, UnexpectedValueError: ClientUnexpectedValueError, WebrpcBadRequestError, WebrpcBadResponseError, WebrpcEndpointError, WebrpcError } = tsRestClient
+let { ParamRest, WebrpcBadRequestError: ParamBadRequestError } = tsParamClient
+const useClient = (rest: typeof tsRestClient, param: typeof tsParamClient) => {
+  ;({ TestApiRest, Status, UnexpectedValueError: ClientUnexpectedValueError, WebrpcBadRequestError, WebrpcBadResponseError, WebrpcEndpointError, WebrpcError } = rest)
+  ;({ ParamRest, WebrpcBadRequestError: ParamBadRequestError } = param)
+}
+
+// Go REST server and client, built by `make build-test` and found on PATH.
+const GO_REST_SERVER_PORT = 14246
 
 
 // createRestService is a TypeScript implementation of the TestApiRest
@@ -865,12 +881,44 @@ const aliasSuite = async (addr: string) => {
   await queryNoBody.body?.cancel()
 }
 
+const waitForServer = async (addr: string, timeoutMs = 60_000) => {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    try {
+      await fetch(addr, { method: 'HEAD' })
+      return
+    } catch {
+      if (Date.now() > deadline) {
+        throw new Error(`server at ${addr} did not come up within ${timeoutMs}ms`)
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+  }
+}
+
 // runWebrpcTest runs the Go webrpc-test binary and fails on a non-zero exit.
 const runWebrpcTest = async (args: string[]) => {
   const child = spawn('webrpc-test', args, { stdio: 'inherit' })
   const [code] = await once(child, 'exit')
   if (code !== 0) {
     throw new Error(`webrpc-test ${args.join(' ')} exited with ${code}`)
+  }
+}
+
+// withGoRestServer runs the Go REST test server for the duration of fn.
+const withGoRestServer = async (fn: (url: string) => Promise<void>) => {
+  const goServer: ChildProcess = spawn('webrpc-test', ['-server', '-rest', `-port=${GO_REST_SERVER_PORT}`, '-timeout=10m'], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+  })
+  try {
+    const url = `http://127.0.0.1:${GO_REST_SERVER_PORT}`
+    await waitForServer(url)
+    await fn(url)
+  } finally {
+    if (goServer.exitCode === null) {
+      goServer.kill('SIGKILL')
+      await once(goServer, 'exit')
+    }
   }
 }
 
@@ -903,6 +951,25 @@ const main = async () => {
     console.log('==> TypeScript client -> JavaScript server (REST aliases)')
     await aliasSuite(`http://127.0.0.1:${paramAddr.port}`)
     console.log('    OK')
+
+    // The JavaScript client runs the same suites.
+    useClient(jsRestClient, jsParamClient)
+    console.log('==> JavaScript client -> JavaScript server (REST routes)')
+    await restSuite(`http://127.0.0.1:${tsAddr.port}`, 'typescript')
+    console.log('    OK')
+    console.log('==> JavaScript client -> JavaScript server (REST param parsing)')
+    await paramSuite(`http://127.0.0.1:${paramAddr.port}`)
+    console.log('    OK')
+    console.log('==> JavaScript client -> JavaScript server (error JSON fields)')
+    await errorEnvelopeSuite()
+    console.log('    OK')
+    console.log('==> JavaScript client -> JavaScript server (REST aliases)')
+    await aliasSuite(`http://127.0.0.1:${paramAddr.port}`)
+    console.log('    OK')
+    console.log('==> JavaScript client -> Go server (REST routes)')
+    await withGoRestServer(async (goServerUrl) => restSuite(goServerUrl, 'go'))
+    console.log('    OK')
+    useClient(tsRestClient, tsParamClient)
 
     // The Go client runs its own REST suite against the TypeScript server.
     console.log('==> Go client -> JavaScript server (REST routes)')
