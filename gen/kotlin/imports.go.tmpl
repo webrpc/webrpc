@@ -22,8 +22,6 @@ import java.io.File
 import java.io.InputStream
 {{- end }}
 {{if $opts.client }}
-import kotlinx.coroutines.CancellationException
-import java.io.IOException
     {{- if or $opts.okhttpTransport $opts.fileUpload $opts.fileDownload }}
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

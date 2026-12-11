@@ -185,12 +185,23 @@ func TestDecoderMessageExcerpt(t *testing.T) {
 			name: "kotlin client", target: "kotlin", schema: unary, opts: opts{"client": ""},
 			want: map[string]int{
 				"            code = ErrorKind.WEBRPC_BAD_RESPONSE.code,\n            message = \"Unable to decode error response\",\n            causeString = webRpcExcerpt(body),\n            status = statusCode,\n            errorKind = ErrorKind.WEBRPC_BAD_RESPONSE,": 1,
-				"fun webRpcDecodeError(statusCode: Int, error: Throwable): WebRpcError =":                                                                                                                  1,
-				"        code = ErrorKind.WEBRPC_BAD_RESPONSE.code,\n        message = \"Unable to decode response\",\n        causeString = webRpcExcerpt(error.message.orEmpty()),":                      1,
-				"    } catch (e: IllegalArgumentException) {\n        // kotlinx's SerializationException is an IllegalArgumentException.\n        throw webRpcDecodeError(response.statusCode, e)\n    }": 2,
+				"    val code = payload?.code\n    if (payload == null || code == null) {\n        return WebRpcError(\n            error = \"WebrpcBadResponse\",":                                                                                                            1,
+				"    } catch (e: kotlinx.coroutines.CancellationException) {":                    2,
+				") : java.io.IOException(message, cause)":                                        1,
+				") : kotlin.Exception(message)":                                                  1,
+				"fun webRpcDecodeError(statusCode: Int, error: kotlin.Throwable): WebRpcError =": 1,
+				"        code = ErrorKind.WEBRPC_BAD_RESPONSE.code,\n        message = \"Unable to decode response\",\n        causeString = webRpcExcerpt(error.message.orEmpty()),":                             1,
+				"    } catch (e: kotlin.IllegalArgumentException) {\n        // kotlinx's SerializationException is an IllegalArgumentException.\n        throw webRpcDecodeError(response.statusCode, e)\n    }": 2,
 			},
 			// An error body that is no webrpc error is a WebrpcBadResponse too: -5, not the fallback kind.
-			unwanted: []string{"return decodeSuccess(", "code = ErrorKind.UNKNOWN.code,\n            message = \"Unable to decode error response\"", "errorKind = ErrorKind.UNKNOWN,"},
+			unwanted: []string{
+				"return decodeSuccess(", "code = ErrorKind.UNKNOWN.code,\n            message = \"Unable to decode error response\"", "errorKind = ErrorKind.UNKNOWN,",
+				// A payload without a code is no webrpc error; it gets no fallback code.
+				"payload.code ?: ",
+				// A struct of the schema can have the name of a built-in exception, so these are qualified.
+				": IllegalArgumentException)", ": Throwable", ": Exception", ": IOException", ": CancellationException)",
+				"import java.io.IOException", "import kotlinx.coroutines.CancellationException",
+			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -208,11 +219,59 @@ func TestDecoderMessageExcerpt(t *testing.T) {
 					t.Errorf("unexpected %q", text)
 				}
 			}
-			// The server's request decode: every site wraps.
-			if tc.name == "golang server" {
-				if n := strings.Count(out.Code, "WithCausef(\"failed to unmarshal request data: %w\", webrpcExcerptError{err})"); n == 0 {
-					t.Errorf("expected the request decode to wrap the decoder's error")
+		})
+	}
+}
+
+// Each branch of the Go server that decodes a request wraps the decoder's
+// error: a unary method, the JSON part of an upload, a streaming method, a
+// succinct method and a REST route with a body (#743).
+func TestGoServerRequestDecodeExcerpt(t *testing.T) {
+	const ridl = "webrpc = v1\nname = feed\nversion = v1\nbasepath = /rpc\n" +
+		"struct Req\n  - n: bigint\nstruct Resp\n  - n: bigint\n" +
+		"service Feed\n  - Get(id: uint64) => (n: bigint)\n    + GET /feed/{id}\n  - Create(n: bigint) => (n: bigint)\n    + POST /feed\n" +
+		"  - Put(n: bigint)\n  - Send(data: file, n: bigint) => (n: bigint)\n  - Watch(since: bigint) => stream (n: bigint)\n  - Flat(Req) => (Resp)\n"
+	const wrapped = `WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err})`
+
+	// The function of each branch. Each one decodes a request once.
+	branches := []string{
+		"func (s *feedService) servePutJSON(",
+		"func (s *feedService) serveSendMultipart(",
+		"func (s *feedService) serveWatchJSONStream(",
+		"func succinctHandler[",
+		"func restHandler[",
+	}
+
+	for _, json := range []string{"", "encoding/json/v2"} {
+		t.Run("json="+json, func(t *testing.T) {
+			opts := map[string]interface{}{"pkg": "feed", "server": ""}
+			if json != "" {
+				opts["json"] = json
+			}
+			out, err := Generate(parseCSharpTestSchema(t, ridl), "golang", &Config{TemplateOptions: opts})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, branch := range branches {
+				start := strings.Index(out.Code, "\n"+branch)
+				if start < 0 {
+					t.Errorf("no %q in the output", branch)
+					continue
 				}
+				body := out.Code[start:]
+				if end := strings.Index(body, "\n}\n"); end >= 0 {
+					body = body[:end]
+				}
+				if n := strings.Count(body, wrapped); n != 1 {
+					t.Errorf("%s: expected 1 wrapped request decode, got %d", branch, n)
+				}
+			}
+			// No decode outside these functions, and none that isn't wrapped.
+			if n := strings.Count(out.Code, wrapped); n != len(branches) {
+				t.Errorf("expected %d wrapped request decodes in all, got %d", len(branches), n)
+			}
+			if strings.Contains(out.Code, `unmarshal request data: %w", err)`) {
+				t.Errorf("a request decode gives the decoder's error as it is")
 			}
 		})
 	}

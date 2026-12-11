@@ -53,8 +53,8 @@ interface WebRpcTransport {
 
 class WebRpcTransportException(
     message: String,
-    cause: Throwable? = null,
-) : IOException(message, cause)
+    cause: kotlin.Throwable? = null,
+) : java.io.IOException(message, cause)
 
 {{- if $opts.okhttpTransport }}
 class OkHttpWebRpcTransport(
@@ -85,7 +85,7 @@ class OkHttpWebRpcTransport(
                     headers = responseHeaders,
                 )
             }
-        } catch (exception: IOException) {
+        } catch (exception: java.io.IOException) {
             throw WebRpcTransportException("WebRPC HTTP request failed", exception)
         }
     }
@@ -154,7 +154,7 @@ class OkHttpWebRpcTransport(
     private fun executeRaw(request: Request): WebRpcHttpRawResponse {
         val response = try {
             okHttpClient.newCall(request).execute()
-        } catch (exception: IOException) {
+        } catch (exception: java.io.IOException) {
             throw WebRpcTransportException("WebRPC HTTP request failed", exception)
         }
         val responseHeaders = response.headers.toMultimap()
@@ -209,11 +209,11 @@ suspend inline fun <O> executeWebRpc(
             body = body,
             headers = headers,
         )
-    } catch (e: CancellationException) {
+    } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: WebRpcTransportException) {
         throw e
-    } catch (e: Throwable) {
+    } catch (e: kotlin.Throwable) {
         throw WebRpcTransportException("WebRPC request failed", e)
     }
 
@@ -223,7 +223,7 @@ suspend inline fun <O> executeWebRpc(
 
     return try {
         decodeSuccess(response.body, json)
-    } catch (e: IllegalArgumentException) {
+    } catch (e: kotlin.IllegalArgumentException) {
         // kotlinx's SerializationException is an IllegalArgumentException.
         throw webRpcDecodeError(response.statusCode, e)
     }
@@ -258,7 +258,7 @@ data class WebRpcError(
     val causeString: String,
     val status: Int,
     val errorKind: ErrorKind = ErrorKind.fromCode(code),
-) : Exception(message)
+) : kotlin.Exception(message)
 
 @Serializable
 private data class WebRpcErrorPayload(
@@ -274,19 +274,16 @@ fun decodeWebRpcError(
     body: String,
     json: Json = WebRpcJson,
 ): WebRpcError {
-    return try {
-        val payload = json.decodeFromString<WebRpcErrorPayload>(body)
-        val code = payload.code ?: ErrorKind.UNKNOWN.code
-        WebRpcError(
-            error = payload.error ?: "WebrpcEndpoint",
-            code = code,
-            message = payload.message ?: "endpoint error",
-            causeString = payload.causeString.orEmpty(),
-            status = payload.status ?: statusCode,
-            errorKind = ErrorKind.fromCode(code),
-        )
-    } catch (_: Throwable) {
-        WebRpcError(
+    val payload = try {
+        json.decodeFromString<WebRpcErrorPayload>(body)
+    } catch (_: kotlin.Throwable) {
+        null
+    }
+    // Every field of the payload has a default, so "{}" decodes too. A body
+    // without a code is no webrpc error.
+    val code = payload?.code
+    if (payload == null || code == null) {
+        return WebRpcError(
             error = "WebrpcBadResponse",
             code = ErrorKind.WEBRPC_BAD_RESPONSE.code,
             message = "Unable to decode error response",
@@ -295,12 +292,20 @@ fun decodeWebRpcError(
             errorKind = ErrorKind.WEBRPC_BAD_RESPONSE,
         )
     }
+    return WebRpcError(
+        error = payload.error ?: "WebrpcEndpoint",
+        code = code,
+        message = payload.message ?: "endpoint error",
+        causeString = payload.causeString.orEmpty(),
+        status = payload.status ?: statusCode,
+        errorKind = ErrorKind.fromCode(code),
+    )
 }
 
 // A result that doesn't decode. The decoder's own message can quote a bad
 // value whole, so the cause holds an excerpt of it, and the decoder's
 // exception is not kept.
-fun webRpcDecodeError(statusCode: Int, error: Throwable): WebRpcError =
+fun webRpcDecodeError(statusCode: Int, error: kotlin.Throwable): WebRpcError =
     WebRpcError(
         error = "WebrpcBadResponse",
         code = ErrorKind.WEBRPC_BAD_RESPONSE.code,
