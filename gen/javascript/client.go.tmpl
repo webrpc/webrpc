@@ -106,7 +106,8 @@
   {{- $deprecated := index $method.Annotations "deprecated" }}
   {{- /* Schema text goes into a block comment, so a star-slash in it, which
          would end the comment early, is written with an escaped slash. */}}
-  {{- if or (gt (len $method.Comments) 0) $deprecated }}
+  {{- /* A stream method's JSDoc gives the types of its arguments and result. */}}
+  {{- if or (gt (len $method.Comments) 0) $deprecated $method.StreamOutput }}
 
   /**
     {{- range $_, $comment := $method.Comments }}
@@ -118,10 +119,53 @@
     {{- end }}
    * @deprecated {{ replaceAll $deprecated.Value "*/" "*\\/" }}
     {{- end }}
+    {{- if $method.StreamOutput }}
+    {{- if or (gt (len $method.Comments) 0) $deprecated }}
+   *
+    {{- end }}
+    {{- if $method.Inputs | len }}
+   * @param {{"{"}}{{template "jsdocReq" dict "Method" $method "TypeMap" $.TypeMap}}{{"}"}} req
+    {{- end }}
+   * @param {{"{{"}} onMessage: (message: {{template "jsdocMessage" dict "Method" $method "TypeMap" $.TypeMap}}) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal {{"}}"}} options
+   * @returns {{"{{"}} abort: (reason?: any) => void, closed: Promise<void> {{"}}"}}
+    {{- end }}
    */
   {{- else }}
 {{""}}
   {{- end }}
+  {{- if $method.StreamOutput }}
+  {{firstLetterToLower $method.Name}} = ({{if $method.Inputs | len}}req, {{end}}options) => {
+    const abortController = new globalThis.AbortController()
+    const abortSignal = abortController.signal
+
+    const _fetch = () => {
+      // The caller's signal aborts the stream while a request is open.
+      const forward = () => abortController.abort(options.signal?.reason)
+      if (options.signal?.aborted) forward()
+      options.signal?.addEventListener('abort', forward, { once: true })
+      let reqPromise
+      try {
+        reqPromise = this.fetch(
+          this.url({{template "jsString" (MethodRPCName $method)}}),
+          createHttpRequest({{if $method.Inputs | len}}JsonEncode(req){{else}}'{}'{{end}}, options.headers, abortSignal))
+      } catch (error) {
+        // JsonEncode threw: the call throws, and leaves no listener behind.
+        options.signal?.removeEventListener('abort', forward)
+        throw error
+      }
+      return reqPromise.then(
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal{{template "clientStreamDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}),
+        (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
+      ).finally(() => options.signal?.removeEventListener('abort', forward))
+    }
+
+    const closed = _fetch()
+    return {
+      abort: abortController.abort.bind(abortController),
+      closed,
+    }
+  }
+  {{- else }}
   {{- /* A routed method is async, so an invalid path param rejects instead of throwing. */}}
   {{firstLetterToLower $method.Name}} = {{if MethodHasRoute $method}}async {{end}}({{if $method.Inputs | len}}req, {{end}}headers, signal) => {
   {{- if MethodHasFileUpload $method }}
@@ -169,6 +213,7 @@
     })
   {{- end }}
   }
+  {{- end }}
   {{- end}}
 }
 {{end -}}
@@ -182,6 +227,28 @@
 .then((_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true))
 {{- else if and .UsesBigInt $method.Outputs -}}
 .then((_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]))
+{{- end -}}
+{{- end -}}
+
+{{- define "clientStreamDecode" -}}
+{{- /* The decode argument of webrpcReadStream: converts the bigint values of a stream message. */ -}}
+{{- $method := .Method -}}
+{{- if and .UsesBigInt $method.Succinct $method.Outputs -}}
+, (_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true)
+{{- else if and .UsesBigInt $method.Outputs -}}
+, (_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}])
+{{- end -}}
+{{- end -}}
+
+{{- define "jsdocMessage" -}}
+{{- /* The JSDoc type of a stream method's message. */ -}}
+{{- $method := .Method -}}
+{{- if not $method.Outputs -}}
+{}
+{{- else if $method.Succinct -}}
+{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" .TypeMap}}
+{{- else -}}
+{{template "jsdocFields" dict "Args" $method.Outputs "TypeMap" .TypeMap}}
 {{- end -}}
 {{- end -}}
 

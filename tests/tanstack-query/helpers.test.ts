@@ -25,7 +25,10 @@ describe.each(clients)('$name client', ({ client }) => {
       async download() { return new Blob(['download contents']) },
       async intents() { return { intents: [typescript.Intent.Browse] } },
       async ingest() { return {} },
-      async watch() {},
+      async watch(_ctx, _req, stream) {
+        await stream.write({ n: 1 })
+        await stream.write({ n: 2 })
+      },
     } satisfies CatalogServer<Request>
     const api = new client.Catalog('http://catalog.test', async (input, init) => {
       const request = new Request(input, init)
@@ -121,6 +124,21 @@ describe.each(clients)('$name client', ({ client }) => {
     } finally {
       release.resolve()
     }
+  })
+
+  test('a stream method streams, and has neither query nor mutation options', async () => {
+    const { api } = setup()
+    expect('watch' in api.queryOptions).toBe(false)
+    expect('watch' in api.mutationOptions).toBe(false)
+    const got: number[] = []
+    let closed = false
+    await api.watch({
+      onMessage: (message) => { got.push(message.n) },
+      onError: (error) => { throw error },
+      onClose: () => { closed = true },
+    }).closed
+    expect(got).toEqual([1, 2])
+    expect(closed).toBe(true)
   })
 
   test('mutation observers receive success data and declared server errors', async () => {

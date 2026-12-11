@@ -2,7 +2,7 @@
 import { QueryClient } from '@tanstack/query-core'
 import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
 import { expectTypeOf } from 'vitest'
-import type { Catalog } from './catalog.gen.mjs'
+import type { Catalog, Events, WebrpcError } from './catalog.gen.mjs'
 
 export function useJavaScriptCatalogQueries(api: Catalog, cache: QueryClient) {
   const options = api.queryOptions.lookup({ filter: { ids: [7n] } })
@@ -36,4 +36,26 @@ export function useJavaScriptCatalogQueries(api: Catalog, cache: QueryClient) {
   // @ts-expect-error A download returns a single-use body and is not a query.
   api.queryOptions.download
   return asNumber
+}
+
+export function useJavaScriptCatalogStreams(api: Catalog, events: Events) {
+  type Controller = { abort: (reason?: any) => void, closed: Promise<void> }
+  const ctl = api.watch({
+    onMessage: (message) => expectTypeOf(message).toEqualTypeOf<{ n: number }>(),
+    onError: (error, reconnect) => {
+      expectTypeOf(error).toEqualTypeOf<WebrpcError>()
+      expectTypeOf(reconnect).toEqualTypeOf<() => Promise<void>>()
+    },
+  })
+  expectTypeOf(ctl).toEqualTypeOf<Controller>()
+  // @ts-expect-error A stream needs onMessage and onError.
+  api.watch({ onMessage: () => {} })
+
+  // @ts-expect-error Output streams cannot be queries.
+  api.queryOptions.watch
+  // @ts-expect-error Output streams cannot be mutations.
+  api.mutationOptions.watch
+
+  // On a stream-only service, queryOptions is the actual RPC method.
+  expectTypeOf(events.queryOptions).returns.toEqualTypeOf<Controller>()
 }

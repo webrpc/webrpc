@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { ChildProcess, spawn } from 'node:child_process'
 import { getEventListeners } from 'node:events'
 import http from 'node:http'
 import { AddressInfo } from 'node:net'
@@ -8,7 +8,9 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { mock } from 'node:test'
 
-import { Stream as StreamClient, WebrpcError as ClientWebrpcError } from './streamClient.gen'
+import * as tsStreamClient from './streamClient.gen'
+// @ts-expect-error generated JS client has no declaration file
+import * as jsStreamClient from './streamClient.gen.mjs'
 import type {
   StreamServer,
   StreamShapesResponse,
@@ -21,6 +23,13 @@ import type {
 // Only the server under test changes; types still come from the TypeScript one.
 // @ts-expect-error generated JS server has no declaration file
 import { serveStreamRpc, StreamKind, StreamState, CountdownFailedError, ImmediateFailError } from './streamServer.gen.mjs'
+
+// The client under test, TypeScript or JavaScript: the tests read these
+// bindings when they run, and useClient switches them.
+let { Stream: StreamClient, WebrpcError: ClientWebrpcError } = tsStreamClient
+const useClient = (client: typeof tsStreamClient) => {
+  ;({ Stream: StreamClient, WebrpcError: ClientWebrpcError } = client)
+}
 
 const baseTime = Date.UTC(2026, 0, 1, 0, 0, 0)
 const b64 = (bytes: number[]) => Buffer.from(bytes).toString('base64')
@@ -526,9 +535,14 @@ const runInProcessTests = async (): Promise<void> => {
     mock.timers.reset()
   }
 
+  console.log('    OK')
+}
+
+// The stream client against stub fetches and the in-process server.
+const runClientStubTests = async (): Promise<void> => {
   // 18. Client abort wiring and listener cleanup (in-process fetch stub).
   const fetchSignal = async (
-    call: (c: StreamClient, sig: AbortSignal) => { abort: () => void },
+    call: (c: tsStreamClient.Stream, sig: AbortSignal) => { abort: () => void },
     how: 'abort()' | 'options.signal',
   ): Promise<boolean | string> => {
     let seen: AbortSignal | null | undefined
@@ -713,7 +727,7 @@ const runInProcessTests = async (): Promise<void> => {
     await ctl.closed
     assert.equal(errs.length, 1)
     assert.deepEqual(webrpcError(errs[0]), ['WebrpcRequestFailed', -1])
-    assert.equal((errs[0] as ClientWebrpcError).cause, 'fetch(): network down')
+    assert.equal((errs[0] as tsStreamClient.WebrpcError).cause, 'fetch(): network down')
     await state.reconnect!()
     assert.equal(calls, 2)
   }
@@ -812,8 +826,6 @@ const runInProcessTests = async (): Promise<void> => {
       assert.equal(serverAborted, true, `in-process ${m} via ${how}`)
     }
   }
-
-  console.log('    OK')
 }
 
 const startNodeServer = async (
@@ -897,7 +909,7 @@ const exerciseStreamClient = async (url: string): Promise<void> => {
   // CountdownFail (mid-stream error)
   {
     const got: number[] = []
-    let err: ClientWebrpcError | undefined
+    let err: tsStreamClient.WebrpcError | undefined
     await client.countdownFail(
       { from: 5 },
       {
@@ -913,7 +925,7 @@ const exerciseStreamClient = async (url: string): Promise<void> => {
 
   // FailImmediately (error before first item)
   {
-    let err: ClientWebrpcError | undefined
+    let err: tsStreamClient.WebrpcError | undefined
     await client.failImmediately({
       onMessage: () => { assert.fail('unexpected message') },
       onError: (e) => { err = e },
@@ -947,8 +959,149 @@ const exerciseStreamClient = async (url: string): Promise<void> => {
   }
 }
 
+// httpAbortMatrix checks that aborting a stream, by abort() or by the caller's
+// signal, aborts the JavaScript server's handler over HTTP.
+const httpAbortMatrix = async (): Promise<void> => {
+  for (const how of ['abort()', 'options.signal'] as const) {
+    for (const m of ['nullList', 'pulse'] as const) {
+      let serverAborted = false
+      let markAborted!: () => void
+      const abortedPromise = new Promise<void>((res) => { markAborted = res })
+      const wait = async (_c: null, _q: unknown, stream: WebrpcStreamWriter<any>) => {
+        stream.signal.addEventListener('abort', () => {
+          serverAborted = true
+          markAborted()
+        })
+        await stream.write(m === 'nullList' ? { items: [] } : {})
+        await abortedPromise
+      }
+      const svc: StreamServer<null> = { ...baseService, pulse: wait, nullList: wait }
+      const { server: srv, url: srvUrl } = await startNodeServer(svc)
+      try {
+        const ext = new AbortController()
+        const client = new StreamClient(srvUrl, fetch)
+        let firstSettled = false
+        let gotFirst!: () => void
+        let failFirst!: (err: Error) => void
+        const firstMsg = new Promise<void>((res, rej) => {
+          gotFirst = () => { if (!firstSettled) { firstSettled = true; res() } }
+          failFirst = (err) => { if (!firstSettled) { firstSettled = true; rej(err) } }
+        })
+        const opts = {
+          onMessage: () => { gotFirst() },
+          onError: (err: unknown) => { failFirst(new Error(`early stream error before first message: ${err}`)) },
+          onClose: () => { failFirst(new Error('stream closed before first message')) },
+          signal: how === 'options.signal' ? ext.signal : undefined,
+        }
+        const ctl = m === 'nullList' ? client.nullList(opts) : client.pulse({ count: 1 }, opts)
+        await Promise.race([
+          firstMsg,
+          new Promise<void>((_, rej) => setTimeout(() => rej(new Error(`first message timeout: ${m} via ${how}`)), 3000)),
+        ])
+        if (how === 'abort()') ctl.abort()
+        else ext.abort()
+        await Promise.race([
+          abortedPromise,
+          new Promise<void>((_, rej) => setTimeout(() => rej(new Error(`HTTP abort timeout: ${m} via ${how}`)), 3000)),
+        ])
+        assert.equal(serverAborted, true)
+      } finally {
+        srv.closeAllConnections()
+        await new Promise<void>((res) => srv.close(() => res()))
+      }
+    }
+  }
+}
+
+const waitForPort = async (url: string, child: ChildProcess, timeoutMs = 5000): Promise<void> => {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error(`server exited early with code ${child.exitCode}`)
+    }
+    try {
+      await fetch(url)
+      return
+    } catch {
+      await new Promise((r) => setTimeout(r, 50))
+    }
+  }
+  throw new Error(`server at ${url} did not become ready within ${timeoutMs}ms`)
+}
+
+// Cases where the JavaScript client deliberately differs from the TypeScript
+// one: a line that is not a JSON object ends the stream with one error, and a
+// stream that stops early or goes silent releases its connection.
+const runJsClientTests = async (): Promise<void> => {
+  const watchStub = (stub: typeof fetch) => {
+    const errs: tsStreamClient.WebrpcError[] = []
+    const got: unknown[] = []
+    let closed = false
+    const ctl = new StreamClient('http://x', stub).watch(
+      { key: 'k', count: 1 },
+      { onMessage: (m) => { got.push(m) }, onError: (e) => { errs.push(e) }, onClose: () => { closed = true } },
+    )
+    return { ctl, errs, got, isClosed: () => closed }
+  }
+  // A line that is not JSON, or not a JSON object, ends the stream with a bad response.
+  for (const [bad, cause] of [['not json', /^JSON\.parse\(\): .*stream line: not json$/], ['5', /expected a JSON object/], ['null', /expected a JSON object/]] as const) {
+    const { ctl, errs, got, isClosed } = watchStub(async () => new Response(`\n{"key":"k","seq":1}\n${bad}\n{"key":"k","seq":2}\n`))
+    await ctl.closed
+    assert.deepEqual(got, [{ key: 'k', seq: 1 }], bad)
+    assert.equal(errs.length, 1, bad)
+    assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.status], ['WebrpcBadResponse', -5, 200])
+    assert.match(String(errs[0]!.cause), cause)
+    assert.equal(isClosed(), false)
+  }
+  // A callback that throws rejects closed, and the response body is cancelled.
+  {
+    let cancelled = false
+    const stub: typeof fetch = async () => new Response(new ReadableStream({
+      start(c) { c.enqueue(new TextEncoder().encode('{"key":"k","seq":1}\n')) },
+      cancel() { cancelled = true },
+    }))
+    const boom = new Error('boom')
+    const ctl = new StreamClient('http://x', stub).watch({ key: 'k', count: 1 }, { onMessage: () => { throw boom }, onError: () => {} })
+    await assert.rejects(ctl.closed, (e) => e === boom)
+    await flush()
+    assert.equal(cancelled, true)
+  }
+  // A stream silent for longer than the keep-alive interval plus a second is lost:
+  // the body is cancelled, and reconnect fetches again.
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 })
+  try {
+    let cancelled = false
+    let calls = 0
+    const { ctl, errs } = watchStub(async () => {
+      calls++
+      return new Response(new ReadableStream({
+        start(c) { c.enqueue(new TextEncoder().encode('\n')) },
+        cancel() { cancelled = true },
+      }))
+    })
+    await flush()
+    mock.timers.tick(11_000)
+    await flush()
+    assert.equal(errs.length, 0, 'a stream silent for the idle timeout itself is still open')
+    mock.timers.tick(11_000)
+    await Promise.race([
+      ctl.closed,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('the idle timeout did not end the stream')), 2000)),
+    ])
+    assert.equal(cancelled, true)
+    assert.equal(errs.length, 1)
+    assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.cause], ['WebrpcStreamLost', -9, 'reader.read(): Timeout, no data or heartbeat received'])
+    assert.equal(calls, 1)
+  } finally {
+    mock.timers.reset()
+  }
+}
+
 const main = async (): Promise<void> => {
   await runInProcessTests()
+  console.log('==> TypeScript client streaming (in-process)')
+  await runClientStubTests()
+  console.log('    OK')
 
   const webrpcTestBin = path.resolve(__dirname, '../../bin/webrpc-test')
 
@@ -976,57 +1129,44 @@ const main = async (): Promise<void> => {
       await new Promise<void>((res) => server.close(() => res()))
     }
 
-    for (const how of ['abort()', 'options.signal'] as const) {
-      for (const m of ['nullList', 'pulse'] as const) {
-        let serverAborted = false
-        let markAborted!: () => void
-        const abortedPromise = new Promise<void>((res) => { markAborted = res })
-        const wait = async (_c: null, _q: unknown, stream: WebrpcStreamWriter<any>) => {
-          stream.signal.addEventListener('abort', () => {
-            serverAborted = true
-            markAborted()
-          })
-          await stream.write(m === 'nullList' ? { items: [] } : {})
-          await abortedPromise
-        }
-        const svc: StreamServer<null> = { ...baseService, pulse: wait, nullList: wait }
-        const { server: srv, url: srvUrl } = await startNodeServer(svc)
-        try {
-          const ext = new AbortController()
-          const client = new StreamClient(srvUrl, fetch)
-          let firstSettled = false
-          let gotFirst!: () => void
-          let failFirst!: (err: Error) => void
-          const firstMsg = new Promise<void>((res, rej) => {
-            gotFirst = () => { if (!firstSettled) { firstSettled = true; res() } }
-            failFirst = (err) => { if (!firstSettled) { firstSettled = true; rej(err) } }
-          })
-          const opts = {
-            onMessage: () => { gotFirst() },
-            onError: (err: unknown) => { failFirst(new Error(`early stream error before first message: ${err}`)) },
-            onClose: () => { failFirst(new Error('stream closed before first message')) },
-            signal: how === 'options.signal' ? ext.signal : undefined,
-          }
-          const ctl = m === 'nullList' ? client.nullList(opts) : client.pulse({ count: 1 }, opts)
-          await Promise.race([
-            firstMsg,
-            new Promise<void>((_, rej) => setTimeout(() => rej(new Error(`first message timeout: ${m} via ${how}`)), 3000)),
-          ])
-          if (how === 'abort()') ctl.abort()
-          else ext.abort()
-          await Promise.race([
-            abortedPromise,
-            new Promise<void>((_, rej) => setTimeout(() => rej(new Error(`HTTP abort timeout: ${m} via ${how}`)), 3000)),
-          ])
-          assert.equal(serverAborted, true)
-        } finally {
-          srv.closeAllConnections()
-          await new Promise<void>((res) => srv.close(() => res()))
-        }
-      }
+    await httpAbortMatrix()
+    console.log('    OK')
+  }
+
+  // The JavaScript client runs the same client tests.
+  useClient(jsStreamClient)
+  console.log('==> JavaScript client streaming (in-process)')
+  await runClientStubTests()
+  await runJsClientTests()
+  console.log('    OK')
+
+  console.log('==> JavaScript client -> Go server (stream)')
+  {
+    const port = 14351
+    const url = `http://127.0.0.1:${port}`
+    const goServer = spawn(webrpcTestBin, ['-server', '-stream', `-port=${port}`, '-timeout=30s'], { stdio: 'inherit' })
+    try {
+      await waitForPort(url, goServer)
+      await exerciseStreamClient(url)
+    } finally {
+      goServer.kill()
     }
     console.log('    OK')
   }
+
+  console.log('==> JavaScript client -> JavaScript server (stream + HTTP abort matrix)')
+  {
+    const { server, url } = await startNodeServer(baseService)
+    try {
+      await exerciseStreamClient(url)
+    } finally {
+      server.closeAllConnections()
+      await new Promise<void>((res) => server.close(() => res()))
+    }
+    await httpAbortMatrix()
+    console.log('    OK')
+  }
+  useClient(tsStreamClient)
 
   console.log('All JavaScript server stream interop tests passed.')
 }
