@@ -406,6 +406,10 @@ const restSuite = async (addr: string, server: 'typescript' | 'go') => {
   const limitOver = await fetch(`${addr}/rpc/items?tags=a&limit=4294967296`)
   assert.equal(limitOver.status, 400)
   assert.match(await limitOver.text(), /invalid query param 'limit'/)
+  // A scalar takes the first of repeated keys, and later ones are not checked.
+  const limitTwice = await fetch(`${addr}/rpc/items?tags=a&limit=5&limit=x`)
+  assert.equal(limitTwice.status, 200, 'a repeated scalar must take its first value')
+  assert.ok(((await limitTwice.json()).items as { name: string }[]).some((item) => item.name === 'q=false tags=[a] limit=5'))
   const numMax = await fetch(`${addr}/rpc/items/echo/params?${echoQuery({ num: '9007199254740991' })}`)
   assert.equal(numMax.status, 200, 'the largest safe int64 must be accepted')
   assert.match(String((await numMax.json()).echo), /num=9007199254740991 /)
@@ -773,6 +777,44 @@ const paramSuite = async (addr: string) => {
   assert.deepEqual(JSON.parse(searched.echo), { term: 't', dashed_term: 'd' }, 'dashed_term must bind')
   const wire = await fetch(`${addr}/rpc/params/search?term=t&dashed=x`)
   assert.deepEqual(JSON.parse((await wire.json()).echo), { term: 't' }, 'the RIDL field name must not bind')
+  // A go.tag.json name is the query key, as the Go server reads it; the field binds by its JSON name.
+  const goKey = await fetch(`${addr}/rpc/params/search?term=t&page_no=3`)
+  assert.deepEqual(JSON.parse((await goKey.json()).echo), { term: 't', page: 3 }, 'page_no must bind to page')
+  const jsonKey = await fetch(`${addr}/rpc/params/search?term=t&page=3`)
+  assert.deepEqual(JSON.parse((await jsonKey.json()).echo), { term: 't' }, 'the JSON name is not the query key')
+
+  // A scalar takes the first of repeated keys, as in Go, and later ones are not checked;
+  // a list checks every value.
+  const firstScalar = await fetch(`${addr}/rpc/params/search?term=t&term=u&page_no=4&page_no=x`)
+  assert.deepEqual(JSON.parse((await firstScalar.json()).echo), { term: 't', page: 4 }, 'a scalar must take its first value')
+  const listAll = await fetch(`${addr}/rpc/params/search?term=t&ids=1&ids=2`)
+  assert.deepEqual(JSON.parse((await listAll.json()).echo), { term: 't', ids: [1, 2] })
+  const listBad = await fetch(`${addr}/rpc/params/search?term=t&ids=1&ids=256`)
+  assert.equal(listBad.status, 400, 'every list value must be checked')
+  assert.match(await listBad.text(), /invalid query param 'ids': \\"256\\" is not a valid uint8/)
+
+  // A float32 rounds to float32 before it is checked and passed on, as Go's ParseFloat(s, 32).
+  for (const [f32, want] of [['16777217', 16777216], ['3.4028235e38', 3.4028234663852886e38], ['1e-50', 0]] as const) {
+    const res = await numbers({ f32 })
+    assert.equal(res.status, 200, `f32=${f32} must be accepted`)
+    assert.equal(JSON.parse((await res.json()).echo).f32, want, `f32=${f32}`)
+  }
+}
+
+// headErrorSuite calls the JavaScript server in-process: over HTTP, node:http and
+// fetch drop a HEAD response's body, so only the Response shows whether it has one.
+const headErrorSuite = async () => {
+  const service = createParamService()
+  const head = async (path: string) => (await serveParamRestRpc(service, null, new Request(`http://x/rpc${path}`, { method: 'HEAD' })))!
+  const ok = await head('/params/tags/a')
+  assert.deepEqual([ok.status, ok.body], [200, null], 'HEAD on a GET route')
+  const missing = await head('/params/probe')
+  assert.deepEqual([missing.status, missing.body], [400, null], 'a missing param answers HEAD without a body')
+  assert.equal(missing.headers.get('Content-Type'), 'application/json')
+  const postOnly = await head('/params/make')
+  assert.deepEqual([postOnly.status, postOnly.body, postOnly.headers.get('Allow')], [405, null, 'POST'], 'a POST-only route answers HEAD without a body')
+  const rpcPath = await head('/ParamRest/Probe')
+  assert.equal(rpcPath.body, null, 'the RPC path answers HEAD without a body')
 }
 
 // aliasSuite covers methods with several routes: the client calls the canonical
@@ -849,6 +891,9 @@ const main = async () => {
     console.log('    OK')
     console.log('==> TypeScript client -> JavaScript server (REST param parsing)')
     await paramSuite(`http://127.0.0.1:${paramAddr.port}`)
+    console.log('    OK')
+    console.log('==> JavaScript server (HEAD errors, in-process)')
+    await headErrorSuite()
     console.log('    OK')
 
     console.log('==> TypeScript client -> JavaScript server (error JSON fields)')

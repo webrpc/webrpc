@@ -7,11 +7,16 @@ basepath = /rpc
 # TypeScript-only REST cases: sized integer bounds, bool spellings, and
 # field names that collide with Object.prototype members.
 #
-# Search binds a query param whose JSON name differs from its field name.
+# Search binds a query param whose JSON name differs from its field name, and
+# one whose Go JSON name (go.tag.json) differs from it: the query key is the Go
+# one, which the Go server reads, and the request property the JSON name.
 struct SearchRequest
   - term: string
   - dashed?: string
     + json = dashed_term
+  - page?: uint32
+    + go.tag.json = page_no
+  - ids?: []uint8
 
 struct SearchResponse
   - echo: string

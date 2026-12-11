@@ -705,3 +705,41 @@ process.stdout.write(res.status + ' ' + JSON.stringify({ n: body.n }) + ' ' + JS
 		})
 	}
 }
+
+// A route param of a succinct method is read by its Go JSON name (go.tag.json),
+// as the Go server reads it, and binds to the field's JSON name; a field left
+// out of the JSON encoding is checked but not bound.
+func TestJavaScriptServerRestParamKeys(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = items
+version = v1.0.0
+basepath = /rpc
+
+struct Req
+  - id: uint64
+    + go.tag.json = item_id
+  - plain: string
+  - renamed?: string
+    + json = other
+  - hidden?: string
+    + json = -
+    + go.tag.json = secret
+
+struct Resp
+  - ok: bool
+
+service Items
+  - Get(Req) => (Resp)
+      + GET /items/{item_id}
+`
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "params: [{ name: 'item_id', key: 'id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }, { name: 'secret', key: null, type: 'string', optional: true, list: false }] },"
+	if !strings.Contains(out.Code, want) {
+		t.Errorf("expected generated JS server to contain %q", want)
+	}
+}

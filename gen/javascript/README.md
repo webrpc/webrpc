@@ -243,14 +243,17 @@ do. A routed method answers on its routes alone, not on its RPC path.
 
 * Path params (`/items/{id}`) and query params are parsed by their schema types, like the Go
   server: `bool` takes `1`, `t`, `true`, `0`, `f`, `false` and their case variants;
-  integers must fit their size (64-bit ones the safe integer range), floats must be finite,
-  `timestamp` must be RFC 3339, and `bigint` is read as `BigInt`. An invalid or missing
-  required param is a 400.
+  integers must fit their size (64-bit ones the safe integer range), floats must be finite
+  (a `float32` rounds to `float32` first), `timestamp` must be RFC 3339, and `bigint` is read
+  as `BigInt`. An invalid or missing required param is a 400. A repeated query key gives a list
+  every value, and a scalar its first value; later values aren't checked.
+* A param's key is its field's Go JSON name (`+ go.tag.json`), as the Go server reads it; the
+  value binds to the field's JSON name.
 * Request data is the JSON body, then the path params, then the query params; a later source
   wins. Body checks and caps are those of an RPC request.
 * A static segment beats a param (`/items/search` over `/items/{id}`). `HEAD` is served by
-  every `GET` route, without the body. A path that matches only routes of other methods is a
-  405, with an `Allow` header listing them.
+  every `GET` route, without the body; an error answers `HEAD` without its body too. A path
+  that matches only routes of other methods is a 405, with an `Allow` header listing them.
 * A route's declared success status is the response status, unless the method returns
   `withStatus(status, result)`.
 
