@@ -1346,6 +1346,17 @@ impl ::std::error::Error for BodyError {
         self.0.source()
     }
 }
+
+/// The start of a decoder's message, for an error's cause: at most 200
+/// characters, and then the length of the whole message. serde's message can
+/// quote a bad string or enum value whole.
+fn webrpc_excerpt(message: impl ::std::fmt::Display) -> ::std::string::String {
+    let text = message.to_string();
+    match text.char_indices().nth(200) {
+        ::std::option::Option::Some((end, _)) => ::std::format!("{}\u{2026} ({} chars)", &text[..end], text.chars().count()),
+        ::std::option::Option::None => text,
+    }
+}
 //
 // Client
 //
@@ -1728,7 +1739,7 @@ where
     let mut err: WebrpcError = match ::serde_json::from_slice(&body) {
         ::std::result::Result::Ok(err) => err,
         ::std::result::Result::Err(err) => {
-            return WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}"));
+            return WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {}", webrpc_excerpt(err)));
         }
     };
     match err.cause.take() {
@@ -1774,5 +1785,5 @@ async fn webrpc_call<T: Transport, I: ::serde::Serialize + ?::std::marker::Sized
 }
 
 fn webrpc_from_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
-    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal JSON response body: {err}")))
+    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal JSON response body: {}", webrpc_excerpt(err))))
 }

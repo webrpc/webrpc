@@ -412,7 +412,7 @@ where
 }
 
 fn webrpc_decode_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
-    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))
+    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {}", webrpc_excerpt(err))))
 }
 
 fn webrpc_to_json<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {

@@ -178,6 +178,18 @@ class InProcessTest(unittest.TestCase):
         transport = api._in_thread(api.StreamServer(StreamImpl()).handle)
         asyncio.run(run_async_client_suite(api.AsyncStreamClient(BASE, transport)))
 
+    def test_decoder_message_is_cut(self):
+        """A decoder's message in the cause is cut to its first 200 characters,
+        and then the length of the whole message (#743)."""
+        long = "\u00e9" * 1000
+        client, _ = scripted_client(json.dumps({"n": 1, "at": long}).encode() + b"\n")
+        with self.assertRaises(api.WebrpcBadResponse) as raised:
+            next(client.countdown(1))
+        message = str(raised.exception.__context__)
+        self.assertIn(long, message)
+        self.assertEqual(f"failed to decode stream item: {message[:200]}\u2026 ({len(message)} chars)", raised.exception.cause)
+        self.assertIsNone(raised.exception.__cause__)
+
     def test_max_body_size(self):
         """A stream line over the client's max_body_size is a WebrpcBadResponse, and closes the stream."""
         client, stream = scripted_client(b"\n", b'{"n":1,"at":"2026-01-01T00:00:01Z"}\n', b'{"n":2,' + b" " * 64, max_body_size=40)

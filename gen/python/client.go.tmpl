@@ -283,7 +283,7 @@ def _result[T](response: HTTPResponse, decode: Callable[[Any], T], empty: Callab
     try:
         return decode(_json_loads(response.body))
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
-        raise WebrpcBadResponse(f"failed to decode response: {err}") from err
+        raise WebrpcBadResponse(f"failed to decode response: {_excerpt(str(err))}") from _chained(err)
 {{- if $live}}
 {{- template "live" dict}}
 {{- end}}

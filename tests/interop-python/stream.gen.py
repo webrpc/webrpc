@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio as _asyncio
 import base64 as _base64
+import builtins as _builtins
 import inspect as _inspect
 import json as _json
 import logging as _logging
@@ -465,6 +466,20 @@ def _enum[E: StrEnum](cls: type[E], value: Any) -> E:
         return cls(text)
     except ValueError:
         raise ValueError(f"unknown {cls.__name__} value {text!r}") from None
+
+
+def _excerpt(text: str) -> str:
+    """The start of a decoder's message, for an error's cause: at most 200
+    characters, and then the length of the whole message."""
+    return text if len(text) <= 200 else f"{text[:200]}\u2026 ({len(text)} chars)"
+
+
+def _chained(err: Exception) -> Exception | None:
+    """The __cause__ for a decoder's exception, whose message a cause quotes
+    through _excerpt: the message can quote a bad bigint, timestamp or enum
+    value whole. A cut one is not chained, since a traceback would print it
+    whole; it stays in __context__."""
+    return err if len(str(err)) <= 200 else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1015,7 +1030,7 @@ def _result[T](response: HTTPResponse, decode: Callable[[Any], T], empty: Callab
     try:
         return decode(_json_loads(response.body))
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
-        raise WebrpcBadResponse(f"failed to decode response: {err}") from err
+        raise WebrpcBadResponse(f"failed to decode response: {_excerpt(str(err))}") from _chained(err)
 
 
 def _header(headers: Mapping[str, str], name: str) -> str | None:
@@ -1170,7 +1185,7 @@ class _StreamDecoder[T]:
         try:
             data = _json_loads(line)
         except (ValueError, RecursionError) as err:
-            raise WebrpcBadResponse(f"failed to decode stream item: {err}") from err
+            raise WebrpcBadResponse(f"failed to decode stream item: {_excerpt(str(err))}") from _chained(err)
         if isinstance(data, dict):
             error: Any = cast(dict[str, Any], data).get("webrpcError")
             if error is not None:
@@ -1182,7 +1197,7 @@ class _StreamDecoder[T]:
         try:
             return self._decode(data)
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as err:
-            raise WebrpcBadResponse(f"failed to decode stream item: {err}") from err
+            raise WebrpcBadResponse(f"failed to decode stream item: {_excerpt(str(err))}") from _chained(err)
 
     def end(self) -> None:
         """At the end of the body: a line without its LF is a truncated stream."""
@@ -1218,12 +1233,12 @@ class StreamReader[T]:
                 line = self._decoder.line()
                 if line is not None:
                     return self._decoder.item(line)
-            except BaseException:
+            except _builtins.BaseException:
                 self.close()
                 raise
             try:
                 chunk = next(self._chunks, None)
-            except BaseException as err:
+            except _builtins.BaseException as err:
                 self.close()
                 if not isinstance(err, Exception) or isinstance(err, WebrpcError):
                     raise
@@ -1299,7 +1314,7 @@ class AsyncStreamReader[T]:
                 self._chunks = response.stream
             else:
                 raise TypeError("an async client needs an async stream from its transport")
-        except BaseException:
+        except _builtins.BaseException:
             await self.aclose()
             raise
         return self._chunks
@@ -1321,12 +1336,12 @@ class AsyncStreamReader[T]:
                 line = self._decoder.line()
                 if line is not None:
                     return self._decoder.item(line)
-            except BaseException:
+            except _builtins.BaseException:
                 await self.aclose()
                 raise
             try:
                 chunk = await anext(chunks, None)
-            except BaseException as err:
+            except _builtins.BaseException as err:
                 await self.aclose()
                 if not isinstance(err, Exception) or isinstance(err, WebrpcError):
                     raise
@@ -1341,7 +1356,7 @@ class AsyncStreamReader[T]:
                     self._decoder.feed(chunk)
                     # A chunk that was ready at once is no suspension: let the loop run, so cancellation can land.
                     await _asyncio.sleep(0)
-                except BaseException:
+                except _builtins.BaseException:
                     await self.aclose()
                     raise
         raise StopAsyncIteration
@@ -1748,7 +1763,7 @@ class _Server:
         try:
             data: Any = _json_loads(body) if body else None
         except (ValueError, RecursionError) as err:
-            raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+            raise WebrpcBadRequest(f"failed to unmarshal request data: {_excerpt(str(err))}") from _chained(err)
         if data is None:
             data = {}
         if not isinstance(data, dict):
@@ -1760,7 +1775,7 @@ class _Server:
         try:
             args = route.method.args(fields, hidden)
         except (ValueError, TypeError, KeyError, AttributeError) as err:
-            raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+            raise WebrpcBadRequest(f"failed to unmarshal request data: {_excerpt(str(err))}") from _chained(err)
         return args
 
     def _success(self, ctx: RequestContext, route: _Route, result: Any) -> HTTPResponse:
@@ -2453,4 +2468,4 @@ async def _asgi_stream(
         if aclose is not None:
             await aclose()
     if not sending.cancelled() and sending.exception() is not None and (watching.cancelled() or watching.exception() is not None):
-        raise cast(BaseException, sending.exception())
+        raise cast(_builtins.BaseException, sending.exception())

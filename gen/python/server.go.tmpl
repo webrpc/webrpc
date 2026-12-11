@@ -319,7 +319,7 @@ class _Server:
         try:
             data: Any = _json_loads(body) if body else None
         except (ValueError, RecursionError) as err:
-            raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+            raise WebrpcBadRequest(f"failed to unmarshal request data: {_excerpt(str(err))}") from _chained(err)
         if data is None:
             data = {}
         if not isinstance(data, dict):
@@ -331,7 +331,7 @@ class _Server:
         try:
             args = route.method.args(fields, hidden)
         except (ValueError, TypeError, KeyError, AttributeError) as err:
-            raise WebrpcBadRequest(f"failed to unmarshal request data: {err}") from err
+            raise WebrpcBadRequest(f"failed to unmarshal request data: {_excerpt(str(err))}") from _chained(err)
 {{- if $fileMethods}}
         if upload is not None and route.method.bind is not None:
             return route.method.bind(args, upload)
