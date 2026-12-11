@@ -109,9 +109,30 @@
 
 {{- /* Enum names, rendered as C# value types. */ -}}
 {{- $enums := dict -}}
+{{- $structs := dict -}}
 {{- range $_, $type := .Types -}}
   {{- if isEnumType $type -}}
     {{- set $enums $type.Name true -}}
+  {{- else if isStructType $type -}}
+    {{- set $structs $type.Name true -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* CallAsync<T> and ReadStreamAsync<T> constrain T : class, new(), so a
+       succinct method's output must resolve to a struct type (or a file
+       download, which uses ReadFileAsync). */ -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if and $method.Succinct (gt (len $method.Outputs) 0) (not (MethodHasFileDownload $method)) -}}
+        {{- $outExpr := printf "%v" (index $method.Outputs 0).Type -}}
+        {{- if exists $aliases $outExpr }}{{- $outExpr = get $aliases $outExpr -}}{{- end -}}
+        {{- if not (exists $structs $outExpr) -}}
+          {{- stderrPrintf "%s generator error: succinct method %s.%s output must be a struct type (got %s)\n" $.WebrpcTarget $service.Name $method.Name (index $method.Outputs 0).Type -}}
+          {{- exit 1 -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
   {{- end -}}
 {{- end -}}
 

@@ -44,7 +44,7 @@
         {
             {{- /* Request body. */ -}}
             {{- if and (MethodHasRoute $method) (not (RouteHasBody $route)) }}
-            {{- else if $method.Succinct }}
+            {{- else if and $method.Succinct (gt (len $method.Inputs) 0) }}
             var __json = {{ $ctx.Ns }}.WebrpcJson.Serialize(request);
             {{- else if $method.Inputs }}
             var __args = new global::System.Collections.Generic.Dictionary<string, object?>();
@@ -95,10 +95,10 @@
             {{- else if MethodHasFileDownload $method }}
                 var __response = await {{ $ctx.Ns }}.WebrpcHttp.OpenAsync(_httpClient, __request, cancellationToken).ConfigureAwait(false);
                 return await {{ $ctx.Ns }}.WebrpcHttp.ReadFileAsync(__response).ConfigureAwait(false);
-            {{- else if $method.Succinct }}
-                return await {{ $ctx.Ns }}.WebrpcHttp.CallAsync<{{ template "type" dict "Type" (index $method.Outputs 0).Type "Ctx" $ctx }}>(_httpClient, __request, {{ if MethodHasEmptyResponse $method }}true{{ else }}false{{ end }}, cancellationToken).ConfigureAwait(false);
             {{- else if eq (len $method.Outputs) 0 }}
                 await {{ $ctx.Ns }}.WebrpcHttp.CallAsync(_httpClient, __request, cancellationToken).ConfigureAwait(false);
+            {{- else if $method.Succinct }}
+                return await {{ $ctx.Ns }}.WebrpcHttp.CallAsync<{{ template "type" dict "Type" (index $method.Outputs 0).Type "Ctx" $ctx }}>(_httpClient, __request, {{ if MethodHasEmptyResponse $method }}true{{ else }}false{{ end }}, cancellationToken).ConfigureAwait(false);
             {{- else if eq (len $method.Outputs) 1 }}
                 var __response = await {{ $ctx.Ns }}.WebrpcHttp.CallAsync<{{$method.Name}}Response>(_httpClient, __request, false, cancellationToken).ConfigureAwait(false);
                 return __response.{{ template "member" dict "Key" (printf "%s.%sResponse" $service.Name $method.Name) "Name" (index $method.Outputs 0).Name "Ctx" $ctx }};
@@ -145,16 +145,16 @@ global::System.Collections.Generic.IAsyncEnumerable<
 >
 {{- else if MethodHasFileDownload $method -}}
 global::System.Threading.Tasks.Task<{{ $ctx.Ns }}.WebrpcFile>
-{{- else if $method.Succinct -}}
-global::System.Threading.Tasks.Task<{{ template "type" dict "Type" (index $method.Outputs 0).Type "Ctx" $ctx }}>
 {{- else if eq (len $method.Outputs) 0 -}}
 global::System.Threading.Tasks.Task
+{{- else if $method.Succinct -}}
+global::System.Threading.Tasks.Task<{{ template "type" dict "Type" (index $method.Outputs 0).Type "Ctx" $ctx }}>
 {{- else if eq (len $method.Outputs) 1 -}}
 global::System.Threading.Tasks.Task<{{ template "fieldType" dict "Type" (index $method.Outputs 0).Type "Optional" (index $method.Outputs 0).Optional "Ctx" $ctx }}>
 {{- else -}}
 global::System.Threading.Tasks.Task<{{ $ctx.Ns }}.{{ .ClientName }}.{{ $method.Name }}Response>
 {{- end }} {{ $method.Name }}Async(
-{{- if $method.Succinct -}}
+{{- if and $method.Succinct (gt (len $method.Inputs) 0) -}}
 {{ template "type" dict "Type" (index $method.Inputs 0).Type "Ctx" $ctx }} request{{ ", " }}
 {{- else -}}
 {{- range $_, $input := $method.Inputs -}}
