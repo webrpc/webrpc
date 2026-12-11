@@ -16,6 +16,7 @@
 {{- $customType := "" -}}
 {{- $pointer := false -}}
 {{- $jsonName := $name -}}
+{{- $goTagJson := "" -}}
 {{- $jsonOverride := false -}}
 {{- $structTags := array -}}
 {{- range $meta := $typeMeta -}}
@@ -29,12 +30,22 @@
         {{- $customType = get $meta "go.field.type" -}}
     {{- end -}}
     {{- if exists $meta "go.tag.json" -}}
-        {{- $jsonName = get $meta "go.tag.json" -}}
+        {{- $goTagJson = get $meta "go.tag.json" -}}
         {{- $jsonOverride = true -}}
     {{- end -}}
     {{- range $metaKey, $metaValue := $meta -}}
         {{- if and (hasPrefix $metaKey "go.tag.") (ne $metaKey "go.tag.json") -}}
             {{- $structTags = append $structTags (printf "%s:%q" (trimPrefix $metaKey "go.tag.") $metaValue) -}}
+        {{- end -}}
+    {{- end -}}
+{{- end }}
+{{- if $jsonOverride -}}
+    {{- if eq $goTagJson "-" -}}
+        {{- $jsonName = "-" -}}
+    {{- else -}}
+        {{- $parts := split "," $goTagJson -}}
+        {{- if gt (len $parts) 1 -}}
+            {{- $jsonName = printf "%s,%s" $jsonName (join (slice $parts 1) ",") -}}
         {{- end -}}
     {{- end -}}
 {{- end }}
