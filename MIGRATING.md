@@ -4,6 +4,14 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### TypeScript and JavaScript: undeclared keys are dropped when a struct is decoded
+
+If a method, or the result of a call, is missing a key that the schema doesn't declare, add the field to the schema. Decoding a struct now builds a new object holding only its declared fields, as Go's decoder does. This applies to the TypeScript and JavaScript servers (method arguments, succinct inputs and REST body fields) and clients (responses and stream messages), nested structs and lists of structs included. A field with `+ json = -` has no wire name, so its key is dropped too. Map keys and `any` values are kept as sent.
+
+Clients now decode every response, not only in schemas that use `bigint`. A null optional field in a response stays `null`, as before. A method with no outputs resolves with `{}` rather than the response body. `JsonDecode(data, type)` drops undeclared keys too.
+
+Decoding never writes to its input. `JsonDecode` returns a new object for a struct, and a list or map is copied when one of its elements changes. Code that expected the decoded value to be the object it passed in should use the return value.
+
 ### `go.tag.json` can't rename a field
 
 **Error**
@@ -46,7 +54,7 @@ Before, the Go server bound a hidden field of a request struct from the query ke
 
 - A hidden field of a `GET` or `DELETE` request struct can now have any type. It was rejected unless it was a scalar or a list of scalars, as a query param must be.
 - A method argument with `json = -`, which only a JSON schema can declare, is not hidden. It is an input that travels in the route alone: the path or the query binds it by its name, and it is never in the body. That is unchanged.
-- The TypeScript and JavaScript REST clients build the query of a `GET` or `DELETE` call from the route's params alone. Before, they sent every key of the request object, so a field with `+ go.tag.json = -`, or a key the schema doesn't declare, went into the URL.
+- The TypeScript and JavaScript REST clients build the query of a `GET` or `DELETE` call from the route's params alone. Before, they sent every key of the request object, so a field with `+ go.tag.json = -`, or a key the schema doesn't declare, went into the URL. The query keys now follow the schema's field order, not the order of the request object's keys.
 - A required field with `+ go.tag.json = -` in the request struct of a `GET` or `DELETE` route fails:
 
   ```

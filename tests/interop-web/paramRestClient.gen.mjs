@@ -73,9 +73,9 @@ export class ParamRest {
 
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
-  // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
-  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
+  // The key and the request copy req, so changing req later affects neither. The key's
+  // copy is req encoded as JSON and parsed again, as it is sent; the request's is that
+  // copy decoded with the method's request type, so bigint values are BigInt again.
   queryOptions = {
     /**
      * @param {{ constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }} req
@@ -84,9 +84,10 @@ export class ParamRest {
      */
     probe: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['constructor', 'string'], ['toString', 'string', true], ['i8', 'int8'], ['u8', 'uint8'], ['i32', 'int32'], ['flag', 'bool']])
       return {
         queryKey: this.queryKey.probe(snapshot),
-        queryFn: ({ signal }) => this.probe(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.probe(typed, headers, signal),
       }
     },
     /**
@@ -96,9 +97,10 @@ export class ParamRest {
      */
     make: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['constructor', 'string']])
       return {
         queryKey: this.queryKey.make(snapshot),
-        queryFn: ({ signal }) => this.make(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.make(typed, headers, signal),
       }
     },
     /**
@@ -108,9 +110,10 @@ export class ParamRest {
      */
     tag: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['name', 'string']])
       return {
         queryKey: this.queryKey.tag(snapshot),
-        queryFn: ({ signal }) => this.tag(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.tag(typed, headers, signal),
       }
     },
     /**
@@ -120,9 +123,10 @@ export class ParamRest {
      */
     numbers: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['f32', 'float32'], ['f64', 'float64'], ['ts', 'timestamp']])
       return {
         queryKey: this.queryKey.numbers(snapshot),
-        queryFn: ({ signal }) => this.numbers(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.numbers(typed, headers, signal),
       }
     },
     /**
@@ -132,9 +136,10 @@ export class ParamRest {
      */
     search: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'SearchRequest')
       return {
         queryKey: this.queryKey.search(snapshot),
-        queryFn: ({ signal }) => this.search(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.search(typed, headers, signal),
       }
     },
     /**
@@ -144,9 +149,10 @@ export class ParamRest {
      */
     legacy: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['name', 'string']])
       return {
         queryKey: this.queryKey.legacy(snapshot),
-        queryFn: ({ signal }) => this.legacy(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.legacy(typed, headers, signal),
       }
     },
     /**
@@ -156,9 +162,10 @@ export class ParamRest {
      */
     both: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['q', 'string'], ['n', 'int32']])
       return {
         queryKey: this.queryKey.both(snapshot),
-        queryFn: ({ signal }) => this.both(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.both(typed, headers, signal),
       }
     },
     /**
@@ -168,9 +175,10 @@ export class ParamRest {
      */
     wild: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, [['x', 'string']])
       return {
         queryKey: this.queryKey.wild(snapshot),
-        queryFn: ({ signal }) => this.wild(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.wild(typed, headers, signal),
       }
     },
     /**
@@ -180,9 +188,10 @@ export class ParamRest {
      */
     rename: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
+      const typed = webrpcTyped(snapshot, 'RenameRequest')
       return {
         queryKey: this.queryKey.rename(snapshot),
-        queryFn: ({ signal }) => this.rename(snapshot, headers, signal),
+        queryFn: ({ signal }) => this.rename(typed, headers, signal),
       }
     },
   }
@@ -267,7 +276,7 @@ export class ParamRest {
   probe = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, ['constructor', 'toString', 'i8', 'u8', 'i32', 'flag'], req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['echo', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -278,7 +287,7 @@ export class ParamRest {
   make = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/params/make', true, [], req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['echo', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -289,7 +298,7 @@ export class ParamRest {
   tag = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/tags/{name}', false, [], req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['echo', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -300,7 +309,7 @@ export class ParamRest {
   numbers = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/numbers', false, ['f32', 'f64', 'ts'], req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['echo', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -311,7 +320,7 @@ export class ParamRest {
   search = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/search', false, ['term', 'dashed_term', 'page_no', 'ids'], req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal, true)
+      return buildResponse(res, false, signal, true).then((_data) => webrpcDecode('SearchResponse', _data, true))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -322,7 +331,7 @@ export class ParamRest {
   legacy = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/legacy', false, ['name'], req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['echo', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -333,7 +342,7 @@ export class ParamRest {
   both = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/both', false, ['q', 'n'], req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['echo', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -344,7 +353,7 @@ export class ParamRest {
   wild = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/ParamRest/{x}', true, [], req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal)
+      return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['echo', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -355,7 +364,7 @@ export class ParamRest {
   rename = async (req, headers, signal) => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/params/items/{item_id}', true, [], req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal, true)
+      return buildResponse(res, false, signal, true).then((_data) => webrpcDecode('SearchResponse', _data, true))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -388,17 +397,26 @@ const errorText = (error) => {
   }
 }
 
-// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
-// keeps BigInt values as they are. It throws on a value it can't clone, such as
-// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
-// encoding, with BigInt values as decimal strings. The copy is only ever
-// encoded again, for the query key and the request, so both are the same either way.
+// webrpcSnapshot copies a request as it is sent, for a query key and a
+// queryOptions helper: a parse of its JSON encoding, so a toJSON method applies
+// and BigInt values are decimal strings. A request that JSON can't encode, such
+// as undefined or a toJSON that returns undefined, stays as it is.
 const webrpcSnapshot = (req) => {
-  try {
-    return globalThis.structuredClone(req)
-  } catch {
-    return globalThis.JSON.parse(JsonEncode(req))
+  const json = JsonEncode(req)
+  return json === undefined ? req : globalThis.JSON.parse(json)
+}
+
+// webrpcTyped decodes a snapshot with the request type, given as a type
+// expression or as [name, type, optional] arguments, for the method call: its
+// bigint values are BigInt again. A snapshot the type doesn't fit is passed as
+// it is, for the server to reject as it would a direct call's request.
+const webrpcTyped = (snapshot, type) => {
+  if (typeof type === 'string') {
+    const decoded = webrpcDecode(type, snapshot)
+    return decoded === webrpcInvalid ? snapshot : decoded
   }
+  const args = {}
+  return webrpcIsObject(snapshot) && webrpcDecodeFields(snapshot, type, args) === undefined ? args : snapshot
 }
 
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
@@ -507,6 +525,171 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
 }
 
 
+
+//
+// Schema type table
+//
+
+// webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
+// JavaScript typeof. A JSON scalar needs no conversion, so decoding one is a
+// single typeof check: the fast path for most fields.
+const webrpcCoreTypes = new globalThis.Map([
+  ['bool', 'boolean'],
+  ['byte', 'number'],
+  ['float32', 'number'],
+  ['float64', 'number'],
+  ['int', 'number'],
+  ['int16', 'number'],
+  ['int32', 'number'],
+  ['int64', 'number'],
+  ['int8', 'number'],
+  ['string', 'string'],
+  ['timestamp', 'string'],
+  ['uint', 'number'],
+  ['uint16', 'number'],
+  ['uint32', 'number'],
+  ['uint64', 'number'],
+  ['uint8', 'number'],
+])
+
+// webrpcTypes describes the schema types: an enum's wire values, a struct's
+// fields as [wire name, type, optional], or an alias's underlying type.
+const webrpcTypes = {
+  SearchRequest: { struct: [['term', 'string'], ['dashed_term', 'string', true], ['page_no', 'uint32', true], ['ids', '[]uint8', true], ['internal', 'string', true]] },
+  SearchResponse: { struct: [['echo', 'string']] },
+  RenameRequest: { struct: [['item_id', 'uint32'], ['label', 'string', true]] },
+}
+
+// webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
+const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
+
+const webrpcIsObject = (value) => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
+
+// webrpcIsBytes reports whether a list of type elem is a byte list, which JSON
+// carries as a base64 string, as in Go.
+const webrpcIsBytes = (elem) => {
+  while (globalThis.Object.hasOwn(webrpcTypes, elem) && webrpcTypes[elem].alias !== undefined) {
+    elem = webrpcTypes[elem].alias
+  }
+  return elem === 'byte' || elem === 'uint8'
+}
+
+// webrpcDecode checks value against the webrpc type expression type, such as
+// "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
+// values as BigInt, each struct as a new object of its declared fields only,
+// and null optional struct fields removed; or webrpcInvalid.
+// Lenient, for responses, it only converts bigint values, leaving any other
+// mismatch as is, and throws WebrpcBadResponseError on a malformed bigint.
+const webrpcDecode = (type, value, lenient = false) => {
+  const invalid = lenient ? value : webrpcInvalid
+  const scalar = webrpcCoreTypes.get(type)
+  if (scalar !== undefined) {
+    return typeof value === scalar ? value : invalid
+  }
+  if (type.startsWith('[]')) {
+    const elem = type.slice(2)
+    if (typeof value === 'string' && webrpcIsBytes(elem)) {
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      // The pattern has no repeated group, so a long string needs no deep stack.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
+    }
+    if (!globalThis.Array.isArray(value)) {
+      return invalid
+    }
+    // A changed element, such as any struct, goes into a copy: the input is never written.
+    let out = value
+    for (let i = 0; i < value.length; i++) {
+      const current = value[i]
+      const decoded = webrpcDecode(elem, current, lenient)
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (!globalThis.Object.is(decoded, current)) {
+        if (out === value) out = value.slice()
+        out[i] = decoded
+      }
+    }
+    return out
+  }
+  if (type.startsWith('map<')) {
+    if (!webrpcIsObject(value)) {
+      return invalid
+    }
+    // Map keys are core types, so the first comma ends the key type.
+    const valueType = type.slice(type.indexOf(',') + 1, -1)
+    // A map keeps all its keys; a changed value goes into a copy, as in a list.
+    let out = value
+    for (const key of globalThis.Object.keys(value)) {
+      const current = value[key]
+      const decoded = webrpcDecode(valueType, current, lenient)
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (!globalThis.Object.is(decoded, current)) {
+        if (out === value) out = { ...value }
+        out[key] = decoded
+      }
+    }
+    return out
+  }
+  switch (type) {
+    case 'any':
+      return value
+    case 'null':
+      return value === null ? null : invalid
+    case 'bigint':
+      if (typeof value === 'bigint') return value
+      // A signed decimal integer, as Go's BigInt reads it.
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      if (lenient) {
+        // A response's bigint is a decimal string: anything else, such as a JSON
+        // number that has already lost precision, is a bad response.
+        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+      }
+      return invalid
+  }
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
+    return invalid
+  }
+  const schemaType = webrpcTypes[type]
+  if (schemaType.alias !== undefined) {
+    return webrpcDecode(schemaType.alias, value, lenient)
+  }
+  if (schemaType.enum !== undefined) {
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : invalid
+  }
+  if (!webrpcIsObject(value)) {
+    return invalid
+  }
+  const decoded = {}
+  return webrpcDecodeFields(value, schemaType.struct, decoded, lenient) ? webrpcInvalid : decoded
+}
+
+// webrpcDecodeFields decodes the declared fields of value, given as [wire name,
+// type, optional], into out, and returns the problem with the first bad one.
+// Undeclared keys never reach out, as Go's decoder fills only declared fields.
+// Struct fields and a method's arguments and results all decode here.
+const webrpcDecodeFields = (value, fields, out, lenient = false) => {
+  for (const [name, type, optional] of fields) {
+    if (!globalThis.Object.hasOwn(value, name)) {
+      if (optional || lenient) continue
+      return `missing argument \`${name}\``
+    }
+    const current = value[name]
+    // A scalar field of its type is copied with no further work, so a struct
+    // of scalars is one tight loop.
+    if (typeof current === webrpcCoreTypes.get(type)) {
+      out[name] = current
+      continue
+    }
+    if (optional && current == null) {
+      // A request drops a null optional field; a response keeps it as sent.
+      if (lenient) out[name] = current
+      continue
+    }
+    const decoded = webrpcDecode(type, current, lenient)
+    if (decoded === webrpcInvalid) return `invalid argument: ${name}`
+    out[name] = decoded
+  }
+}
+
 //
 // JSON helpers
 //
@@ -516,9 +699,22 @@ export const JsonEncode = (obj) => {
   return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
 }
 
-// JsonDecode parses JSON (or takes an already parsed value).
-export const JsonDecode = (data, _type = 'any') => {
-  return jsonParse(data)
+// JsonDecode parses JSON (or takes an already parsed value) and decodes it as
+// the webrpc type expression type, such as 'User' or '[]User': undeclared
+// struct keys are dropped and bigint values become BigInt.
+export const JsonDecode = (data, type = 'any') => {
+  return webrpcDecode(type, jsonParse(data), true)
+}
+
+// webrpcDecodeResult decodes a method's outputs, given as [name, type,
+// optional], into a new object: undeclared keys are dropped and bigint values
+// become BigInt. buildResponse has checked that data is a JSON object. A
+// required output that is null is decoded too, so a required bigint that is
+// null is a bad response.
+const webrpcDecodeResult = (data, outputs) => {
+  const result = {}
+  webrpcDecodeFields(data, outputs, result, true)
+  return result
 }
 
 const jsonParse = (data) => {

@@ -3,9 +3,9 @@
 // and come back as BigInt, also inside lists and nested structs.
 import assert from 'node:assert/strict'
 import { BigIntApi as TsClient, LedgerClientTest, JsonDecode, WebrpcBadResponseError as TsBadResponseError } from './bigintClient.gen'
-import { BigIntApiServer, serveBigIntApiRpc } from './bigintServer.gen'
+import { BigIntApiServer, serveBigIntApiRpc, JsonDecode as ServerJsonDecode } from './bigintServer.gen'
 // @ts-expect-error generated JS client has no declaration file
-import { BigIntApi as JsClient, WebrpcBadResponseError as JsBadResponseError } from './bigintClient.gen.mjs'
+import { BigIntApi as JsClient, LedgerClientTest as JsLedgerClientTest, WebrpcBadResponseError as JsBadResponseError } from './bigintClient.gen.mjs'
 // @ts-expect-error generated JS server has no declaration file
 import { serveBigIntApiRpc as serveBigIntApiRpcJs } from './bigintServer.gen.mjs'
 
@@ -119,19 +119,23 @@ const serverShapes = async () => {
 }
 
 const frozenInputs = () => {
+  // Decoding never writes to its input: a struct decodes into a new object, and a
+  // list or map is copied when one of its elements changes.
   const upload = Object.freeze({ data: new File(['test'], 'test.txt') })
-  assert.equal(JsonDecode(upload, 'UploadRequest'), upload)
+  const decodedUpload = JsonDecode(upload, 'UploadRequest')
+  assert.notEqual(decodedUpload, upload)
+  assert.equal(decodedUpload.data, upload.data)
 
   const entry = Object.freeze({ amount: big, memo: 'unchanged' })
   const ledger = Object.freeze({
     balance: big, entries: Object.freeze([entry]), byKey: Object.freeze({ first: big }),
   })
-  assert.equal(JsonDecode(ledger, 'Ledger'), ledger)
+  assert.deepEqual(JsonDecode(ledger, 'Ledger'), ledger)
 
   const wireEntry = { amount: String(big), memo: 'unchanged' }
   Object.defineProperty(wireEntry, 'memo', { writable: false })
-  assert.equal(JsonDecode(wireEntry, 'Entry'), wireEntry)
-  assert.deepEqual(wireEntry, entry)
+  assert.deepEqual(JsonDecode(wireEntry, 'Entry'), entry)
+  assert.equal(wireEntry.amount, String(big))
 }
 
 const otherResponsePaths = async () => {
@@ -142,6 +146,9 @@ const otherResponsePaths = async () => {
   assert.deepEqual(JsonDecode('{"balance":"42","entries":[]}', 'Ledger'), { balance: 42n, entries: [] })
   assert.deepEqual(JsonDecode('["42"]', 'Amounts'), [42n])
   assert.deepEqual(JsonDecode('{"id":"42"}', 'EchoResponse'), { id: 42n })
+  // A server-only build decodes a method's request and response shapes too.
+  assert.deepEqual(ServerJsonDecode('{"id":"42","rogue":1}', 'EchoRequest'), { id: 42n })
+  assert.deepEqual(ServerJsonDecode('{"id":"42"}', 'EchoResponse'), { id: 42n })
 
   const ledger = { balance: '2', entries: [], amounts: [String(big)] }
   const lines = [
@@ -163,8 +170,52 @@ const otherResponsePaths = async () => {
   assert.deepEqual(followed, [{ balance: 2n, entries: [], amounts: [big] }])
 }
 
+const queryKeys = () => {
+  // A query key holds the request as given, undeclared keys too, whether it comes
+  // from queryKey or from queryOptions, so both find the same cache entry.
+  const req = { ...request, extra: 1, ledger: { ...request.ledger, extra: 2 } }
+  for (const Client of [TsClient, JsClient]) {
+    const client = new Client('http://localhost', fetch)
+    assert.deepEqual(client.queryOptions.echo(req).queryKey, client.queryKey.echo(req))
+    assert.equal((client.queryKey.echo(req)[2] as any).ledger.extra, 2)
+  }
+}
+
+const typedQueries = async () => {
+  // queryOptions keys a request by its JSON form, but calls the method with typed
+  // values: a wrapped method sees BigInt, as its signature promises.
+  for (const Client of [TsClient, JsClient]) {
+    const client: any = new Client('http://localhost', async (input: RequestInfo | URL, init?: RequestInit) =>
+      (await serveBigIntApiRpc(service, null, new Request(input, init))) ?? new Response(null, { status: 404 }))
+    const echo = client.echo
+    const seen: string[] = []
+    client.echo = (req: any, ...rest: unknown[]) => {
+      seen.push(typeof req.id, typeof req.ids[0], typeof req.ledger.balance, typeof req.ledger.entries[0].amount)
+      return echo(req, ...rest)
+    }
+    const options = client.queryOptions.echo(request)
+    assert.equal(options.queryKey[2].id, String(big))
+    assert.deepEqual(await options.queryFn({ signal: new AbortController().signal }), request)
+    assert.deepEqual(seen, ['bigint', 'bigint', 'bigint', 'bigint'])
+  }
+}
+
+const unencodable = () => {
+  // A request whose toJSON returns undefined has no JSON encoding: in a schema with
+  // bigint and any values, its key and queryOptions' copy keep it as it is.
+  const req = { value: 1, toJSON: () => undefined }
+  for (const Client of [LedgerClientTest, JsLedgerClientTest]) {
+    const client = new Client('http://localhost', fetch)
+    assert.equal(client.queryKey.tag(req)[2], req)
+    assert.deepEqual(client.queryOptions.tag(req).queryKey, client.queryKey.tag(req))
+  }
+}
+
 const main = async () => {
   frozenInputs()
+  unencodable()
+  queryKeys()
+  await typedQueries()
   await serverShapes()
   await run('TypeScript client -> TypeScript server', TsClient, serveBigIntApiRpc)
   await run('JavaScript client -> TypeScript server', JsClient, serveBigIntApiRpc)

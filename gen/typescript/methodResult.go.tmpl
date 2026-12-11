@@ -2,7 +2,16 @@
 {{- /* The request type of a method with inputs. A succinct input can be any type. */ -}}
 {{- $method := .Method -}}
 {{- $opts := .Opts -}}
-{{- if $method.Succinct}}{{template "type" dict "Type" (index $method.Inputs 0).Type "TypeMap" .TypeMap}}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}
+{{- if $method.Succinct}}{{template "type" dict "Type" (index $method.Inputs 0).Type "TypeMap" .TypeMap}}
+{{- else if tsSharedMethodName $method}}{{template "methodArgsType" dict "Args" $method.Inputs "TypeMap" .TypeMap}}
+{{- else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}
+{{- end -}}
+
+{{- define "methodArgsType" -}}
+{{- /* A method's own arguments or outputs as an object type. Same-named methods
+       of two services share one merged Request and Response interface, which
+       would hold the fields of both. */ -}}
+{{"{"}}{{range $i, $arg := .Args}}{{if $i}},{{end}} {{template "tsProperty" $arg.Name}}{{if $arg.Optional}}?{{end}}: {{template "type" dict "Type" $arg.Type "TypeMap" $.TypeMap}}{{end}}{{if .Args}} {{end}}{{"}"}}
 {{- end -}}
 
 {{- define "methodReq" -}}
@@ -16,7 +25,9 @@
 {{- /* The response type of a method with outputs. A succinct output can be any type. */ -}}
 {{- $method := .Method -}}
 {{- $opts := .Opts -}}
-{{- if $method.Succinct}}{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" .TypeMap}}{{else}}{{$method.Name}}{{if $opts.compat}}Return{{else}}Response{{end}}{{end}}
+{{- if $method.Succinct}}{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" .TypeMap}}
+{{- else if tsSharedMethodName $method}}{{template "methodArgsType" dict "Args" $method.Outputs "TypeMap" .TypeMap}}
+{{- else}}{{$method.Name}}{{if $opts.compat}}Return{{else}}Response{{end}}{{end}}
 {{- end -}}
 
 {{- define "methodResult" -}}

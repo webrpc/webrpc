@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict'
 
 import { Succinct, WebrpcBadResponseError, serveSuccinctRpc, type SuccinctServer } from './succinct.gen'
+// @ts-expect-error generated JS client has no declaration file
+import { Succinct as JsSuccinct } from './succinct.gen.mjs'
 
 const fired: number[] = []
 const service: SuccinctServer<null> = {
@@ -54,6 +56,16 @@ const main = async () => {
   assert.deepEqual(options.queryKey[2], encoded)
   assert.deepEqual(await options.queryFn({ signal: new AbortController().signal }), encoded)
   assert.deepEqual(await client.anyValue(7n), '7')
+  // undefined has no JSON encoding: queryOptions keeps it undefined, and its key
+  // and request are a direct call's.
+  const serve = async (input: RequestInfo | URL, init?: RequestInit) =>
+    (await serveSuccinctRpc(service, null, new Request(input, init))) ?? new Response(null, { status: 404 })
+  const settle = (p: Promise<unknown>) => p.then((v) => ({ v }), (e) => ({ e: e?.name }))
+  for (const [label, c] of [['TypeScript', client], ['JavaScript', new JsSuccinct('http://localhost', serve)]] as const) {
+    const undef = c.queryOptions.anyValue(undefined)
+    assert.deepEqual(undef.queryKey, c.queryKey.anyValue(undefined), `${label}: undefined key`)
+    assert.deepEqual(await settle(undef.queryFn({ signal: new AbortController().signal })), await settle(c.anyValue(undefined)), `${label}: undefined request`)
+  }
 
   // Only a method with a succinct output passes its body through. Without an output the
   // result is typed {}, so a body that is no JSON object is a bad response.

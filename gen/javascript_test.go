@@ -174,14 +174,14 @@ service Users
 		t.Error("-webrpcHeader=false: generated JS client still sends the Webrpc header")
 	}
 
-	// Without bigint, the client carries no type table and returns the data as is.
+	// Also without bigint, the client decodes every response: undeclared keys are dropped.
 	out, err = Generate(parseCSharpTestSchema(t, strings.Replace(ridl, "  - balance: bigint\n", "", 1)), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, absent := range []string{"webrpcTypes", "webrpcDecode", ".then((_data)"} {
-		if strings.Contains(out.Code, absent) {
-			t.Errorf("generated JS client without bigint contains %q", absent)
+	for _, want := range []string{"const webrpcTypes = {", "const webrpcDecodeFields = ", ".then((_data) => webrpcDecode"} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated JS client without bigint lacks %q", want)
 		}
 	}
 }
@@ -580,7 +580,7 @@ service Users
 	for _, want := range []string{
 		"    ping: (headers) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }) => this.ping(headers, signal),",
 		// The key and the request share one copy of req.
-		"    getUser: (req, headers) => {\n      const snapshot = webrpcSnapshot(req)\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }) => this.getUser(snapshot, headers, signal),",
+		"    getUser: (req, headers) => {\n      const snapshot = webrpcSnapshot(req)\n      const typed = webrpcTyped(snapshot, [['id', 'uint64'], ['name', 'string', true]])\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }) => this.getUser(typed, headers, signal),",
 		"     * @param {{ id: number, name?: string }} req\n     * @param {object} [headers]\n     * @returns {{ queryKey: readonly ['Users', 'getUser', { id: number, name?: string }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ user: User }> }}",
 		"    getUser: (headers) => ({\n      mutationKey: ['Users', 'getUser'],\n      mutationFn: (req) => this.getUser(req, headers),",
 		"mutationFn: () => this.ping(headers),",
@@ -634,7 +634,7 @@ func TestJavaScriptQueryKeyBigInt(t *testing.T) {
 		"    ping: () => ['Accounts', 'ping'],",
 		"((req = undefined) => req === undefined ? /** @type {const} */ (['Accounts', 'getBalance']) : /** @type {const} */ (['Accounts', 'getBalance', queryKeyReq(req)])),",
 		"(req: { accountId: bigint }): readonly ['Accounts', 'getBalance', object] }} */",
-		"const queryKeyReq = (req) => globalThis.JSON.parse(JsonEncode(req))",
+		"const queryKeyReq = (req) => webrpcSnapshot(req)",
 		// The request copy keeps its BigInt values.
 		"const snapshot = webrpcSnapshot(req)",
 	} {
@@ -682,8 +682,9 @@ func TestJavaScriptClientJSONSchema(t *testing.T) {
 		"queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}",
 		"mutationFn: (req: { 'user-id': string, ok_$1: Kind }) => globalThis.Promise<{ 'x*\\/y': Mark }> }}",
 		"const snapshot = webrpcSnapshot(req)",
-		// Without an output, the body is checked like a method's with named outputs.
-		"return buildResponse(res, true, signal)\n",
+		// Without an output, the body is checked like a method's with named outputs,
+		// and decodes against none of them: the result is {}.
+		"return buildResponse(res, true, signal).then((_data) => webrpcDecodeResult(_data, []))\n",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated JS client to contain %q", want)

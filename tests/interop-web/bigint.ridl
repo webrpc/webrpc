@@ -13,6 +13,7 @@ service LedgerClientTest
   - Total() => (total: Amount)
     + GET /total
   - Upload(data: file) => (total: Amount)
+  - Tag(value: any) => (value: any)
 
 struct Ledger
   - balance: bigint

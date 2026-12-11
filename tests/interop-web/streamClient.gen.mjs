@@ -130,7 +130,7 @@ export class Stream {
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecodeResult(_data, [['n', 'uint32'], ['at', 'timestamp']])),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }
@@ -169,7 +169,7 @@ export class Stream {
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecode('WatchResponse', _data, true)),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }
@@ -208,7 +208,7 @@ export class Stream {
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecodeResult(_data, [['n', 'uint32']])),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }
@@ -247,7 +247,7 @@ export class Stream {
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecodeResult(_data, [])),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }
@@ -285,7 +285,7 @@ export class Stream {
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecodeResult(_data, [['n', 'uint32']])),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }
@@ -323,7 +323,7 @@ export class Stream {
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecodeResult(_data, [['items', '[]string']])),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }
@@ -362,7 +362,7 @@ export class Stream {
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecodeResult(_data, [['kind', 'StreamKind'], ['state', 'StreamState', true], ['data', '[]byte'], ['optData', '[]byte', true], ['node', 'StreamNode'], ['optNode', 'StreamNode', true], ['note', 'string', true]])),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }
@@ -401,7 +401,7 @@ export class Stream {
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecode('StreamShapeItem', _data, true)),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }
@@ -686,6 +686,175 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
 }
 
 
+
+//
+// Schema type table
+//
+
+// webrpcCoreTypes maps the webrpc core types that are JSON scalars to their
+// JavaScript typeof. A JSON scalar needs no conversion, so decoding one is a
+// single typeof check: the fast path for most fields.
+const webrpcCoreTypes = new globalThis.Map([
+  ['bool', 'boolean'],
+  ['byte', 'number'],
+  ['float32', 'number'],
+  ['float64', 'number'],
+  ['int', 'number'],
+  ['int16', 'number'],
+  ['int32', 'number'],
+  ['int64', 'number'],
+  ['int8', 'number'],
+  ['string', 'string'],
+  ['timestamp', 'string'],
+  ['uint', 'number'],
+  ['uint16', 'number'],
+  ['uint32', 'number'],
+  ['uint64', 'number'],
+  ['uint8', 'number'],
+])
+
+// webrpcTypes describes the schema types: an enum's wire values, a struct's
+// fields as [wire name, type, optional], or an alias's underlying type.
+const webrpcTypes = {
+  StreamKind: { enum: ['Info', 'Warn', 'Error'] },
+  StreamState: { enum: ['Open', 'Closed'] },
+  WatchRequest: { struct: [['key', 'string'], ['count', 'uint32']] },
+  WatchResponse: { struct: [['key', 'string'], ['seq', 'uint32']] },
+  StreamNode: { struct: [['id', 'uint32'], ['parent', 'StreamNode'], ['next', 'StreamNode', true]] },
+  StreamShapeQuery: { struct: [['count', 'uint32']] },
+  StreamShapeItem: { struct: [['kind', 'StreamKind'], ['state', 'StreamState', true], ['data', '[]byte'], ['optData', '[]byte', true], ['node', 'StreamNode'], ['optNode', 'StreamNode', true], ['tags', '[]string'], ['note', 'string', true]] },
+}
+
+// webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
+const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
+
+const webrpcIsObject = (value) => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
+
+// webrpcIsBytes reports whether a list of type elem is a byte list, which JSON
+// carries as a base64 string, as in Go.
+const webrpcIsBytes = (elem) => {
+  while (globalThis.Object.hasOwn(webrpcTypes, elem) && webrpcTypes[elem].alias !== undefined) {
+    elem = webrpcTypes[elem].alias
+  }
+  return elem === 'byte' || elem === 'uint8'
+}
+
+// webrpcDecode checks value against the webrpc type expression type, such as
+// "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
+// values as BigInt, each struct as a new object of its declared fields only,
+// and null optional struct fields removed; or webrpcInvalid.
+// Lenient, for responses, it only converts bigint values, leaving any other
+// mismatch as is, and throws WebrpcBadResponseError on a malformed bigint.
+const webrpcDecode = (type, value, lenient = false) => {
+  const invalid = lenient ? value : webrpcInvalid
+  const scalar = webrpcCoreTypes.get(type)
+  if (scalar !== undefined) {
+    return typeof value === scalar ? value : invalid
+  }
+  if (type.startsWith('[]')) {
+    const elem = type.slice(2)
+    if (typeof value === 'string' && webrpcIsBytes(elem)) {
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      // The pattern has no repeated group, so a long string needs no deep stack.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
+    }
+    if (!globalThis.Array.isArray(value)) {
+      return invalid
+    }
+    // A changed element, such as any struct, goes into a copy: the input is never written.
+    let out = value
+    for (let i = 0; i < value.length; i++) {
+      const current = value[i]
+      const decoded = webrpcDecode(elem, current, lenient)
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (!globalThis.Object.is(decoded, current)) {
+        if (out === value) out = value.slice()
+        out[i] = decoded
+      }
+    }
+    return out
+  }
+  if (type.startsWith('map<')) {
+    if (!webrpcIsObject(value)) {
+      return invalid
+    }
+    // Map keys are core types, so the first comma ends the key type.
+    const valueType = type.slice(type.indexOf(',') + 1, -1)
+    // A map keeps all its keys; a changed value goes into a copy, as in a list.
+    let out = value
+    for (const key of globalThis.Object.keys(value)) {
+      const current = value[key]
+      const decoded = webrpcDecode(valueType, current, lenient)
+      if (decoded === webrpcInvalid) return webrpcInvalid
+      if (!globalThis.Object.is(decoded, current)) {
+        if (out === value) out = { ...value }
+        out[key] = decoded
+      }
+    }
+    return out
+  }
+  switch (type) {
+    case 'any':
+      return value
+    case 'null':
+      return value === null ? null : invalid
+    case 'bigint':
+      if (typeof value === 'bigint') return value
+      // A signed decimal integer, as Go's BigInt reads it.
+      if (typeof value === 'string' && /^-?[0-9]+$/.test(value)) return globalThis.BigInt(value)
+      if (lenient) {
+        // A response's bigint is a decimal string: anything else, such as a JSON
+        // number that has already lost precision, is a bad response.
+        throw WebrpcBadResponseError.new({ cause: `invalid bigint value: ${typeof value === 'string' ? value : globalThis.JSON.stringify(value)}` })
+      }
+      return invalid
+  }
+  if (!globalThis.Object.hasOwn(webrpcTypes, type)) {
+    return invalid
+  }
+  const schemaType = webrpcTypes[type]
+  if (schemaType.alias !== undefined) {
+    return webrpcDecode(schemaType.alias, value, lenient)
+  }
+  if (schemaType.enum !== undefined) {
+    return typeof value === 'string' && schemaType.enum.includes(value) ? value : invalid
+  }
+  if (!webrpcIsObject(value)) {
+    return invalid
+  }
+  const decoded = {}
+  return webrpcDecodeFields(value, schemaType.struct, decoded, lenient) ? webrpcInvalid : decoded
+}
+
+// webrpcDecodeFields decodes the declared fields of value, given as [wire name,
+// type, optional], into out, and returns the problem with the first bad one.
+// Undeclared keys never reach out, as Go's decoder fills only declared fields.
+// Struct fields and a method's arguments and results all decode here.
+const webrpcDecodeFields = (value, fields, out, lenient = false) => {
+  for (const [name, type, optional] of fields) {
+    if (!globalThis.Object.hasOwn(value, name)) {
+      if (optional || lenient) continue
+      return `missing argument \`${name}\``
+    }
+    const current = value[name]
+    // A scalar field of its type is copied with no further work, so a struct
+    // of scalars is one tight loop.
+    if (typeof current === webrpcCoreTypes.get(type)) {
+      out[name] = current
+      continue
+    }
+    if (optional && current == null) {
+      // A request drops a null optional field; a response keeps it as sent.
+      if (lenient) out[name] = current
+      continue
+    }
+    const decoded = webrpcDecode(type, current, lenient)
+    if (decoded === webrpcInvalid) return `invalid argument: ${name}`
+    out[name] = decoded
+  }
+}
+
 //
 // JSON helpers
 //
@@ -695,9 +864,22 @@ export const JsonEncode = (obj) => {
   return globalThis.JSON.stringify(obj, (_key, value) => (typeof value === 'bigint' ? value.toString() : value))
 }
 
-// JsonDecode parses JSON (or takes an already parsed value).
-export const JsonDecode = (data, _type = 'any') => {
-  return jsonParse(data)
+// JsonDecode parses JSON (or takes an already parsed value) and decodes it as
+// the webrpc type expression type, such as 'User' or '[]User': undeclared
+// struct keys are dropped and bigint values become BigInt.
+export const JsonDecode = (data, type = 'any') => {
+  return webrpcDecode(type, jsonParse(data), true)
+}
+
+// webrpcDecodeResult decodes a method's outputs, given as [name, type,
+// optional], into a new object: undeclared keys are dropped and bigint values
+// become BigInt. buildResponse has checked that data is a JSON object. A
+// required output that is null is decoded too, so a required bigint that is
+// null is a bad response.
+const webrpcDecodeResult = (data, outputs) => {
+  const result = {}
+  webrpcDecodeFields(data, outputs, result, true)
+  return result
 }
 
 const jsonParse = (data) => {

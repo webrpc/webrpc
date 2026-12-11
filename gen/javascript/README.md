@@ -76,7 +76,9 @@ try {
   list (`[]byte`) travels as a base64 string and is typed `string | number[]`. `bigint` values are sent
   as decimal strings and read back as `BigInt` at any depth: in lists, maps, aliases and nested
   structs. A response `bigint` that is not a decimal string, such as a JSON number that has
-  already lost precision, is a `WebrpcBadResponseError`.
+  already lost precision, is a `WebrpcBadResponseError`. A response struct holds only its
+  declared fields, as in Go: undeclared keys are dropped at any depth, while map keys and `any`
+  values are kept.
 * Errors are instances of the generated error classes, all extending `WebrpcError` (and
   `Error`). An error object's numeric `code` maps to its class, such as
   `UserNotFoundError` for a schema error or `WebrpcBadRequestError` for a webrpc error; an
@@ -124,8 +126,10 @@ function UserProfile({ userId }) {
 * `client.queryOptions.<method>(req, headers?)` returns `{ queryKey, queryFn }`. The `queryFn`
   passes TanStack's `AbortSignal` to the request, so cancelled queries abort it. The key and the
   request share one copy of `req`, taken when you call it, so changing `req` later affects neither.
-  The copy is a `structuredClone`; a request it can't clone, such as a Vue `reactive()` object,
-  is copied through its JSON encoding instead.
+  The key's copy is `req` encoded as JSON and parsed again, as it is sent, so a `toJSON`
+  method applies and it matches `queryKey.<method>(req)`. The request gets that copy decoded
+  with the method's request type, so its `bigint` values are `BigInt` again and it sends what
+  a direct call sends.
 * `client.mutationOptions.<method>(headers?)` returns `{ mutationKey, mutationFn }`; call
   `mutate(req)`.
 * Spread either object to add options:
@@ -208,7 +212,9 @@ The handler matches the TypeScript server:
 * It validates every argument against its schema type, including nested structs, lists, map
   values, enums and aliases, and reads `bigint` values as `BigInt` at any depth. A byte list sent
   as a string must be base64 as Go's standard encoding reads it: padded, with CR and LF ignored.
-  Explicit `null` for an optional argument or field is read as absent.
+  Explicit `null` for an optional argument or field is read as absent. The method gets only
+  declared arguments and fields, as in Go: undeclared keys are dropped at any depth, while map
+  keys and `any` values are kept.
 * Errors are written as the webrpc error JSON, `{"error", "code", "msg", "cause", "status"}`.
   Throw the generated error classes for schema errors; any other exception is a
   `WebrpcEndpoint` error whose `cause` is its message.
@@ -324,6 +330,8 @@ request: file arguments arrive as `File` (or `File[]`) values next to the
 JSON arguments. A download method returns a `Blob` or `File`, which is sent
 as the raw response body; a `File`'s name sets the `Content-Disposition`
 filename.
+
+**Note:** Generated code requires ES2022+ runtime environment, as for the TypeScript target.
 
 ## LICENSE
 

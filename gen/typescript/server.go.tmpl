@@ -77,7 +77,6 @@ const dispatch{{$service.Name}}Request = async <_Context>(service: {{$service.Na
   switch (method) {
   {{- range $_, $method := $service.Methods}}
     case '{{MethodRPCName $method}}': {
-      {{- $inputVar := "payload" }}
       {{- if MethodHasFileUpload $method }}
       const form = await webrpcUploadFormData(request, options)
       const payload: any = webrpcJsonBody(webrpcFormJson(form))
@@ -102,19 +101,19 @@ const dispatch{{$service.Name}}Request = async <_Context>(service: {{$service.Na
       {{- end }}
       {{- if and $method.Succinct $method.Inputs }}
       {{- $input := index $method.Inputs 0 }}
-      {{- $inputVar = "input" }}
       const input: any = webrpcDecode({{template "jsString" $input.Type}}, payload)
       if (input === webrpcInvalid) {
         throw new WebrpcBadRequestError({ cause: {{template "jsString" (printf "invalid argument: %s" $input.Name)}} })
       }
       {{- else }}
-      const problem = webrpcDecodeFields(payload, [{{range $i, $input := $method.Inputs}}{{if $i}}, {{end}}[{{template "jsString" $input.Name}}, {{template "jsString" $input.Type}}{{if $input.Optional}}, true{{end}}]{{end}}])
+      const input: any = {}
+      const problem = webrpcDecodeFields(payload, [{{range $i, $input := $method.Inputs}}{{if $i}}, {{end}}[{{template "jsString" $input.Name}}, {{template "jsString" $input.Type}}{{if $input.Optional}}, true{{end}}]{{end}}], input)
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       {{- end }}
       {{- if $method.StreamOutput }}
-      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, {{$inputVar}}, stream))
+      return webrpcStreamResponse(request, options, (stream) => service.{{firstLetterToLower $method.Name}}(ctx, input, stream))
       {{- else }}
-      const result = await service.{{firstLetterToLower $method.Name}}(ctx, {{$inputVar}})
+      const result = await service.{{firstLetterToLower $method.Name}}(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       {{- if MethodHasFileDownload $method }}
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
@@ -123,7 +122,7 @@ const dispatch{{$service.Name}}Request = async <_Context>(service: {{$service.Na
       {{- end }}
       {{- end }}
     }
-  {{end}}
+{{end}}
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }
