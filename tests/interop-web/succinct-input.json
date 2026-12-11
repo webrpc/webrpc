@@ -33,6 +33,11 @@
       "kind": "alias",
       "name": "Count",
       "type": "uint32"
+    },
+    {
+      "kind": "alias",
+      "name": "Amount",
+      "type": "bigint"
     }
   ],
   "services": [
@@ -115,6 +120,38 @@
             {
               "name": "value",
               "type": "Count"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Integer",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "bigint"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "AliasedInteger",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Amount"
             }
           ],
           "outputs": [
