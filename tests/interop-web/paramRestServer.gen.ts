@@ -126,32 +126,33 @@ export interface WildResponse {
 // serveParamRestRpc dispatches a web-standard Request to the ParamRest service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
-export const serveParamRestRpc = async <Context>(service: ParamRestServer<Context>, ctx: Context, request: Request): Promise<Response | null> => {
+export const serveParamRestRpc = async <Context>(service: ParamRestServer<Context>, ctx: Context, request: Request, options: WebrpcServerOptions = {}): Promise<Response | null> => {
   const pathname = new URL(request.url).pathname
   const method = pathname.startsWith('/rpc/ParamRest/') ? pathname.slice('/rpc/ParamRest/'.length) : ''
   const rpcPath = method !== '' && !method.includes('/')
+  // A response to HEAD has the status and headers, without the body; also an error.
+  const head = (response: Response): Response => request.method === 'HEAD' ? webrpcHeadResponse(response) : response
   // Only a known unrouted method name skips the REST probe; any other path may match an alias or a param route.
   if (!(request.method === 'POST' && rpcPath && paramRestUnroutedMethods.has(method))) {
     const rest = webrpcRestRoute(paramRestRestRoutes, request)
-    if (rest instanceof Response) return rest
+    if (rest instanceof Response) return head(rest)
     if (rest) {
       try {
-        const data = await webrpcRestData(rest.route, rest.pathParams, request)
-        const response = await dispatchParamRestRequest(service, ctx, rest.route.name, request, data, rest.route.success)
-        return request.method === 'HEAD' ? webrpcHeadResponse(response) : response
+        const data = await webrpcRestData(rest.route, rest.pathParams, request, options)
+        return head(await dispatchParamRestRequest(service, ctx, rest.route.name, request, options, data, rest.route.success))
       } catch (err) {
-        return webrpcErrorResponse(err)
+        return head(webrpcErrorResponse(err))
       }
     }
   }
   if (!rpcPath || !paramRestUnroutedMethods.has(method)) return null
 
   if (request.method !== 'POST') {
-    return webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' })
+    return head(webrpcErrorResponse(new WebrpcBadMethodError({ cause: `unsupported HTTP method ${request.method} (only POST is allowed)` }), { Allow: 'POST' }))
   }
 
   try {
-    return await dispatchParamRestRequest(service, ctx, method, request)
+    return await dispatchParamRestRequest(service, ctx, method, request, options)
   } catch (err) {
     return webrpcErrorResponse(err)
   }
@@ -165,19 +166,19 @@ const paramRestRestRoutes: WebrpcRestRoute[] = [
   { method: 'POST', path: '/rpc/ParamRest/OldMake', name: 'Make', hasBody: true, hasBodyFields: true, params: [] },
   { method: 'GET', path: '/rpc/params/tags/{name}', name: 'Tag', hasBody: false, hasBodyFields: false, params: [{ name: 'name', type: 'string', optional: false, list: false }] },
   { method: 'GET', path: '/rpc/params/numbers', name: 'Numbers', hasBody: false, hasBodyFields: false, params: [{ name: 'f32', type: 'float32', optional: false, list: false }, { name: 'f64', type: 'float64', optional: false, list: false }, { name: 'ts', type: 'timestamp', optional: false, list: false }] },
-  { method: 'GET', path: '/rpc/params/search', name: 'Search', hasBody: false, hasBodyFields: false, params: [{ name: 'term', type: 'string', optional: false, list: false }, { name: 'dashed_term', type: 'string', optional: true, list: false }, { name: 'page_no', type: 'uint32', optional: true, list: false }, { name: 'ids', type: 'uint8', optional: true, list: true }] },
+  { method: 'GET', path: '/rpc/params/search', name: 'Search', hasBody: false, hasBodyFields: false, params: [{ name: 'term', type: 'string', optional: false, list: false }, { name: 'dashed_term', type: 'string', optional: true, list: false }, { name: 'page_no', key: 'page', type: 'uint32', optional: true, list: false }, { name: 'ids', type: 'uint8', optional: true, list: true }] },
   { method: 'GET', path: '/rpc/params/legacy', name: 'Legacy', hasBody: false, hasBodyFields: false, params: [{ name: 'name', type: 'string', optional: false, list: false }] },
   { method: 'POST', path: '/rpc/ParamRest/Legacy', name: 'Legacy', hasBody: true, hasBodyFields: true, params: [] },
   { method: 'GET', path: '/rpc/params/both', name: 'Both', hasBody: false, hasBodyFields: false, params: [{ name: 'q', type: 'string', optional: false, list: false }, { name: 'n', type: 'int32', optional: false, list: false }] },
   { method: 'QUERY', path: '/rpc/params/both', name: 'Both', hasBody: true, hasBodyFields: true, params: [] },
   { method: 'POST', path: '/rpc/ParamRest/{x}', name: 'Wild', hasBody: true, hasBodyFields: false, params: [{ name: 'x', type: 'string', optional: false, list: false }] },
-  { method: 'PUT', path: '/rpc/params/items/{item_id}', name: 'Rename', hasBody: true, hasBodyFields: true, params: [{ name: 'item_id', type: 'uint32', optional: false, list: false }] },
+  { method: 'PUT', path: '/rpc/params/items/{item_id}', name: 'Rename', hasBody: true, hasBodyFields: true, params: [{ name: 'item_id', key: 'id', type: 'uint32', optional: false, list: false }] },
 ]
 
-const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Context>, ctx: Context, method: string, request: Request, data?: { [key: string]: any }, status = 200): Promise<Response> => {
+const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Context>, ctx: Context, method: string, request: Request, options: WebrpcServerOptions, data?: { [key: string]: any }, status = 200): Promise<Response> => {
   switch (method) {
     case 'Probe': {
-      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'ProbeRequest')
+      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), 'ProbeRequest')
       if (!Object.hasOwn(payload, "constructor")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `constructor`" })
       }
@@ -221,7 +222,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
     }
   
     case 'Make': {
-      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'MakeRequest')
+      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), 'MakeRequest')
       if (!Object.hasOwn(payload, "constructor")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `constructor`" })
       }
@@ -234,7 +235,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
     }
   
     case 'Tag': {
-      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'TagRequest')
+      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), 'TagRequest')
       if (!Object.hasOwn(payload, "name")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `name`" })
       }
@@ -247,7 +248,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
     }
   
     case 'Numbers': {
-      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'NumbersRequest')
+      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), 'NumbersRequest')
       if (!Object.hasOwn(payload, "f32")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `f32`" })
       }
@@ -272,7 +273,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
     }
   
     case 'Search': {
-      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'SearchRequest')
+      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), 'SearchRequest')
       if (payload && !validateType(payload, "SearchRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: searchRequest" })
       }
@@ -282,7 +283,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
     }
   
     case 'Legacy': {
-      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'LegacyRequest')
+      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), 'LegacyRequest')
       if (!Object.hasOwn(payload, "name")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `name`" })
       }
@@ -295,7 +296,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
     }
   
     case 'Both': {
-      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'BothRequest')
+      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), 'BothRequest')
       if (!Object.hasOwn(payload, "q")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `q`" })
       }
@@ -314,7 +315,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
     }
   
     case 'Wild': {
-      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'WildRequest')
+      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), 'WildRequest')
       if (!Object.hasOwn(payload, "x")) {
         throw new WebrpcBadRequestError({ cause: "missing argument `x`" })
       }
@@ -327,7 +328,7 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
     }
   
     case 'Rename': {
-      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request)), 'RenameRequest')
+      const payload: any = webrpcDecodeRequest(data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options)), 'RenameRequest')
       if (payload && !validateType(payload, "RenameRequest")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: renameRequest" })
       }
@@ -342,32 +343,53 @@ const dispatchParamRestRequest = async <Context>(service: ParamRestServer<Contex
 }
 
 
-const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boolean = false): Promise<string> => {
-  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
-  const checkContentType = () => {
-    if (contentType !== 'application/json' && !skipContentTypeCheck) {
-      throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
+export interface WebrpcServerOptions {
+  // Maximum JSON and multipart request sizes in bytes (defaults: 100 KiB and 32 MiB).
+  maxBodySize?: number
+  maxUploadSize?: number
+}
+
+// Count bytes as they arrive, including when Content-Length is absent.
+const webrpcReadBody = async (request: Request, limit: number) => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
+  const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
+  if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
+  if (request.body === null) return new Uint8Array(0)
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        // A cloned request's cancel promise can wait for its other branch.
+        void reader.cancel().catch(() => {})
+        throw tooLarge()
+      }
+      if (value.byteLength) chunks.push(value)
     }
+  } finally {
+    reader.releaseLock()
   }
-  // Reject a declared body before buffering it: a non-zero Content-Length must
-  // already declare 'application/json' (a CSRF guard forcing a CORS preflight
-  // for cross-site form posts).
-  let checked = false
-  const contentLength = parseInt(request.headers.get('Content-Length') || '0', 10)
-  if (!skipContentTypeCheck && contentLength > 0) {
-    checkContentType()
-    checked = true
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
   }
-  const text = await request.text()
-  // Only a zero-byte body is an empty request; whitespace-only counts as a
-  // payload and must still declare 'application/json'.
-  if (text === '') {
-    return ''
+  return bytes
+}
+
+const webrpcRequestBodyText = async (request: Request, options: WebrpcServerOptions, skipContentTypeCheck = false): Promise<string> => {
+  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) return ''
+  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
+  if (!skipContentTypeCheck && contentType !== 'application/json') {
+    throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
   }
-  if (!checked) {
-    checkContentType()
-  }
-  return text
+  const bytes = await webrpcReadBody(request, options.maxBodySize ?? (100 << 10))
+  return new TextDecoder().decode(bytes)
 }
 
 const webrpcJsonResponse = (data: any, status = 200): Response => {
@@ -377,11 +399,10 @@ const webrpcJsonResponse = (data: any, status = 200): Response => {
   })
 }
 
-// A route's declared default status applies unless the method result was
-// tagged with withStatus; 204/205 carry no body, and the Response constructor
-// throws on one.
+const webrpcNullBodyStatus = (status: number) => status === 204 || status === 205 || status === 304
+
 const webrpcSuccessResponse = (data: any, status = 200): Response => {
-  if (status === 204 || status === 205) {
+  if (webrpcNullBodyStatus(status)) {
     // Bodyless: the Go server sends no Content-Type here either.
     return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
   }
@@ -421,7 +442,10 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 
 
 // Routes are generated data, so the server never parses RIDL param strings.
-type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }
+// A param's name is its path or query key. key, when it differs, is the request
+// property it binds to; null is a field left out of the JSON encoding, which is
+// checked but not bound.
+type WebrpcRestParam = { name: string, key?: string | null, type: string, optional: boolean, list: boolean }
 
 type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 
@@ -459,16 +483,21 @@ const webrpcRestRoute = (routes: WebrpcRestRoute[], request: Request): WebrpcRes
 }
 
 // Body first, then path params, then query params; later sources win.
-const webrpcRestData = async (route: WebrpcRestRoute, pathParams: Map<string, string>, request: Request): Promise<{ [key: string]: any }> => {
+const webrpcRestData = async (route: WebrpcRestRoute, pathParams: Map<string, string>, request: Request, options: WebrpcServerOptions): Promise<{ [key: string]: any }> => {
   const url = new URL(request.url)
-  const text = route.hasBody ? await webrpcRequestBodyText(request, !route.hasBodyFields) : ''
+  const text = route.hasBody ? await webrpcRequestBodyText(request, options, !route.hasBodyFields) : ''
   const data: { [key: string]: any } = route.hasBody ? webrpcJsonBody(text) : {}
-  for (const { name, type, optional, list } of route.params) {
+  for (const { name, key = name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
-    const values = kind === 'path' ? [pathParams.get(name)!] : url.searchParams.getAll(name)
+    // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
+    const all = kind === 'path' ? [pathParams.get(name)!] : url.searchParams.getAll(name)
+    const values = list ? all : all.slice(0, 1)
     if (values.length === 0) {
-      if (list && !optional) data[name] = []
-      else if (!optional) throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
+      if (list && !optional) {
+        if (key !== null) data[key] = []
+      } else if (!optional) {
+        throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
+      }
       continue
     }
     const coerced = values.map((v) => {
@@ -476,7 +505,7 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: Map<string, st
       if (value === undefined) throw new WebrpcBadRequestError({ cause: `invalid ${kind} param '${name}': "${v}" is not a valid ${type}` })
       return value
     })
-    data[name] = list ? coerced : coerced[0]
+    if (key !== null) data[key] = list ? coerced : coerced[0]
   }
   return data
 }
@@ -546,9 +575,10 @@ const webrpcRestParam = (value: string, type: string): any => {
   }
   if (type.startsWith('float')) {
     if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(value)) return undefined
-    const n = Number(value)
-    const max = type === 'float32' ? 3.4028234663852886e38 : Number.MAX_VALUE
-    return Number.isFinite(n) && Math.abs(n) <= max ? n : undefined
+    // A float32 rounds to float32 first, as Go's strconv.ParseFloat(s, 32):
+    // 16777217 is 16777216, and a value past the float32 max is infinite.
+    const n = type === 'float32' ? Math.fround(Number(value)) : Number(value)
+    return Number.isFinite(n) ? n : undefined
   }
   if (type === 'timestamp') return webrpcIsRfc3339(value) ? value : undefined
   return value
@@ -585,6 +615,8 @@ const webrpcDecodeRequest = (data: { [key: string]: any }, typ: string): any => 
   }
 }
 
+// webrpcHeadResponse is the response to a HEAD request: the headers and status of the
+// GET route's response, or of an error, without the body.
 const webrpcHeadResponse = (response: Response): Response => new Response(null, { status: response.status, headers: response.headers })
 
 

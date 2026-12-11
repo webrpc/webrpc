@@ -1311,23 +1311,23 @@ namespace Interop.CSharp
         private static T DecodeStreamMessage<T>(string line, int status)
             where T : class, new()
         {
-            WebrpcStreamError? streamError = null;
+            WebrpcErrorEnvelope? streamError = null;
             T? message;
             try
             {
                 if (line.IndexOf("\"webrpcError\"", global::System.StringComparison.Ordinal) >= 0)
                 {
-                    streamError = WebrpcJson.Deserialize<WebrpcStreamError?>(line);
+                    streamError = WebrpcJson.TryReadStreamError(line);
                 }
-                message = streamError?.WebrpcError == null ? WebrpcJson.Deserialize<T?>(line) : null;
+                message = streamError == null ? WebrpcJson.Deserialize<T?>(line) : null;
             }
             catch (global::System.Exception ex)
             {
                 throw new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal JSON stream message: " + ex.Message, ex);
             }
-            if (streamError?.WebrpcError != null)
+            if (streamError != null)
             {
-                throw WebrpcException.FromEnvelope(streamError.WebrpcError, 400);
+                throw WebrpcException.FromEnvelope(streamError, 400);
             }
             return message ?? new T();
         }
@@ -1377,13 +1377,6 @@ namespace Interop.CSharp
             }
             return WebrpcException.FromEnvelope(envelope, status);
         }
-    }
-
-    internal sealed class WebrpcStreamError
-    {
-        [global::System.Text.Json.Serialization.JsonPropertyName("webrpcError")]
-        [global::System.Text.Json.Serialization.JsonIgnore(Condition = global::System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        public WebrpcErrorEnvelope? WebrpcError { get; set; }
     }
 
     // Builds the URL of a REST route: path params fill the {name} placeholders,
@@ -1612,6 +1605,41 @@ namespace Interop.CSharp
                 throw new global::System.Text.Json.JsonException("expected a string value of enum " + enumName + ", got " + reader.TokenType);
             }
             return reader.GetString();
+        }
+
+        // Matches a stream error frame: a top-level JSON object whose single key
+        // is "webrpcError" holding an object.
+        internal static WebrpcErrorEnvelope? TryReadStreamError(string json)
+        {
+            var docOptions = new global::System.Text.Json.JsonDocumentOptions
+            {
+                AllowTrailingCommas = Options.AllowTrailingCommas,
+                CommentHandling = Options.ReadCommentHandling,
+                MaxDepth = Options.MaxDepth,
+            };
+            using (var doc = global::System.Text.Json.JsonDocument.Parse(json, docOptions))
+            {
+                if (doc.RootElement.ValueKind != global::System.Text.Json.JsonValueKind.Object)
+                {
+                    return null;
+                }
+                var count = 0;
+                global::System.Text.Json.JsonElement errorEl = default;
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    count++;
+                    if (count > 1 || !string.Equals(prop.Name, "webrpcError", global::System.StringComparison.Ordinal))
+                    {
+                        return null;
+                    }
+                    errorEl = prop.Value;
+                }
+                if (count != 1 || errorEl.ValueKind != global::System.Text.Json.JsonValueKind.Object)
+                {
+                    return null;
+                }
+                return global::System.Text.Json.JsonSerializer.Deserialize<WebrpcErrorEnvelope?>(errorEl.GetRawText(), Options);
+            }
         }
     }
 

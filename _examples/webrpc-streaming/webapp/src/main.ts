@@ -10,7 +10,7 @@ import {
 import "./style.css";
 
 // Create API client
-const api = new Chat("http://localhost:4848", fetch);
+const api = new Chat(import.meta.env.VITE_API_URL || "http://localhost:4848", fetch);
 
 // Create signal for messages and log
 const messages = signal<Message[]>([]);
@@ -47,7 +47,8 @@ const onError = (error: WebrpcError, reconnect: () => void) => {
       connectionStatus.value = "finished";
       return;
     case WebrpcErrorCodes.WebrpcClientAborted:
-    case WebrpcErrorCodes.WebrpcRequestFailed /* THIS IS WRONG */:
+      // The user disconnected. Every other error is retried below, also a failed
+      // request (WebrpcRequestFailed): that is what a server that is down gives.
       appendLog({ type: "debug", log: `Disconnected` });
       connectionStatus.value = "disconnected";
       return;

@@ -15,28 +15,23 @@
   {{- exit 0 -}}
 {{- end -}}
 
-{{- /* Print help on unsupported option. */ -}}
+{{- /* Fail on unsupported option. */ -}}
 {{- range $k, $v := .Opts }}
   {{- if not (exists $opts $k) -}}
-    {{- stderrPrintf "-%v=%q is not supported target option\n\nUsage:\n" $k $v -}}
-    {{- template "help" $opts -}}
-    {{- exit 1 -}}
+    {{- fail (printf "-%v=%q is not supported target option (supported: -%s; run webrpc-gen -target=%s -help for details)" $k $v (join (keys $opts | sortAlpha) ", -") $.WebrpcTarget) -}}
   {{- end -}}
 {{- end -}}
 
 {{- if not (in $opts.enumStyle "enum" "union") -}}
-  {{- stderrPrintf "-enumStyle=%q is not supported, must be \"enum\" or \"union\"\n" $opts.enumStyle -}}
-  {{- exit 1 -}}
+  {{- fail (printf "-enumStyle=%q is not supported, must be \"enum\" or \"union\"" $opts.enumStyle) -}}
 {{- end -}}
 
 {{- if ne .WebrpcVersion "v1" -}}
-  {{- stderrPrintf "%s generator error: unsupported Webrpc version %s\n" .WebrpcTarget .WebrpcVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported Webrpc version %s" .WebrpcTarget .WebrpcVersion) -}}
 {{- end -}}
 
 {{- if not (minVersion .WebrpcGenVersion "v0.7.0") -}}
-  {{- stderrPrintf "%s generator error: unsupported Webrpc-gen version %s, please update\n" .WebrpcTarget .WebrpcGenVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported Webrpc-gen version %s, please update" .WebrpcTarget .WebrpcGenVersion) -}}
 {{- end -}}
 
 {{- set $opts "" false -}}
@@ -46,8 +41,7 @@
       {{- set $opts "streaming" true -}}
       {{- if $method.Succinct -}}
         {{- if or (ne (len $method.Inputs) 1) (ne (len $method.Outputs) 1) (not (isStructType (index $method.Inputs 0).Type)) (not (isStructType (index $method.Outputs 0).Type)) -}}
-          {{- stderrPrintf "%s generator error: the succinct stream method %s.%s must have one struct input and one struct output\n" $.WebrpcTarget $service.Name $method.Name -}}
-          {{- exit 1 -}}
+          {{- fail (printf "%s generator error: the succinct stream method %s.%s must have one struct input and one struct output" $.WebrpcTarget $service.Name $method.Name) -}}
         {{- end -}}
         {{- $outStruct := (index $method.Outputs 0).Type.Struct -}}
         {{- range $_, $field := $outStruct.Type.Fields -}}
@@ -58,15 +52,13 @@
             {{- end -}}
           {{- end -}}
           {{- if eq $wireName "webrpcError" -}}
-            {{- stderrPrintf "%s generator error: the field %s.%s of the stream output of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $.WebrpcTarget $outStruct.Name $field.Name $service.Name $method.Name -}}
-            {{- exit 1 -}}
+            {{- fail (printf "%s generator error: the field %s.%s of the stream output of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors" $.WebrpcTarget $outStruct.Name $field.Name $service.Name $method.Name) -}}
           {{- end -}}
         {{- end -}}
       {{- else -}}
         {{- range $_, $arg := $method.Outputs -}}
           {{- if eq $arg.Name "webrpcError" -}}
-            {{- stderrPrintf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $.WebrpcTarget $arg.Name $service.Name $method.Name -}}
-            {{- exit 1 -}}
+            {{- fail (printf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors" $.WebrpcTarget $arg.Name $service.Name $method.Name) -}}
           {{- end -}}
         {{- end -}}
       {{- end -}}

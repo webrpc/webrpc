@@ -33,7 +33,8 @@
   {{- exit 1 -}}
 {{- end -}}
 
-{{- /* Streams are not supported: fail instead of generating a unary call no client can read. Types alone are fine. */ -}}
+{{- /* Stream input is not supported: fail instead of generating a call no
+       side can make. Types alone are fine. */ -}}
 {{- if or $opts.client $opts.server -}}
   {{- range $_, $service := .Services -}}
     {{- range $_, $method := $service.Methods -}}
@@ -42,8 +43,36 @@
         {{- exit 1 -}}
       {{- end -}}
       {{- if $method.StreamOutput -}}
-        {{- stderrPrintf "%s generator error: stream methods are not supported (%s.%s); use the typescript target\n" $.WebrpcTarget $service.Name $method.Name -}}
-        {{- exit 1 -}}
+        {{- set $opts "streaming" true -}}
+        {{- /* A stream message is one JSON object per line, and an error ends
+               the stream as {"webrpcError": ...}: no output may use that name. */ -}}
+        {{- if $method.Succinct -}}
+          {{- if or (ne (len $method.Inputs) 1) (ne (len $method.Outputs) 1) (not (isStructType (index $method.Inputs 0).Type)) (not (isStructType (index $method.Outputs 0).Type)) -}}
+            {{- stderrPrintf "%s generator error: the succinct stream method %s.%s must have one struct input and one struct output\n" $.WebrpcTarget $service.Name $method.Name -}}
+            {{- exit 1 -}}
+          {{- end -}}
+          {{- $outStruct := (index $method.Outputs 0).Type.Struct -}}
+          {{- range $_, $field := $outStruct.Type.Fields -}}
+            {{- $wireName := $field.Name -}}
+            {{- range $_, $meta := $field.Meta -}}
+              {{- if exists $meta "json" -}}{{- $wireName = get $meta "json" | split "," | first -}}{{- end -}}
+            {{- end -}}
+            {{- if eq $wireName "webrpcError" -}}
+              {{- stderrPrintf "%s generator error: the field %s.%s of the stream output of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $.WebrpcTarget $outStruct.Name $field.Name $service.Name $method.Name -}}
+              {{- exit 1 -}}
+            {{- end -}}
+          {{- end -}}
+        {{- else -}}
+          {{- range $_, $arg := $method.Outputs -}}
+            {{- if eq $arg.Name "webrpcError" -}}
+              {{- stderrPrintf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $.WebrpcTarget $arg.Name $service.Name $method.Name -}}
+              {{- exit 1 -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+      {{- if MethodHasRoute $method -}}
+        {{- set $opts "restRoutes" true -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}
@@ -77,16 +106,11 @@
         {{- stderrPrintf "%s generator error: the method %s.%s collides with the %s helper of the generated client; rename the method\n" $.WebrpcTarget $service.Name $method.Name $member -}}
         {{- exit 1 -}}
       {{- end -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-
-{{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
-{{- range $_, $service := .Services -}}
-  {{- range $_, $method := $service.Methods -}}
-    {{- if MethodHasRoute $method -}}
-      {{- stderrPrintf "%s generator error: the JavaScript target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target\n" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method)) -}}
-      {{- exit 1 -}}
+      {{- /* The class's own members: a method named like one would replace it, or be replaced by it.
+             fail returns the error from gen.Generate; exit would end a program that embeds it. */ -}}
+      {{- if in $member "constructor" "fetch" "hostname" "path" "url" -}}
+        {{- fail (printf "%s generator error: the method %s.%s collides with the %s member of the generated client; rename the method" $.WebrpcTarget $service.Name $method.Name $member) -}}
+      {{- end -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -137,6 +161,9 @@
 {{- end -}}
 {{- if and $opts.client $opts.fileUpload -}}
   {{- set $declared "JsonEncodeUploadArgs" "a generated name" -}}
+{{- end -}}
+{{- if and $opts.server $opts.streaming -}}
+  {{- set $declared "DefaultStreamKeepAliveInterval" "a generated constant" -}}
 {{- end -}}
 {{- /* A client class is a binding too: a service named like another one, such
        as JsonEncode, would redeclare it. Service names start with an upper
@@ -194,8 +221,9 @@
 {{- end -}}
 
 {{- /* Multipart parts are looked up by name: the "json" part carries the other
-       arguments, and every file part needs a name of its own. Types-only
-       output has no multipart code. */ -}}
+       arguments, and every file part needs a name of its own. Schema validation
+       rejects duplicate part names on parse; this guard also protects direct
+       AST callers of gen.Generate. Types-only output has no multipart code. */ -}}
 {{- if or $opts.client $opts.server -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
