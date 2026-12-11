@@ -74,6 +74,32 @@ async function main() {
     assert.equal(oversized.status, 413, path)
     assert.equal((await oversized.json()).error, 'WebrpcBadRequest')
   }
+  // A client that goes away while the body is read aborts request.signal: the
+  // call settles as aborted (499), also when the body stream itself never ends,
+  // and the stalled body is cancelled.
+  for (const [method, headers] of [['Ping', json], ['Upload', { 'Content-Type': 'multipart/form-data; boundary=x' }]] as const) {
+    const ac = new AbortController()
+    let cancelled = false
+    const stalled = new ReadableStream<Uint8Array>({
+      start: (c) => c.enqueue(new TextEncoder().encode('{"n":')),
+      pull: () => new Promise(() => {}),
+      cancel: () => { cancelled = true },
+    })
+    const pending = serveHttpApiRpc(service, null, new Request(`http://localhost/rpc/HttpApi/${method}`, { method: 'POST', headers, body: stalled, signal: ac.signal, duplex: 'half' } as RequestInit))
+    await new Promise((r) => setTimeout(r, 10))
+    ac.abort()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const hang = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${method}: an aborted body read hangs`)), 2000)))
+    const res = (await Promise.race([pending, hang])) as Response
+    clearTimeout(timer)
+    assert.equal(res.status, 499, method)
+    assert.deepEqual(await res.json(), { error: 'WebrpcClientAborted', code: -8, msg: 'request aborted by client', status: 499, cause: 'request aborted while reading the body' }, method)
+    assert.equal(cancelled, true, method)
+  }
+  // Already aborted before the read: the body isn't read.
+  const gone = await call('HttpApi/Ping', { headers: json, body: chunks('{}'), signal: AbortSignal.abort(), duplex: 'half' })
+  assert.equal(gone.status, 499)
+
   let pulls = 0
   const unread = () => new ReadableStream<Uint8Array>({
     pull(controller) { pulls++; controller.close() },

@@ -307,21 +307,33 @@ const webrpcReadBody = async (request: Request, limit: number) => {
   if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
   if (request.body === null) return new Uint8Array(0)
   const reader = request.body.getReader()
+  // A client that goes away mid-body aborts request.signal, but not every host
+  // ends the body stream then: each read races the abort, so the call settles.
+  const signal = request.signal
+  let onAbort = () => {}
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' }))
+  })
+  aborted.catch(() => {})
+  if (signal?.aborted) onAbort()
+  else signal?.addEventListener('abort', onAbort)
   const chunks: Uint8Array[] = []
   let size = 0
   try {
     for (;;) {
-      const { done, value } = await reader.read()
+      // The abort comes first: it wins over a chunk that was already buffered.
+      const { done, value } = await Promise.race([aborted, reader.read()])
       if (done) break
       size += value.byteLength
-      if (size > limit) {
-        // A cloned request's cancel promise can wait for its other branch.
-        void reader.cancel().catch(() => {})
-        throw tooLarge()
-      }
+      if (size > limit) throw tooLarge()
       if (value.byteLength) chunks.push(value)
     }
+  } catch (err) {
+    // Not awaited: a cloned request's cancel promise can wait for its other branch.
+    void reader.cancel().catch(() => {})
+    throw err
   } finally {
+    signal?.removeEventListener('abort', onAbort)
     reader.releaseLock()
   }
   const bytes = new Uint8Array(size)
