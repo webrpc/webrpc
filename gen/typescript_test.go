@@ -456,6 +456,53 @@ func TestTypeScriptSuccinctWithoutInputOrOutput(t *testing.T) {
 	}
 }
 
+// The client's guards, as in the JavaScript client (#688): a success body that
+// is not a JSON object is a bad response unless the method is succinct with an
+// output, a caller's header can't double one the client sets, and a fetch that
+// throws synchronously rejects.
+func TestTypeScriptClientGuards(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, `webrpc = v1
+
+name = guards
+version = v1.0.0
+basepath = /rpc
+
+struct User
+  - id: uint64
+
+service Users
+  - Ping()
+  - GetUser(id: uint64) => (user: User)
+  - Find(User) => (User)
+  - Upload(data: file) => (id: uint64)
+  - List(after: uint64) => (users: []User)
+    + GET /users
+`)
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		"cause: `expected a JSON object: response text: ${text}`},",
+		// Only a succinct method with an output passes its body through as is.
+		"      return buildResponse(res, true, signal).then(_data => {\n        return JsonDecode<PingResponse>",
+		"      return buildResponse(res, false, signal).then(_data => {\n        return JsonDecode<GetUserResponse>",
+		"      return buildResponse(res, false, signal, true).then(_data => {\n        return JsonDecode<User>",
+		// Every request's headers go through webrpcHeaders.
+		"const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })",
+		"const reqHeaders = webrpcHeaders(headers, { [WebrpcHeader]: WebrpcHeaderValue })",
+		"headers: webrpcHeaders(headers, own),",
+		"this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))",
+	} {
+		assert.Contains(t, out.Code, want)
+	}
+	assert.NotContains(t, out.Code, "...headers")
+
+	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": "", "webrpcHeader": "false"}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json' })")
+	assert.Contains(t, out.Code, "const reqHeaders = webrpcHeaders(headers, {})")
+	assert.Contains(t, out.Code, "const own: { [name: string]: string } = {}")
+}
+
 // A JSON schema can give a succinct method an input or an output that is no
 // struct. Its type is rendered as a TypeScript type, not as the webrpc type name.
 func TestTypeScriptSuccinctNonStructTypes(t *testing.T) {

@@ -281,8 +281,10 @@ const errorSuite = async (client: typeof tsClient) => {
   })
 }
 
-// jsClientSuite checks the JavaScript client's own guards, with a stub fetch.
-const jsClientSuite = async (client: any) => {
+// clientGuardSuite checks a client's own guards, with a stub fetch. It runs
+// against the TypeScript client module and the JavaScript one. client is any,
+// because the suite also passes headers the types don't describe.
+const clientGuardSuite = async (client: any) => {
   // A method with named outputs needs a JSON object body, also without bigint. A
   // succinct method's body is its output struct as is, null included.
   for (const body of ['null', '[1]', '5', '"text"']) {
@@ -338,7 +340,8 @@ const main = async () => {
   await hostnameNormalizationSuite(jsClient.Example)
   await errorSuite(tsClient)
   await errorSuite(jsClient)
-  await jsClientSuite(jsClient)
+  await clientGuardSuite(tsClient)
+  await clientGuardSuite(jsClient)
 
   // 1. + 2. TypeScript and JavaScript clients vs the Go example server.
   const goServer = spawn('go', ['run', '.'], {
