@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 20
+          fetch-depth: 0
         #  fetch-tags: true # Bug: https://github.com/actions/checkout/issues/1781
       - run: git fetch --tags
       - run: git describe --tags
@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 20
+          fetch-depth: 0
       - run: git fetch --tags
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -93,7 +93,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 20
+          fetch-depth: 0
       - run: git fetch --tags
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -126,7 +126,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 20
+          fetch-depth: 0
         #  fetch-tags: true # Bug: https://github.com/actions/checkout/issues/1781
       - run: git fetch --tags
       - run: git describe --tags
@@ -145,3 +145,31 @@ jobs:
         run: make generate
       - name: Git diff of regenerated examples
         run: make diff
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: "go.mod"
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - name: Install Playwright harness dependencies
+        run: pnpm -C tests/browser-smoke install --frozen-lockfile
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('tests/browser-smoke/pnpm-lock.yaml') }}
+      - name: Install Chromium
+        run: pnpm -C tests/browser-smoke exec playwright install --with-deps chromium
+      - name: Run browser smoke tests
+        run: make test-smoke

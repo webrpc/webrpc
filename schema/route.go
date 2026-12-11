@@ -291,6 +291,15 @@ func (s *WebRPCSchema) validateMethodRoute(svc *Service, m *Method, route *Metho
 	if MethodHasFileUpload(m) || MethodHasFileDownload(m) {
 		return fmt.Errorf("schema error: method '%s' cannot declare a route: methods using the file type keep the default webrpc dispatch", methodID)
 	}
+	if m.Succinct && len(m.Inputs) > 0 {
+		inType := m.Inputs[0].Type
+		if inType == nil || inType.Type != T_Struct {
+			if inType != nil && inType.Type == T_Alias {
+				return fmt.Errorf("schema error: method '%s' cannot declare a route: succinct method input '%s' is a type alias; use the struct type directly", methodID, inType)
+			}
+			return fmt.Errorf("schema error: method '%s' cannot declare a route: succinct method input must be a struct, got '%s'", methodID, inType)
+		}
+	}
 
 	params, err := validateRoutePathSyntax(route.Path)
 	if err != nil {

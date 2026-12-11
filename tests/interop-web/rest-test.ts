@@ -24,6 +24,7 @@ import { TestApiRest, Status, UnexpectedValueError as ClientUnexpectedValueError
 import { TestApiRestServer, Item, UnexpectedValueError, serveTestApiRestRpc, withStatus } from './restServer.gen'
 import { ParamRest, WebrpcBadRequestError as ParamBadRequestError } from './paramRestClient.gen'
 import { ParamRestServer, serveParamRestRpc } from './paramRestServer.gen'
+import { serveHttpApiRpc, type HttpApiServer } from './http.gen'
 
 // Go REST server and client, built by `make build-test` and found on PATH.
 const GO_REST_SERVER_PORT = 14245
@@ -784,6 +785,48 @@ const paramSuite = async (addr: string) => {
   assert.deepEqual(JSON.parse(searched.echo), { term: 't', dashed_term: 'd' }, 'dashed_term must bind')
   const wire = await fetch(`${addr}/rpc/params/search?term=t&dashed=x`)
   assert.deepEqual(JSON.parse((await wire.json()).echo), { term: 't' }, 'the RIDL field name must not bind')
+
+  // A go.tag.json name is the query key, as the Go server reads it; the field binds by its JSON name (#716).
+  const goKey = await fetch(`${addr}/rpc/params/search?term=t&page_no=3`)
+  assert.deepEqual(JSON.parse((await goKey.json()).echo), { term: 't', page: 3 }, 'page_no must bind to page')
+  const jsonKey = await fetch(`${addr}/rpc/params/search?term=t&page=3`)
+  assert.deepEqual(JSON.parse((await jsonKey.json()).echo), { term: 't' }, 'the JSON name is not the query key')
+
+  // A scalar takes the first of repeated keys, as in Go, and later ones are not checked;
+  // a list checks every value.
+  const firstScalar = await fetch(`${addr}/rpc/params/search?term=t&term=u&page_no=4&page_no=x`)
+  assert.equal(firstScalar.status, 200, 'a repeated scalar must take its first value')
+  assert.deepEqual(JSON.parse((await firstScalar.json()).echo), { term: 't', page: 4 }, 'a scalar must take its first value')
+  const listAll = await fetch(`${addr}/rpc/params/search?term=t&ids=1&ids=2`)
+  assert.deepEqual(JSON.parse((await listAll.json()).echo), { term: 't', ids: [1, 2] })
+  const listBad = await fetch(`${addr}/rpc/params/search?term=t&ids=1&ids=256`)
+  assert.equal(listBad.status, 400, 'every list value must be checked')
+  assert.match(await listBad.text(), /invalid query param 'ids': \\"256\\" is not a valid uint8/)
+
+  // A float32 rounds to float32 before it is checked and passed on, as Go's ParseFloat(s, 32).
+  for (const [f32, want] of [['16777217', 16777216], ['3.4028235e38', 3.4028234663852886e38], ['1e-50', 0]] as const) {
+    const res = await numbers({ f32 })
+    assert.equal(res.status, 200, `f32=${f32} must be accepted`)
+    assert.equal(JSON.parse((await res.json()).echo).f32, want, `f32=${f32}`)
+  }
+}
+
+// headErrorSuite calls the TypeScript server in-process: over HTTP, node:http and
+// fetch drop a HEAD response's body, so only the Response shows whether it has one.
+const headErrorSuite = async () => {
+  const service = createParamService()
+  const head = async (path: string) => (await serveParamRestRpc(service, null, new Request(`http://x/rpc${path}`, { method: 'HEAD' })))!
+  const ok = await head('/params/tags/a')
+  assert.deepEqual([ok.status, ok.body], [200, null], 'HEAD on a GET route')
+  const missing = await head('/params/probe')
+  assert.deepEqual([missing.status, missing.body], [400, null], 'a missing param answers HEAD without a body')
+  assert.equal(missing.headers.get('Content-Type'), 'application/json')
+  const postOnly = await head('/params/make')
+  assert.deepEqual([postOnly.status, postOnly.body, postOnly.headers.get('Allow')], [405, null, 'POST'], 'a POST-only route answers HEAD without a body')
+  // The RPC path of an unrouted method, on a service that has routes. ParamRest has none to
+  // show it: its POST /ParamRest/{x} alias matches every RPC path. The service is never called.
+  const rpcPath = (await serveHttpApiRpc({} as HttpApiServer, null, new Request('http://x/rpc/HttpApi/Ping', { method: 'HEAD' })))!
+  assert.deepEqual([rpcPath.status, rpcPath.body, rpcPath.headers.get('Allow')], [405, null, 'POST'], 'the RPC path answers HEAD without a body')
 }
 
 // aliasSuite covers methods with several routes: the client calls the canonical
@@ -892,6 +935,7 @@ const main = async () => {
     console.log('    OK')
     console.log('==> TypeScript client -> TypeScript server (REST param parsing)')
     await paramSuite(`http://127.0.0.1:${paramAddr.port}`)
+    await headErrorSuite()
     console.log('    OK')
 
     console.log('==> TypeScript client -> TypeScript server (error JSON fields)')

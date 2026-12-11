@@ -21,11 +21,14 @@
     {{- if not (or (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}{{ $hasQuery = true }}{{ end }}
   {{- end }}
 {{- end }}
-{{- /* A method named after a helper that this class has would replace it. */}}
+{{- /* A method named after a helper or a member that this class has would replace it. */}}
 {{- range $_, $method := $service.Methods }}
   {{- $member := firstLetterToLower $method.Name }}
   {{- if or (eq $member "queryKey") (and $hasQuery (eq $member "queryOptions")) (and $hasMutation (eq $member "mutationOptions")) }}
     {{- fail (printf "typescript generator error: the method %s.%s collides with the %s helper of the generated client; rename the method" $service.Name $method.Name $member) }}
+  {{- end }}
+  {{- if in $member "constructor" "fetch" "hostname" "path" "url" }}
+    {{- fail (printf "typescript generator error: the method %s.%s collides with the %s member of the generated client; rename the method" $service.Name $method.Name $member) }}
   {{- end }}
 {{- end }}
 export class {{$service.Name}} implements {{$service.Name}}Client {

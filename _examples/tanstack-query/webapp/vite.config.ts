@@ -13,10 +13,11 @@ const webrpcServer = (): Plugin => ({
     const service = createTodosService()
     server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) => {
       try {
+        const framed = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length']) > 0
         const request = new Request(`http://${req.headers.host}${req.url}`, {
           method: req.method ?? 'GET',
           headers: req.headers as Record<string, string>,
-          body: req.method === 'GET' || req.method === 'HEAD' ? null : (Readable.toWeb(req) as ReadableStream),
+          body: framed && req.method !== 'GET' && req.method !== 'HEAD' ? (Readable.toWeb(req) as ReadableStream) : null,
           duplex: 'half',
         } as RequestInit)
         const response = await serveTodosRpc(service, null, request)

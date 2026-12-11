@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict'
+import { IncomingMessage } from 'node:http'
+import { Socket } from 'node:net'
+import { toWebRequest } from '../../_examples/node-ts/server/helpers'
+import { serveHttpApiRpc, WebrpcClientAbortedError, withStatus, type HttpApiServer } from './http.gen'
+// @ts-expect-error generated JS server has no declaration file
+import { serveAlphaRpc, WebrpcClientAbortedError as JsClientAbortedError } from './jsserver.gen.mjs'
+
+const service: HttpApiServer = {
+  async ping() { return {} },
+  async status(_ctx, { code }) { return withStatus(code, {}) },
+  async upload(_ctx, { data, files }) { return { size: data.size + (files?.length ?? 0) } },
+  async uploadNested(_ctx, { doc }) { return { size: doc?.data.size ?? 0 } },
+  async download(_ctx, { code }) { return withStatus(code, new File(['hello'], 'hello.txt')) },
+}
+const json = { 'Content-Type': 'application/json' }
+const call = async (path: string, init: RequestInit & { duplex?: 'half' }, opts?: { maxBodySize?: number; maxUploadSize?: number }) => {
+  const req = new Request('http://localhost/rpc/' + path, { method: 'POST', ...init })
+  const res = await serveHttpApiRpc(service, null, req, opts)
+  assert.ok(res)
+  return res
+}
+
+async function main() {
+  for (const [rpc, method, serve, AbortedError] of [
+    ['HttpApi', 'Ping', (req: Request) => serveHttpApiRpc(service, null, req), WebrpcClientAbortedError],
+    ['Alpha', 'Respond', (req: Request): Promise<Response | null> => serveAlphaRpc({ respond: async () => ({}) }, null, req), JsClientAbortedError],
+  ] as const) {
+    for (const body of ['{}', '']) {
+      const headers = new Headers(json)
+      if (body === '') headers.set('Content-Length', '0')
+      const req = new Request(`http://localhost/rpc/${rpc}/${method}`, { method: 'POST', headers, body })
+      // Middleware read the entire stream, then released its lock.
+      const reader = req.body!.getReader()
+      while (!(await reader.read()).done) { /* drain */ }
+      reader.releaseLock()
+      const res = await serve(req)
+      assert.equal(res?.status, 400, `${rpc}: consumed body`)
+      assert.equal((await res.json()).error, 'WebrpcBadRequest')
+    }
+
+    const interrupted = (reason: Error) => serve(new Request(`http://localhost/rpc/${rpc}/Upload`, {
+      method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=test' },
+      body: new ReadableStream({ pull(controller) { controller.error(reason) } }),
+      duplex: 'half',
+    } as RequestInit))
+    const res = await interrupted(new Error('upload interrupted'))
+    assert.equal(res?.status, 400, `${rpc}: interrupted upload`)
+    const error = await res.json()
+    assert.equal(error.error, 'WebrpcBadRequest')
+    assert.match(error.cause, /upload interrupted/)
+
+    const aborted = await interrupted(new AbortedError({ cause: 'client disconnected' }))
+    assert.equal(aborted?.status, 499, `${rpc}: aborted upload`)
+    assert.deepEqual(await aborted.json(), {
+      error: 'WebrpcClientAborted', code: -8, msg: 'request aborted by client', status: 499, cause: 'client disconnected',
+    })
+  }
+
+  const payload = '{"code":201}'
+  const chunks = (body: string) => new ReadableStream<Uint8Array>({
+    start(controller) {
+      const bytes = new TextEncoder().encode(body)
+      controller.enqueue(bytes.subarray(0, 1))
+      controller.enqueue(bytes.subarray(1))
+      controller.close()
+    },
+  })
+  for (const [path, body] of [['status', payload], ['HttpApi/Ping', '{}']] as const) {
+    const limit = body.length
+    const ok = await call(path, { headers: json, body }, { maxBodySize: limit })
+    assert.ok(ok.ok)
+    const oversized = await call(path, { headers: json, body: chunks(body), duplex: 'half' }, { maxBodySize: limit - 1 })
+    assert.equal(oversized.status, 413, path)
+    assert.equal((await oversized.json()).error, 'WebrpcBadRequest')
+  }
+  let pulls = 0
+  const unread = () => new ReadableStream<Uint8Array>({
+    pull(controller) { pulls++; controller.close() },
+  }, { highWaterMark: 0 })
+  const wrongType = await call('HttpApi/Ping', { body: unread(), duplex: 'half' })
+  assert.equal(wrongType.status, 400)
+  const declared = await call('HttpApi/Ping', { headers: { ...json, 'Content-Length': '102401' }, body: unread(), duplex: 'half' })
+  assert.equal(declared.status, 413)
+  assert.equal(pulls, 0)
+
+  for (const code of [203, 204, 205, 304]) {
+    for (const path of ['status', 'HttpApi/Download']) {
+      const res = await call(path, { headers: json, body: JSON.stringify({ code }) })
+      assert.equal(res.status, code)
+      if (code === 203) {
+        assert.equal(await res.text(), path === 'status' ? '{}' : 'hello')
+      } else {
+        assert.equal(res.body, null)
+        assert.equal(res.headers.has('Content-Type'), false)
+      }
+    }
+  }
+
+  const upload = (add?: (f: FormData) => void, maxUploadSize?: number) => {
+    const form = new FormData()
+    form.append('data', new Blob(['hi']))
+    add?.(form)
+    return call('HttpApi/Upload', { body: form }, maxUploadSize === undefined ? {} : { maxUploadSize })
+  }
+  assert.deepEqual(await (await upload(f => f.append('files', new Blob(['one'])))).json(), { size: 3 })
+  assert.equal((await upload(undefined, 1)).status, 413)
+  for (const add of [
+    (f: FormData) => f.append('data', new Blob(['duplicate'])),
+    (f: FormData) => f.set('data', 'text'),
+    (f: FormData) => f.append('files', 'text'),
+    (f: FormData) => { f.append('json', '{}'); f.append('json', '{}') },
+    (f: FormData) => f.append('json', new Blob(['{}'])),
+  ]) {
+    const res = await upload(add)
+    assert.equal(res.status, 400)
+    assert.equal((await res.json()).error, 'WebrpcBadRequest')
+  }
+
+  for (const doc of [false, [], 'text']) {
+    const form = new FormData()
+    form.append('json', JSON.stringify({ doc }))
+    form.append('data', new Blob(['hi']))
+    assert.equal((await call('HttpApi/UploadNested', { body: form })).status, 400)
+  }
+
+  // Node exposes an IncomingMessage stream even for an unframed, bodyless POST.
+  const nodeRequest = new IncomingMessage(new Socket())
+  nodeRequest.method = 'POST'
+  nodeRequest.url = '/rpc/HttpApi/Ping'
+  const web = toWebRequest(nodeRequest)
+  assert.equal(web.body, null)
+  assert.equal((await serveHttpApiRpc(service, null, web))?.status, 200)
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1 })

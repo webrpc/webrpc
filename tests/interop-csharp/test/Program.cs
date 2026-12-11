@@ -24,6 +24,11 @@ namespace Interop.Tests
             var check = new Check();
             using var http = new HttpClient();
 
+#if !NEWTONSOFT
+            // Configure MaxDepth before WebrpcJson.Options is frozen on first use
+            // so the deep-nesting stream frame test can exercise MaxDepth > 64.
+            Interop.CSharp.WebrpcJson.Options.MaxDepth = 128;
+#endif
             CSharpTests.RunUnit(check);
 #if !NEWTONSOFT
             await TestApiTests.Run(check, http, args[0]);

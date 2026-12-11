@@ -153,7 +153,8 @@ function UserProfile({ userId }) {
   ```
 * A method can't be named `QueryKey`, nor `QueryOptions` or `MutationOptions` in a service that
   gets that helper: it would replace the helper on the client, so `webrpc-gen` reports an error.
-  Rename the method.
+  The same holds for the client class's own members: `Fetch`, `Url`, `Hostname`, `Path` and
+  `Constructor`. Rename the method.
 
 ## Server
 
@@ -208,17 +209,58 @@ The handler matches the TypeScript server:
 
 ## Streams
 
-The JavaScript target does not support stream methods: generating the client
-or the server (`-client` or `-server`) from a schema with a stream method
-fails with a clear error. Generating the types alone still works. Use the
-`typescript` target for output streams (`=> stream (...)`); no target
-supports stream inputs (`- stream Method(...)`) yet.
+The server serves output streams (`=> stream (...)`) as the TypeScript server does. A stream
+method takes a third argument, the stream writer, and the response is NDJSON, one JSON object per
+line:
+
+```js
+const service = {
+  async watch(ctx, { key }, stream) {
+    for await (const event of events(key, { signal: stream.signal })) {
+      await stream.write({ event })
+    }
+  },
+}
+```
+
+* `await stream.write(message)` resolves once the response body has taken the line, so a slow
+  client slows the method down. Await each write: a write made while another is waiting rejects.
+  After the method has settled or the client has gone away, `write` rejects with
+  `WebrpcStreamFinishedError`.
+* `stream.signal` aborts when the client goes away, and when the method settles.
+* The first line is an empty ping, so the client sees the stream open. While the method waits,
+  more pings follow every `options.streamKeepAliveInterval` milliseconds (default
+  `DefaultStreamKeepAliveInterval`, 10 s; a negative value disables them).
+* A method that throws ends the stream with a `{"webrpcError": {...}}` line, in the error JSON.
+
+The client doesn't call stream methods yet: generating it (`-client`) from a schema with one
+fails with a clear error, so generate the server alone (`-server`), or use the `typescript`
+target for the client. Stream inputs (`- stream Method(...)`) are not supported.
 
 ## REST routes
 
-The JavaScript target does not support REST routes (`+ VERB /path` under a
-method) yet: generating the client or the server from a schema with one fails
-with a clear error. Use the `golang` or `typescript` target for such schemas.
+The server serves REST routes (`+ VERB /path` under a method) as the TypeScript and Go servers
+do. A routed method answers on its routes alone, not on its RPC path.
+
+* Path params (`/items/{id}`) and query params are parsed by their schema types, like the Go
+  server: `bool` takes `1`, `t`, `true`, `0`, `f`, `false` and their case variants;
+  integers must fit their size (64-bit ones the safe integer range), floats must be finite
+  (a `float32` rounds to `float32` first), `timestamp` must be RFC 3339, and `bigint` is read
+  as `BigInt`. An invalid or missing required param is a 400. A repeated query key gives a list
+  every value, and a scalar its first value; later values aren't checked.
+* A param's key is its field's Go JSON name (`+ go.tag.json`), as the Go server reads it; the
+  value binds to the field's JSON name.
+* Request data is the JSON body, then the path params, then the query params; a later source
+  wins. Body checks and caps are those of an RPC request.
+* A static segment beats a param (`/items/search` over `/items/{id}`). `HEAD` is served by
+  every `GET` route, without the body; an error answers `HEAD` without its body too. A path
+  that matches only routes of other methods is a 405, with an `Allow` header listing them.
+* A route's declared success status is the response status, unless the method returns
+  `withStatus(status, result)`.
+
+The client doesn't call REST routes yet: generating it (`-client`) from a schema with one fails
+with a clear error, so generate the server alone (`-server`), or use the `golang` or
+`typescript` target for the client.
 
 ## File uploads and downloads
 

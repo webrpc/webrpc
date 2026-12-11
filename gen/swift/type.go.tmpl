@@ -11,8 +11,7 @@
     {{- if and (isCoreType $keyType) (eq (printf "%v" $keyType) "string") -}}
         {{- set .Out "v" (printf "[String: %s]" (get $inner "v")) -}}
     {{- else if isCoreType $keyType -}}
-        {{- stderrPrintf "%s generator error: unsupported Swift map key type %v; only string and enum keys are supported\n" .WebrpcTarget $keyType -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: unsupported Swift map key type %v; only string and enum keys are supported" .WebrpcTarget $keyType) -}}
     {{- else -}}
         {{- set .Out "v" (printf "WebRPCEnumMap<%v, %s>" $keyType (get $inner "v")) -}}
     {{- end -}}
