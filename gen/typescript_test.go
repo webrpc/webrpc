@@ -565,12 +565,23 @@ service Users
 		assert.Contains(t, out.Code, want)
 	}
 	assert.NotContains(t, out.Code, "...headers")
+	// The object guard is there once.
+	assert.Equal(t, 1, strings.Count(out.Code, "expected a JSON object: response text"))
 
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": "", "webrpcHeader": "false"}})
 	require.NoError(t, err)
 	assert.Contains(t, out.Code, "const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json' })")
 	assert.Contains(t, out.Code, "const reqHeaders = webrpcHeaders(headers, {})")
 	assert.Contains(t, out.Code, "const own: { [name: string]: string } = {}")
+}
+
+// An error object without a status of its own takes the HTTP status of the
+// response, not the error class's default (#687).
+func TestTypeScriptClientErrorStatus(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, "webrpc = v1\nname = t\nversion = v1\nbasepath = /rpc\nservice Svc\n  - Ping()\n")
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })")
 }
 
 // A JSON schema can give a succinct method an input or an output that is no

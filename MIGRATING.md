@@ -177,6 +177,16 @@ typescript generator error: the method Files.Fetch collides with the fetch membe
 
 The generated client class has members named `fetch`, `url`, `hostname` and `path`, and a constructor. A method with one of those names, with any first-letter case, used to generate a client that did not compile (TypeScript) or that called the wrong function (JavaScript). `webrpc-gen -client` now reports the collision instead. Rename the method in the schema, for example `Fetch` to `FetchFile`. Server generation is not affected.
 
+### TypeScript and JavaScript clients: `err.status` is the HTTP status when the error body has none
+
+**Error**
+
+No error. `err.status` changes for some failed calls.
+
+**Fix**
+
+When a failed response is a JSON object without a numeric `status`, the error's `status` is now the HTTP status of the response. It used to be the default of the error class, so a proxy's `{"message":"bad gateway"}` with HTTP 502 gave a `WebrpcEndpointError` with `status` 400; it now has `status` 502. A `status` in the body still wins, and webrpc servers always send one, so errors from a webrpc server are unchanged. If your code compares `err.status` with 400 to catch such answers, check `err instanceof WebrpcEndpointError` or `err.code` instead.
+
 ### TypeScript server: REST params follow the Go server
 
 **Error**
