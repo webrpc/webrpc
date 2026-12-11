@@ -20,7 +20,7 @@
 {{- $jsonOverride := false -}}
 {{- $structTags := array -}}
 {{- range $meta := $typeMeta -}}
-    {{- if exists $meta "json" -}}
+    {{- if and (exists $meta "json") (isString (get $meta "json")) -}}
         {{- $jsonName = get $meta "json" -}}
     {{- end -}}
     {{- if exists $meta "go.field.name" -}}
@@ -29,7 +29,7 @@
     {{- if exists $meta "go.field.type" -}}
         {{- $customType = get $meta "go.field.type" -}}
     {{- end -}}
-    {{- if exists $meta "go.tag.json" -}}
+    {{- if and (exists $meta "go.tag.json") (isString (get $meta "go.tag.json")) -}}
         {{- $goTagJson = get $meta "go.tag.json" -}}
         {{- $jsonOverride = true -}}
     {{- end -}}

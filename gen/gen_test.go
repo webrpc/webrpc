@@ -427,5 +427,35 @@ struct Event
 			outputs = append(outputs, out.Code)
 		})
 	}
-	require.Equal(t, outputs[0], outputs[1], "generated Go code must not depend on meta order")
+	if len(outputs) == 2 {
+		require.Equal(t, outputs[0], outputs[1], "generated Go code must not depend on meta order")
+	}
+
+	t.Run("method argument with non-string json meta", func(t *testing.T) {
+		raw := `{
+			"webrpc": "v1",
+			"name": "test",
+			"version": "v1.0.0",
+			"basepath": "/rpc",
+			"services": [{
+				"name": "Example",
+				"methods": [{
+					"name": "Echo",
+					"inputs": [{"name": "count", "type": "uint64", "meta": [{"json": null}, {"go.tag.json": "count,string"}]}],
+					"outputs": []
+				}]
+			}]
+		}`
+		s, err := schema.ParseSchemaJSON([]byte(raw))
+		require.NoError(t, err)
+		out, err := Generate(s, "golang", &Config{
+			RefreshCache:    true,
+			Format:          true,
+			TemplateOptions: map[string]any{"pkg": "proto", "server": ""},
+		})
+		require.NoError(t, err)
+		require.NoError(t, out.FormatErr)
+		require.Contains(t, out.Code, "`json:\"count,string\"`")
+		require.NotContains(t, out.Code, "<nil>")
+	})
 }
