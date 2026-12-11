@@ -38,6 +38,11 @@
       "kind": "alias",
       "name": "Amount",
       "type": "bigint"
+    },
+    {
+      "kind": "alias",
+      "name": "Labels",
+      "type": "map<string,string>"
     }
   ],
   "services": [
@@ -152,6 +157,22 @@
             {
               "name": "value",
               "type": "Amount"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "result",
+              "type": "Reply"
+            }
+          ]
+        },
+        {
+          "name": "Labels",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "value",
+              "type": "Labels"
             }
           ],
           "outputs": [

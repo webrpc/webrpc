@@ -6,7 +6,7 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ### TypeScript server rejects non-object RPC requests
 
-If a call now returns HTTP 400 with `request data must be a JSON object`, send the method's arguments as a JSON object. For a method with no arguments, use `{}`. An empty body and JSON `null` still work for object requests. A succinct method in a JSON schema takes its declared input directly, so a string or list input is sent as a string or list.
+If a call now returns HTTP 400 with `request data must be a JSON object`, send the method's arguments as a JSON object. For a method with no arguments, use `{}`. An empty body and JSON `null` still work for object requests. A succinct method in a JSON schema takes its declared input directly, so a string or list input is sent as a string or list. For a succinct map, JSON `null` decodes to an empty map.
 
 ### TypeScript server validates the contents of maps, lists and aliases
 
