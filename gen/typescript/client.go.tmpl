@@ -193,10 +193,11 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     return this.fetch(
       {{- if MethodHasRoute $method }}
       {{- $route := MethodCanonicalRoute $method }}
+      ...createHttpRestRequest(this.hostname, '{{$route.Verb}}', '{{RoutePath $route}}', {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if .Inputs | len}}req{{else}}{}{{end}}, headers, signal
       {{- /* A succinct field's path or query key honors go.tag.json, as the Go
              server reads it. The map names the fields whose key differs from
              their JSON name. */ -}}
-      {{- $wire := "" -}}
+      {{- $wired := false -}}
       {{- if and $method.Succinct $method.Inputs (isStructType (index $method.Inputs 0).Type) -}}
         {{- range $_, $field := (index $method.Inputs 0).Type.Struct.Type.Fields -}}
           {{- $key := $field.Name -}}
@@ -204,11 +205,12 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
             {{- if exists $meta "json" -}}{{- $key = get $meta "json" | split "," | first -}}{{- end -}}
           {{- end -}}
           {{- if and (ne $key "-") (ne $key $field.JSONName) -}}
-            {{- $wire = printf "%s%s'%s': '%s'" $wire (ternary (ne $wire "") ", " "") $key $field.JSONName -}}
+            {{- if $wired}}, {{else}}, { {{end}}{{template "jsString" $key}}: {{template "jsString" $field.JSONName}}
+            {{- $wired = true -}}
           {{- end -}}
         {{- end -}}
-      {{- end }}
-      ...createHttpRestRequest(this.hostname, '{{$route.Verb}}', '{{RoutePath $route}}', {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if .Inputs | len}}req{{else}}{}{{end}}, headers, signal{{if $wire}}, { {{$wire}} }{{end}})).then((res) => {
+      {{- end -}}
+      {{- if $wired}} }{{end}})).then((res) => {
       {{- else }}
       this.url('{{MethodRPCName .}}'),
       {{- if .Inputs | len }}
