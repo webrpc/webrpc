@@ -328,7 +328,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'ListItems': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('ListItemsRequest', payload)
@@ -339,7 +339,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'CreateItem': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('CreateItemRequest', payload)
@@ -350,7 +350,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'UpdateItem': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -360,7 +360,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'PatchItem': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -370,7 +370,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'UpsertItem': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -380,7 +380,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'DeleteItem': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -390,7 +390,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'PurgeItems': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -400,7 +400,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'QueryItems': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -410,7 +410,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'EchoParams': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -420,7 +420,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'GetChild': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -430,7 +430,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'GetItemStatus': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -440,7 +440,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'ResetItems': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -450,7 +450,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'LookupItem': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -460,7 +460,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'FindItems': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -470,7 +470,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'EchoBigInt': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -480,7 +480,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'RpcMethod': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -490,7 +490,7 @@ const dispatchTestApiRestRequest = async <_Context>(service: TestApiRestServer<_
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

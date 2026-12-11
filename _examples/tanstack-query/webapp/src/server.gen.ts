@@ -98,7 +98,7 @@ const dispatchTodosRequest = async <_Context>(service: TodosServer<_Context>, ct
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'AddTodo': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -108,7 +108,7 @@ const dispatchTodosRequest = async <_Context>(service: TodosServer<_Context>, ct
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'SetDone': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -118,7 +118,7 @@ const dispatchTodosRequest = async <_Context>(service: TodosServer<_Context>, ct
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

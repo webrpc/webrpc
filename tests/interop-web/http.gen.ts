@@ -127,7 +127,7 @@ const dispatchHttpApiRequest = async <_Context>(service: HttpApiServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Status': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -137,7 +137,7 @@ const dispatchHttpApiRequest = async <_Context>(service: HttpApiServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Upload': {
       const form = await webrpcUploadFormData(request, options)
       const payload: any = webrpcJsonBody(webrpcFormJson(form))
@@ -150,7 +150,7 @@ const dispatchHttpApiRequest = async <_Context>(service: HttpApiServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'UploadNested': {
       const form = await webrpcUploadFormData(request, options)
       const payload: any = webrpcJsonBody(webrpcFormJson(form))
@@ -171,7 +171,7 @@ const dispatchHttpApiRequest = async <_Context>(service: HttpApiServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Download': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -181,7 +181,7 @@ const dispatchHttpApiRequest = async <_Context>(service: HttpApiServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

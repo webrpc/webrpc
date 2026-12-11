@@ -108,7 +108,7 @@ const dispatchPathCaseRestRequest = async <_Context>(service: PathCaseRestServer
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'ping': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -118,7 +118,7 @@ const dispatchPathCaseRestRequest = async <_Context>(service: PathCaseRestServer
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'listUsers': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -128,7 +128,7 @@ const dispatchPathCaseRestRequest = async <_Context>(service: PathCaseRestServer
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

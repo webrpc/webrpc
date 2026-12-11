@@ -13,24 +13,24 @@
 export interface {{$service.Name}}Server<_Context = unknown> {
   {{- range $_, $method := $service.Methods}}
   {{- if $method.StreamOutput }}
-  {{- $reqType := printf "%s%s" $method.Name (ternary $opts.compat "Args" "Request") -}}
-  {{- $respType := printf "%s%s" $method.Name (ternary $opts.compat "Return" "Response") -}}
+  {{- $reqType := "" -}}
+  {{- $respType := "" -}}
   {{- if $method.Succinct -}}
     {{- $reqType = printf "%s" (index $method.Inputs 0).Type -}}
     {{- $respType = printf "%s" (index $method.Outputs 0).Type -}}
   {{- end }}
+  {{- if $method.Succinct }}
   {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{$reqType}}, stream: WebrpcStreamWriter<{{$respType}}>): globalThis.Promise<void>
+  {{- else }}
+  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}, stream: WebrpcStreamWriter<{{template "methodRespType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>): globalThis.Promise<void>
+  {{- end }}
   {{- else if and $method.Succinct (not (MethodHasFileDownload $method)) }}
   {{- /* A JSON schema can declare a succinct method without an input or an output. */}}
   {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{if $method.Inputs}}{{template "type" dict "Type" (index $method.Inputs 0).Type "TypeMap" $typeMap}}{{else}}{}{{end}}): globalThis.Promise<{{if $method.Outputs}}{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" $typeMap}}{{else}}{}{{end}}>
   {{- else if MethodHasFileDownload $method }}
-  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{if and $method.Succinct $method.Inputs}}{{template "type" dict "Type" (index $method.Inputs 0).Type "TypeMap" $typeMap}}{{else if $method.Succinct}}{}{{else}}{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}{{end}}): globalThis.Promise<globalThis.Blob | globalThis.File>
+  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{if and $method.Succinct $method.Inputs}}{{template "type" dict "Type" (index $method.Inputs 0).Type "TypeMap" $typeMap}}{{else if $method.Succinct}}{}{{else}}{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}{{end}}): globalThis.Promise<globalThis.Blob | globalThis.File>
   {{- else}}
-  {{- if $opts.compat }}
-  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{$method.Name}}Args): globalThis.Promise<{{$method.Name}}Return>
-  {{- else}}
-  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{$method.Name}}Request): globalThis.Promise<{{$method.Name}}Response>
-  {{- end -}}
+  {{firstLetterToLower $method.Name}}(ctx: _Context, req: {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}): globalThis.Promise<{{template "methodRespType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>
   {{- end}}
   {{- end}}
 }

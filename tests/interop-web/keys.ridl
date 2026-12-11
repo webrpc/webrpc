@@ -24,8 +24,10 @@ service Keys
   - Put(id: uint32, doc: Doc) => (doc: Doc)
     + PUT /docs/{id}
   - Touch(doc: Doc)
+  - Lookup(id: uint32, name: string) => (doc: Doc)
+    + GET /lookup
 
 # Same-named methods of two services share one merged EchoResponse type in
 # TypeScript, but each client method decodes against its own outputs.
 service Other
-  - Echo(doc: Doc) => (doc: Doc, label?: string)
+  - Echo(doc: Doc) => (doc: Doc, label: string)

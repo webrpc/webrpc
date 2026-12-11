@@ -113,6 +113,18 @@
 {{- template "checkNames" (dict "Schema" . "Opts" $opts) -}}
 {{- $usesBigInts := SchemaUsesBigInts .WebRPCSchema -}}
 {{- $jsonKeys := and $opts.client (or $usesBigInts (SchemaUsesAny .WebRPCSchema)) -}}
+{{- /* Whether a client method decodes its outputs with webrpcDecodeResult: all but
+       succinct methods with an output and file downloads. */ -}}
+{{- $decodeResult := false -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if not (or (and $method.Succinct $method.Outputs) (MethodHasFileDownload $method)) -}}
+        {{- $decodeResult = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- /* Whether a queryOptions helper copies a request with webrpcSnapshot. */ -}}
 {{- $snapshot := false -}}
 {{- if $opts.client -}}
@@ -172,7 +184,7 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts}}
 {{- end -}}
 {{- if or $opts.server $opts.client -}}
-{{template "typeTable" dict "Types" .Types "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts}}
+{{template "typeTable" dict "Types" .Types "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "DecodeResult" $decodeResult}}
 {{- end -}}
 
 {{- "\n" -}}

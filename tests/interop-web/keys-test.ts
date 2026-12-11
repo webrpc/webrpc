@@ -41,6 +41,7 @@ const servers = async () => {
       async find(_ctx, req) { seen.find = req; return req },
       async put(_ctx, req) { seen.put = req; return { doc: req.doc } },
       async touch() { return {} },
+      async lookup() { return { doc: JSON.parse(serverDoc) } },
     }
     const call = async (method: string, path: string, body: string) => {
       const res = await serve(service, null, new Request('http://localhost' + path, {
@@ -80,8 +81,38 @@ const clients = async () => {
     assert.deepEqual(Object.keys(await respond(labelled).echo({ doc: JSON.parse(serverDoc) })), ['doc'], `${label}: Keys.Echo decodes its own outputs`)
     // A method with no outputs resolves with {}, not the body.
     assert.deepEqual(await respond('{ "rogue": 1 }').touch({ doc: JSON.parse(serverDoc) }), {}, `${label}: no outputs`)
+
+    // queryOptions sends a JSON copy of req, the URL and body of a direct call: a
+    // toJSON method applies. Its key is the one queryKey gives for req.
+    class Tagged { own = 'not sent'; toJSON() { return { tag: 1 } } }
+    class Name { own = 'not sent'; toJSON() { return 'tagged' } }
+    const sent: string[] = []
+    const capture = new Client('http://localhost', async (url: string, init?: RequestInit) => {
+      sent.push(`${init?.method} ${url} ${init?.body ?? ''}`)
+      return new Response(`{ "doc": ${serverDoc} }`, { status: 200 })
+    })
+    const echoReq = { doc: { ...JSON.parse(serverDoc), extra: new Tagged() } }
+    const lookupReq = { id: 7, name: new Name() as unknown as string }
+    const signal = new AbortController().signal
+    for (const [name, direct, options, key] of [
+      ['Echo', () => capture.echo(echoReq), capture.queryOptions.echo(echoReq), capture.queryKey.echo(echoReq)],
+      ['Lookup', () => capture.lookup(lookupReq), capture.queryOptions.lookup(lookupReq), capture.queryKey.lookup(lookupReq)],
+    ] as const) {
+      sent.length = 0
+      await direct()
+      await options.queryFn({ signal })
+      assert.match(sent[0]!, /tag/, `${label}: ${name} sends toJSON`)
+      assert.equal(sent[1], sent[0], `${label}: queryOptions.${name} sends what a direct call sends`)
+      assert.equal(JSON.stringify(options.queryKey), JSON.stringify(key), `${label}: queryOptions.${name} has queryKey's key`)
+    }
   }
 }
+
+// Keys.echo() is typed with its own outputs: Other.Echo's required label, which
+// the decoder drops, is not part of it. tsc checks this.
+type KeysEcho = Awaited<ReturnType<TsClient['echo']>>
+const keysEchoHasNoLabel: 'label' extends keyof KeysEcho ? false : true = true
+assert.ok(keysEchoHasNoLabel)
 
 const main = async () => {
   await servers()

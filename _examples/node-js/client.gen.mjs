@@ -54,8 +54,7 @@ export class Example {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
-  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
+  // The copy is req encoded as JSON and parsed again, as it is sent.
   queryOptions = {
     /**
      * @param {object} [headers]
@@ -152,18 +151,11 @@ const errorText = (error) => {
   }
 }
 
-// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
-// keeps BigInt values as they are. It throws on a value it can't clone, such as
-// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
-// encoding, with BigInt values as decimal strings. The copy is only ever
-// encoded again, for the query key and the request, so both are the same either way.
-const webrpcSnapshot = (req) => {
-  try {
-    return globalThis.structuredClone(req)
-  } catch {
-    return globalThis.JSON.parse(JsonEncode(req))
-  }
-}
+// webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
+// parse of its JSON encoding, so a toJSON method applies and BigInt values are
+// decimal strings. The copy is only ever encoded again, for the query key and
+// the request, which then match a direct call's.
+const webrpcSnapshot = (req) => globalThis.JSON.parse(JsonEncode(req))
 
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })

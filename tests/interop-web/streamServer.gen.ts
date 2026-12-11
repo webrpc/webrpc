@@ -167,7 +167,7 @@ const dispatchStreamRequest = async <_Context>(service: StreamServer<_Context>, 
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       return webrpcStreamResponse(request, options, (stream) => service.countdown(ctx, input, stream))
     }
-  
+
     case 'Watch': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('WatchRequest', payload)
@@ -176,7 +176,7 @@ const dispatchStreamRequest = async <_Context>(service: StreamServer<_Context>, 
       }
       return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, input, stream))
     }
-  
+
     case 'CountdownFail': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -184,7 +184,7 @@ const dispatchStreamRequest = async <_Context>(service: StreamServer<_Context>, 
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       return webrpcStreamResponse(request, options, (stream) => service.countdownFail(ctx, input, stream))
     }
-  
+
     case 'Pulse': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -192,7 +192,7 @@ const dispatchStreamRequest = async <_Context>(service: StreamServer<_Context>, 
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       return webrpcStreamResponse(request, options, (stream) => service.pulse(ctx, input, stream))
     }
-  
+
     case 'FailImmediately': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -200,7 +200,7 @@ const dispatchStreamRequest = async <_Context>(service: StreamServer<_Context>, 
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       return webrpcStreamResponse(request, options, (stream) => service.failImmediately(ctx, input, stream))
     }
-  
+
     case 'NullList': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -208,7 +208,7 @@ const dispatchStreamRequest = async <_Context>(service: StreamServer<_Context>, 
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       return webrpcStreamResponse(request, options, (stream) => service.nullList(ctx, input, stream))
     }
-  
+
     case 'StreamShapes': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -216,7 +216,7 @@ const dispatchStreamRequest = async <_Context>(service: StreamServer<_Context>, 
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       return webrpcStreamResponse(request, options, (stream) => service.streamShapes(ctx, input, stream))
     }
-  
+
     case 'StreamShapesSuccinct': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('StreamShapeQuery', payload)
@@ -225,7 +225,7 @@ const dispatchStreamRequest = async <_Context>(service: StreamServer<_Context>, 
       }
       return webrpcStreamResponse(request, options, (stream) => service.streamShapesSuccinct(ctx, input, stream))
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

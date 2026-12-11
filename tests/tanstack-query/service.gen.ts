@@ -155,7 +155,7 @@ export class Catalog implements CatalogClient {
   private url(name: string): string {
     return this.hostname + this.path + name
   }
-  
+
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
@@ -182,8 +182,7 @@ export class Catalog implements CatalogClient {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
-  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
+  // The copy is req encoded as JSON and parsed again, as it is sent.
   queryOptions = {
     count: (headers?: object) => ({
       queryKey: this.queryKey.count(),
@@ -374,7 +373,7 @@ export class Events implements EventsClient {
   private url(name: string): string {
     return this.hostname + this.path + name
   }
-  
+
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
@@ -414,7 +413,7 @@ export class Events implements EventsClient {
     }
   }
 }
-  
+
 // sseAborted reports whether a stream failed because the stream itself was
 // aborted: its signal is aborted, and the error is the abort reason or an
 // AbortError. The reason is checked first, by identity. A WebrpcError that is
@@ -638,18 +637,11 @@ const sseResponse = async (
 
 
 
-// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
-// keeps BigInt values as they are. It throws on a value it can't clone, such as
-// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
-// encoding, with BigInt values as decimal strings. The copy is only ever
-// encoded again, for the query key and the request, so both are the same either way.
-const webrpcSnapshot = <T>(req: T): T => {
-  try {
-    return globalThis.structuredClone(req)
-  } catch {
-    return globalThis.JSON.parse(JsonEncode(req))
-  }
-}
+// webrpcSnapshot copies a request for a queryOptions helper as it is sent: a
+// parse of its JSON encoding, so a toJSON method applies and BigInt values are
+// decimal strings. The copy is only ever encoded again, for the query key and
+// the request, which then match a direct call's.
+const webrpcSnapshot = <T>(req: T): T => globalThis.JSON.parse(JsonEncode(req))
 
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
@@ -797,7 +789,7 @@ const dispatchCatalogRequest = async <_Context>(service: CatalogServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Lookup': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -807,7 +799,7 @@ const dispatchCatalogRequest = async <_Context>(service: CatalogServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Save': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -817,7 +809,7 @@ const dispatchCatalogRequest = async <_Context>(service: CatalogServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Upload': {
       const form = await webrpcUploadFormData(request, options)
       const payload: any = webrpcJsonBody(webrpcFormJson(form))
@@ -829,7 +821,7 @@ const dispatchCatalogRequest = async <_Context>(service: CatalogServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Download': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -839,7 +831,7 @@ const dispatchCatalogRequest = async <_Context>(service: CatalogServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
     }
-  
+
     case 'Intents': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -849,7 +841,7 @@ const dispatchCatalogRequest = async <_Context>(service: CatalogServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Ingest': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -859,7 +851,7 @@ const dispatchCatalogRequest = async <_Context>(service: CatalogServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Watch': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -867,7 +859,7 @@ const dispatchCatalogRequest = async <_Context>(service: CatalogServer<_Context>
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, input, stream))
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }
@@ -903,7 +895,7 @@ const dispatchEventsRequest = async <_Context>(service: EventsServer<_Context>, 
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       return webrpcStreamResponse(request, options, (stream) => service.queryOptions(ctx, input, stream))
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

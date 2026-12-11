@@ -201,7 +201,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Status': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -211,7 +211,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Version': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -221,7 +221,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'GetUser': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('GetUserRequest', payload)
@@ -232,7 +232,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'GetUserV2': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('GetUserRequest', payload)
@@ -243,7 +243,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'FindUser': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -253,7 +253,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'GetIntents': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -263,7 +263,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'CountIntents': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -273,7 +273,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'UploadAvatar': {
       const form = await webrpcUploadFormData(request, options)
       const payload: any = webrpcJsonBody(webrpcFormJson(form))
@@ -286,7 +286,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'DownloadAvatar': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('DownloadAvatarRequest', payload)
@@ -297,7 +297,7 @@ const dispatchExampleRequest = async <_Context>(service: ExampleServer<_Context>
       const tagged = webrpcTaggedStatus(result)
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

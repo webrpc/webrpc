@@ -162,7 +162,7 @@ const dispatchValidateRequest = async <_Context>(service: ValidateServer<_Contex
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Optional': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -172,7 +172,7 @@ const dispatchValidateRequest = async <_Context>(service: ValidateServer<_Contex
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'WithMap': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -182,7 +182,7 @@ const dispatchValidateRequest = async <_Context>(service: ValidateServer<_Contex
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'WithStruct': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -192,7 +192,7 @@ const dispatchValidateRequest = async <_Context>(service: ValidateServer<_Contex
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'NestedBytes': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -202,7 +202,7 @@ const dispatchValidateRequest = async <_Context>(service: ValidateServer<_Contex
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'WithBytes': {
       const payload: any = webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -212,7 +212,7 @@ const dispatchValidateRequest = async <_Context>(service: ValidateServer<_Contex
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

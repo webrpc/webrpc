@@ -4,8 +4,8 @@
   "private": true,
   "description": "End-to-end interoperability tests for the webrpc file core type: TypeScript and JavaScript clients vs Go and TypeScript servers.",
   "scripts": {
-    "test": "tsc --noEmit && tsc --noEmit -p tsconfig.exact.json && tsc -p tsconfig.checkjs.json && tsx test.ts && tsx succinct-input-test.ts && tsx validate-test.ts && tsx rest-test.ts && tsx pathcase-test.ts && tsx stream-test.ts && tsx http-test.ts && tsx js-server-test.ts && tsx js-rest-test.ts && tsx js-stream-test.ts && tsx bigint-test.ts && tsx succinct-test.ts && tsx keys-test.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.exact.json && tsc -p tsconfig.checkjs.json"
+    "test": "tsc --noEmit && tsc --noEmit -p tsconfig.exact.json && tsc --noEmit -p tsconfig.unused.json && tsc -p tsconfig.checkjs.json && tsx test.ts && tsx succinct-input-test.ts && tsx validate-test.ts && tsx rest-test.ts && tsx pathcase-test.ts && tsx stream-test.ts && tsx http-test.ts && tsx js-server-test.ts && tsx js-rest-test.ts && tsx js-stream-test.ts && tsx bigint-test.ts && tsx succinct-test.ts && tsx keys-test.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.exact.json && tsc --noEmit -p tsconfig.unused.json && tsc -p tsconfig.checkjs.json"
   },
   "devDependencies": {
     "@types/node": "^24.8.1",

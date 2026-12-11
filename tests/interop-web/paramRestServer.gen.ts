@@ -186,7 +186,7 @@ const dispatchParamRestRequest = async <_Context>(service: ParamRestServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Make': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -196,7 +196,7 @@ const dispatchParamRestRequest = async <_Context>(service: ParamRestServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Tag': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -206,7 +206,7 @@ const dispatchParamRestRequest = async <_Context>(service: ParamRestServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Numbers': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -216,7 +216,7 @@ const dispatchParamRestRequest = async <_Context>(service: ParamRestServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Search': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('SearchRequest', payload)
@@ -227,7 +227,7 @@ const dispatchParamRestRequest = async <_Context>(service: ParamRestServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Legacy': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -237,7 +237,7 @@ const dispatchParamRestRequest = async <_Context>(service: ParamRestServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Both': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -247,7 +247,7 @@ const dispatchParamRestRequest = async <_Context>(service: ParamRestServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Wild': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -257,7 +257,7 @@ const dispatchParamRestRequest = async <_Context>(service: ParamRestServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Rename': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('RenameRequest', payload)
@@ -268,7 +268,7 @@ const dispatchParamRestRequest = async <_Context>(service: ParamRestServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

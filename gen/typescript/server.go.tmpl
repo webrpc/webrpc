@@ -135,7 +135,7 @@ const dispatch{{$service.Name}}Request = async <_Context>(service: {{$service.Na
       {{- end }}
       {{- end }}
     }
-  {{end}}
+{{end}}
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

@@ -169,7 +169,7 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: {{$privat
     out[name] = decoded
   }
 }
-{{- if $opts.client }}
+{{- if .DecodeResult }}
 
 // webrpcDecodeResult decodes a method's outputs, given as [name, type,
 // optional], into a new object: undeclared keys are dropped and bigint values

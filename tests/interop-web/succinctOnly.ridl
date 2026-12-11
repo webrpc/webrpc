@@ -1,0 +1,12 @@
+webrpc = v1
+
+name = succinctonly
+version = v1.0.0
+basepath = /rpc
+
+# A client with only succinct methods: tsconfig.unused.json checks that it has no unused helpers.
+struct Item
+  - id: uint32
+
+service Items
+  - Find(Item) => (Item)

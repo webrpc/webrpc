@@ -139,7 +139,7 @@ const dispatchBigIntApiRequest = async <_Context>(service: BigIntApiServer<_Cont
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }
@@ -194,7 +194,7 @@ const dispatchLedgerClientTestRequest = async <_Context>(service: LedgerClientTe
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
       return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, input, stream))
     }
-  
+
     case 'Follow': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = webrpcDecode('Ledger', payload)
@@ -203,7 +203,7 @@ const dispatchLedgerClientTestRequest = async <_Context>(service: LedgerClientTe
       }
       return webrpcStreamResponse(request, options, (stream) => service.follow(ctx, input, stream))
     }
-  
+
     case 'Total': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
       const input: any = {}
@@ -213,7 +213,7 @@ const dispatchLedgerClientTestRequest = async <_Context>(service: LedgerClientTe
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     case 'Upload': {
       const form = await webrpcUploadFormData(request, options)
       const payload: any = webrpcJsonBody(webrpcFormJson(form))
@@ -225,7 +225,7 @@ const dispatchLedgerClientTestRequest = async <_Context>(service: LedgerClientTe
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
-  
+
     default:
       throw new WebrpcBadRouteError({ cause: 'method not found' })
   }

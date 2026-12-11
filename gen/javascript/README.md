@@ -126,8 +126,9 @@ function UserProfile({ userId }) {
 * `client.queryOptions.<method>(req, headers?)` returns `{ queryKey, queryFn }`. The `queryFn`
   passes TanStack's `AbortSignal` to the request, so cancelled queries abort it. The key and the
   request share one copy of `req`, taken when you call it, so changing `req` later affects neither.
-  The copy is a `structuredClone`; a request it can't clone, such as a Vue `reactive()` object,
-  is copied through its JSON encoding instead.
+  The copy is `req` encoded as JSON and parsed again, as it is sent, so a `toJSON` method
+  applies and undeclared keys stay: the key and the request match `queryKey.<method>(req)`
+  and a direct call.
 * `client.mutationOptions.<method>(headers?)` returns `{ mutationKey, mutationFn }`; call
   `mutate(req)`.
 * Spread either object to add options:

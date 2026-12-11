@@ -331,10 +331,9 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	assert.NotContains(t, onlyUpload.Code, "queryKeyReq")
 	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))")
 	// The request itself keeps its BigInt values.
-	// The request copy keeps its BigInt values, and its undeclared keys, as the
-	// query key does: a structuredClone.
+	// The request copy is req as it is sent: a parse of its JSON encoding.
 	assert.Contains(t, out.Code, "const snapshot = webrpcSnapshot(req)")
-	assert.Contains(t, out.Code, "return globalThis.structuredClone(req)")
+	assert.Contains(t, out.Code, "const webrpcSnapshot = <T>(req: T): T => globalThis.JSON.parse(JsonEncode(req))")
 	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetBalanceResponse> => this.getBalance(snapshot, headers, signal),")
 
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
@@ -836,5 +835,31 @@ func TestTypeScriptQuotedSchemaStrings(t *testing.T) {
 		require.NoError(t, err)
 		require.Contains(t, out.Code, `'today\'s\\tags\nnext'`)
 		require.Contains(t, out.Code, `'user\'s label': Label`)
+	}
+}
+
+// Generated TypeScript has no trailing whitespace, also on blank lines between
+// a server's cases and around the stream helpers.
+func TestTypeScriptNoTrailingWhitespace(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, `webrpc = v1
+
+name = spaces
+version = v1.0.0
+basepath = /rpc
+
+struct Item
+  - id: uint64
+
+service Items
+  - Get(id: uint64) => (item: Item)
+  - Put(item: Item) => (item: Item)
+  - Watch() => stream (item: Item)
+`)
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": "", "server": ""}})
+	require.NoError(t, err)
+	for i, line := range strings.Split(out.Code, "\n") {
+		if strings.TrimRight(line, " \t") != line {
+			t.Errorf("line %d has trailing whitespace: %q", i+1, line)
+		}
 	}
 }

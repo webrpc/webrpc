@@ -51,6 +51,7 @@ generate: build
 	webrpc-gen -schema=./rest-params.ridl -target=javascript -client -service=ParamRest -out=./paramRestClient.gen.mjs
 	webrpc-gen -schema=../schema/stream.ridl -target=javascript -client -out=./streamClient.gen.mjs
 	webrpc-gen -schema=./keys.ridl -target=typescript -client -server -out=./keys.gen.ts
+	webrpc-gen -schema=./succinctOnly.ridl -target=typescript -client -out=./succinctOnly.gen.ts
 	webrpc-gen -schema=./keys.ridl -target=javascript -client -server -out=./keys.gen.mjs
 
 # End-to-end interoperability tests of the file upload/download wire contract

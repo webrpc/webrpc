@@ -183,7 +183,7 @@ export class Stream implements StreamClient {
   private url(name: string): string {
     return this.hostname + this.path + name
   }
-  
+
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
@@ -465,7 +465,7 @@ export class Stream implements StreamClient {
     }
   }
 }
-  
+
 // sseAborted reports whether a stream failed because the stream itself was
 // aborted: its signal is aborted, and the error is the abort reason or an
 // AbortError. The reason is checked first, by identity. A WebrpcError that is
