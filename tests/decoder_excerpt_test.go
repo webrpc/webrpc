@@ -162,7 +162,7 @@ func TestServerDecoderMessageExcerpt(t *testing.T) {
 		got := cause(t, http.MethodPost, "/rpc/TestApiRest/RpcMethod", `{"id":`+strings.Repeat("9", 1000)+`}`)
 		require.True(t, strings.HasPrefix(got, prefix), got)
 		message := strings.TrimPrefix(got, prefix)
-		assert.Regexp(t, `\x{2026} \(1\d\d\d chars\)$`, message)
+		require.Regexp(t, `\x{2026} \(1\d\d\d chars\)$`, message)
 		assert.Equal(t, 200, utf8.RuneCountInString(message[:strings.Index(message, "\u2026")]))
 		assert.NotContains(t, message, strings.Repeat("9", 201))
 
