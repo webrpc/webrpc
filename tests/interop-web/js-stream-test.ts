@@ -1076,18 +1076,62 @@ const runJsClientTests = async (): Promise<void> => {
     assert.ok(errs[0] instanceof ClientWebrpcError, `expected a WebrpcError, got ${errs[0]}`)
     assert.deepEqual([errs[0].name, errs[0].code, errs[0].status, errs[0].message], ['AbortError', 1234, 409, 'server says abort'])
   }
-  // A callback that throws rejects closed, and the response body is cancelled.
+  // onMessage that aborts the stream gets no more of the lines already read, and the
+  // abort is reported once, never as a close.
   {
+    const got: unknown[] = []
+    const errs: tsStreamClient.WebrpcError[] = []
+    let closed = false
+    const ctl = new StreamClient('http://x', async () => new Response('{"key":"k","seq":1}\n{"key":"k","seq":2}\n')).watch(
+      { key: 'k', count: 1 },
+      { onMessage: (m) => { got.push(m); ctl.abort() }, onError: (e) => { errs.push(e) }, onClose: () => { closed = true } },
+    )
+    await ctl.closed
+    assert.deepEqual(got, [{ key: 'k', seq: 1 }])
+    assert.equal(errs.length, 1)
+    assert.deepEqual([errs[0]!.name, errs[0]!.code], ['WebrpcClientAborted', -8])
+    assert.equal(closed, false)
+  }
+  // A body that ends mid-line was cut off: the stream is lost, not closed, and
+  // reconnect fetches again.
+  for (const tail of ['{"key":"k","se', '{"key":"k","seq":2}']) {
+    let calls = 0
+    const got: unknown[] = []
+    const errs: tsStreamClient.WebrpcError[] = []
+    let closed = false
+    let retried: Promise<void> | undefined
+    await new StreamClient('http://x', async () => {
+      calls++
+      return new Response(calls > 1 ? '\n' : `{"key":"k","seq":1}\n${tail}`)
+    }).watch(
+      { key: 'k', count: 1 },
+      {
+        onMessage: (m) => { got.push(m) },
+        onError: (e, retry) => { errs.push(e); retried ??= (retry as unknown as () => Promise<void>)() },
+        onClose: () => { closed = true },
+      },
+    ).closed
+    await retried
+    assert.deepEqual(got, [{ key: 'k', seq: 1 }], tail)
+    assert.equal(errs.length, 1, tail)
+    assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.cause], ['WebrpcStreamLost', -9, `reader.read(): stream ended mid-line: ${tail}`])
+    assert.equal(calls, 2, tail)
+    // The reconnected stream ends cleanly.
+    assert.equal(closed, true, tail)
+  }
+  // A callback that throws, onOpen or onMessage, rejects closed with its error, and the
+  // response body is cancelled.
+  for (const callback of ['onOpen', 'onMessage'] as const) {
     let cancelled = false
     const stub: typeof fetch = async () => new Response(new ReadableStream({
       start(c) { c.enqueue(new TextEncoder().encode('{"key":"k","seq":1}\n')) },
       cancel() { cancelled = true },
     }))
     const boom = new Error('boom')
-    const ctl = new StreamClient('http://x', stub).watch({ key: 'k', count: 1 }, { onMessage: () => { throw boom }, onError: () => {} })
-    await assert.rejects(ctl.closed, (e) => e === boom)
+    const ctl = new StreamClient('http://x', stub).watch({ key: 'k', count: 1 }, { onMessage: () => {}, onError: () => {}, [callback]: () => { throw boom } })
+    await assert.rejects(ctl.closed, (e) => e === boom, callback)
     await flush()
-    assert.equal(cancelled, true)
+    assert.equal(cancelled, true, callback)
   }
   // A stream silent for longer than the keep-alive interval plus a second is lost:
   // the body is cancelled, and reconnect fetches again.

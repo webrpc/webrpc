@@ -1079,6 +1079,10 @@ const api = new Items('http://localhost', async (url, init) => {
 })
 await api.get({ id: 7, page: 2, other: 'x', ['__proto__']: 'p' })
 await api.put({ id: 7, page: 2 })
+// A missing or null path field rejects before fetch, rather than sending "undefined" or "null".
+for (const req of [{ page: 2 }, { id: null }]) {
+  await assert.rejects(api.get(req), (e) => e.name === 'WebrpcBadRequest' && e.cause === "missing path param 'item_id'")
+}
 // The body of a body verb is the request's JSON, as for an RPC call. A property
 // named __proto__, which no schema field can be, is still a query param like any other.
 assert.deepEqual(sent, [

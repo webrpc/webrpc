@@ -577,8 +577,6 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
     return
   }
 
-  onOpen && onOpen()
-
   const reader = res.body.getReader()
   const decoder = new globalThis.TextDecoder()
   let buffer = ''
@@ -596,13 +594,16 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
   }, webrpcStreamIdleTimeout)
 
   try {
+    // Inside the try, so a throwing onOpen still cancels the body below.
+    onOpen && onOpen()
     for (;;) {
       let value
       try {
         ;({ value, done } = await reader.read())
         if (timedOut) throw new globalThis.Error('Timeout, no data or heartbeat received')
         lastReadTime = globalThis.Date.now()
-        buffer += decoder.decode(value, { stream: true })
+        // At the end, flush the decoder too, so a cut-off character stays in the buffer.
+        buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
       } catch (error) {
         if (webrpcStreamAborted(error, signal)) {
           webrpcStreamAbortError(error, onError)
@@ -645,9 +646,21 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
           return
         }
         onMessage(message)
+        // onMessage may abort the stream: the lines after it are not delivered,
+        // and the abort is reported once, never as a close.
+        if (signal?.aborted) {
+          webrpcStreamAbortError(signal.reason, onError)
+          return
+        }
       }
 
       if (done) {
+        // Every frame ends with a newline: a body that ends mid-line was cut off,
+        // so the stream is lost and reconnect works.
+        if (buffer !== '') {
+          onError(WebrpcStreamLostError.new({ cause: `reader.read(): stream ended mid-line: ${buffer}` }), retryFetch)
+          return
+        }
         onClose && onClose()
         return
       }

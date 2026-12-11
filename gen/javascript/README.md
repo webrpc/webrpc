@@ -248,9 +248,11 @@ const { abort, closed } = api.watch({ key: 'pets' }, {
 `onError(error, reconnect)` always gets a `WebrpcError`:
 
 * `WebrpcClientAbortedError` when you aborted the stream, with `abort()` or your `signal`. Its
-  `reconnect` throws.
+  `reconnect` throws. An abort from `onMessage` stops delivery at once: no later message
+  reaches `onMessage`, and `onClose` is not called.
 * `WebrpcRequestFailedError` when `fetch` failed, `WebrpcStreamLostError` when an open stream
-  broke or stayed silent for more than 11 s (the server's 10 s keep-alive and a second),
+  broke, ended in the middle of a line, or stayed silent for more than 11 s (the server's 10 s
+  keep-alive and a second),
   `WebrpcBadResponseError` for a line that isn't a JSON object, or the error the server sent.
   Each ends the stream; call `reconnect()` to send the request again.
 
@@ -281,8 +283,9 @@ do. A routed method answers on its routes alone, not on its RPC path.
 
 The client calls a routed method on its route, as the TypeScript client does: path fields fill
 the route's template, URL-encoded, and the other fields go to the query string (a list as
-repeated keys), or to the JSON body for a verb with a body. A path field whose value is empty,
-`.` or `..` rejects with `WebrpcBadRequestError`, as URL parsers would drop the segment. A
+repeated keys), or to the JSON body for a verb with a body. A path field that is missing or
+null, or whose value is empty, `.` or `..`, rejects with `WebrpcBadRequestError` before the
+request is sent: there is no segment to send, or URL parsers would drop it. A
 field with `+ go.tag.json` goes in the path or query by that Go JSON name, which the Go server
 reads. The method's call signature and result are those of an RPC method.
 
