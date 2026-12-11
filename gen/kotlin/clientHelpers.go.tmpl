@@ -221,7 +221,12 @@ suspend inline fun <O> executeWebRpc(
         throw decodeWebRpcError(response.statusCode, response.body, json)
     }
 
-    return decodeSuccess(response.body, json)
+    return try {
+        decodeSuccess(response.body, json)
+    } catch (e: IllegalArgumentException) {
+        // kotlinx's SerializationException is an IllegalArgumentException.
+        throw webRpcDecodeError(response.statusCode, e)
+    }
 }
 // endregion
 
@@ -291,6 +296,19 @@ fun decodeWebRpcError(
         )
     }
 }
+
+// A result that doesn't decode. The decoder's own message can quote a bad
+// value whole, so the cause holds an excerpt of it, and the decoder's
+// exception is not kept.
+fun webRpcDecodeError(statusCode: Int, error: Throwable): WebRpcError =
+    WebRpcError(
+        error = "WebrpcBadResponse",
+        code = ErrorKind.WEBRPC_BAD_RESPONSE.code,
+        message = "Unable to decode response",
+        causeString = webRpcExcerpt(error.message.orEmpty()),
+        status = statusCode,
+        errorKind = ErrorKind.WEBRPC_BAD_RESPONSE,
+    )
 
 // The start of a server's text, for an error's cause: at most 200 characters,
 // and then the length of the whole text. It counts code points, so the cut

@@ -133,3 +133,85 @@ func TestResponseExcerpt(t *testing.T) {
 		})
 	}
 }
+
+// A decoder's own message can quote a bad value whole. The Go client and server
+// wrap the decoder's error, so the cause holds an excerpt and errors.As still
+// reaches the error; the Kotlin client throws a WebRpcError with an excerpt in
+// place of kotlinx's exception (#743). tests/decoder_excerpt_test.go runs the
+// Go code.
+func TestDecoderMessageExcerpt(t *testing.T) {
+	const ridl = "webrpc = v1\nname = feed\nversion = v1\nbasepath = /rpc\n" +
+		"service Feed\n  - Get(id: uint64) => (n: bigint)\n    + GET /feed/{id}\n  - Put(n: bigint)\n  - Send(data: file) => (n: bigint)\n  - Watch() => stream (n: bigint)\n"
+	const unary = "webrpc = v1\nname = feed\nversion = v1\nbasepath = /rpc\n" +
+		"service Feed\n  - Get(id: uint64) => (n: bigint)\n  - Send(data: file) => (n: bigint)\n"
+
+	type opts = map[string]interface{}
+	for _, tc := range []struct {
+		name, target, schema string
+		opts                 opts
+		// want maps a text to the number of times the output holds it.
+		want     map[string]int
+		unwanted []string
+	}{
+		{
+			name: "golang client", target: "golang", schema: ridl, opts: opts{"pkg": "feed", "client": ""},
+			want: map[string]int{
+				"type webrpcExcerptError struct {":                                                    1,
+				"func (e webrpcExcerptError) Error() string { return webrpcExcerpt(e.err.Error()) }":  1,
+				"func (e webrpcExcerptError) Unwrap() error { return e.err }":                         1,
+				"func webrpcExcerpt(text string) string {":                                            1,
+				"return fmt.Sprintf(\"%s\\u2026 (%d chars)\", text[:end], count)":                     1,
+				"WithCausef(\"failed to unmarshal server error: %w\", webrpcExcerptError{err})":       3,
+				"WithCausef(\"failed to unmarshal JSON response body: %w\", webrpcExcerptError{err})": 3,
+				"return r.handleReadError(webrpcExcerptError{err})":                                   1,
+			},
+			unwanted: []string{"unmarshal server error: %w\", err)", "unmarshal JSON response body: %w\", err)"},
+		},
+		{
+			name: "golang server", target: "golang", schema: ridl, opts: opts{"pkg": "feed", "server": ""},
+			want: map[string]int{
+				"type webrpcExcerptError struct {":                             1,
+				"func webrpcExcerpt(text string) string {":                     1,
+				"%q is not a valid %s\", kind, name, webrpcExcerpt(raw), typ)": 1,
+			},
+			unwanted: []string{"unmarshal request data: %w\", err)"},
+		},
+		{
+			// Without a client or a server nothing decodes, so there is no helper.
+			name: "golang types", target: "golang", schema: ridl, opts: opts{"pkg": "feed"},
+			want: map[string]int{"webrpcExcerpt": 0},
+		},
+		{
+			name: "kotlin client", target: "kotlin", schema: unary, opts: opts{"client": ""},
+			want: map[string]int{
+				"fun webRpcDecodeError(statusCode: Int, error: Throwable): WebRpcError =":                                                                                                                  1,
+				"        code = ErrorKind.WEBRPC_BAD_RESPONSE.code,\n        message = \"Unable to decode response\",\n        causeString = webRpcExcerpt(error.message.orEmpty()),":                      1,
+				"    } catch (e: IllegalArgumentException) {\n        // kotlinx's SerializationException is an IllegalArgumentException.\n        throw webRpcDecodeError(response.statusCode, e)\n    }": 2,
+			},
+			unwanted: []string{"return decodeSuccess("},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := Generate(parseCSharpTestSchema(t, tc.schema), tc.target, &Config{TemplateOptions: tc.opts})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for text, n := range tc.want {
+				if got := strings.Count(out.Code, text); got != n {
+					t.Errorf("expected %d of %q, got %d", n, text, got)
+				}
+			}
+			for _, text := range tc.unwanted {
+				if strings.Contains(out.Code, text) {
+					t.Errorf("unexpected %q", text)
+				}
+			}
+			// The server's request decode: every site wraps.
+			if tc.name == "golang server" {
+				if n := strings.Count(out.Code, "WithCausef(\"failed to unmarshal request data: %w\", webrpcExcerptError{err})"); n == 0 {
+					t.Errorf("expected the request decode to wrap the decoder's error")
+				}
+			}
+		})
+	}
+}

@@ -728,7 +728,7 @@ func (r *streamReader) read(v interface{}) error {
 		}
 
 		if err := json.Unmarshal(line, &v); err != nil {
-			return r.handleReadError(err)
+			return r.handleReadError(webrpcExcerptError{err})
 		}
 		return nil
 	}
@@ -1252,7 +1252,7 @@ func (s *argNamesService) serveEchoJSON(ctx context.Context, w http.ResponseWrit
 		Arg4 string `json:"err"`
 	}{}
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 		return
 	}
 
@@ -1302,7 +1302,7 @@ func (s *argNamesService) serveUploadMultipart(ctx context.Context, w http.Respo
 
 	if len(jsonBody) > 0 {
 		if err := json.Unmarshal(jsonBody, &reqPayload); err != nil {
-			s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+			s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 			return
 		}
 	}
@@ -1354,7 +1354,7 @@ func (s *argNamesService) serveFeedJSONStream(ctx context.Context, w http.Respon
 	}{}
 
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 		return
 	}
 
@@ -1412,7 +1412,7 @@ func (s *argNamesService) servePairJSONStream(ctx context.Context, w http.Respon
 	}{}
 
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 		return
 	}
 
@@ -1466,7 +1466,7 @@ func (s *argNamesService) serveWatchJSONStream(ctx context.Context, w http.Respo
 
 	reqPayload := Ctx{}
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 		return
 	}
 
@@ -1520,7 +1520,7 @@ func (s *argNamesService) serveLoopJSONStream(ctx context.Context, w http.Respon
 
 	reqPayload := I{}
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 		return
 	}
 
@@ -1574,7 +1574,7 @@ func (s *argNamesService) serveSizeJSONStream(ctx context.Context, w http.Respon
 
 	reqPayload := Len{}
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 		return
 	}
 
@@ -1628,7 +1628,7 @@ func (s *argNamesService) serveAllocJSONStream(ctx context.Context, w http.Respo
 
 	reqPayload := Make{}
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 		return
 	}
 
@@ -1932,7 +1932,7 @@ func doHTTPRequestRaw(ctx context.Context, client HTTPClient, url string, in, ou
 
 		var rpcErr WebRPCError
 		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", err)
+			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
 		if rpcErr.Cause != "" {
 			rpcErr.cause = errors.New(rpcErr.Cause)
@@ -1948,7 +1948,7 @@ func doHTTPRequestRaw(ctx context.Context, client HTTPClient, url string, in, ou
 
 		err = json.Unmarshal(respBody, &out)
 		if err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal JSON response body: %w", err)
+			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal JSON response body: %w", webrpcExcerptError{err})
 		}
 	}
 
@@ -2102,7 +2102,7 @@ func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string
 	if resp.StatusCode < 200 || resp.StatusCode > 299 { // 2xx is success; routes may declare e.g. 201
 		var rpcErr WebRPCError
 		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
-			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", err)
+			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
 		if rpcErr.Cause != "" {
 			rpcErr.cause = errors.New(rpcErr.Cause)
@@ -2111,7 +2111,7 @@ func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string
 	}
 	if out != nil {
 		if err := json.Unmarshal(respBody, out); err != nil {
-			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal JSON response body: %w", err)
+			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal JSON response body: %w", webrpcExcerptError{err})
 		}
 	}
 	return nil
@@ -2242,7 +2242,7 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 			dec := json.NewDecoder(r.Body)
 			// io.EOF means an empty (or hook-consumed) body: a zero-value request.
 			if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-				sendError(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
+				sendError(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", webrpcExcerptError{err}))
 				return
 			}
 			// Parity with TS JSON.parse: reject any trailing data after a successful JSON value.
@@ -2433,7 +2433,7 @@ func (s *argNamesService) restMiss(w http.ResponseWriter, r *http.Request) {
 func restSet[T any](kind, name, typ, raw string, dst *T, parse func(string) (T, error)) error {
 	v, err := parse(raw)
 	if err != nil {
-		return fmt.Errorf("invalid %s param '%s': %q is not a valid %s", kind, name, raw, typ)
+		return fmt.Errorf("invalid %s param '%s': %q is not a valid %s", kind, name, webrpcExcerpt(raw), typ)
 	}
 	*dst = v
 	return nil
@@ -2745,7 +2745,7 @@ func doHTTPUploadRequestRaw(ctx context.Context, client HTTPClient, url string, 
 
 		var rpcErr WebRPCError
 		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", err)
+			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
 		if rpcErr.Cause != "" {
 			rpcErr.cause = errors.New(rpcErr.Cause)
@@ -2761,7 +2761,7 @@ func doHTTPUploadRequestRaw(ctx context.Context, client HTTPClient, url string, 
 
 		err = json.Unmarshal(respBody, &out)
 		if err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal JSON response body: %w", err)
+			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal JSON response body: %w", webrpcExcerptError{err})
 		}
 	}
 
@@ -2870,6 +2870,36 @@ func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError 
 	err.cause = cause
 	err.Cause = cause.Error()
 	return err
+}
+
+// webrpcExcerptError is a decoder's error as the cause of a WebRPCError. A
+// decoder can quote a bad value whole, so Error() returns an excerpt of its
+// message. errors.Is and errors.As still reach the decoder's error.
+type webrpcExcerptError struct {
+	err error
+}
+
+func (e webrpcExcerptError) Error() string { return webrpcExcerpt(e.err.Error()) }
+
+func (e webrpcExcerptError) Unwrap() error { return e.err }
+
+// webrpcExcerpt is the start of a text, for an error's cause: at most 200
+// characters, and then the length of the whole text. It counts code points.
+func webrpcExcerpt(text string) string {
+	if len(text) <= 200 {
+		return text
+	}
+	count, end := 0, 0
+	for i := range text {
+		if count == 200 {
+			end = i
+		}
+		count++
+	}
+	if count <= 200 {
+		return text
+	}
+	return fmt.Sprintf("%s\u2026 (%d chars)", text[:end], count)
 }
 
 // Webrpc errors

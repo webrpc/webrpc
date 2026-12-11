@@ -160,7 +160,12 @@ suspend inline fun <O> executeWebRpcUpload(
         throw decodeWebRpcError(response.statusCode, responseBody, json)
     }
 
-    return decodeSuccess(responseBody, json)
+    return try {
+        decodeSuccess(responseBody, json)
+    } catch (e: IllegalArgumentException) {
+        // kotlinx's SerializationException is an IllegalArgumentException.
+        throw webRpcDecodeError(response.statusCode, e)
+    }
 }
 {{- end }}
 {{- if and $opts.client $opts.fileDownload }}
