@@ -1,7 +1,6 @@
 package gen
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -122,6 +121,7 @@ func TestSuccinctEmptyInputsOrOutputs(t *testing.T) {
 			}
 			cmd := exec.Command("go", "build", "./...")
 			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GOWORK=off")
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("generated Go client+server failed to compile: %v\n%s\n\n%s", err, out, goOut.Code)
 			}
@@ -146,20 +146,6 @@ func TestSuccinctEmptyInputsOrOutputs(t *testing.T) {
 // rejects succinct methods whose output is not a struct type (since
 // CallAsync<T> and ReadStreamAsync<T> constrain T : class, new()).
 func TestCSharpSuccinctNonStructOutputError(t *testing.T) {
-	if raw := os.Getenv("WEBRPC_TEST_CS_SUCCINCT_SCHEMA"); raw != "" {
-		proto, err := schema.ParseSchemaJSON([]byte(raw))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Generate(proto, "csharp", &Config{
-			RefreshCache:    true,
-			TemplateOptions: map[string]any{"client": "", "namespace": "Example"},
-		}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(0)
-	}
-
 	cases := []struct {
 		name    string
 		method  string
@@ -196,16 +182,19 @@ func TestCSharpSuccinctNonStructOutputError(t *testing.T) {
 					{"name": "Example", "methods": [` + tc.method + `]}
 				]
 			}`
-			cmd := exec.Command(os.Args[0], "-test.run=^TestCSharpSuccinctNonStructOutputError$")
-			cmd.Env = append(os.Environ(), "WEBRPC_TEST_CS_SUCCINCT_SCHEMA="+raw)
-			out, err := cmd.CombinedOutput()
-
-			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 1 {
-				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
+			proto, err := schema.ParseSchemaJSON([]byte(raw))
+			if err != nil {
+				t.Fatalf("parse: %v", err)
 			}
-			if !strings.Contains(string(out), tc.wantErr) {
-				t.Errorf("expected error %q, got:\n%s", tc.wantErr, out)
+			_, err = Generate(proto, "csharp", &Config{
+				RefreshCache:    true,
+				TemplateOptions: map[string]any{"client": "", "namespace": "Example"},
+			})
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error %q, got:\n%v", tc.wantErr, err)
 			}
 		})
 	}

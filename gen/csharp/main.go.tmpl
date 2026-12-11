@@ -128,8 +128,7 @@
         {{- $outExpr := printf "%v" (index $method.Outputs 0).Type -}}
         {{- if exists $aliases $outExpr }}{{- $outExpr = get $aliases $outExpr -}}{{- end -}}
         {{- if not (exists $structs $outExpr) -}}
-          {{- stderrPrintf "%s generator error: succinct method %s.%s output must be a struct type (got %s)\n" $.WebrpcTarget $service.Name $method.Name (index $method.Outputs 0).Type -}}
-          {{- exit 1 -}}
+          {{- fail (printf "%s generator error: succinct method %s.%s output must be a struct type (got %s)" $.WebrpcTarget $service.Name $method.Name (index $method.Outputs 0).Type) -}}
         {{- end -}}
       {{- end -}}
     {{- end -}}
