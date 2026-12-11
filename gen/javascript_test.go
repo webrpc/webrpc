@@ -707,6 +707,40 @@ assert.deepEqual(await answer('{}').fire({ n: 1n }), {})
 	}
 }
 
+// A method named like a member of the client class fails client generation
+// (#681). Generate returns the error: it must not end the calling program.
+func TestJavaScriptClientMemberNameCollisions(t *testing.T) {
+	const header = "webrpc = v1\nname = names\nversion = v1\nbasepath = /rpc\nservice Items\n  - "
+	for method, member := range map[string]string{
+		"Fetch":       "fetch",
+		"Url":         "url",
+		"Hostname":    "hostname",
+		"Path":        "path",
+		"Constructor": "constructor",
+		"fetch":       "fetch",
+	} {
+		t.Run(method, func(t *testing.T) {
+			s := parseCSharpTestSchema(t, header+method+"()\n")
+			want := "javascript generator error: the method Items." + method + " collides with the " + member + " member of the generated client; rename the method"
+			_, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected Generate to return an error containing %q, got %v", want, err)
+			}
+
+			// A server has no such members.
+			if _, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"server": ""}}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+
+	// Names that only start like a member are free.
+	s := parseCSharpTestSchema(t, header+"FetchAll()\n  - UrlFor()\n  - PathOf()\n")
+	if _, err := Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // An error object without a status of its own takes the HTTP status of the
 // response, not the error class's default (#687).
 func TestJavaScriptClientErrorStatus(t *testing.T) {

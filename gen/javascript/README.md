@@ -153,7 +153,8 @@ function UserProfile({ userId }) {
   ```
 * A method can't be named `QueryKey`, nor `QueryOptions` or `MutationOptions` in a service that
   gets that helper: it would replace the helper on the client, so `webrpc-gen` reports an error.
-  Rename the method.
+  The same holds for the client class's own members: `Fetch`, `Url`, `Hostname`, `Path` and
+  `Constructor`. Rename the method.
 
 ## Server
 

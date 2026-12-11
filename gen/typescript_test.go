@@ -356,6 +356,32 @@ func TestTypeScriptClientHelperNameCollisions(t *testing.T) {
 		})
 	}
 
+	// The class's own members are taken too, also for a stream method (#681).
+	for method, member := range map[string]string{
+		"Fetch":       "fetch",
+		"Url":         "url",
+		"Hostname":    "hostname",
+		"Path":        "path",
+		"Constructor": "constructor",
+		"fetch":       "fetch",
+	} {
+		t.Run("member/"+method, func(t *testing.T) {
+			for _, signature := range []string{"()\n", "() => stream (id: uint64)\n"} {
+				s := parseTypeScriptTestSchema(t, header+method+signature)
+				_, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+				require.ErrorContains(t, err, "typescript generator error: the method Items."+method+" collides with the "+member+" member of the generated client; rename the method")
+
+				// A server has no such members.
+				_, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+				require.NoError(t, err)
+			}
+		})
+	}
+	// Names that only start like a member are free.
+	s0 := parseTypeScriptTestSchema(t, header+"FetchAll()\n  - UrlFor()\n  - PathOf()\n")
+	_, err0 := Generate(s0, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err0)
+
 	// A service of stream methods gets no queryOptions or mutationOptions, so those names are free.
 	// queryKey is always there.
 	for method, wantErr := range map[string]bool{"QueryOptions": false, "MutationOptions": false, "QueryKey": true} {
