@@ -1,10 +1,6 @@
 package gen
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -261,19 +257,7 @@ service Items
 	}
 }
 
-// The templates exit the process on invalid options, so the error cases run
-// in a subprocess of the test binary.
 func TestCSharpErrors(t *testing.T) {
-	if opts := os.Getenv("WEBRPC_TEST_CSHARP_OPTS"); opts != "" {
-		var templateOptions map[string]interface{}
-		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Generate(parseCSharpTestSchema(t, os.Getenv("WEBRPC_TEST_CSHARP_SCHEMA")), "csharp", &Config{TemplateOptions: templateOptions}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(0)
-	}
 
 	tt := []struct {
 		name   string
@@ -350,21 +334,12 @@ func TestCSharpErrors(t *testing.T) {
 			if ridlSchema == "" {
 				ridlSchema = csharpTestSchema
 			}
-			opts, err := json.Marshal(tc.opts)
-			if err != nil {
-				t.Fatal(err)
+			_, err := Generate(parseCSharpTestSchema(t, ridlSchema), "csharp", &Config{TemplateOptions: tc.opts})
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.err)
 			}
-
-			cmd := exec.Command(os.Args[0], "-test.run=^TestCSharpErrors$")
-			cmd.Env = append(os.Environ(), "WEBRPC_TEST_CSHARP_OPTS="+string(opts), "WEBRPC_TEST_CSHARP_SCHEMA="+ridlSchema)
-			out, err := cmd.CombinedOutput()
-
-			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 1 {
-				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
-			}
-			if !strings.Contains(string(out), tc.err) {
-				t.Errorf("expected error %q, got:\n%s", tc.err, out)
+			if !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("expected error %q, got:\n%v", tc.err, err)
 			}
 		})
 	}

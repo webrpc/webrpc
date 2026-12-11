@@ -192,3 +192,106 @@ service Items
 		})
 	}
 }
+
+func TestGeneratorErrorsReturnError(t *testing.T) {
+	routed, err := ridl.NewParser(fstest.MapFS{"schema.ridl": {Data: []byte(`webrpc = v1
+name = test
+version = v1.0.0
+basepath = /rpc
+service Items
+  - Get(id: uint64) => (ok: bool)
+    + GET /items/{id}
+`)}}, "/", "schema.ridl").Parse()
+	require.NoError(t, err)
+
+	streamed, err := ridl.NewParser(fstest.MapFS{"schema.ridl": {Data: []byte(`webrpc = v1
+name = test
+version = v1.0.0
+basepath = /rpc
+service Items
+  - Watch() => stream (n: uint32)
+`)}}, "/", "schema.ridl").Parse()
+	require.NoError(t, err)
+
+	intMapKey, err := ridl.NewParser(fstest.MapFS{"schema.ridl": {Data: []byte(`webrpc = v1
+name = test
+version = v1.0.0
+basepath = /rpc
+struct Bad
+  - items: map<uint32,string>
+`)}}, "/", "schema.ridl").Parse()
+	require.NoError(t, err)
+
+	cases := []struct {
+		name   string
+		target string
+		schema *schema.WebRPCSchema
+		opts   map[string]any
+		want   string
+	}{
+		{
+			name:   "golang unknown option",
+			target: "golang",
+			schema: testSchema,
+			opts:   map[string]any{"bogus": "1"},
+			want:   `-bogus="1" is not supported target option`,
+		},
+		{
+			name:   "typescript bad enumStyle",
+			target: "typescript",
+			schema: testSchema,
+			opts:   map[string]any{"enumStyle": "const"},
+			want:   `-enumStyle="const" is not supported`,
+		},
+		{
+			name:   "kotlin REST route",
+			target: "kotlin",
+			schema: routed,
+			opts:   map[string]any{"client": ""},
+			want:   "the Kotlin target does not support REST routes yet",
+		},
+		{
+			name:   "dart server unsupported",
+			target: "dart",
+			schema: testSchema,
+			opts:   map[string]any{"server": ""},
+			want:   "server generation not yet supported",
+		},
+		{
+			name:   "dart REST route",
+			target: "dart",
+			schema: routed,
+			opts:   map[string]any{"client": ""},
+			want:   "the Dart target does not support REST routes yet",
+		},
+		{
+			name:   "swift streaming",
+			target: "swift",
+			schema: streamed,
+			opts:   map[string]any{"client": ""},
+			want:   "streaming methods are not supported (Items.Watch)",
+		},
+		{
+			name:   "swift REST route",
+			target: "swift",
+			schema: routed,
+			opts:   map[string]any{"client": ""},
+			want:   "the Swift target does not support REST routes yet",
+		},
+		{
+			name:   "swift int map key",
+			target: "swift",
+			schema: intMapKey,
+			opts:   map[string]any{"client": ""},
+			want:   "unsupported Swift map key type uint32",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Generate(tc.schema, tc.target, &Config{TemplateOptions: tc.opts})
+			require.Error(t, err)
+			require.Contains(t, err.Error(), tc.want)
+		})
+	}
+}

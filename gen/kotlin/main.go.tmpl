@@ -20,31 +20,26 @@
   {{- exit 0 -}}
 {{- end -}}
 
-{{- /* Print help on unsupported option. */ -}}
+{{- /* Fail on unsupported option. */ -}}
 {{- range $k, $v := .Opts }}
   {{- if not (exists $opts $k) -}}
-    {{- stderrPrintf "-%v=%q is not supported target option\n\nUsage:\n" $k $v -}}
-    {{- template "help" $opts -}}
-    {{- exit 1 -}}
+    {{- fail (printf "-%v=%q is not supported target option" $k $v) -}}
   {{- end -}}
 {{- end -}}
 
 {{- if ne .WebrpcVersion "v1" -}}
-  {{- stderrPrintf "%s generator error: unsupported webrpc version %s\n" .WebrpcTarget .WebrpcVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported webrpc version %s" .WebrpcTarget .WebrpcVersion) -}}
 {{- end -}}
 
 {{- if not (minVersion .WebrpcGenVersion "v0.14.0") -}}
-  {{- stderrPrintf "%s generator error: unsupported webrpc-gen version %s, please update\n" .WebrpcTarget .WebrpcGenVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported webrpc-gen version %s, please update" .WebrpcTarget .WebrpcGenVersion) -}}
 {{- end -}}
 
 {{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if MethodHasRoute $method -}}
-      {{- stderrPrintf "%s generator error: the Kotlin target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target\n" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method)) -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: the Kotlin target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method))) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
