@@ -24,7 +24,7 @@ generate: build
 	webrpc-gen -schema=./validate.ridl -target=javascript -server -out=./validate.gen.mjs
 	webrpc-gen -schema=./jsserver.ridl -target=javascript -client -server -out=./jsserver.gen.mjs
 	webrpc-gen -schema=./validate.ridl -target=golang -client -pkg=main -out=./validateclient/client.gen.go
-	webrpc-gen -schema=./validate-aliases.ridl -target=typescript -server -out=./validateAliases.gen.ts
+	webrpc-gen -schema=./validate-aliases.ridl -target=typescript -client -server -out=./validateAliases.gen.ts
 	webrpc-gen -schema=./bigint.ridl -target=typescript -client -out=./bigintClient.gen.ts
 	webrpc-gen -schema=./bigint.ridl -target=typescript -server -out=./bigintServer.gen.ts
 	webrpc-gen -schema=./bigint.ridl -target=javascript -client -out=./bigintClient.gen.mjs

@@ -5,7 +5,7 @@ version = v1.0.0
 basepath = /rpc
 
 service ValidateAliases
-  - WithAmount(amount: Amount) => (ok: bool)
+  - WithAmount(amount: Amount) => (amount: Amount)
   - WithNothing(nothing: Nothing) => (ok: bool)
 
 type Amount: bigint

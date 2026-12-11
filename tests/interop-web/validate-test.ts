@@ -8,7 +8,7 @@ import http from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { ValidateServer, serveValidateRpc } from './validate.gen'
-import { serveValidateAliasesRpc } from './validateAliases.gen'
+import { ValidateAliases, serveValidateAliasesRpc, type ValidateAliasesServer } from './validateAliases.gen'
 
 const service: ValidateServer<null> = {
   check: async () => ({ ok: true }),
@@ -148,6 +148,21 @@ const main = async () => {
   await tableSuite()
 
   // Alias arguments follow the wire rules of their underlying type.
+  const aliasService: ValidateAliasesServer = {
+    withAmount: async (_ctx, { amount }) => {
+      assert.equal(typeof amount, 'bigint')
+      return { amount }
+    },
+    withNothing: async () => ({ ok: true }),
+  }
+  const aliases = new ValidateAliases('http://localhost', async (url, init) => {
+    const response = await serveValidateAliasesRpc(aliasService, null, new Request(url, init))
+    assert.ok(response)
+    return response
+  })
+  const amount = 9007199254740993n
+  assert.deepEqual(await aliases.withAmount({ amount }), { amount })
+
   const aliasPost = async (method: string, body: object): Promise<number> => {
     const req = new Request(`http://localhost/rpc/ValidateAliases/${method}`, {
       method: 'POST',
@@ -155,7 +170,7 @@ const main = async () => {
       body: JSON.stringify(body),
     })
     const res = await serveValidateAliasesRpc(
-      { withAmount: async () => ({ ok: true }), withNothing: async () => ({ ok: true }) },
+      aliasService,
       null,
       req,
     )

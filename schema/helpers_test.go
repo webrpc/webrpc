@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -308,4 +309,21 @@ func TestSchemaBigIntFieldsByTypeJSONName(t *testing.T) {
 		"Outer": {[2]string{"in", "Inner"}, [2]string{"items", "Inner[]"}},
 	}
 	require.Equal(t, expected, SchemaBigIntFieldsByType(s))
+}
+
+func TestSchemaUsesBigIntsThroughContainers(t *testing.T) {
+	for _, tc := range []struct {
+		typ  string
+		want bool
+	}{
+		{"map<string,[][]bigint>", true},
+		{"[][]string", false},
+	} {
+		for _, direction := range []string{"inputs", "outputs"} {
+			raw := fmt.Sprintf(`{"webrpc":"v1","name":"test","version":"v1","basepath":"/rpc","services":[{"name":"Probe","methods":[{"name":"Check","%s":[{"name":"value","type":"%s"}]}]}]}`, direction, tc.typ)
+			s, err := ParseSchemaJSON([]byte(raw))
+			require.NoError(t, err)
+			require.Equal(t, tc.want, SchemaUsesBigInts(s), "%s %s", direction, tc.typ)
+		}
+	}
 }

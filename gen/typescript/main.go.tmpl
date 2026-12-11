@@ -115,7 +115,7 @@
 {{- set $typeMap "timestamp" "string" -}}
 {{- set $typeMap "file" "Blob | File" -}}
 
-{{- $usesBigInts := SchemaBigIntFieldsByType .WebRPCSchema -}}
+{{- $usesBigInts := SchemaUsesBigInts .WebRPCSchema -}}
 
 /* eslint-disable */
 // {{.SchemaName}} {{.SchemaVersion}}{{if $opts.schemaHash}} {{.SchemaHash}}{{end}}

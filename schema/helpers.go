@@ -2,100 +2,59 @@ package schema
 
 import "strings"
 
-// SchemaUsesBigInts returns true if any struct type in the schema, or any
-// method input/output argument (including nested / list / struct references)
-// makes use of a bigint field (case-insensitive match on the original expr).
-// The function is read-only and does not mutate the provided schema.
+// SchemaUsesBigInts reports whether any declared type or method argument uses bigint.
 func SchemaUsesBigInts(s *WebRPCSchema) bool {
 	if s == nil {
 		return false
 	}
-
-	visited := make(map[string]bool) // cycle guard for struct recursion
-	memo := make(map[string]bool)    // memoize struct -> hasBigInt
-
-	var structHasBigIntRecursive func(t *Type) bool
-	var varTypeHasBigInt func(vt *VarType) bool // forward declaration so each can call the other
-
-	structHasBigIntRecursive = func(t *Type) bool {
-		if t == nil || t.Kind != TypeKind_Struct {
+	seen := map[*VarType]bool{}
+	var hasBigInt func(*VarType) bool
+	hasBigInt = func(v *VarType) bool {
+		if v == nil || seen[v] {
 			return false
 		}
-		if v, ok := memo[t.Name]; ok {
-			return v
-		}
-		if visited[t.Name] { // cycle
-			return false
-		}
-		visited[t.Name] = true
-		defer func() { visited[t.Name] = false }()
-
-		for _, f := range t.Fields {
-			if f.Type == nil {
-				continue
-			}
-			if varTypeHasBigInt(f.Type) {
-				memo[t.Name] = true
-				return true
-			}
-		}
-		memo[t.Name] = false
-		return false
-	}
-
-	// Helper on VarType mirroring logic in SchemaBigIntFieldsByType.
-	varTypeHasBigInt = func(vt *VarType) bool {
-		if vt == nil {
-			return false
-		}
-		// Direct scalar
-		if strings.EqualFold(vt.Expr, "bigint") {
+		seen[v] = true
+		switch v.Type {
+		case T_BigInt:
 			return true
-		}
-		switch vt.Type {
+		case T_Alias:
+			return v.Alias != nil && v.Alias.Type != nil && hasBigInt(v.Alias.Type.Type)
 		case T_List:
-			if vt.List != nil {
-				// []bigint
-				if strings.EqualFold(vt.List.Elem.Expr, "bigint") {
-					return true
-				}
-				// []Struct{...}
-				if vt.List.Elem.Type == T_Struct && vt.List.Elem.Struct != nil && structHasBigIntRecursive(vt.List.Elem.Struct.Type) {
-					return true
+			return v.List != nil && hasBigInt(v.List.Elem)
+		case T_Map:
+			return v.Map != nil && hasBigInt(v.Map.Value)
+		case T_Struct:
+			if v.Struct != nil && v.Struct.Type != nil {
+				for _, f := range v.Struct.Type.Fields {
+					if hasBigInt(f.Type) {
+						return true
+					}
 				}
 			}
-		case T_Struct:
-			if vt.Struct != nil && structHasBigIntRecursive(vt.Struct.Type) {
+		}
+		return strings.EqualFold(v.Expr, "bigint")
+	}
+	for _, t := range s.Types {
+		if hasBigInt(t.Type) {
+			return true
+		}
+		for _, f := range t.Fields {
+			if hasBigInt(f.Type) {
 				return true
 			}
 		}
-		return false
 	}
-
-	// Scan all defined struct types first.
-	for _, t := range s.Types {
-		if t.Kind == TypeKind_Struct && structHasBigIntRecursive(t) {
-			return true
-		}
-	}
-
-	// Scan all method inputs & outputs (non-succinct & succinct alike; succinct
-	// still exposes argument types directly).
 	for _, svc := range s.Services {
 		for _, m := range svc.Methods {
-			for _, in := range m.Inputs {
-				if in != nil && varTypeHasBigInt(in.Type) {
-					return true
-				}
-			}
-			for _, out := range m.Outputs {
-				if out != nil && varTypeHasBigInt(out.Type) {
-					return true
+			for _, args := range [][]*MethodArgument{m.Inputs, m.Outputs} {
+				for _, arg := range args {
+					if arg != nil && hasBigInt(arg.Type) {
+						return true
+					}
 				}
 			}
 		}
 	}
-
 	return false
 }
 
@@ -108,6 +67,12 @@ func SchemaUsesBigInts(s *WebRPCSchema) bool {
 // the names Args and Return for suffixes instead of Request and Resposne suffixes for implicit method types.
 func SchemaBigIntFieldsByType(s *WebRPCSchema, optCompatMode ...bool) map[string][]any {
 	out := make(map[string][]any)
+	isBigInt := func(v *VarType) bool {
+		if v != nil && v.Type == T_Alias {
+			v, _ = resolveRouteScalar(v)
+		}
+		return v != nil && strings.EqualFold(v.Expr, "bigint")
+	}
 	// cache for recursive detection to avoid cycles
 	visited := make(map[string]bool)
 	memo := make(map[string]bool)
@@ -132,12 +97,12 @@ func SchemaBigIntFieldsByType(s *WebRPCSchema, optCompatMode ...bool) map[string
 				continue
 			}
 			// direct scalar bigint
-			if strings.EqualFold(f.Type.Expr, "bigint") {
+			if isBigInt(f.Type) {
 				memo[name] = true
 				return true
 			}
 			// list of bigint
-			if f.Type.Type == T_List && f.Type.List != nil && strings.EqualFold(f.Type.List.Elem.Expr, "bigint") {
+			if f.Type.Type == T_List && f.Type.List != nil && isBigInt(f.Type.List.Elem) {
 				memo[name] = true
 				return true
 			}
@@ -173,12 +138,12 @@ func SchemaBigIntFieldsByType(s *WebRPCSchema, optCompatMode ...bool) map[string
 				}
 			}
 			// scalar bigint
-			if strings.EqualFold(f.Type.Expr, "bigint") {
+			if isBigInt(f.Type) {
 				list = append(list, name)
 				continue
 			}
 			// list of bigint
-			if f.Type.Type == T_List && f.Type.List != nil && strings.EqualFold(f.Type.List.Elem.Expr, "bigint") {
+			if f.Type.Type == T_List && f.Type.List != nil && isBigInt(f.Type.List.Elem) {
 				list = append(list, name+"[]")
 				continue
 			}
@@ -231,11 +196,11 @@ func SchemaBigIntFieldsByType(s *WebRPCSchema, optCompatMode ...bool) map[string
 					continue
 				}
 				vt := arg.Type
-				if strings.EqualFold(vt.Expr, "bigint") { // scalar bigint
+				if isBigInt(vt) { // scalar bigint
 					reqList = append(reqList, string(arg.Name))
 					continue
 				}
-				if vt.Type == T_List && vt.List != nil && strings.EqualFold(vt.List.Elem.Expr, "bigint") { // list of bigint
+				if vt.Type == T_List && vt.List != nil && isBigInt(vt.List.Elem) { // list of bigint
 					reqList = append(reqList, string(arg.Name)+"[]")
 					continue
 				}
@@ -265,12 +230,12 @@ func SchemaBigIntFieldsByType(s *WebRPCSchema, optCompatMode ...bool) map[string
 				}
 				vt := arg.Type
 				// direct scalar bigint
-				if strings.EqualFold(vt.Expr, "bigint") {
+				if isBigInt(vt) {
 					respList = append(respList, string(arg.Name))
 					continue
 				}
 				// list of bigint
-				if vt.Type == T_List && vt.List != nil && strings.EqualFold(vt.List.Elem.Expr, "bigint") {
+				if vt.Type == T_List && vt.List != nil && isBigInt(vt.List.Elem) {
 					respList = append(respList, string(arg.Name)+"[]")
 					continue
 				}

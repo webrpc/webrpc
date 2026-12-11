@@ -113,38 +113,38 @@ export class Inputs implements InputsClient {
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
-    text: ((req?: string) => req === undefined ? ['Inputs', 'text'] as const : ['Inputs', 'text', req] as const) as {
+    text: ((req?: string) => req === undefined ? ['Inputs', 'text'] as const : ['Inputs', 'text', queryKeyReq(req)] as const) as {
       (): readonly ['Inputs', 'text']
-      (req: string): readonly ['Inputs', 'text', string]
+      (req: string): readonly ['Inputs', 'text', WebrpcQueryKeyReq<string>]
     },
-    list: ((req?: Names) => req === undefined ? ['Inputs', 'list'] as const : ['Inputs', 'list', req] as const) as {
+    list: ((req?: Names) => req === undefined ? ['Inputs', 'list'] as const : ['Inputs', 'list', queryKeyReq(req)] as const) as {
       (): readonly ['Inputs', 'list']
-      (req: Names): readonly ['Inputs', 'list', Names]
+      (req: Names): readonly ['Inputs', 'list', WebrpcQueryKeyReq<Names>]
     },
-    object: ((req?: ReplyAlias) => req === undefined ? ['Inputs', 'object'] as const : ['Inputs', 'object', req] as const) as {
+    object: ((req?: ReplyAlias) => req === undefined ? ['Inputs', 'object'] as const : ['Inputs', 'object', queryKeyReq(req)] as const) as {
       (): readonly ['Inputs', 'object']
-      (req: ReplyAlias): readonly ['Inputs', 'object', ReplyAlias]
+      (req: ReplyAlias): readonly ['Inputs', 'object', WebrpcQueryKeyReq<ReplyAlias>]
     },
     ping: () => ['Inputs', 'ping'] as const,
-    flag: ((req?: Flag) => req === undefined ? ['Inputs', 'flag'] as const : ['Inputs', 'flag', req] as const) as {
+    flag: ((req?: Flag) => req === undefined ? ['Inputs', 'flag'] as const : ['Inputs', 'flag', queryKeyReq(req)] as const) as {
       (): readonly ['Inputs', 'flag']
-      (req: Flag): readonly ['Inputs', 'flag', Flag]
+      (req: Flag): readonly ['Inputs', 'flag', WebrpcQueryKeyReq<Flag>]
     },
-    count: ((req?: Count) => req === undefined ? ['Inputs', 'count'] as const : ['Inputs', 'count', req] as const) as {
+    count: ((req?: Count) => req === undefined ? ['Inputs', 'count'] as const : ['Inputs', 'count', queryKeyReq(req)] as const) as {
       (): readonly ['Inputs', 'count']
-      (req: Count): readonly ['Inputs', 'count', Count]
+      (req: Count): readonly ['Inputs', 'count', WebrpcQueryKeyReq<Count>]
     },
-    integer: ((req?: bigint) => req === undefined ? ['Inputs', 'integer'] as const : ['Inputs', 'integer', req] as const) as {
+    integer: ((req?: bigint) => req === undefined ? ['Inputs', 'integer'] as const : ['Inputs', 'integer', queryKeyReq(req)] as const) as {
       (): readonly ['Inputs', 'integer']
-      (req: bigint): readonly ['Inputs', 'integer', bigint]
+      (req: bigint): readonly ['Inputs', 'integer', WebrpcQueryKeyReq<bigint>]
     },
-    aliasedInteger: ((req?: Amount) => req === undefined ? ['Inputs', 'aliasedInteger'] as const : ['Inputs', 'aliasedInteger', req] as const) as {
+    aliasedInteger: ((req?: Amount) => req === undefined ? ['Inputs', 'aliasedInteger'] as const : ['Inputs', 'aliasedInteger', queryKeyReq(req)] as const) as {
       (): readonly ['Inputs', 'aliasedInteger']
-      (req: Amount): readonly ['Inputs', 'aliasedInteger', Amount]
+      (req: Amount): readonly ['Inputs', 'aliasedInteger', WebrpcQueryKeyReq<Amount>]
     },
-    labels: ((req?: Labels) => req === undefined ? ['Inputs', 'labels'] as const : ['Inputs', 'labels', req] as const) as {
+    labels: ((req?: Labels) => req === undefined ? ['Inputs', 'labels'] as const : ['Inputs', 'labels', queryKeyReq(req)] as const) as {
       (): readonly ['Inputs', 'labels']
-      (req: Labels): readonly ['Inputs', 'labels', Labels]
+      (req: Labels): readonly ['Inputs', 'labels', WebrpcQueryKeyReq<Labels>]
     },
   }
 
@@ -779,19 +779,86 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcFie
   }
 }
 
+//
+// BigInt helpers
+//
 
-export const JsonEncode = <T = any>(obj: T): string => {
-  return JSON.stringify(obj)
+const BIG_INT_FIELDS: { [typ: string]: (string | [string, string])[] } = {
 }
 
-export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
+// Decode in-place: mutate object graph; throw if expected numeric string is invalid.
+function decodeType(typ: string, obj: any): any {
+  if (obj == null || typeof obj !== 'object') return obj
+  const descs = BIG_INT_FIELDS[typ] || []
+  if (!descs.length) return obj
+  for (const d of descs) {
+    if (Array.isArray(d)) {
+      const [fieldName, nestedType] = d
+      if (fieldName.endsWith('[]')) {
+        const base = fieldName.slice(0, -2)
+        const arr = obj[base]
+        if (Array.isArray(arr)) {
+          for (let i = 0; i < arr.length; i++) arr[i] = decodeType(nestedType, arr[i])
+        }
+      } else if (obj[fieldName]) {
+        // Handle nestedType that might be an array type like 'Message[]'
+        if (nestedType.endsWith('[]')) {
+          const baseType = nestedType.slice(0, -2)
+          const arr = obj[fieldName]
+          if (Array.isArray(arr)) {
+            for (let i = 0; i < arr.length; i++) arr[i] = decodeType(baseType, arr[i])
+          }
+        } else {
+          obj[fieldName] = decodeType(nestedType, obj[fieldName])
+        }
+      }
+      continue
+    }
+    if (d.endsWith('[]')) {
+      const base = d.slice(0, -2)
+      const arr = obj[base]
+      if (Array.isArray(arr)) {
+        for (let i = 0; i < arr.length; i++) {
+          const v = arr[i]
+          if (typeof v === 'string') {
+            try { arr[i] = BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${base}[${i}]: ${v}` }) }
+          }
+        }
+      }
+      continue
+    }
+    const v = obj[d]
+    if (typeof v === 'string') {
+      try { obj[d] = BigInt(v) } catch (e) { throw WebrpcBadResponseError.new({ cause: `Invalid bigint value for ${d}: ${v}` }) }
+    }
+  }
+  return obj
+}
+
+// Encode object to JSON with BigInts converted to decimal strings.
+export const JsonEncode = <T = any>(obj: T): string => {
+  return JSON.stringify(obj, (_key, value) =>
+    typeof value === 'bigint' ? value.toString() : value
+  )
+}
+
+// The form of a request inside a query key: BigInt values are decimal strings.
+export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: WebrpcQueryKeyReq<T[K]> } : T
+
+// queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt. A field's
+// type is fixed per method, so a converted BigInt can't collide with a string in its place.
+const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => JSON.parse(JsonEncode(req))
+
+// Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
+export const JsonDecode = <T = any>(data: string | any, typ: string = ''): T => {
   let parsed: any = data
   if (typeof data === 'string') {
     try { parsed = JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as Error).message}` })
     }
   }
-  return parsed as T
+  return decodeType(typ, parsed) as T
 }
 
 
