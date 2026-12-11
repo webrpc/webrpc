@@ -103,6 +103,12 @@ func (field *TypeField) SchemaJSONName() string {
 	return name
 }
 
+// JSONName is SchemaJSONName. It read the go.tag.json key up to v0.58, which is
+// now always the wire name; it stays for templates written against that release.
+func (field *TypeField) JSONName() string {
+	return field.SchemaJSONName()
+}
+
 // fieldGoName returns the field's generated Go name, honoring the
 // `go.field.name` field meta, mirroring the Go generator's field template.
 func fieldGoName(field *TypeField) string {

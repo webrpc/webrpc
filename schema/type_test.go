@@ -451,3 +451,21 @@ func TestGoTagJSONKey(t *testing.T) {
 		require.NoError(t, parse("[]", service(`[{"go.tag.json": "userId,omitempty"}]`, `[{"json": "okay"}, {"go.tag.json": "okay,omitempty"}]`)))
 	})
 }
+
+// JSONName, which external templates call since v0.58, is the wire name: the
+// json meta or else the field name, also for a field that go.tag.json hides.
+func TestTypeFieldJSONName(t *testing.T) {
+	for _, tc := range []struct {
+		meta []TypeFieldMeta
+		want string
+	}{
+		{nil, "createdAt"},
+		{[]TypeFieldMeta{{"json": "created_at"}, {"go.tag.json": "created_at,omitempty"}}, "created_at"},
+		{[]TypeFieldMeta{{"go.tag.json": "-"}}, "createdAt"},
+		{[]TypeFieldMeta{{"json": "-"}}, "-"},
+	} {
+		field := &TypeField{Name: "createdAt", TypeExtra: TypeExtra{Meta: tc.meta}}
+		assert.Equal(t, tc.want, field.JSONName())
+		assert.Equal(t, tc.want, field.SchemaJSONName())
+	}
+}
