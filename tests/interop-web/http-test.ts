@@ -68,6 +68,21 @@ async function main() {
       assert.equal((await res.json()).cause, 'request aborted while reading the body')
       assert.equal(cancelled, true, `${rpc}: aborted probe cancels the body`)
     }
+    // A host listener on request.signal, registered before the call, that closes
+    // or errors the body on abort doesn't win: the call still settles as aborted.
+    for (const end of ['close', 'error'] as const) {
+      const ac = new AbortController()
+      let ctl!: ReadableStreamDefaultController<Uint8Array>
+      const body = new ReadableStream<Uint8Array>({ start: (c) => { ctl = c } })
+      const req = new Request(`http://localhost/rpc/${rpc}/${method}`, { method: 'POST', body, signal: ac.signal, duplex: 'half' } as RequestInit)
+      req.signal.addEventListener('abort', () => (end === 'close' ? ctl.close() : ctl.error(new Error('host ended the body'))))
+      const pending = serve(req)
+      await new Promise((r) => setTimeout(r, 10))
+      ac.abort()
+      const res = (await pending)!
+      assert.equal(res.status, 499, `${rpc}: probe, host ${end}s the body on abort`)
+      assert.equal((await res.json()).cause, 'request aborted while reading the body')
+    }
 
     const interrupted = (reason: Error) => serve(new Request(`http://localhost/rpc/${rpc}/Upload`, {
       method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=test' },

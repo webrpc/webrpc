@@ -121,6 +121,21 @@ const bodySuite = async () => {
   // Already aborted before the read.
   const gone = await serveAlphaRpc(alpha, null, new Request('http://localhost/rpc/Alpha/Get', { method: 'POST', headers: json, body: stream(['{"n":"1"}']), signal: AbortSignal.abort(), duplex: 'half' } as RequestInit))
   assert.equal(gone.status, 499)
+  // A host listener on request.signal, registered before the call, that closes
+  // or errors the body on abort doesn't win: the call still settles as aborted.
+  for (const end of ['close', 'error'] as const) {
+    const ac = new AbortController()
+    let ctl!: ReadableStreamDefaultController<Uint8Array>
+    const body = new ReadableStream<Uint8Array>({ start: (c) => { ctl = c; c.enqueue(new TextEncoder().encode('{"n":')) } })
+    const req = new Request('http://localhost/rpc/Alpha/Get', { method: 'POST', headers: json, body, signal: ac.signal, duplex: 'half' } as RequestInit)
+    req.signal.addEventListener('abort', () => (end === 'close' ? ctl.close() : ctl.error(new Error('host ended the body'))))
+    const pending = serveAlphaRpc(alpha, null, req)
+    await new Promise((r) => setTimeout(r, 10))
+    ac.abort()
+    const res = (await pending)!
+    assert.equal(res.status, 499, `host ${end}s the body on abort`)
+    assert.equal((await res.json()).cause, 'request aborted while reading the body')
+  }
   // Already aborted, with the whole body buffered before the read: the abort
   // still wins, and the method never runs.
   let served = false

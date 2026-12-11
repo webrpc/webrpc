@@ -184,7 +184,8 @@ const webrpcEmptyBody = async (request: Request): Promise<boolean> => {
     }
   } catch (err) {
     void reader.cancel().catch(() => {})
-    throw err
+    // A host that errors the body on abort doesn't win: the client went away.
+    throw signal?.aborted ? clientAborted() : err
   } finally {
     signal?.removeEventListener('abort', onAbort)
     reader.releaseLock()
