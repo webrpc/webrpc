@@ -670,15 +670,18 @@ func TestTypeScriptClientStreamReadLoop(t *testing.T) {
 		// The timer is cleared however the loop ends, and an early end cancels the body.
 		"    } finally {\n        clearTimeout(idleTimer)\n        // Reading stopped before the end: release the connection.\n        if (!done) reader.cancel().catch(() => {})\n    }",
 		// The timeout cancels the reader, so the pending read ends and the cause is the timeout.
-		"        timedOut = true\n        reader.cancel().catch(() => {})",
-		// The idle timer is set for what is left of the timeout, not for a fixed interval.
-		"idleTimer = setTimeout(watchIdle, left)",
+		"            timedOut = true\n            reader.cancel().catch(() => {})\n        }, sseIdleTimeout)",
+		// Every read starts the idle timer again; no clock is read.
+		"                restartIdle()\n                // At the end, flush the decoder too",
 		"if (timedOut) throw new Error(\"Timeout, no data or heartbeat received\")",
 	} {
 		assert.Contains(t, out.Code, want)
 	}
 	assert.NotContains(t, out.Code, "reader.releaseLock()")
 	assert.NotContains(t, out.Code, "setInterval")
+	assert.NotContains(t, out.Code, "Date.now()")
+	// A stream cut off mid-line reports the size of the partial line, not its text.
+	assert.NotContains(t, out.Code, "mid-line: ${buffer}")
 }
 
 // A routed call sends a go.tag.json field under that name in the path and the

@@ -577,20 +577,17 @@ const sseResponse = async (
     const decoder = new TextDecoder()
     let buffer = ""
     let done = false
-    let lastReadTime = Date.now()
     let timedOut = false
     let idleTimer: ReturnType<typeof setTimeout> | undefined
     // A stream that stays silent for the idle timeout is lost: cancelling the
-    // reader ends the pending read. The timer is set for what is left of the
-    // timeout since the last read, so the loss is noticed when it happens.
-    const watchIdle = () => {
-        const left = lastReadTime + sseIdleTimeout - Date.now()
-        if (left > 0) {
-            idleTimer = setTimeout(watchIdle, left)
-            return
-        }
-        timedOut = true
-        reader.cancel().catch(() => {})
+    // reader ends the pending read. Every read starts the timer again, so no
+    // clock is read, and a clock that is set back can't delay the timeout.
+    const restartIdle = () => {
+        clearTimeout(idleTimer)
+        idleTimer = setTimeout(() => {
+            timedOut = true
+            reader.cancel().catch(() => {})
+        }, sseIdleTimeout)
     }
     // aborted reports the stream's own abort to onError, and whether there was one.
     const aborted = (): boolean => {
@@ -604,15 +601,14 @@ const sseResponse = async (
         onOpen && onOpen()
         // onOpen may abort the stream: nothing is read then.
         if (aborted()) return
-        // A slow onOpen is not the server's silence: the idle clock starts when it returns.
-        lastReadTime = Date.now()
-        watchIdle()
+        // A slow onOpen is not the server's silence: the idle timer starts when it returns.
+        restartIdle()
         while (true) {
             let value
             try {
                 ;({value, done} = await reader.read())
                 if (timedOut) throw new Error("Timeout, no data or heartbeat received")
-                lastReadTime = Date.now()
+                restartIdle()
                 // At the end, flush the decoder too, so a cut-off character stays in the buffer.
                 buffer += done ? decoder.decode() : decoder.decode(value, {stream: true})
             } catch (error) {
@@ -668,11 +664,12 @@ const sseResponse = async (
 
             if (done) {
                 // Every frame ends with a newline: a body that ends mid-line was cut off,
-                // so the stream is lost and reconnect works.
+                // so the stream is lost and reconnect works. The cause has the size of
+                // the partial line, not its text, which may hold what the message would.
                 if (buffer !== "") {
                     onError(
                         WebrpcStreamLostError.new({
-                            cause: `reader.read(): stream ended mid-line: ${buffer}`,
+                            cause: `reader.read(): stream ended mid-line, after ${new TextEncoder().encode(buffer).length} bytes of a line`,
                         }),
                         retryFetch
                     )

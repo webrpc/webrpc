@@ -1183,7 +1183,8 @@ const runClientEdgeTests = async (): Promise<void> => {
     await retried
     assert.deepEqual(got, [{ key: 'k', seq: 1 }], tail)
     assert.equal(errs.length, 1, tail)
-    assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.cause], ['WebrpcStreamLost', -9, `reader.read(): stream ended mid-line: ${tail}`])
+    // The cause has the size of the partial line, never its text.
+    assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.cause], ['WebrpcStreamLost', -9, `reader.read(): stream ended mid-line, after ${tail.length} bytes of a line`])
     assert.equal(calls, 2, tail)
     // The reconnected stream ends cleanly.
     assert.equal(closed, true, tail)
@@ -1229,6 +1230,27 @@ const runClientEdgeTests = async (): Promise<void> => {
     assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.cause], ['WebrpcStreamLost', -9, 'reader.read(): Timeout, no data or heartbeat received'])
     assert.equal(calls, 1)
   } finally {
+    mock.timers.reset()
+  }
+  // The timeout does not depend on the wall clock: a clock set back an hour while the
+  // stream is open, as a time sync can do, does not delay it.
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const realNow = Date.now
+  try {
+    let wall = 3_600_000
+    Date.now = () => wall
+    const { ctl, errs } = watchStub(async () => new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode('\n')) } })))
+    await flush()
+    wall = 0
+    mock.timers.tick(11_000)
+    await Promise.race([
+      ctl.closed,
+      new Promise((_, rej) => realSetTimeout(() => rej(new Error('a clock set back delayed the idle timeout')), 2000)),
+    ])
+    assert.equal(errs.length, 1)
+    assert.deepEqual([errs[0]!.name, errs[0]!.cause], ['WebrpcStreamLost', 'reader.read(): Timeout, no data or heartbeat received'])
+  } finally {
+    Date.now = realNow
     mock.timers.reset()
   }
   // The timeout counts from the last read, whenever that was: a keep-alive after 6s
