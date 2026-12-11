@@ -213,6 +213,18 @@ No error. `onError` receives other errors than before in three cases.
 
 If your `onError` checked `error.name === 'AbortError'` or `error instanceof TypeError`, check `error instanceof WebrpcClientAbortedError` or `WebrpcRequestFailedError` instead.
 
+### TypeScript client: a bad stream line ends the stream
+
+**Error**
+
+No error. A stream that sends a line the client can't use now stops at that line.
+
+**Fix**
+
+A stream line that is not JSON, or not a JSON object, used to call `onError` with a `WebrpcBadResponseError`, then `onMessage(undefined)`, and the client kept reading. It now calls `onError` once and ends the stream. `onMessage` only ever gets a message. Call `reconnect()` in `onError` to start again.
+
+A stream that stays silent for 11 seconds still ends with a `WebrpcStreamLostError`. Its `cause` is now `reader.read(): Timeout, no data or heartbeat received`, where it was a `TypeError` about a released reader, and the connection is closed.
+
 ### TypeScript client: stricter success bodies, headers and fetch failures
 
 **Error**

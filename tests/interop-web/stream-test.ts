@@ -770,6 +770,123 @@ const runInProcessTests = async (): Promise<void> => {
     await state.reconnect!()
     assert.equal(calls, 2)
   }
+  // The read loop (#712). watchStub also collects the messages and whether onClose ran.
+  const watchStub = (stub: typeof fetch) => {
+    const errs: ClientWebrpcError[] = []
+    const got: unknown[] = []
+    let closed = false
+    const ctl = new StreamClient('http://x', stub).watch(
+      { key: 'k', count: 1 },
+      { onMessage: (m) => { got.push(m) }, onError: (e) => { errs.push(e) }, onClose: () => { closed = true } },
+    )
+    return { ctl, errs, got, isClosed: () => closed }
+  }
+  // The idle timer never outlives the stream, however it ends.
+  const timers = new Set<unknown>()
+  const realSetInterval = globalThis.setInterval
+  const realClearInterval = globalThis.clearInterval
+  globalThis.setInterval = ((...args: Parameters<typeof setInterval>) => {
+    const id = realSetInterval(...args)
+    timers.add(id)
+    return id
+  }) as typeof setInterval
+  globalThis.clearInterval = ((id) => {
+    timers.delete(id)
+    realClearInterval(id)
+  }) as typeof clearInterval
+  try {
+    // A line that is not JSON, or not a JSON object, ends the stream with one bad
+    // response. It never reaches onMessage, and nothing after it is read.
+    for (const [bad, cause] of [['not json', /^JSON\.parse\(\): .*stream line: not json$/], ['5', /expected a JSON object/], ['null', /expected a JSON object/]] as const) {
+      const { ctl, errs, got, isClosed } = watchStub(async () => new Response(`\n{"key":"k","seq":1}\n${bad}\n{"key":"k","seq":2}\n`))
+      await ctl.closed
+      assert.deepEqual(got, [{ key: 'k', seq: 1 }], bad)
+      assert.equal(errs.length, 1, bad)
+      assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.status], ['WebrpcBadResponse', -5, 200])
+      assert.match(String(errs[0]!.cause), cause)
+      assert.equal(isClosed(), false)
+      assert.equal(timers.size, 0, `idle timer left after the bad line ${bad}`)
+    }
+    // An error line without a usable error object is still one error that ends the stream.
+    {
+      const { ctl, errs, got } = watchStub(async () => new Response('{"webrpcError":null}\n{"key":"k","seq":2}\n'))
+      await ctl.closed
+      assert.deepEqual(got, [])
+      assert.equal(errs.length, 1)
+      assert.deepEqual([errs[0]!.name, errs[0]!.code], ['WebrpcEndpoint', 0])
+      assert.equal(timers.size, 0)
+    }
+    // A stream that ends normally clears its timer.
+    {
+      const { ctl, errs, got, isClosed } = watchStub(async () => new Response('{"key":"k","seq":1}\n'))
+      await ctl.closed
+      assert.deepEqual([got.length, errs.length, isClosed()], [1, 0, true])
+      assert.equal(timers.size, 0, 'idle timer left after a closed stream')
+    }
+    // So does an aborted one.
+    {
+      const { ctl, errs } = watchStub(async (_i, init) =>
+        new Response(new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode('\n'))
+            init!.signal!.addEventListener('abort', () => c.error(init!.signal!.reason))
+          },
+        })))
+      await flush()
+      assert.equal(timers.size, 1)
+      ctl.abort()
+      await ctl.closed
+      assert.equal(errs.length, 1)
+      assert.equal(timers.size, 0, 'idle timer left after an aborted stream')
+    }
+    // A callback that throws rejects closed, the timer is cleared and the body is cancelled.
+    {
+      let cancelled = false
+      const stub: typeof fetch = async () => new Response(new ReadableStream({
+        start(c) { c.enqueue(new TextEncoder().encode('{"key":"k","seq":1}\n')) },
+        cancel() { cancelled = true },
+      }))
+      const boom = new Error('boom')
+      const ctl = new StreamClient('http://x', stub).watch({ key: 'k', count: 1 }, { onMessage: () => { throw boom }, onError: () => {} })
+      await assert.rejects(ctl.closed, (e) => e === boom)
+      await flush()
+      assert.equal(cancelled, true)
+      assert.equal(timers.size, 0, 'idle timer left after a throwing callback')
+    }
+  } finally {
+    globalThis.setInterval = realSetInterval
+    globalThis.clearInterval = realClearInterval
+  }
+  // A stream silent for longer than the keep-alive interval plus a second is lost:
+  // the body is cancelled, the cause names the timeout, and reconnect fetches again.
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 })
+  try {
+    let cancelled = false
+    let calls = 0
+    const { ctl, errs } = watchStub(async () => {
+      calls++
+      return new Response(new ReadableStream({
+        start(c) { c.enqueue(new TextEncoder().encode('\n')) },
+        cancel() { cancelled = true },
+      }))
+    })
+    await flush()
+    mock.timers.tick(11_000)
+    await flush()
+    assert.equal(errs.length, 0, 'a stream silent for the idle timeout itself is still open')
+    mock.timers.tick(11_000)
+    await Promise.race([
+      ctl.closed,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('the idle timeout did not end the stream')), 2000)),
+    ])
+    assert.equal(cancelled, true)
+    assert.equal(errs.length, 1)
+    assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.cause], ['WebrpcStreamLost', -9, 'reader.read(): Timeout, no data or heartbeat received'])
+    assert.equal(calls, 1)
+  } finally {
+    mock.timers.reset()
+  }
+
   // Synchronous throw in fetch or JsonEncode must not leak the caller's abort listener.
   {
     const ext = new AbortController()
