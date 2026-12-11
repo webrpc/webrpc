@@ -189,21 +189,40 @@ const webrpcReadBody = async (request, limit) => {
     throw tooLarge()
   }
   if (request.body === null) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
     return new globalThis.Uint8Array(0)
   }
   const reader = request.body.getReader()
+  // A client that goes away mid-body aborts request.signal, but not every host
+  // ends the body stream then: the abort cancels the reader, which ends a
+  // pending read. The abort wins over any chunk, even one already buffered.
+  const signal = request.signal
+  const onAbort = () => { reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort)
+  const clientAborted = () => new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
   const chunks = []
   let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > limit) {
-      // Not awaited: cancelling a tee'd (cloned) body waits for its other branch.
-      reader.cancel().catch(() => {})
-      throw tooLarge()
+  try {
+    if (signal?.aborted) throw clientAborted()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (signal?.aborted) throw clientAborted()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) throw tooLarge()
+      chunks.push(value)
     }
-    chunks.push(value)
+  } catch (err) {
+    // Whether the client went away first: on some hosts cancelling the body
+    // aborts the request, and the server's own error (a 413) must survive that.
+    const abortedFirst = signal?.aborted
+    // Not awaited: cancelling a tee'd (cloned) body waits for its other branch.
+    reader.cancel().catch(() => {})
+    // A host that errors the body on abort doesn't win: the client went away.
+    throw abortedFirst ? clientAborted() : err
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
   }
   const body = new globalThis.Uint8Array(size)
   let offset = 0
@@ -214,16 +233,35 @@ const webrpcReadBody = async (request, limit) => {
   return body
 }
 
-// webrpcRequestBodyText checks the Content-Type before reading any body (a
+// webrpcEmptyBody reads a body of unknown length up to its first byte, and
+// reports whether it ended without one.
+const webrpcEmptyBody = async (request) => {
+  try {
+    await webrpcReadBody(request, 0)
+    return true
+  } catch (err) {
+    if (err instanceof WebrpcError && err.status === 413) return false
+    throw err
+  }
+}
+
+// webrpcRequestBodyText checks the Content-Type before parsing any body (a
 // CSRF guard: a cross-site form post cannot send application/json without a
-// CORS preflight). Only a body known to be empty without reading it (no body,
-// or Content-Length: 0) may omit the header. A REST route without body fields
+// CORS preflight). Only an empty body may omit the header: no body,
+// Content-Length: 0, or a body of unknown length that ends before its first byte. A REST route without body fields
 // skips the check: its body, if any, carries nothing the method reads.
 const webrpcRequestBodyText = async (request, options, skipContentTypeCheck = false) => {
   if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
     return ''
   }
   if (!skipContentTypeCheck && webrpcContentType(request) !== 'application/json') {
+    // A body of unknown length may still be empty, as when a host passes a
+    // stream for every POST: it is read up to its first byte, never parsed.
+    if (request.headers.get('Content-Length') === null && await webrpcEmptyBody(request)) {
+      return ''
+    }
     throw webrpcUnsupportedContentType(request, 'application/json')
   }
   const body = await webrpcReadBody(request, options.maxBodySize ?? webrpcDefaultMaxBodySize)
@@ -369,7 +407,14 @@ const webrpcRestRoute = (routes, request) => {
 // path params, then query params; later sources win.
 const webrpcRestData = async (route, pathParams, request, options) => {
   const url = new globalThis.URL(request.url)
-  const data = route.hasBody ? webrpcParseRequestBody(await webrpcRequestBodyText(request, options, !route.hasBodyFields)) : {}
+  let data = {}
+  if (route.hasBody) {
+    const body = webrpcParseRequestBody(await webrpcRequestBodyText(request, options, !route.hasBodyFields))
+    // A route without body fields reads nothing from its body: it is still
+    // parsed, as Go decodes it, but its keys don't reach the method, as Go's
+    // decoder fills only declared fields.
+    if (route.hasBodyFields) data = body
+  }
   for (const { name, key = name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
     // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
@@ -533,7 +578,10 @@ const webrpcDecode = (type, value, lenient = false) => {
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
-      return value
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      // The pattern has no repeated group, so a long string needs no deep stack.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
     }
     if (!globalThis.Array.isArray(value)) {
       return invalid

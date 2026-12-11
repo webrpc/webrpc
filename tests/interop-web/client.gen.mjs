@@ -99,7 +99,7 @@ export var Country;
 /**
  * @typedef {object} UploadAvatarRequest
  * @property {number} userId
- * @property {Blob} avatar
+ * @property {globalThis.Blob} avatar
  */
 
 /**
@@ -166,7 +166,7 @@ export class Example {
   queryOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'ping'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['Example', 'ping'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       queryKey: this.queryKey.ping(),
@@ -174,7 +174,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'status'], queryFn: (context: { signal: AbortSignal }) => Promise<{ status: boolean }> }}
+     * @returns {{ queryKey: readonly ['Example', 'status'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ status: boolean }> }}
      */
     status: (headers) => ({
       queryKey: this.queryKey.status(),
@@ -182,7 +182,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'version'], queryFn: (context: { signal: AbortSignal }) => Promise<{ version: Version }> }}
+     * @returns {{ queryKey: readonly ['Example', 'version'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ version: Version }> }}
      */
     version: (headers) => ({
       queryKey: this.queryKey.version(),
@@ -191,7 +191,7 @@ export class Example {
     /**
      * @param {GetUserRequest} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'getUser', GetUserRequest], queryFn: (context: { signal: AbortSignal }) => Promise<GetUserResponse> }}
+     * @returns {{ queryKey: readonly ['Example', 'getUser', GetUserRequest], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<GetUserResponse> }}
      */
     getUser: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -203,7 +203,7 @@ export class Example {
     /**
      * @param {GetUserRequest} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'getUserV2', GetUserRequest], queryFn: (context: { signal: AbortSignal }) => Promise<GetUserResponse> }}
+     * @returns {{ queryKey: readonly ['Example', 'getUserV2', GetUserRequest], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<GetUserResponse> }}
      */
     getUserV2: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -215,7 +215,7 @@ export class Example {
     /**
      * @param {{ s: SearchFilter }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'findUser', { s: SearchFilter }], queryFn: (context: { signal: AbortSignal }) => Promise<{ name: string, user: User }> }}
+     * @returns {{ queryKey: readonly ['Example', 'findUser', { s: SearchFilter }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ name: string, user: User }> }}
      */
     findUser: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -226,7 +226,7 @@ export class Example {
     },
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'getIntents'], queryFn: (context: { signal: AbortSignal }) => Promise<{ intents: Intent[] }> }}
+     * @returns {{ queryKey: readonly ['Example', 'getIntents'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ intents: Intent[] }> }}
      */
     getIntents: (headers) => ({
       queryKey: this.queryKey.getIntents(),
@@ -235,7 +235,7 @@ export class Example {
     /**
      * @param {{ userId: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'countIntents', { userId: number }], queryFn: (context: { signal: AbortSignal }) => Promise<{ count: object }> }}
+     * @returns {{ queryKey: readonly ['Example', 'countIntents', { userId: number }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ count: object }> }}
      */
     countIntents: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -251,7 +251,7 @@ export class Example {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'ping'], mutationFn: () => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['Example', 'ping'], mutationFn: () => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       mutationKey: ['Example', 'ping'],
@@ -259,7 +259,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'status'], mutationFn: () => Promise<{ status: boolean }> }}
+     * @returns {{ mutationKey: readonly ['Example', 'status'], mutationFn: () => globalThis.Promise<{ status: boolean }> }}
      */
     status: (headers) => ({
       mutationKey: ['Example', 'status'],
@@ -267,7 +267,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'version'], mutationFn: () => Promise<{ version: Version }> }}
+     * @returns {{ mutationKey: readonly ['Example', 'version'], mutationFn: () => globalThis.Promise<{ version: Version }> }}
      */
     version: (headers) => ({
       mutationKey: ['Example', 'version'],
@@ -275,7 +275,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'getUser'], mutationFn: (req: GetUserRequest) => Promise<GetUserResponse> }}
+     * @returns {{ mutationKey: readonly ['Example', 'getUser'], mutationFn: (req: GetUserRequest) => globalThis.Promise<GetUserResponse> }}
      */
     getUser: (headers) => ({
       mutationKey: ['Example', 'getUser'],
@@ -283,7 +283,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'getUserV2'], mutationFn: (req: GetUserRequest) => Promise<GetUserResponse> }}
+     * @returns {{ mutationKey: readonly ['Example', 'getUserV2'], mutationFn: (req: GetUserRequest) => globalThis.Promise<GetUserResponse> }}
      */
     getUserV2: (headers) => ({
       mutationKey: ['Example', 'getUserV2'],
@@ -291,7 +291,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'findUser'], mutationFn: (req: { s: SearchFilter }) => Promise<{ name: string, user: User }> }}
+     * @returns {{ mutationKey: readonly ['Example', 'findUser'], mutationFn: (req: { s: SearchFilter }) => globalThis.Promise<{ name: string, user: User }> }}
      */
     findUser: (headers) => ({
       mutationKey: ['Example', 'findUser'],
@@ -299,7 +299,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'getIntents'], mutationFn: () => Promise<{ intents: Intent[] }> }}
+     * @returns {{ mutationKey: readonly ['Example', 'getIntents'], mutationFn: () => globalThis.Promise<{ intents: Intent[] }> }}
      */
     getIntents: (headers) => ({
       mutationKey: ['Example', 'getIntents'],
@@ -307,7 +307,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'countIntents'], mutationFn: (req: { userId: number }) => Promise<{ count: object }> }}
+     * @returns {{ mutationKey: readonly ['Example', 'countIntents'], mutationFn: (req: { userId: number }) => globalThis.Promise<{ count: object }> }}
      */
     countIntents: (headers) => ({
       mutationKey: ['Example', 'countIntents'],
@@ -315,7 +315,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'uploadAvatar'], mutationFn: (req: UploadAvatarRequest) => Promise<UploadAvatarResponse> }}
+     * @returns {{ mutationKey: readonly ['Example', 'uploadAvatar'], mutationFn: (req: UploadAvatarRequest) => globalThis.Promise<UploadAvatarResponse> }}
      */
     uploadAvatar: (headers) => ({
       mutationKey: ['Example', 'uploadAvatar'],
@@ -323,7 +323,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'downloadAvatar'], mutationFn: (req: DownloadAvatarRequest) => Promise<{ name?: string, contentType: string, size?: number, body: ReadableStream<Uint8Array> | null, blob: () => Promise<Blob> }> }}
+     * @returns {{ mutationKey: readonly ['Example', 'downloadAvatar'], mutationFn: (req: DownloadAvatarRequest) => globalThis.Promise<{ name?: string, contentType: string, size?: number, body: globalThis.ReadableStream<globalThis.Uint8Array> | null, blob: () => globalThis.Promise<globalThis.Blob> }> }}
      */
     downloadAvatar: (headers) => ({
       mutationKey: ['Example', 'downloadAvatar'],
