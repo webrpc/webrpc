@@ -833,7 +833,7 @@ func (s *exampleService) serveDownloadAvatarJSON(ctx context.Context, w http.Res
 	}
 	defer r.Body.Close()
 
-	reqPayload := DownloadAvatarRequest{}
+	var reqPayload DownloadAvatarRequest
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
 		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
 		return

@@ -226,8 +226,9 @@
 {{- end -}}
 
 {{- /* Multipart parts are looked up by name: the "json" part carries the other
-       arguments, and every file part needs a name of its own. Types-only
-       output has no multipart code. */ -}}
+       arguments, and every file part needs a name of its own. Schema validation
+       rejects duplicate part names on parse; this guard also protects direct
+       AST callers of gen.Generate. Types-only output has no multipart code. */ -}}
 {{- if or $opts.client $opts.server -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}

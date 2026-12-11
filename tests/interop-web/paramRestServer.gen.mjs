@@ -168,6 +168,7 @@ const webrpcUnsupportedContentType = (request, expected) =>
 // webrpcReadBody reads the request body up to limit bytes, counting while it
 // streams, so a body without Content-Length (chunked) is capped too.
 const webrpcReadBody = async (request, limit) => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
   const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
   const contentLength = request.headers.get('Content-Length')
   if (contentLength !== null && globalThis.Number(contentLength) > limit) {
@@ -205,7 +206,7 @@ const webrpcReadBody = async (request, limit) => {
 // or Content-Length: 0) may omit the header. A REST route without body fields
 // skips the check: its body, if any, carries nothing the method reads.
 const webrpcRequestBodyText = async (request, options, skipContentTypeCheck = false) => {
-  if (request.body === null || request.headers.get('Content-Length') === '0') {
+  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) {
     return ''
   }
   if (!skipContentTypeCheck && webrpcContentType(request) !== 'application/json') {

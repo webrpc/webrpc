@@ -14,39 +14,32 @@
 {{- end -}}
 
 {{- if not (in (get $opts "visibility") "public" "internal") -}}
-  {{- stderrPrintf "%s generator error: visibility must be public or internal\n" .WebrpcTarget -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: visibility must be public or internal" .WebrpcTarget) -}}
 {{- end -}}
 
 {{- if and (ne $namespace "") (not (regexMatch "^[A-Za-z_][A-Za-z0-9_]*$" $namespace)) -}}
-  {{- stderrPrintf "%s generator error: namespace must use ASCII identifier syntax\n" .WebrpcTarget -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: namespace must use ASCII identifier syntax" .WebrpcTarget) -}}
 {{- end -}}
 
 {{- range $k, $v := .Opts -}}
   {{- if not (exists $opts $k) -}}
-    {{- stderrPrintf "-%v=%q is not supported target option\n\nUsage:\n" $k $v -}}
-    {{- template "help" $opts -}}
-    {{- exit 1 -}}
+    {{- fail (printf "-%v=%q is not supported target option (supported: -%s; run webrpc-gen -target=%s -help for details)" $k $v (join (keys $opts | sortAlpha) ", -") $.WebrpcTarget) -}}
   {{- end -}}
 {{- end -}}
 
 {{- if ne .WebrpcVersion "v1" -}}
-  {{- stderrPrintf "%s generator error: unsupported webrpc version %s\n" .WebrpcTarget .WebrpcVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported webrpc version %s" .WebrpcTarget .WebrpcVersion) -}}
 {{- end -}}
 
 {{- if not (minVersion .WebrpcGenVersion "v0.14.0") -}}
-  {{- stderrPrintf "%s generator error: unsupported webrpc-gen version %s, please update\n" .WebrpcTarget .WebrpcGenVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported webrpc-gen version %s, please update" .WebrpcTarget .WebrpcGenVersion) -}}
 {{- end -}}
 
 {{- /* Streaming is not supported; fail loudly rather than emit broken unary code. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if or $method.StreamInput $method.StreamOutput -}}
-      {{- stderrPrintf "%s generator error: streaming methods are not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: streaming methods are not supported (%s.%s)" $.WebrpcTarget $service.Name $method.Name) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -55,8 +48,7 @@
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if MethodHasRoute $method -}}
-      {{- stderrPrintf "%s generator error: the Swift target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target\n" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method)) -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: the Swift target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method))) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
