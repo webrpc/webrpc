@@ -172,7 +172,7 @@ service Events
 		})
 		require.NoError(t, err)
 		assert.Contains(t, out.Code, "export interface WebrpcStreamWriter<T>")
-		assert.Contains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.Contains(t, out.Code, "options: WebrpcServerOptions = {}")
 		assert.NotContains(t, out.Code, "const webrpcJsonResponse")
 		assert.NotContains(t, out.Code, "const webrpcSuccessResponse")
 		assert.NotContains(t, out.Code, "const webrpcTaggedStatus")
@@ -195,13 +195,13 @@ service Events
 		})
 		require.NoError(t, err)
 		assert.Contains(t, out.Code, "export interface WebrpcStreamWriter<T>")
-		assert.Contains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.Contains(t, out.Code, "options: WebrpcServerOptions = {}")
 		assert.Contains(t, out.Code, "const webrpcJsonResponse")
 		assert.Contains(t, out.Code, "const webrpcSuccessResponse")
 		assert.Contains(t, out.Code, "const webrpcTaggedStatus")
 	})
 
-	t.Run("unary-only schema omits streaming helpers and options", func(t *testing.T) {
+	t.Run("unary-only schema omits streaming helpers and keep-alive option", func(t *testing.T) {
 		s := parseTypeScriptTestSchema(t, `
 webrpc = v1
 name = unary-only
@@ -216,7 +216,8 @@ service Events
 		})
 		require.NoError(t, err)
 		assert.NotContains(t, out.Code, "WebrpcStreamWriter")
-		assert.NotContains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.NotContains(t, out.Code, "streamKeepAliveInterval")
+		assert.Contains(t, out.Code, "options: WebrpcServerOptions = {}")
 		assert.Contains(t, out.Code, "const webrpcJsonResponse")
 		assert.Contains(t, out.Code, "const webrpcSuccessResponse")
 		assert.Contains(t, out.Code, "const webrpcTaggedStatus")
@@ -468,4 +469,148 @@ service Items
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
 	require.NoError(t, err)
 	assert.Contains(t, out.Code, `params: [{ name: 'it\'s', key: 'q', type: 'string', optional: false, list: false }, { name: 'a\\b', key: 'path', type: 'string', optional: true, list: false }] },`)
+}
+
+// A JSON schema can declare what RIDL can't: a succinct method without an
+// input, without an output, or without both.
+func TestTypeScriptSuccinctWithoutInputOrOutput(t *testing.T) {
+	s, err := schema.ParseSchemaJSON([]byte(`{
+		"webrpc": "v1", "name": "t", "version": "v1.0.0", "basepath": "/rpc",
+		"types": [
+			{"kind": "struct", "name": "In", "fields": [{"name": "n", "type": "uint32"}]},
+			{"kind": "struct", "name": "Out", "fields": [{"name": "n", "type": "uint32"}]}
+		],
+		"services": [{"name": "Svc", "methods": [
+			{"name": "Fire", "succinct": true, "inputs": [{"name": "in", "type": "In"}], "outputs": []},
+			{"name": "Poll", "succinct": true, "inputs": [], "outputs": [{"name": "out", "type": "Out"}]},
+			{"name": "Ping", "succinct": true, "inputs": [], "outputs": []},
+			{"name": "Export", "succinct": true, "inputs": [], "outputs": [{"name": "data", "type": "file"}]}
+		]}]
+	}`))
+	require.NoError(t, err)
+
+	client, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		// The interface and the class agree.
+		"  fire(req: In, headers?: object, signal?: AbortSignal): Promise<{}>\n",
+		"  poll(headers?: object, signal?: AbortSignal): Promise<Out>\n",
+		"  ping(headers?: object, signal?: AbortSignal): Promise<{}>\n",
+		"  fire = (req: In, headers?: object, signal?: AbortSignal): Promise<{}> => {",
+		"  poll = (headers?: object, signal?: AbortSignal): Promise<Out> => {",
+		"  ping = (headers?: object, signal?: AbortSignal): Promise<{}> => {",
+		// Without an output there is nothing to decode, and an empty body is the zero result.
+		"      return buildResponse(res, true, signal)\n",
+		"mutationFn: (req: In): Promise<{}> => this.fire(req, headers),",
+		"    poll: () => ['Svc', 'poll'] as const,",
+	} {
+		assert.Contains(t, client.Code, want)
+	}
+	assert.NotContains(t, client.Code, "JsonDecode<>")
+	// Only a method with a succinct output passes its body through as it is.
+	assert.Contains(t, client.Code, "      return buildResponse(res, false, signal, true).then(_data => {\n        return JsonDecode<Out>(_data, 'Out')")
+	assert.Equal(t, 1, strings.Count(client.Code, "signal, true)"))
+
+	server, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		"  fire(ctx: Context, req: In): Promise<{}>\n",
+		"  poll(ctx: Context, req: {}): Promise<Out>\n",
+		"  ping(ctx: Context, req: {}): Promise<{}>\n",
+		"  export(ctx: Context, req: {}): Promise<Blob | File>\n",
+	} {
+		assert.Contains(t, server.Code, want)
+	}
+}
+
+// The client's guards, as in the JavaScript client (#688): a success body that
+// is not a JSON object is a bad response unless the method is succinct with an
+// output, a caller's header can't double one the client sets, and a fetch that
+// throws synchronously rejects.
+func TestTypeScriptClientGuards(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, `webrpc = v1
+
+name = guards
+version = v1.0.0
+basepath = /rpc
+
+struct User
+  - id: uint64
+
+service Users
+  - Ping()
+  - GetUser(id: uint64) => (user: User)
+  - Find(User) => (User)
+  - Upload(data: file) => (id: uint64)
+  - List(after: uint64) => (users: []User)
+    + GET /users
+`)
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		"cause: `expected a JSON object: response text: ${text}`},",
+		// Only a succinct method with an output passes its body through as is.
+		"      return buildResponse(res, true, signal).then(_data => {\n        return JsonDecode<PingResponse>",
+		"      return buildResponse(res, false, signal).then(_data => {\n        return JsonDecode<GetUserResponse>",
+		"      return buildResponse(res, false, signal, true).then(_data => {\n        return JsonDecode<User>",
+		// Every request's headers go through webrpcHeaders.
+		"const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })",
+		"const reqHeaders = webrpcHeaders(headers, { [WebrpcHeader]: WebrpcHeaderValue })",
+		"headers: webrpcHeaders(headers, own),",
+		"this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))",
+	} {
+		assert.Contains(t, out.Code, want)
+	}
+	assert.NotContains(t, out.Code, "...headers")
+
+	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": "", "webrpcHeader": "false"}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json' })")
+	assert.Contains(t, out.Code, "const reqHeaders = webrpcHeaders(headers, {})")
+	assert.Contains(t, out.Code, "const own: { [name: string]: string } = {}")
+}
+
+// A JSON schema can give a succinct method an input or an output that is no
+// struct. Its type is rendered as a TypeScript type, not as the webrpc type name.
+func TestTypeScriptSuccinctNonStructTypes(t *testing.T) {
+	s, err := schema.ParseSchemaJSON([]byte(`{
+		"webrpc": "v1", "name": "t", "version": "v1.0.0", "basepath": "/rpc",
+		"types": [],
+		"services": [{"name": "Svc", "methods": [
+			{"name": "Count", "succinct": true, "inputs": [], "outputs": [{"name": "n", "type": "uint32"}]},
+			{"name": "Tags", "succinct": true, "inputs": [], "outputs": [{"name": "tags", "type": "[]string"}]},
+			{"name": "Double", "succinct": true, "inputs": [{"name": "n", "type": "uint32"}], "outputs": [{"name": "n", "type": "map<string,bool>"}]}
+		]}]
+	}`))
+	require.NoError(t, err)
+
+	client, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		"  count(headers?: object, signal?: AbortSignal): Promise<number>\n",
+		"  count = (headers?: object, signal?: AbortSignal): Promise<number> => {",
+		"        return JsonDecode<number>(_data, 'uint32')",
+		"  tags = (headers?: object, signal?: AbortSignal): Promise<Array<string>> => {",
+		"  double = (req: number, headers?: object, signal?: AbortSignal): Promise<{[key: string]: boolean}> => {",
+		"    double: ((req?: number) => req === undefined ? ['Svc', 'double'] as const : ['Svc', 'double', req] as const) as {",
+		"      (req: number): readonly ['Svc', 'double', number]",
+		"mutationFn: (req: number): Promise<{[key: string]: boolean}> => this.double(req, headers),",
+	} {
+		assert.Contains(t, client.Code, want)
+	}
+
+	server, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		"  count(ctx: Context, req: {}): Promise<number>\n",
+		"  tags(ctx: Context, req: {}): Promise<Array<string>>\n",
+		"  double(ctx: Context, req: number): Promise<{[key: string]: boolean}>\n",
+	} {
+		assert.Contains(t, server.Code, want)
+	}
+	for _, code := range []string{client.Code, server.Code} {
+		assert.NotContains(t, code, "<uint32>")
+		assert.NotContains(t, code, ": uint32")
+		assert.NotContains(t, code, "<[]string>")
+	}
 }

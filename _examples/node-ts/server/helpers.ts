@@ -116,7 +116,8 @@ export const toWebRequest = (req: IncomingMessage, signal?: AbortSignal): Reques
     }
   }
   const init: RequestInit & { duplex?: 'half' } = { method, headers, signal: signal ?? null }
-  if (method !== 'GET' && method !== 'HEAD') {
+  const framed = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length']) > 0
+  if (method !== 'GET' && method !== 'HEAD' && framed) {
     init.body = Readable.toWeb(req) as unknown as BodyInit
     init.duplex = 'half'
   }

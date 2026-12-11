@@ -209,6 +209,16 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - `bigint` params are an optional `-` and decimal digits, of any size. `0x1f`, `1e3`, `+5`, `1_000` and whitespace return 400.
 - The JavaScript, Kotlin, Dart, Swift and OpenAPI targets exit with an error on routed methods.
 
+## Server request limits
+
+The generated server reads at most 100 KiB of JSON or 32 MiB of multipart data per request, including requests without a `Content-Length`. An oversized body gets HTTP 413 with a `WebrpcBadRequest` error. To change a limit, pass a byte count as the fourth argument to the handler:
+
+```ts
+await servePetStoreRpc(service, ctx, request, { maxBodySize: 256 * 1024, maxUploadSize: 8 * 1024 * 1024 })
+```
+
+For multipart uploads, send at most one text part named `json`. A single file field accepts one file part, and a list accepts multiple file parts with the same name.
+
 ## Streaming
 
 A method with `=> stream (...)` in RIDL generates a server method that takes a typed `WebrpcStreamWriter<T>` as its third argument and returns `Promise<void>`:
