@@ -206,6 +206,9 @@ const createParamService = (): ParamRestServer => ({
   async wild(_ctx, { x }) {
     return { echo: `wild:${x}` }
   },
+  async rename(_ctx, args) {
+    return { echo: JSON.stringify(args) }
+  },
 })
 
 const createHttpServer = (handle: (request: Request) => Promise<Response | null>): http.Server => {
@@ -809,6 +812,19 @@ const paramSuite = async (addr: string) => {
     assert.equal(res.status, 200, `f32=${f32} must be accepted`)
     assert.equal(JSON.parse((await res.json()).echo).f32, want, `f32=${f32}`)
   }
+
+  // The client sends a go.tag.json field under that name, the key the Go server reads (#716).
+  const sent: string[] = []
+  const recorded = new ParamRest(addr, (input: RequestInfo, init?: RequestInit) => {
+    sent.push(`${init?.method} ${input} ${init?.body ?? ''}`.trim())
+    return fetch(input, init)
+  })
+  await recorded.search({ term: 't', dashed_term: 'd', page: 3, ids: [1, 2] })
+  assert.equal(sent.at(-1), `GET ${addr}/rpc/params/search?term=t&dashed_term=d&page_no=3&ids=1&ids=2`)
+  // As a path param too. The JSON body keeps the JSON names.
+  const renamed = await recorded.rename({ id: 7, label: 'x' })
+  assert.equal(sent.at(-1), `PUT ${addr}/rpc/params/items/7 {"id":7,"label":"x"}`)
+  assert.equal(JSON.parse(renamed.echo).id, 7)
 }
 
 // headErrorSuite calls the TypeScript server in-process: over HTTP, node:http and

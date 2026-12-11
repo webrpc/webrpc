@@ -232,6 +232,9 @@ const createParamService = (): ParamRestServer => ({
   async wild(_ctx, { x }) {
     return { echo: `wild:${x}` }
   },
+  async rename(_ctx, args) {
+    return { echo: JSON.stringify(args) }
+  },
 })
 
 const createHttpServer = (handle: (request: Request) => Promise<Response | null>): http.Server => {
@@ -798,12 +801,14 @@ const paramSuite = async (addr: string) => {
   assert.deepEqual(JSON.parse((await goKey.json()).echo), { term: 't', page: 3 }, 'page_no must bind to page')
   const jsonKey = await fetch(`${addr}/rpc/params/search?term=t&page=3`)
   assert.deepEqual(JSON.parse((await jsonKey.json()).echo), { term: 't' }, 'the JSON name is not the query key')
-  // The JavaScript client sends page under its go.tag.json key. The TypeScript client
-  // does the same from #718 on, and then this check runs for both.
-  if ((ParamRest as unknown) === jsParamClient.ParamRest) {
-    const paged = await api.search({ term: 't', page: 3 })
-    assert.deepEqual(JSON.parse(paged.echo), { term: 't', page: 3 }, 'the client must send page as page_no')
-  }
+  // Both clients send a field under its go.tag.json key: page in the query, and id in
+  // the path of Rename. The JSON body keeps the JSON names.
+  const paged = await api.search({ term: 't', page: 3 })
+  assert.deepEqual(JSON.parse(paged.echo), { term: 't', page: 3 }, 'the client must send page as page_no')
+  const renamed = await api.rename({ id: 7, label: 'x' })
+  assert.deepEqual(JSON.parse(renamed.echo), { id: 7, label: 'x' }, 'the client must send id in the path')
+  const renameWire = await fetch(`${addr}/rpc/params/items/7`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"label":"x"}' })
+  assert.deepEqual(JSON.parse((await renameWire.json()).echo), { id: 7, label: 'x' }, 'item_id in the path must bind to id')
 
   // A scalar takes the first of repeated keys, as in Go, and later ones are not checked;
   // a list checks every value.

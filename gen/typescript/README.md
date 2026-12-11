@@ -200,6 +200,7 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - `GET` and `DELETE`: every other field is a query param.
 - Lists repeat the key: `?ids=1&ids=2`. A scalar takes the first value of a repeated key, as in Go; later values aren't checked.
 - A param's key is its field's Go JSON name (`+ go.tag.json`), as the Go server reads it. The value binds to the field's JSON name.
+- The client sends a field with `+ go.tag.json` under that name in the path and the query, the key the Go server reads. The JSON body keeps the JSON names.
 - `POST`, `PUT`, `PATCH` and `QUERY`: other fields come from the JSON body.
 - Precedence: body, then path, then query. A path param wins over a same-named body field.
 - A required list missing from the query binds to `[]`.
