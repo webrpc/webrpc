@@ -75,8 +75,8 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 	// Verify field names and ensure we don't have any duplicate field names
 	// NOTE: Allow structs with no fields.
 	fieldList := map[string]string{}
-	jsonFieldList := map[string]string{}
-	goJSONFieldList := map[string]string{}
+	var jsonFieldList []string
+	var goJSONFieldList []string
 	for _, field := range t.Fields {
 		if string(field.Name) == "" {
 			return fmt.Errorf("schema error: detected empty field name in type '%s", typName)
@@ -99,7 +99,9 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 		// Verify json meta format, as it overrides field name in JSON
 		// and in JavaScript/TypeScript generated code.
 		jsonFieldName := fieldName
+		jsonOmitted := false
 		goJSONFieldName := fieldName
+		goJSONOmitted := false
 		for _, meta := range field.TypeExtra.Meta {
 			if jsonMeta, ok := meta["json"]; ok {
 				jsonMetaString, ok := jsonMeta.(string)
@@ -109,15 +111,19 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 
 				if jsonMetaString == "-" {
 					// `json = -` omits the field from JSON in generated clients/servers.
-					jsonFieldName = "-"
-					goJSONFieldName = "-"
+					jsonFieldName = ""
+					jsonOmitted = true
+					goJSONFieldName = ""
+					goJSONOmitted = true
 				} else {
 					if !IsValidArgName(jsonMetaString) {
 						return fmt.Errorf("schema error: invalid json name '%s' in field '%s' in type '%s'", jsonMetaString, fieldName, typName)
 					}
 
 					jsonFieldName = jsonMetaString
+					jsonOmitted = false
 					goJSONFieldName = jsonMetaString
+					goJSONOmitted = false
 				}
 			}
 			if t.Kind == TypeKind_Struct {
@@ -127,28 +133,39 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 						return fmt.Errorf("schema error: invalid go.tag.json type '%T' in field '%s' in type '%s': must be string", goTagMeta, fieldName, typName)
 					}
 					if goTagString == "-" {
-						goJSONFieldName = "-"
-					} else if tagName, _, _ := strings.Cut(goTagString, ","); tagName != "" {
-						goJSONFieldName = tagName
+						goJSONFieldName = ""
+						goJSONOmitted = true
+					} else {
+						goJSONOmitted = false
+						if tagName, _, _ := strings.Cut(goTagString, ","); tagName != "" {
+							// Note: "-," and "-,omitempty" yield tagName == "-", which is the literal JSON key "-".
+							goJSONFieldName = tagName
+						} else {
+							// Options-only tag (e.g. ",omitempty"): Go uses the generated Go struct field identifier.
+							goJSONFieldName = fieldGoName(field)
+						}
 					}
 				}
 			}
 		}
 
-		// Ensure no dupes on effective JSON wire names (both json and go.tag.json).
-		if jsonFieldName != "-" {
-			jsonMetaStringLower := strings.ToLower(jsonFieldName)
-			if _, ok := jsonFieldList[jsonMetaStringLower]; ok {
-				return fmt.Errorf("schema error: detected duplicate json name '%s' in field '%s' in type '%s'", jsonFieldName, fieldName, typName)
+		// Ensure no dupes on effective JSON wire names (both json and go.tag.json),
+		// using strings.EqualFold to match Go's encoding/json semantics.
+		if !jsonOmitted {
+			for _, seen := range jsonFieldList {
+				if strings.EqualFold(seen, jsonFieldName) {
+					return fmt.Errorf("schema error: detected duplicate json name '%s' in field '%s' in type '%s'", jsonFieldName, fieldName, typName)
+				}
 			}
-			jsonFieldList[jsonMetaStringLower] = fieldName
+			jsonFieldList = append(jsonFieldList, jsonFieldName)
 		}
-		if t.Kind == TypeKind_Struct && goJSONFieldName != "-" {
-			goJSONLower := strings.ToLower(goJSONFieldName)
-			if _, ok := goJSONFieldList[goJSONLower]; ok {
-				return fmt.Errorf("schema error: detected duplicate json name '%s' in field '%s' in type '%s'", goJSONFieldName, fieldName, typName)
+		if t.Kind == TypeKind_Struct && !goJSONOmitted {
+			for _, seen := range goJSONFieldList {
+				if strings.EqualFold(seen, goJSONFieldName) {
+					return fmt.Errorf("schema error: detected duplicate json name '%s' in field '%s' in type '%s'", goJSONFieldName, fieldName, typName)
+				}
 			}
-			goJSONFieldList[goJSONLower] = fieldName
+			goJSONFieldList = append(goJSONFieldList, goJSONFieldName)
 		}
 	}
 

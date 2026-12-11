@@ -260,6 +260,22 @@ func TestStructDuplicateEffectiveJSONName(t *testing.T) {
 			]`,
 			want: "detected duplicate json name 'userid'",
 		},
+		{
+			name: "options-only go.tag.json uses go.field.name and collides",
+			fields: `[
+				{"name": "a", "type": "string", "meta": [{"go.field.name": "Shared"}, {"go.tag.json": ",omitempty"}]},
+				{"name": "shared", "type": "string"}
+			]`,
+			want: "detected duplicate json name 'shared'",
+		},
+		{
+			name: "literal dash via go.tag.json -,omitempty collides",
+			fields: `[
+				{"name": "a", "type": "string", "meta": [{"go.tag.json": "-,omitempty"}]},
+				{"name": "b", "type": "string", "meta": [{"go.tag.json": "-,"}]}
+			]`,
+			want: "detected duplicate json name '-'",
+		},
 	}
 
 	for _, tc := range rejectCases {
@@ -302,10 +318,17 @@ func TestStructDuplicateEffectiveJSONName(t *testing.T) {
 			]`,
 		},
 		{
-			name: "go.tag.json with options only (,omitempty) keeps field name",
+			name: "go.tag.json with options only (,omitempty) uses Go field name (honoring go.field.name)",
 			fields: `[
-				{"name": "a", "type": "string", "meta": [{"go.tag.json": ",omitempty"}]},
-				{"name": "b", "type": "string", "meta": [{"go.tag.json": ",omitempty"}]}
+				{"name": "a", "type": "string", "meta": [{"json": "wire"}, {"go.field.name": "Alpha"}, {"go.tag.json": ",omitempty"}]},
+				{"name": "b", "type": "string", "meta": [{"go.tag.json": "wire"}]}
+			]`,
+		},
+		{
+			name: "EqualFold semantics: I and İ are distinct in Go",
+			fields: `[
+				{"name": "a", "type": "string", "meta": [{"go.tag.json": "I"}]},
+				{"name": "b", "type": "string", "meta": [{"go.tag.json": "İ"}]}
 			]`,
 		},
 	}
