@@ -76,6 +76,7 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 	// NOTE: Allow structs with no fields.
 	fieldList := map[string]string{}
 	jsonFieldList := map[string]string{}
+	goJSONFieldList := map[string]string{}
 	for _, field := range t.Fields {
 		if string(field.Name) == "" {
 			return fmt.Errorf("schema error: detected empty field name in type '%s", typName)
@@ -98,6 +99,7 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 		// Verify json meta format, as it overrides field name in JSON
 		// and in JavaScript/TypeScript generated code.
 		jsonFieldName := fieldName
+		goJSONFieldName := fieldName
 		for _, meta := range field.TypeExtra.Meta {
 			if jsonMeta, ok := meta["json"]; ok {
 				jsonMetaString, ok := jsonMeta.(string)
@@ -106,24 +108,48 @@ func (t *Type) Parse(schema *WebRPCSchema) error {
 				}
 
 				if jsonMetaString == "-" {
-					// Skip the special `json = -` value, which makes the field ignored in generated clients.
-					continue
-				}
+					// `json = -` omits the field from JSON in generated clients/servers.
+					jsonFieldName = "-"
+					goJSONFieldName = "-"
+				} else {
+					if !IsValidArgName(jsonMetaString) {
+						return fmt.Errorf("schema error: invalid json name '%s' in field '%s' in type '%s'", jsonMetaString, fieldName, typName)
+					}
 
-				if !IsValidArgName(jsonMetaString) {
-					return fmt.Errorf("schema error: invalid json name '%s' in field '%s' in type '%s'", jsonMetaString, fieldName, typName)
+					jsonFieldName = jsonMetaString
+					goJSONFieldName = jsonMetaString
 				}
-
-				jsonFieldName = jsonMetaString
+			}
+			if t.Kind == TypeKind_Struct {
+				if goTagMeta, ok := meta["go.tag.json"]; ok {
+					goTagString, ok := goTagMeta.(string)
+					if !ok {
+						return fmt.Errorf("schema error: invalid go.tag.json type '%T' in field '%s' in type '%s': must be string", goTagMeta, fieldName, typName)
+					}
+					if goTagString == "-" {
+						goJSONFieldName = "-"
+					} else if tagName, _, _ := strings.Cut(goTagString, ","); tagName != "" {
+						goJSONFieldName = tagName
+					}
+				}
 			}
 		}
 
-		// Ensure no dupes
-		jsonMetaStringLower := strings.ToLower(jsonFieldName)
-		if _, ok := jsonFieldList[jsonMetaStringLower]; ok {
-			return fmt.Errorf("schema error: detected duplicate json name '%s' in field '%s' in type '%s'", jsonFieldName, fieldName, typName)
+		// Ensure no dupes on effective JSON wire names (both json and go.tag.json).
+		if jsonFieldName != "-" {
+			jsonMetaStringLower := strings.ToLower(jsonFieldName)
+			if _, ok := jsonFieldList[jsonMetaStringLower]; ok {
+				return fmt.Errorf("schema error: detected duplicate json name '%s' in field '%s' in type '%s'", jsonFieldName, fieldName, typName)
+			}
+			jsonFieldList[jsonMetaStringLower] = fieldName
 		}
-		jsonFieldList[jsonMetaStringLower] = fieldName
+		if t.Kind == TypeKind_Struct && goJSONFieldName != "-" {
+			goJSONLower := strings.ToLower(goJSONFieldName)
+			if _, ok := goJSONFieldList[goJSONLower]; ok {
+				return fmt.Errorf("schema error: detected duplicate json name '%s' in field '%s' in type '%s'", goJSONFieldName, fieldName, typName)
+			}
+			goJSONFieldList[goJSONLower] = fieldName
+		}
 	}
 
 	// For enums only, ensure all field types are the same

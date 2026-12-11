@@ -205,3 +205,121 @@ func TestMapKeyValidationJSON(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+func TestStructDuplicateEffectiveJSONName(t *testing.T) {
+	rejectCases := []struct {
+		name   string
+		fields string
+		want   string
+	}{
+		{
+			name: "go.tag.json collides with another field name",
+			fields: `[
+				{"name": "id", "type": "uint64"},
+				{"name": "other", "type": "uint64", "meta": [{"go.tag.json": "id,omitempty"}]}
+			]`,
+			want: "detected duplicate json name 'id'",
+		},
+		{
+			name: "two fields share go.tag.json",
+			fields: `[
+				{"name": "a", "type": "string", "meta": [{"go.tag.json": "wire,omitempty"}]},
+				{"name": "b", "type": "string", "meta": [{"go.tag.json": "wire"}]}
+			]`,
+			want: "detected duplicate json name 'wire'",
+		},
+		{
+			name: "json and go.tag.json collide",
+			fields: `[
+				{"name": "a", "type": "string", "meta": [{"json": "same"}]},
+				{"name": "b", "type": "string", "meta": [{"go.tag.json": "same,omitempty"}]}
+			]`,
+			want: "detected duplicate json name 'same'",
+		},
+		{
+			name: "json collides with another field even when go.tag.json differs",
+			fields: `[
+				{"name": "a", "type": "string", "meta": [{"json": "foo"}, {"go.tag.json": "bar"}]},
+				{"name": "foo", "type": "string"}
+			]`,
+			want: "detected duplicate json name 'foo'",
+		},
+		{
+			name: "go.tag.json collides with another field even when json differs",
+			fields: `[
+				{"name": "a", "type": "string", "meta": [{"json": "foo"}, {"go.tag.json": "bar"}]},
+				{"name": "bar", "type": "string"}
+			]`,
+			want: "detected duplicate json name 'bar'",
+		},
+		{
+			name: "case-insensitive go.tag.json collision",
+			fields: `[
+				{"name": "userId", "type": "string"},
+				{"name": "other", "type": "string", "meta": [{"go.tag.json": "userid,omitempty"}]}
+			]`,
+			want: "detected duplicate json name 'userid'",
+		},
+	}
+
+	for _, tc := range rejectCases {
+		t.Run("reject/"+tc.name, func(t *testing.T) {
+			input := fmt.Sprintf(`{
+				"webrpc": "v1",
+				"name": "test",
+				"version": "v1.0.0",
+				"types": [{"kind": "struct", "name": "Item", "fields": %s}]
+			}`, tc.fields)
+			_, err := ParseSchemaJSON([]byte(input))
+			require.Error(t, err)
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
+
+	allowCases := []struct {
+		name   string
+		fields string
+	}{
+		{
+			name: "distinct json and go.tag.json",
+			fields: `[
+				{"name": "a", "type": "string", "meta": [{"go.tag.json": "alpha,omitempty"}]},
+				{"name": "b", "type": "string", "meta": [{"json": "beta"}]}
+			]`,
+		},
+		{
+			name: "two omitted fields with json = -",
+			fields: `[
+				{"name": "secret1", "type": "string", "meta": [{"json": "-"}]},
+				{"name": "secret2", "type": "string", "meta": [{"json": "-"}]}
+			]`,
+		},
+		{
+			name: "two omitted fields with go.tag.json = -",
+			fields: `[
+				{"name": "secret1", "type": "string", "meta": [{"go.tag.json": "-"}]},
+				{"name": "secret2", "type": "string", "meta": [{"go.tag.json": "-"}]}
+			]`,
+		},
+		{
+			name: "go.tag.json with options only (,omitempty) keeps field name",
+			fields: `[
+				{"name": "a", "type": "string", "meta": [{"go.tag.json": ",omitempty"}]},
+				{"name": "b", "type": "string", "meta": [{"go.tag.json": ",omitempty"}]}
+			]`,
+		},
+	}
+
+	for _, tc := range allowCases {
+		t.Run("allow/"+tc.name, func(t *testing.T) {
+			input := fmt.Sprintf(`{
+				"webrpc": "v1",
+				"name": "test",
+				"version": "v1.0.0",
+				"types": [{"kind": "struct", "name": "Item", "fields": %s}]
+			}`, tc.fields)
+			_, err := ParseSchemaJSON([]byte(input))
+			require.NoError(t, err)
+		})
+	}
+}
