@@ -355,6 +355,14 @@ const clientGuardSuite = async (client: any) => {
   const racing = new client.Example('http://localhost', async () => { throw new TypeError('network down') })
   await assert.rejects(racing.ping(undefined, AbortSignal.abort()), networkDown)
 
+  // A thrown value whose text can't be read still becomes a WebrpcError (#692).
+  const hostile = new Error('hidden')
+  Object.defineProperty(hostile, 'message', { get() { throw new Error('message getter') } })
+  for (const thrown of [hostile, Object.create(null)]) {
+    const odd = new client.Example('http://localhost', async () => { throw thrown })
+    await assert.rejects(odd.ping(), (err: any) => err instanceof client.WebrpcRequestFailedError && err.cause === 'fetch(): unknown error')
+  }
+
   // A fetch that throws synchronously is a failed request too.
   const throwing = new client.Example('http://localhost', () => { throw new TypeError('sync failure') })
   await assert.rejects(throwing.ping(), (err: any) =>

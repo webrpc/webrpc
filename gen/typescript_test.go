@@ -286,6 +286,8 @@ service Users
 		"    upload: () => ['Users', 'upload'] as const,",
 		// A failed body read is a WebrpcError too.
 		"cause: `res.text(): ${errorText(error)}`},",
+		// Reading the thrown value's text can't throw (#692).
+		"  try {\n    return String(error instanceof Error ? error.message : error)\n  } catch {\n    return 'unknown error'\n  }",
 		// An abort during the body read passes through unchanged.
 		"    if (webrpcIsAbort(error, signal)) throw error\n",
 	} {

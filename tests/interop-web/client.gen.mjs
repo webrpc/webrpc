@@ -472,11 +472,11 @@ const webrpcHeaders = (headers, own) => {
   return { ...merged, ...own }
 }
 
-// errorText is the text of a thrown value for an error's cause. String() can throw too.
+// errorText is the text of a thrown value for an error's cause. Reading the
+// message can throw, and so can String().
 const errorText = (error) => {
-  if (error instanceof globalThis.Error) return error.message
   try {
-    return globalThis.String(error)
+    return globalThis.String(error instanceof globalThis.Error ? error.message : error)
   } catch {
     return 'unknown error'
   }
