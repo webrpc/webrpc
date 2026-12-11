@@ -695,7 +695,7 @@ func (s *exampleService) serveDownloadAvatarJSON(ctx context.Context, w http.Res
 	}
 	defer r.Body.Close()
 
-	reqPayload := DownloadAvatarRequest{}
+	var reqPayload DownloadAvatarRequest
 	if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
 		s.sendErrorJSON(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
 		return
@@ -904,45 +904,6 @@ func RespondWithError(w http.ResponseWriter, err error) {
 
 	respBody, _ := json.Marshal(rpcErr)
 	w.Write(respBody)
-}
-
-type sendErrorFunc func(w http.ResponseWriter, r *http.Request, rpcErr WebRPCError)
-
-func succinctHandler[I any, O any](fn func(context.Context, I) (O, error), sendError sendErrorFunc) func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
-	return func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
-		reqBody, err := io.ReadAll(r.Body)
-		if err != nil {
-			sendError(w, r, ErrWebrpcBadRequest.WithCausef("failed to read request data: %w", err))
-			return
-		}
-		defer r.Body.Close()
-
-		var reqPayload I
-		if err := json.Unmarshal(reqBody, &reqPayload); err != nil {
-			sendError(w, r, ErrWebrpcBadRequest.WithCausef("failed to unmarshal request data: %w", err))
-			return
-		}
-
-		respPayload, err := fn(ctx, reqPayload)
-		if err != nil {
-			var rpcErr WebRPCError
-			if !errors.As(err, &rpcErr) {
-				rpcErr = ErrWebrpcEndpoint.WithCause(err)
-			}
-			sendError(w, r, rpcErr)
-			return
-		}
-
-		respBody, err := json.Marshal(respPayload)
-		if err != nil {
-			sendError(w, r, ErrWebrpcBadResponse.WithCausef("failed to marshal json response: %w", err))
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write(respBody)
-	}
 }
 
 type method struct {
