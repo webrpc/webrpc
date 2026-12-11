@@ -21,6 +21,12 @@ enum Uint8Array: string
 enum TextDecoder: string
   - Item
 
+enum TextEncoder: string
+  - Item
+
+type ReadableStreamDefaultReader: string
+type ReturnType: string
+
 struct Response
   - values: []Object
   - amount: bigint
@@ -44,3 +50,4 @@ service BigInt
   - Upload(data: file) => (size: uint32)
   - Read(Context) => (Context)
   - Fail()
+  - Watch() => stream (value: string)

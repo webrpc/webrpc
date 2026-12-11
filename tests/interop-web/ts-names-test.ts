@@ -11,6 +11,7 @@ const service: api.BigIntServer = {
   async upload(_ctx, req) { return { size: req.data.size } },
   async read(_ctx, req) { return { value: req.value } },
   async fail() { throw new api.OddError() },
+  async watch(_ctx, _req, stream) { await stream.write({ value: 'hello' }) },
 }
 
 async function checkUploadProperties() {
@@ -52,6 +53,19 @@ async function main() {
   assert.deepEqual(await client.read({ value: "test" }), { value: "test" })
   assert.deepEqual(await client.probe({ n: 16777217 }), { n: 16777216 })
   assert.deepEqual(await client.upload({ data: new File(['abc'], 'a.txt') }), { size: 3 })
+  const messages: string[] = []
+  await client.watch({
+    onMessage: ({ value }) => messages.push(value),
+    onError: (err) => { throw err },
+  }).closed
+  assert.deepEqual(messages, ['hello'])
+
+  const truncated = new api.BigInt(url, async () => new Response('é'))
+  await assert.rejects(truncated.watch({
+    onMessage: () => assert.fail('a truncated line cannot produce a message'),
+    onError: (err) => { throw err },
+  }).closed, (err) => err instanceof api.WebrpcStreamLostError &&
+    err.cause === 'reader.read(): stream ended mid-line, after 2 bytes of a line')
   await assert.rejects(client.fail(), (err) =>
     err instanceof api.OddError && err.message === "it's a `tick` and ${x}")
   const offline = new api.BigInt(url, () => Promise.reject('offline'))

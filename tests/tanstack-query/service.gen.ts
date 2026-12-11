@@ -520,7 +520,7 @@ const sseResponse = async (
         return;
     }
 
-    let reader: ReadableStreamDefaultReader<Uint8Array>
+    let reader: globalThis.ReadableStreamDefaultReader<globalThis.Uint8Array>
     try {
         reader = res.body.getReader()
     } catch (error) {
@@ -538,7 +538,7 @@ const sseResponse = async (
     let buffer = ""
     let done = false
     let timedOut = false
-    let idleTimer: ReturnType<typeof globalThis.setTimeout> | undefined
+    let idleTimer: globalThis.ReturnType<typeof globalThis.setTimeout> | undefined
     // A stream that stays silent for the idle timeout is lost: cancelling the
     // reader ends the pending read. Every read starts the timer again, so no
     // clock is read, and a clock that is set back can't delay the timeout.
@@ -629,7 +629,7 @@ const sseResponse = async (
                 if (buffer !== "") {
                     onError(
                         WebrpcStreamLostError.new({
-                            cause: `reader.read(): stream ended mid-line, after ${new TextEncoder().encode(buffer).length} bytes of a line`,
+                            cause: `reader.read(): stream ended mid-line, after ${new globalThis.TextEncoder().encode(buffer).length} bytes of a line`,
                         }),
                         retryFetch
                     )
