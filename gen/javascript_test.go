@@ -353,7 +353,7 @@ service Chat
 		})
 	}
 	t.Run("succinct stream non-struct output", func(t *testing.T) {
-		s, err := schema.ParseSchemaJSON([]byte(`{"webrpc":"v1","name":"s","version":"v1.0.0","basepath":"/rpc","services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[],"outputs":[{"name":"v","type":"string"}]}]}]}`))
+		s, err := schema.ParseSchemaJSON([]byte(`{"webrpc":"v1","name":"s","version":"v1.0.0","basepath":"/rpc","types":[{"kind":"struct","name":"In","fields":[{"name":"id","type":"uint64"}]}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[{"name":"req","type":"In"}],"outputs":[{"name":"v","type":"string"}]}]}]}`))
 		if err != nil {
 			t.Fatal(err)
 		}
