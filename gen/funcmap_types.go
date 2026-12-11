@@ -39,11 +39,21 @@ func methodHasBareInput(m *schema.Method) bool {
 	if !m.Succinct || len(m.Inputs) != 1 {
 		return false
 	}
-	t := m.Inputs[0].Type
+	t := underlyingType(m.Inputs[0].Type)
+	return t.Type != schema.T_Struct && t.Type != schema.T_Map
+}
+
+func isByteType(t *schema.VarType) bool {
+	t = underlyingType(t)
+	return t.Type == schema.T_Byte || t.Type == schema.T_Uint8
+}
+
+// Alias cycles are rejected during schema validation.
+func underlyingType(t *schema.VarType) *schema.VarType {
 	for t.Type == schema.T_Alias {
 		t = t.Alias.Type.Type
 	}
-	return t.Type != schema.T_Struct && t.Type != schema.T_Map
+	return t
 }
 
 // Returns true if given type is enum.

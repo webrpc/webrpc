@@ -29,10 +29,11 @@ func templateFuncMap(opts map[string]interface{}) map[string]interface{} {
 		"isAliasType":   isAliasType,
 		"enumWireValue": enumWireValue, // v0.47.0
 		"isMapType":     isMapType,     // v0.7.0
-		"isListType":    isListType,    // v0.7.0
-		"mapKeyType":    mapKeyType,    // v0.7.0
-		"mapValueType":  mapValueType,  // v0.7.0
-		"listElemType":  listElemType,  // v0.7.0
+		"isByteType":    isByteType,
+		"isListType":    isListType,   // v0.7.0
+		"mapKeyType":    mapKeyType,   // v0.7.0
+		"mapValueType":  mapValueType, // v0.7.0
+		"listElemType":  listElemType, // v0.7.0
 		"isString": func(v interface{}) bool { // v0.30.0
 			_, ok := v.(string)
 			return ok

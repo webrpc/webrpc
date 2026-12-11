@@ -10,7 +10,7 @@ If a call now returns HTTP 400 with `request data must be a JSON object`, send t
 
 ### TypeScript server validates the contents of maps, lists and aliases
 
-An invalid element in a collection now returns HTTP 400 before the method runs. Send bigint values as decimal strings, including in nested collections and recursive structs, and use JSON `null` for a field declared as `null`.
+An invalid element in a collection now returns HTTP 400 before the method runs. Send bigint values as decimal strings, including in nested collections and recursive structs, and use JSON `null` for a field declared as `null`. Byte lists accept standard padded base64 from Go, including inside maps and lists. Malformed base64 now returns HTTP 400.
 
 ### JavaScript server: `serve<Service>Rpc` replaces the Express app
 

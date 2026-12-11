@@ -508,14 +508,20 @@ const webrpcInvalid = globalThis.Symbol('webrpcInvalid')
 
 const webrpcIsObject = (value: unknown): value is { [key: string]: unknown } => value !== null && typeof value === 'object' && !globalThis.Array.isArray(value)
 
+// Go encodes slices of byte, uint8 and aliases of either as base64 strings.
+const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
+
 // webrpcDecode checks value against the webrpc type expression type, such as
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
 // values as BigInt and null optional struct fields removed; or webrpcInvalid.
 const webrpcDecode = (type: string, value: unknown): unknown => {
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
-    // []byte has the TypeScript representation string (base64).
-    if (elem === 'byte') return typeof value === 'string' ? value : webrpcInvalid
+    if (typeof value === 'string' && webrpcByteElements.has(elem)) {
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      return /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value.replace(/[\r\n]/g, '')) ? value : webrpcInvalid
+    }
+    if (elem === 'byte') return webrpcInvalid
     if (!globalThis.Array.isArray(value)) {
       return webrpcInvalid
     }

@@ -31,6 +31,11 @@ const service: ValidateServer<null> = {
   withMap: async () => ({ ok: true }),
   withStruct: async () => ({ ok: true }),
   withBytes: async () => ({ ok: true }),
+  nestedBytes: async (_ctx, { byName, batches }) => {
+    assert.equal(byName.one, 'AP8=')
+    assert.deepEqual(batches, ['AP8=', ''])
+    return { ok: true }
+  },
 }
 
 // serve is the server under test: TypeScript first, then JavaScript.
@@ -146,6 +151,11 @@ const tableSuite = async () => {
 
 const main = async () => {
   await tableSuite()
+  for (const value of ['!!==', ['bad'], {}, 7]) {
+    const res = await post('NestedBytes', { byName: { one: value }, batches: [] })
+    assert.equal(res.status, 400)
+    assert.equal((await res.json()).error, 'WebrpcBadRequest')
+  }
 
   // Alias arguments follow the wire rules of their underlying type.
   const aliasService: ValidateAliasesServer = {
