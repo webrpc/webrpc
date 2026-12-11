@@ -76,6 +76,92 @@ func TestFileTypeValidPlacements(t *testing.T) {
 		}
 	`)
 	require.NoError(t, err)
+
+	// Two struct inputs with file fields disambiguated via json meta.
+	_, err = parseFileTestSchema(t, `
+		{
+			"kind": "struct",
+			"name": "A",
+			"fields": [{"name": "data", "type": "file", "meta": [{"json": "first"}]}]
+		},
+		{
+			"kind": "struct",
+			"name": "B",
+			"fields": [{"name": "data", "type": "file", "meta": [{"json": "second"}]}]
+		}
+	`, `
+		{
+			"name": "UploadBoth",
+			"inputs": [{"name": "a", "type": "A"}, {"name": "b", "type": "B"}],
+			"outputs": []
+		}
+	`)
+	require.NoError(t, err)
+}
+
+func TestFileTypeDuplicatePartNames(t *testing.T) {
+	// Two struct inputs whose file fields share the same multipart part name.
+	_, err := parseFileTestSchema(t, `
+		{
+			"kind": "struct",
+			"name": "A",
+			"fields": [{"name": "data", "type": "file"}]
+		},
+		{
+			"kind": "struct",
+			"name": "B",
+			"fields": [{"name": "data", "type": "file"}]
+		}
+	`, `
+		{
+			"name": "Upload",
+			"inputs": [{"name": "a", "type": "A"}, {"name": "b", "type": "B"}],
+			"outputs": []
+		}
+	`)
+	assert.ErrorContains(t, err, "Upload")
+	assert.ErrorContains(t, err, "duplicate multipart file part name 'data'")
+	assert.ErrorContains(t, err, "'a'")
+	assert.ErrorContains(t, err, "'b'")
+
+	// Direct file argument colliding with a struct input's file field.
+	_, err = parseFileTestSchema(t, `
+		{
+			"kind": "struct",
+			"name": "A",
+			"fields": [{"name": "data", "type": "file"}]
+		}
+	`, `
+		{
+			"name": "UploadMixed",
+			"inputs": [{"name": "data", "type": "file"}, {"name": "a", "type": "A"}],
+			"outputs": []
+		}
+	`)
+	assert.ErrorContains(t, err, "UploadMixed")
+	assert.ErrorContains(t, err, "duplicate multipart file part name 'data'")
+
+	// Two struct inputs whose file fields collide via json meta (file and []file).
+	_, err = parseFileTestSchema(t, `
+		{
+			"kind": "struct",
+			"name": "A",
+			"fields": [{"name": "first", "type": "file", "meta": [{"json": "data"}]}]
+		},
+		{
+			"kind": "struct",
+			"name": "B",
+			"fields": [{"name": "second", "type": "[]file", "meta": [{"json": "data"}]}]
+		}
+	`, `
+		{
+			"name": "UploadAliasedParts",
+			"inputs": [{"name": "a", "type": "A"}, {"name": "b", "type": "B"}],
+			"outputs": []
+		}
+	`)
+	assert.ErrorContains(t, err, "UploadAliasedParts")
+	assert.ErrorContains(t, err, "duplicate multipart file part name 'data'")
 }
 
 func TestFileTypeForbiddenPlacements(t *testing.T) {

@@ -60,8 +60,7 @@
     {{- else if eq $t "null" -}}Null
     {{- else if eq $t "file" -}}WebrpcFile
     {{- else -}}
-      {{- stderrPrintf "rust generator error: unsupported type %q\n" $t -}}
-      {{- exit 1 -}}
+      {{- fail (printf "rust generator error: unsupported type %q" $t) -}}
     {{- end -}}
   {{- else -}}
     self::{{$type}}

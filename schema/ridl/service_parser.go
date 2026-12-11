@@ -465,7 +465,10 @@ func parseAnnotations(p *parser, toEOL bool) ([]*AnnotationNode, error) {
 	for {
 		annotationMatches, err := p.match(matcher...)
 		if err != nil {
-			if toEOL && len(annotations) == 0 {
+			if len(annotations) == 0 {
+				if !toEOL && p.peek().tt == tokenWhitespace {
+					return nil, fmt.Errorf("expecting annotation name immediately after '@', e.g. '+ @internal' (routes start with '+', e.g. '+ GET /path')")
+				}
 				return nil, fmt.Errorf("expecting annotation name after '@', e.g. '+ @internal'")
 			}
 			break

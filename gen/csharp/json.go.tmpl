@@ -39,6 +39,43 @@
             }
             return reader.GetString();
         }
+{{- if and $opts.client $opts.streaming }}
+
+        // Matches a stream error frame: a top-level JSON object whose single key
+        // is "webrpcError" holding an object.
+        internal static WebrpcErrorEnvelope? TryReadStreamError(string json)
+        {
+            var docOptions = new global::System.Text.Json.JsonDocumentOptions
+            {
+                AllowTrailingCommas = Options.AllowTrailingCommas,
+                CommentHandling = Options.ReadCommentHandling,
+                MaxDepth = Options.MaxDepth,
+            };
+            using (var doc = global::System.Text.Json.JsonDocument.Parse(json, docOptions))
+            {
+                if (doc.RootElement.ValueKind != global::System.Text.Json.JsonValueKind.Object)
+                {
+                    return null;
+                }
+                var count = 0;
+                global::System.Text.Json.JsonElement errorEl = default;
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    count++;
+                    if (count > 1 || !string.Equals(prop.Name, "webrpcError", global::System.StringComparison.Ordinal))
+                    {
+                        return null;
+                    }
+                    errorEl = prop.Value;
+                }
+                if (count != 1 || errorEl.ValueKind != global::System.Text.Json.JsonValueKind.Object)
+                {
+                    return null;
+                }
+                return global::System.Text.Json.JsonSerializer.Deserialize<WebrpcErrorEnvelope?>(errorEl.GetRawText(), Options);
+            }
+        }
+{{- end }}
 {{- else }}
         /// <summary>
         /// Serializer settings of the webrpc wire format. The clients use a
@@ -93,6 +130,31 @@
             }
             return (string?)reader.Value;
         }
+{{- if and $opts.client $opts.streaming }}
+
+        // Matches a stream error frame: a top-level JSON object whose single key
+        // is "webrpcError" holding an object.
+        internal static WebrpcErrorEnvelope? TryReadStreamError(string json)
+        {
+            global::Newtonsoft.Json.Linq.JToken token;
+            using (var reader = new global::Newtonsoft.Json.JsonTextReader(new global::System.IO.StringReader(json)))
+            {
+                reader.DateParseHandling = global::Newtonsoft.Json.DateParseHandling.None;
+                reader.MaxDepth = 64;
+                token = global::Newtonsoft.Json.Linq.JToken.Load(reader);
+            }
+            if (!(token is global::Newtonsoft.Json.Linq.JObject obj) || obj.Count != 1)
+            {
+                return null;
+            }
+            var prop = obj.Property("webrpcError", global::System.StringComparison.Ordinal);
+            if (prop == null || prop.Value.Type != global::Newtonsoft.Json.Linq.JTokenType.Object)
+            {
+                return null;
+            }
+            return prop.Value.ToObject<WebrpcErrorEnvelope?>(Serializer);
+        }
+{{- end }}
 {{- end }}
     }
 
