@@ -121,7 +121,8 @@ func RoutePattern(r *MethodRoute) string {
 
 // RouteParams returns the request fields bound to the route's path params
 // and, for GET/DELETE routes, to its query params, in request field order.
-// Body verbs (see RouteHasBody) send all other fields in the body.
+// Body verbs (see RouteHasBody) send all other fields in the body. A hidden
+// struct field (see TypeField.Hidden) is never a param.
 func RouteParams(r *MethodRoute) []*RouteParam {
 	if r == nil || r.Method == nil {
 		return nil
@@ -137,7 +138,7 @@ func RouteParams(r *MethodRoute) []*RouteParam {
 
 	var out []*RouteParam
 	for _, f := range methodRouteFields(r.Method) {
-		if !inPath[f.name] && routeVerbHasBody(r.Verb) {
+		if f.hidden != "" || (!inPath[f.name] && routeVerbHasBody(r.Verb)) {
 			continue
 		}
 		p := &RouteParam{Name: f.name, Optional: f.optional}
@@ -635,7 +636,7 @@ func routeFieldCustomTypes(m *Method) map[string]string {
 	}
 	if m.Succinct && len(m.Inputs) == 1 && m.Inputs[0].Type != nil && m.Inputs[0].Type.Type == T_Struct {
 		for _, fld := range m.Inputs[0].Type.Struct.Type.Fields {
-			out[fld.JSONName()] = custom(fld.Meta)
+			out[fld.SchemaJSONName()] = custom(fld.Meta)
 		}
 		return out
 	}

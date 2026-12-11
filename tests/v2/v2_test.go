@@ -17,7 +17,7 @@ func TestOptionalPointerValues(t *testing.T) {
 	t.Run("nil pointers are omitted", func(t *testing.T) {
 		b, err := jsonCfg.Marshal(optional.OptionalValues{})
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"required":"","bare":null}`, string(b))
+		assert.JSONEq(t, `{"required":"","bareTag":null}`, string(b))
 	})
 
 	t.Run("present zero values survive a round trip", func(t *testing.T) {
@@ -44,7 +44,7 @@ func TestOptionalPointerValues(t *testing.T) {
 			"required":"","inferred":"","custom":"","pointerReceiver":"",
 			"timestamp":"0001-01-01T00:00:00Z","object":{"value":""},
 			"pointerList":[],"listOverride":[],"mapOverride":{},
-			"renamedValue":"","bare":null
+			"renamedValue":"","bareTag":null
 		}`, string(b))
 	})
 }

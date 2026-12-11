@@ -67,20 +67,7 @@ const {{firstLetterToLower $service.Name}}RestRoutes: WebrpcRestRoute[] = [
 {{- range $_, $method := $service.Methods}}
 {{- range $_, $route := $method.Routes}}
   { method: '{{$route.Verb}}', path: {{template "jsString" (RoutePath $route)}}, name: '{{MethodRPCName $method}}', hasBody: {{if RouteHasBody $route}}true{{else}}false{{end}}, hasBodyFields: {{if RouteHasBodyFields $route}}true{{else}}false{{end}}{{if $route.Success}}, success: {{RouteSuccessStatus $route}}{{end}}, params: [{{range $i, $p := RouteParams $route}}
-    {{- /* The wire name of a succinct field honors go.tag.json, as the Go
-           server reads it; the request property is the field's JSON name. */ -}}
-    {{- $key := $p.Name -}}
-    {{- if and $method.Succinct $method.Inputs -}}
-      {{- range $_, $field := (index $method.Inputs 0).Type.Struct.Type.Fields -}}
-        {{- if eq $field.JSONName $p.Name -}}
-          {{- $key = $field.Name -}}
-          {{- range $meta := $field.Meta -}}
-            {{- if exists $meta "json" -}}{{- $key = get $meta "json" | split "," | first -}}{{- end -}}
-          {{- end -}}
-        {{- end -}}
-      {{- end -}}
-    {{- end -}}
-    {{if $i}}, {{end}}{ name: {{template "jsString" $p.Name}}{{if eq $key "-"}}, key: null{{else if ne $key $p.Name}}, key: {{template "jsString" $key}}{{end}}, type: '{{$p.TypeExpr}}', optional: {{if $p.Optional}}true{{else}}false{{end}}, list: {{if $p.Repeated}}true{{else}}false{{end}} }{{end}}] },
+    {{- if $i}}, {{end}}{ name: {{template "jsString" $p.Name}}, type: '{{$p.TypeExpr}}', optional: {{if $p.Optional}}true{{else}}false{{end}}, list: {{if $p.Repeated}}true{{else}}false{{end}} }{{end}}] },
 {{- end}}
 {{- end}}
 ]
@@ -472,10 +459,10 @@ const webrpcStreamResponse = <T>(request: globalThis.Request, options: WebrpcSer
 {{- if $opts.restRoutes}}
 {{"\n"}}
 // Routes are generated data, so the server never parses RIDL param strings.
-// A param's name is its path or query key. key, when it differs, is the request
-// property it binds to; null is a field left out of the JSON encoding, which is
-// checked but not bound.
-type WebrpcRestParam = { name: string, key?: string | null, type: string, optional: boolean, list: boolean }
+// A param's name is its path or query key, and the request property it binds
+// to. A hidden field (json = - or go.tag.json = -) is no param: a request
+// can't set it.
+type WebrpcRestParam = { name: string, type: string, optional: boolean, list: boolean }
 
 type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 
@@ -517,14 +504,14 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: globalThis.Map
   const url = new globalThis.URL(request.url)
   const text = route.hasBody ? await webrpcRequestBodyText(request, options, !route.hasBodyFields) : ''
   const data: { [key: string]: any } = route.hasBody ? webrpcJsonBody(text) : {}
-  for (const { name, key = name, type, optional, list } of route.params) {
+  for (const { name, type, optional, list } of route.params) {
     const kind = pathParams.has(name) ? 'path' : 'query'
     // A scalar takes the first value of a repeated query key, as in Go; a list takes every value.
     const all = kind === 'path' ? [pathParams.get(name)!] : url.searchParams.getAll(name)
     const values = list ? all : all.slice(0, 1)
     if (values.length === 0) {
       if (list && !optional) {
-        if (key !== null) data[key] = []
+        data[name] = []
       } else if (!optional) {
         throw new WebrpcBadRequestError({ cause: `missing ${kind} param '${name}'` })
       }
@@ -535,7 +522,7 @@ const webrpcRestData = async (route: WebrpcRestRoute, pathParams: globalThis.Map
       if (value === undefined) throw new WebrpcBadRequestError({ cause: `invalid ${kind} param '${name}': "${v}" is not a valid ${type}` })
       return value
     })
-    if (key !== null) data[key] = list ? coerced : coerced[0]
+    data[name] = list ? coerced : coerced[0]
   }
   return data
 }

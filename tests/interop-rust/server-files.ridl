@@ -18,15 +18,15 @@ struct Doc
   - attachments: []file
   - more?: []file
 
-# Renamed file fields: json renames the wire name, go.tag.json is ignored.
+# Renamed file fields: json renames the wire name; go.tag.json only adds Go tag options.
 struct Renamed
   - title: string
   - main: file
     + json = mainFile
   - docs?: []file
-    + go.tag.json = docs_go
+    + go.tag.json = docs,omitempty
   - parts: []file
-    + go.tag.json = parts_go
+    + go.tag.json = parts
 
 struct RenamedInfo
   - title: string

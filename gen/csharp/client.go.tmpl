@@ -177,11 +177,8 @@ __url.
 {{- if $method.Succinct -}}
   {{- $input := index $method.Inputs 0 -}}
   {{- range $_, $field := $input.Type.Struct.Type.Fields -}}
-    {{- $jsonName := $field.Name -}}
-    {{- /* The param name is the field's wire name, as in schema.fieldJSONName. */ -}}
-    {{- range $_, $meta := $field.Meta }}{{ if exists $meta "json" }}{{ $jsonName = printf "%v" (get $meta "json") }}{{ end }}{{ if exists $meta "go.tag.json" }}{{ $jsonName = printf "%v" (get $meta "go.tag.json") }}{{ end }}{{ end -}}
-    {{- $jsonName = first (split "," $jsonName) -}}
-    {{- if eq $jsonName $param.Name }}request.{{ template "member" dict "Key" (printf "%v" $input.Type) "Name" $field.Name "Ctx" $ctx }}{{ end -}}
+    {{- /* The param name is the field's wire name. */ -}}
+    {{- if eq $field.SchemaJSONName $param.Name }}request.{{ template "member" dict "Key" (printf "%v" $input.Type) "Name" $field.Name "Ctx" $ctx }}{{ end -}}
   {{- end -}}
 {{- else -}}
 {{ template "argName" dict "Name" $param.Name "Method" $method "Ctx" $ctx }}
@@ -200,11 +197,8 @@ __content.Add{{ if $part.Repeated }}Files{{ else }}File{{ end }}({{ template "st
     {{- if $method.Succinct }}request{{ else }}{{ template "argName" dict "Name" $input.Name "Method" $method "Ctx" $ctx }}{{ end -}}
     {{- if ne $part.FieldName "" -}}
       {{- range $_, $field := $input.Type.Struct.Type.Fields -}}
-        {{- $jsonName := $field.Name -}}
-        {{- /* The part name is the field's wire name, as in schema.fieldJSONName. */ -}}
-        {{- range $_, $meta := $field.Meta }}{{ if exists $meta "json" }}{{ $jsonName = printf "%v" (get $meta "json") }}{{ end }}{{ if exists $meta "go.tag.json" }}{{ $jsonName = printf "%v" (get $meta "go.tag.json") }}{{ end }}{{ end -}}
-        {{- $jsonName = first (split "," $jsonName) -}}
-        {{- if eq $jsonName $part.PartName }}?.{{ template "member" dict "Key" (printf "%v" $input.Type) "Name" $field.Name "Ctx" $ctx }}{{ end -}}
+        {{- /* The part name is the field's wire name. */ -}}
+        {{- if eq $field.SchemaJSONName $part.PartName }}?.{{ template "member" dict "Key" (printf "%v" $input.Type) "Name" $field.Name "Ctx" $ctx }}{{ end -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}

@@ -320,11 +320,8 @@
                 {{- if exists $meta "json" -}}
                     {{- $partName = get $meta "json" | split "," | first -}}
                 {{- end -}}
-                {{- if exists $meta "go.tag.json" -}}
-                    {{- $partName = get $meta "go.tag.json" | split "," | first -}}
-                {{- end -}}
             {{- end -}}
-            {{- if ne $partName "-" }}
+            {{- if not $field.Hidden }}
             {{- if eq $fieldTypeExpr "file" }}
             {{- if or $inputOptional $field.Optional }}
             if let file = request{{if not $method.Succinct}}.{{template "fieldName" dict "Field" $input}}{{end}}{{if $inputOptional}}?{{end}}.{{template "fieldName" dict "Field" $field}} {

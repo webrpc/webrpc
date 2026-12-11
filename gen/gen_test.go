@@ -172,6 +172,7 @@ version = v1.0.0
 basepath = /rpc
 struct Lookup
   - number: bigint
+    + json = id
     + go.tag.json = id,omitempty
     + go.field.name = ItemID
 service Items
@@ -191,6 +192,48 @@ service Items
 			require.Contains(t, out.Code, want)
 		})
 	}
+}
+
+// The Go struct tag is the go.tag.json value as written: the schema checks that
+// its key is the field's wire name, so the tag only adds options (#738).
+func TestGoTagJSONOptions(t *testing.T) {
+	const source = `webrpc = v1
+version = v1.0.0
+basepath = /rpc
+struct User
+  - createdAt?: timestamp
+    + go.tag.json = createdAt,omitzero
+  - deletedAt?: timestamp
+    + json = deleted_at
+    + go.tag.json = deleted_at,omitempty
+  - count: uint64
+    + go.tag.json = count,omitempty,string
+  - plain?: string
+    + go.tag.json = plain
+  - passwordHash: string
+    + go.tag.json = -
+service Users
+  - Get() => (user: User)
+`
+	s, err := ridl.NewParser(fstest.MapFS{"schema.ridl": {Data: []byte(source)}}, "/", "schema.ridl").Parse()
+	require.NoError(t, err)
+	out, err := Generate(s, "golang", &Config{TemplateOptions: map[string]any{"server": ""}, Format: true})
+	require.NoError(t, err)
+	require.NoError(t, out.FormatErr)
+	for _, want := range []string{
+		"json:\"createdAt,omitzero\"",
+		"json:\"deleted_at,omitempty\"",
+		"json:\"count,omitempty,string\"",
+		// A key without options has none: go.tag.json owns them.
+		"json:\"plain\"",
+	} {
+		require.Contains(t, out.Code, "\x60"+want+"\x60")
+	}
+	require.Regexp(t, "PasswordHash +string +\x60json:\"-\"\x60", out.Code)
+
+	// An empty key would make Go name the key after the Go field: no schema gets that far.
+	_, err = ridl.NewParser(fstest.MapFS{"schema.ridl": {Data: []byte(strings.Replace(source, "= createdAt,omitzero", "= ,omitzero", 1))}}, "/", "schema.ridl").Parse()
+	require.ErrorContains(t, err, "go.tag.json ',omitzero' has no key in field 'createdAt' in type 'User': write the key, '+ go.tag.json = createdAt,omitzero'")
 }
 
 func TestGeneratorErrorsReturnError(t *testing.T) {

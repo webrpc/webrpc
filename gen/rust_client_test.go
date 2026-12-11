@@ -95,34 +95,6 @@ func TestRustClientFlags(t *testing.T) {
 	}
 }
 
-func TestRustClientRejections(t *testing.T) {
-	tt := []struct {
-		name   string
-		schema string
-		err    string
-	}{
-		{
-			name:   "route placeholder via go.tag.json",
-			schema: "webrpc = v1\n\nname = rust-client-reject\nversion = v1.0.0\nbasepath = /rpc\n\nstruct Req\n  - id: uint64\n    + go.tag.json = item_id\n\nstruct Resp\n  - ok: bool\n\nservice Items\n  - Get(Req) => (Resp)\n      + GET /items/{item_id}\n",
-			err:    `rust generator error: route GET /items/{item_id} references path param "item_id", which has no matching field (go.tag.json is ignored; use + json = item_id)`,
-		},
-	}
-
-	for _, tc := range tt {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := Generate(parseCSharpTestSchema(t, tc.schema), "rust", &Config{
-				TemplateOptions: map[string]any{"client": ""},
-			})
-			if err == nil {
-				t.Fatalf("expected error containing %q, got nil", tc.err)
-			}
-			if !strings.Contains(err.Error(), tc.err) {
-				t.Errorf("expected error %q, got:\n%v", tc.err, err)
-			}
-		})
-	}
-}
-
 func TestRustClientStream(t *testing.T) {
 	const src = `webrpc = v1
 

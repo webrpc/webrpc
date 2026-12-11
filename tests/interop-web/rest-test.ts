@@ -798,17 +798,22 @@ const paramSuite = async (addr: string) => {
   const wire = await fetch(`${addr}/rpc/params/search?term=t&dashed=x`)
   assert.deepEqual(JSON.parse((await wire.json()).echo), { term: 't' }, 'the RIDL field name must not bind')
 
-  // A go.tag.json name is the query key, as the Go server reads it; the field binds by its JSON name (#716).
+  // A field with go.tag.json options binds by its JSON name like any other: the options are Go's (#738).
   const goKey = await fetch(`${addr}/rpc/params/search?term=t&page_no=3`)
-  assert.deepEqual(JSON.parse((await goKey.json()).echo), { term: 't', page: 3 }, 'page_no must bind to page')
+  assert.deepEqual(JSON.parse((await goKey.json()).echo), { term: 't', page_no: 3 }, 'page_no must bind')
   const jsonKey = await fetch(`${addr}/rpc/params/search?term=t&page=3`)
-  assert.deepEqual(JSON.parse((await jsonKey.json()).echo), { term: 't' }, 'the JSON name is not the query key')
+  assert.deepEqual(JSON.parse((await jsonKey.json()).echo), { term: 't' }, 'the RIDL field name is not the query key')
+
+  // A hidden field is server-side data: no query key sets it (#738).
+  const hidden = await fetch(`${addr}/rpc/params/search?term=t&internal=i&secret=s&-=s`)
+  assert.equal(hidden.status, 200)
+  assert.deepEqual(JSON.parse((await hidden.json()).echo), { term: 't' }, 'a hidden field must not bind')
 
   // A scalar takes the first of repeated keys, as in Go, and later ones are not checked;
   // a list checks every value.
   const firstScalar = await fetch(`${addr}/rpc/params/search?term=t&term=u&page_no=4&page_no=x`)
   assert.equal(firstScalar.status, 200, 'a repeated scalar must take its first value')
-  assert.deepEqual(JSON.parse((await firstScalar.json()).echo), { term: 't', page: 4 }, 'a scalar must take its first value')
+  assert.deepEqual(JSON.parse((await firstScalar.json()).echo), { term: 't', page_no: 4 }, 'a scalar must take its first value')
   const listAll = await fetch(`${addr}/rpc/params/search?term=t&ids=1&ids=2`)
   assert.deepEqual(JSON.parse((await listAll.json()).echo), { term: 't', ids: [1, 2] })
   const listBad = await fetch(`${addr}/rpc/params/search?term=t&ids=1&ids=256`)
@@ -822,18 +827,21 @@ const paramSuite = async (addr: string) => {
     assert.equal(JSON.parse((await res.json()).echo).f32, want, `f32=${f32}`)
   }
 
-  // The client sends a go.tag.json field under that name, the key the Go server reads (#716).
+  // The client sends a field under its JSON name in the query, the path and the body (#738).
   const sent: string[] = []
   const recorded = new ParamRest(addr, (input: RequestInfo, init?: RequestInit) => {
     sent.push(`${init?.method} ${input} ${init?.body ?? ''}`.trim())
     return fetch(input, init)
   })
-  await recorded.search({ term: 't', dashed_term: 'd', page: 3, ids: [1, 2] })
+  await recorded.search({ term: 't', dashed_term: 'd', page_no: 3, ids: [1, 2] })
   assert.equal(sent.at(-1), `GET ${addr}/rpc/params/search?term=t&dashed_term=d&page_no=3&ids=1&ids=2`)
-  // As a path param too. The JSON body keeps the JSON names.
-  const renamed = await recorded.rename({ id: 7, label: 'x' })
-  assert.equal(sent.at(-1), `PUT ${addr}/rpc/params/items/7 {"id":7,"label":"x"}`)
-  assert.equal(JSON.parse(renamed.echo).id, 7)
+  // The query holds the route's params alone. A hidden field's value never leaves the
+  // client in a URL, and neither does a key the schema doesn't declare (#738).
+  await recorded.search({ term: 't', internal: 'secret', ...({ secret: 's', extra: 'x' } as object) })
+  assert.equal(sent.at(-1), `GET ${addr}/rpc/params/search?term=t`, 'a hidden field must not be in the URL')
+  const renamed = await recorded.rename({ item_id: 7, label: 'x' })
+  assert.equal(sent.at(-1), `PUT ${addr}/rpc/params/items/7 {"item_id":7,"label":"x"}`)
+  assert.equal(JSON.parse(renamed.echo).item_id, 7)
 }
 
 // headErrorSuite calls the TypeScript server in-process: over HTTP, node:http and

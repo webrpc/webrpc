@@ -67,6 +67,18 @@
     {{- end -}}
   {{- end -}}
 {{- end -}}
+{{- /* A struct member can be a file that no method uploads, as a field hidden
+       with + go.tag.json = - is: the model still names WebrpcFile. A field left
+       out with + json = - has no member. */ -}}
+{{- range $_, $type := .Types -}}
+  {{- if isStructType $type -}}
+    {{- range $_, $field := $type.Fields -}}
+      {{- if and (in (printf "%v" $field.Type) "file" "[]file") (ne $field.SchemaJSONName "-") -}}
+        {{- set $opts "fileType" true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 
 {{- /* Map webrpc core types to C#. */ -}}
 {{- $typeMap := dict -}}
@@ -164,7 +176,7 @@
 {{- range $_, $name := (list "Webrpc" "WebrpcJson" "WebrpcTimestamp" "WebrpcTimestampJsonConverter" "WebrpcBigIntegerJsonConverter") -}}
   {{- template "declare" dict "Decls" $decls "Name" $name "What" "a generated runtime helper" "Target" $.WebrpcTarget -}}
 {{- end -}}
-{{- if or $opts.fileUpload $opts.fileDownload -}}
+{{- if or $opts.fileUpload $opts.fileDownload $opts.fileType -}}
   {{- template "declare" dict "Decls" $decls "Name" "WebrpcFile" "What" "a generated runtime helper" "Target" $.WebrpcTarget -}}
 {{- end -}}
 {{- if $opts.client -}}
@@ -301,7 +313,7 @@ namespace {{$opts.namespace}}
 
 {{- template "json" dict "Ctx" $ctx }}
 
-{{- if or $opts.fileUpload $opts.fileDownload }}
+{{- if or $opts.fileUpload $opts.fileDownload $opts.fileType }}
 {{- template "file" dict "Ctx" $ctx }}
 {{- end }}
 }

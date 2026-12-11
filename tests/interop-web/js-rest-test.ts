@@ -797,31 +797,40 @@ const paramSuite = async (addr: string) => {
   assert.deepEqual(JSON.parse(searched.echo), { term: 't', dashed_term: 'd' }, 'dashed_term must bind')
   const wire = await fetch(`${addr}/rpc/params/search?term=t&dashed=x`)
   assert.deepEqual(JSON.parse((await wire.json()).echo), { term: 't' }, 'the RIDL field name must not bind')
-  // A go.tag.json name is the query key, as the Go server reads it; the field binds by its JSON name.
+  // A field with go.tag.json options binds by its JSON name like any other: the options are Go's.
   const goKey = await fetch(`${addr}/rpc/params/search?term=t&page_no=3`)
-  assert.deepEqual(JSON.parse((await goKey.json()).echo), { term: 't', page: 3 }, 'page_no must bind to page')
+  assert.deepEqual(JSON.parse((await goKey.json()).echo), { term: 't', page_no: 3 }, 'page_no must bind')
   const jsonKey = await fetch(`${addr}/rpc/params/search?term=t&page=3`)
-  assert.deepEqual(JSON.parse((await jsonKey.json()).echo), { term: 't' }, 'the JSON name is not the query key')
-  // Both clients send a field under its go.tag.json key: page in the query, and id in
-  // the path of Rename. The JSON body keeps the JSON names.
-  const paged = await api.search({ term: 't', page: 3 })
-  assert.deepEqual(JSON.parse(paged.echo), { term: 't', page: 3 }, 'the client must send page as page_no')
+  assert.deepEqual(JSON.parse((await jsonKey.json()).echo), { term: 't' }, 'the RIDL field name is not the query key')
+  // Both clients send a field under its JSON name: page_no in the query, and item_id in
+  // the path and the body of Rename.
+  const paged = await api.search({ term: 't', page_no: 3 })
+  assert.deepEqual(JSON.parse(paged.echo), { term: 't', page_no: 3 }, 'the client must send page_no')
   // The server binds id from the path, so the echo alone doesn't show what the body held.
   const sent: string[] = []
   const recorded = new ParamRest(addr, (input: RequestInfo, init?: RequestInit) => {
     sent.push(`${init?.method} ${input} ${init?.body ?? ''}`.trim())
     return fetch(input, init)
   })
-  const renamed = await recorded.rename({ id: 7, label: 'x' })
-  assert.deepEqual(JSON.parse(renamed.echo), { id: 7, label: 'x' }, 'the client must send id in the path')
-  assert.deepEqual(sent, [`PUT ${addr}/rpc/params/items/7 {"id":7,"label":"x"}`], 'the body must keep the JSON names')
+  const renamed = await recorded.rename({ item_id: 7, label: 'x' })
+  assert.deepEqual(JSON.parse(renamed.echo), { item_id: 7, label: 'x' }, 'the client must send item_id in the path')
+  assert.deepEqual(sent, [`PUT ${addr}/rpc/params/items/7 {"item_id":7,"label":"x"}`], 'the body must use the JSON names')
+  // The query holds the route's params alone. A hidden field's value never leaves the
+  // client in a URL, and neither does a key the schema doesn't declare (#738).
+  await recorded.search({ term: 't', internal: 'secret', ...({ secret: 's', extra: 'x' } as object) })
+  assert.equal(sent.at(-1), `GET ${addr}/rpc/params/search?term=t`, 'a hidden field must not be in the URL')
   const renameWire = await fetch(`${addr}/rpc/params/items/7`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"label":"x"}' })
-  assert.deepEqual(JSON.parse((await renameWire.json()).echo), { id: 7, label: 'x' }, 'item_id in the path must bind to id')
+  assert.deepEqual(JSON.parse((await renameWire.json()).echo), { item_id: 7, label: 'x' }, 'item_id in the path must bind')
+
+  // A hidden field is server-side data: no query key sets it (#738).
+  const hidden = await fetch(`${addr}/rpc/params/search?term=t&internal=i&secret=s&-=s`)
+  assert.equal(hidden.status, 200)
+  assert.deepEqual(JSON.parse((await hidden.json()).echo), { term: 't' }, 'a hidden field must not bind')
 
   // A scalar takes the first of repeated keys, as in Go, and later ones are not checked;
   // a list checks every value.
   const firstScalar = await fetch(`${addr}/rpc/params/search?term=t&term=u&page_no=4&page_no=x`)
-  assert.deepEqual(JSON.parse((await firstScalar.json()).echo), { term: 't', page: 4 }, 'a scalar must take its first value')
+  assert.deepEqual(JSON.parse((await firstScalar.json()).echo), { term: 't', page_no: 4 }, 'a scalar must take its first value')
   const listAll = await fetch(`${addr}/rpc/params/search?term=t&ids=1&ids=2`)
   assert.deepEqual(JSON.parse((await listAll.json()).echo), { term: 't', ids: [1, 2] })
   const listBad = await fetch(`${addr}/rpc/params/search?term=t&ids=1&ids=256`)

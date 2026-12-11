@@ -294,7 +294,7 @@ basepath = /rpc/
 
 struct Doc
   - docs: []file
-    + go.tag.json = docs_go
+    + go.tag.json = docs,omitempty
 
 struct Stored
   - count: uint32
@@ -323,7 +323,7 @@ service Files
 		"webrpc_args.files = webrpc_upload.files(\"files\", 0, webrpc_count).await?;",
 		"webrpc_ret.ok_or_else(|| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(\"method Maybe returned a nil file\"))?;",
 		"webrpc_file_response(webrpc_ret)",
-		// go.tag.json is ignored, as by the Rust client and serde.
+		// go.tag.json only adds Go tag options: the part is named by the wire name.
 		"webrpc_file_counts(&webrpc_json, &[(\"docs\", ::std::option::Option::None)])?;",
 		"webrpc_req.docs = webrpc_upload.files(\"docs\", 0, webrpc_count).await?;",
 		"    File(FileBody),\n",
@@ -610,12 +610,6 @@ service Items
 			name:   "stream output with the json name webrpcError",
 			schema: `{"webrpc": "v1", "name": "rust-test", "version": "v1.0.0", "basepath": "/rpc", "services": [{"name": "Items", "methods": [{"name": "Watch", "streamOutput": true, "inputs": [], "outputs": [{"name": "failure", "type": "string", "optional": false, "meta": [{"json": "webrpcError"}]}]}]}]}`,
 			err:    `rust generator error: the stream output failure of Items.Watch uses the wire name "webrpcError", which is reserved for stream errors`,
-		},
-		{
-			name:   "server route placeholder via go.tag.json",
-			schema: base + "  - Lookup(LookupRequest) => (Item)\n      + GET /items/{item_id}\n\nstruct LookupRequest\n  - id: uint64\n    + go.tag.json = item_id\n",
-			opts:   map[string]any{"server": ""},
-			err:    `rust generator error: route GET /items/{item_id} references path param "item_id", which has no matching field (go.tag.json is ignored; use + json = item_id)`,
 		},
 		{
 			name:   "succinct stream output field named webrpcError",

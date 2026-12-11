@@ -774,9 +774,9 @@ process.stdout.write(res.status + ' ' + JSON.stringify({ n: body.n }) + ' ' + JS
 	}
 }
 
-// A route param of a succinct method is read by its Go JSON name (go.tag.json),
-// as the Go server reads it, and binds to the field's JSON name; a field left
-// out of the JSON encoding is checked but not bound.
+// A route param of a succinct method is read by its field's wire name, the json
+// meta or else the field name, and binds to it. go.tag.json only adds Go tag
+// options. A hidden field, with json = - or go.tag.json = -, is no param.
 func TestJavaScriptServerRestParamKeys(t *testing.T) {
 	const ridl = `
 webrpc = v1
@@ -787,13 +787,16 @@ basepath = /rpc
 
 struct Req
   - id: uint64
-    + go.tag.json = item_id
+    + json = item_id
+    + go.tag.json = item_id,omitempty
   - plain: string
+    + go.tag.json = plain,omitempty
   - renamed?: string
     + json = other
   - hidden?: string
     + json = -
-    + go.tag.json = secret
+  - internal?: string
+    + go.tag.json = -
 
 struct Resp
   - ok: bool
@@ -806,7 +809,7 @@ service Items
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "params: [{ name: 'item_id', key: 'id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }, { name: 'secret', key: null, type: 'string', optional: true, list: false }] },"
+	want := "params: [{ name: 'item_id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }] },"
 	if !strings.Contains(out.Code, want) {
 		t.Errorf("expected generated JS server to contain %q", want)
 	}
@@ -904,10 +907,10 @@ service Items
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"  getItem = async (req, headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'GET', '/v1/items/{id}', false, req, headers, signal)).then((res) => {",
-		"  purge = async (headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'POST', '/v1/items/purge', true, {}, headers, signal)).then((res) => {\n      return buildResponse(res, true, signal)",
+		"  getItem = async (req, headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'GET', '/v1/items/{id}', false, ['details'], req, headers, signal)).then((res) => {",
+		"  purge = async (headers, signal) => {\n    return this.fetch(\n      ...createHttpRestRequest(this.hostname, 'POST', '/v1/items/purge', true, [], {}, headers, signal)).then((res) => {\n      return buildResponse(res, true, signal)",
 		"  ping = (headers, signal) => {\n    return this.fetch(\n      this.url('Ping'),",
-		"const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null, wireNames = {}) => {",
+		"const createHttpRestRequest = (hostname, method, path, hasBody, query, req, headers = {}, signal = null) => {",
 		// The routed call rethrows an abort at the fetch stage too (#684).
 		"      // An abort reaches the caller unchanged, as it does while the body is read.\n      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })\n    })\n  }\n\n  ping = ",
 	} {
@@ -986,8 +989,9 @@ assert.ok(r.errs[0] instanceof WebrpcError, String(r.errs[0]))
 	}
 }
 
-// A routed call sends a succinct field by its Go JSON name (go.tag.json) in the
-// path and the query, as the Go server reads it; the request uses its JSON name.
+// A routed call sends a succinct field by its wire name, the json meta or else
+// the field name, in the path, the query and the body. go.tag.json only adds Go
+// tag options, so the client needs no map of names.
 func TestJavaScriptClientRestWireNames(t *testing.T) {
 	const ridl = `
 webrpc = v1
@@ -998,14 +1002,17 @@ basepath = /rpc
 
 struct Req
   - id: uint64
-    + go.tag.json = item_id
+    + json = item_id
+    + go.tag.json = item_id,omitempty
   - page?: uint32
-    + go.tag.json = page_no
+    + json = page_no
+    + go.tag.json = page_no,omitempty
   - renamed?: string
     + json = other
   - hidden?: string
     + json = -
-    + go.tag.json = secret
+  - internal?: string
+    + go.tag.json = -
 
 struct Resp
   - ok: bool
@@ -1021,40 +1028,17 @@ service Items
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{item_id}', false, req, headers, signal, { id: 'item_id', page: 'page_no' })",
-		// A body verb sends the other fields in the JSON body, by their JSON names.
-		"createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{item_id}', true, req, headers, signal, { id: 'item_id' })",
+		// The query names are the route's params: a hidden field is not one.
+		"createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{item_id}', false, ['page_no', 'other'], req, headers, signal)",
+		"createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{item_id}', true, [], req, headers, signal)",
+		"const createHttpRestRequest = (hostname, method, path, hasBody, query, req, headers = {}, signal = null) => {",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated JS client to contain %q", want)
 		}
 	}
-
-	// go.tag.json takes any text, and a JSON schema can carry a backslash. The
-	// map's names are string literals, so a quote or a backslash in one is escaped.
-	quoted, err := schema.ParseSchemaJSON([]byte(`{
-		"webrpc": "v1", "name": "quoted", "version": "v1.0.0", "basepath": "/rpc",
-		"types": [
-			{"kind": "struct", "name": "Req", "fields": [
-				{"name": "q", "type": "string", "meta": [{"go.tag.json": "it's"}]},
-				{"name": "path", "type": "string", "optional": true, "meta": [{"go.tag.json": "a\\b"}]}
-			]},
-			{"kind": "struct", "name": "Resp", "fields": [{"name": "ok", "type": "bool"}]}
-		],
-		"services": [{"name": "Quoted", "methods": [
-			{"name": "Search", "succinct": true, "routes": [{"verb": "GET", "path": "/search"}],
-				"inputs": [{"name": "req", "type": "Req"}], "outputs": [{"name": "resp", "type": "Resp"}]}
-		]}]
-	}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	quotedOut, err := Generate(quoted, "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := `headers, signal, { q: 'it\'s', path: 'a\\b' })`; !strings.Contains(quotedOut.Code, want) {
-		t.Errorf("expected generated JS client to contain %q", want)
+	if strings.Contains(out.Code, "wireNames") {
+		t.Error("expected generated JS client to have no wireNames map")
 	}
 
 	node, err := exec.LookPath("node")
@@ -1065,36 +1049,27 @@ service Items
 	if err := os.WriteFile(dir+"/client.gen.mjs", []byte(out.Code), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dir+"/quoted.gen.mjs", []byte(quotedOut.Code), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	check := `
 import assert from 'node:assert/strict'
 import { Items } from './client.gen.mjs'
-import { Quoted } from './quoted.gen.mjs'
 const sent = []
 const api = new Items('http://localhost', async (url, init) => {
   sent.push([url, init.body])
   return new Response('{"ok":true}')
 })
-await api.get({ id: 7, page: 2, other: 'x', ['__proto__']: 'p' })
-await api.put({ id: 7, page: 2 })
+await api.get({ item_id: 7, page_no: 2, other: 'x', internal: 'secret', hidden: 'h', ['__proto__']: 'p' })
+await api.put({ item_id: 7, page_no: 2 })
 // A missing or null path field rejects before fetch, rather than sending "undefined" or "null".
-for (const req of [{ page: 2 }, { id: null }]) {
+for (const req of [{ page_no: 2 }, { item_id: null }]) {
   await assert.rejects(api.get(req), (e) => e.name === 'WebrpcBadRequest' && e.cause === "missing path param 'item_id'")
 }
-// The body of a body verb is the request's JSON, as for an RPC call. A property
-// named __proto__, which no schema field can be, is still a query param like any other.
+// The query holds the route's params alone: not a hidden field, with json = - or
+// go.tag.json = -, and not a key the schema doesn't declare (#738). The body of a
+// body verb is the request's JSON, as for an RPC call.
 assert.deepEqual(sent, [
-  ['http://localhost/rpc/items/7?page_no=2&other=x&__proto__=p', undefined],
-  ['http://localhost/rpc/items/7', '{"id":7,"page":2}'],
+  ['http://localhost/rpc/items/7?page_no=2&other=x', undefined],
+  ['http://localhost/rpc/items/7', '{"item_id":7,"page_no":2}'],
 ])
-sent.length = 0
-await new Quoted('http://localhost', async (url, init) => {
-  sent.push([url, init.body])
-  return new Response('{"ok":true}')
-}).search({ q: 'x', path: 'y' })
-assert.deepEqual(sent, [['http://localhost/rpc/search?it%27s=x&a%5Cb=y', undefined]])
 `
 	if err := os.WriteFile(dir+"/check.mjs", []byte(check), 0o644); err != nil {
 		t.Fatal(err)

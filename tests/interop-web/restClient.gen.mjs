@@ -511,7 +511,7 @@ export class TestApiRest {
 
   getItem = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}', false, ['details'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal, true).then((_data) => webrpcDecode('GetItemResponse', _data, true))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -522,7 +522,7 @@ export class TestApiRest {
 
   listItems = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items', false, ['q', 'tags', 'limit'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal, true).then((_data) => webrpcDecode('ListItemsResponse', _data, true))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -533,7 +533,7 @@ export class TestApiRest {
 
   createItem = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal, true).then((_data) => webrpcDecode('CreateItemResponse', _data, true))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -544,7 +544,7 @@ export class TestApiRest {
 
   updateItem = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{id}', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{id}', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['item', 'Item']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -555,7 +555,7 @@ export class TestApiRest {
 
   patchItem = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'PATCH', '/rpc/items/{id}', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'PATCH', '/rpc/items/{id}', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['item', 'Item']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -566,7 +566,7 @@ export class TestApiRest {
 
   upsertItem = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['item', 'Item']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -577,7 +577,7 @@ export class TestApiRest {
 
   deleteItem = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'DELETE', '/rpc/items/{id}', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'DELETE', '/rpc/items/{id}', false, [], req, headers, signal)).then((res) => {
       return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -588,7 +588,7 @@ export class TestApiRest {
 
   purgeItems = async (headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/purge', true, {}, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/purge', true, [], {}, headers, signal)).then((res) => {
       return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -599,7 +599,7 @@ export class TestApiRest {
 
   queryItems = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'QUERY', '/rpc/items/search', true, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'QUERY', '/rpc/items/search', true, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['items', '[]Item']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -610,7 +610,7 @@ export class TestApiRest {
 
   echoParams = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/echo/params', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/echo/params', false, ['str', 'num', 'flag', 'fl', 'ts', 'status', 'tags', 'opt'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['echo', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -621,7 +621,7 @@ export class TestApiRest {
 
   getChild = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/children/{childId}', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/children/{childId}', false, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['path', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -632,7 +632,7 @@ export class TestApiRest {
 
   getItemStatus = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/status/latest', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{id}/status/latest', false, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['status', 'string']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -643,7 +643,7 @@ export class TestApiRest {
 
   resetItems = async (headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/reset', true, {}, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'POST', '/rpc/items/reset', true, [], {}, headers, signal)).then((res) => {
       return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -654,7 +654,7 @@ export class TestApiRest {
 
   lookupItem = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/lookup/{id}', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/lookup/{id}', false, [], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['item', 'Item']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -665,7 +665,7 @@ export class TestApiRest {
 
   findItems = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/find', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/find', false, ['q'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['items', '[]Item']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -676,7 +676,7 @@ export class TestApiRest {
 
   echoBigInt = async (req, headers, signal) => {
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/big/{id}', false, req, headers, signal)).then((res) => {
+      ...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/big/{id}', false, ['n'], req, headers, signal)).then((res) => {
       return buildResponse(res, false, signal).then((_data) => webrpcDecodeResult(_data, [['id', 'bigint'], ['n', 'bigint']]))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -750,22 +750,20 @@ const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
 const isDotPathSegment = (segment) => segment === '' || segment === '.' || segment === '..'
 
 // createHttpRestRequest returns the URL and the fetch init of a REST route call.
-// Path fields fill the route's template; the other fields go to the query
-// string, or to the JSON body for a verb with a body. wireNames maps a field's
-// JSON name to its path or query key where they differ: the Go JSON name of a
-// field with go.tag.json, which the Go server reads.
-const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null, wireNames = {}) => {
+// Path fields fill the route's template. The fields named in query go to the
+// query string; a verb with a body has none and sends req as its JSON body. No
+// other key of req is in the URL.
+const createHttpRestRequest = (hostname, method, path, hasBody, query, req, headers = {}, signal = null) => {
   // fields has no prototype, so a field named __proto__ is an entry like any
   // other, and a path param never reads an Object.prototype member.
   const fields = globalThis.Object.create(null)
   for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
-    fields[globalThis.Object.hasOwn(wireNames, name) ? wireNames[name] : name] = value
+    fields[name] = value
   }
-  const query = new globalThis.URLSearchParams()
+  const search = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.
   path = path.replace(/\{(\w+)\}/g, (_, name) => {
     const field = fields[name]
-    delete fields[name]
     // A missing or null field has no segment: String() would send "undefined" or "null".
     if (field == null) {
       throw WebrpcBadRequestError.new({ cause: `missing path param '${name}'` })
@@ -777,14 +775,13 @@ const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {
     }
     return globalThis.encodeURIComponent(value)
   })
-  if (!hasBody) {
-    for (const [name, value] of globalThis.Object.entries(fields)) {
-      for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
-        query.append(name, globalThis.String(v))
-      }
+  for (const name of query) {
+    const value = fields[name]
+    for (const v of globalThis.Array.isArray(value) ? value : value == null ? [] : [value]) {
+      search.append(name, globalThis.String(v))
     }
   }
-  const qs = query.toString()
+  const qs = search.toString()
   const own = hasBody ? { 'Content-Type': 'application/json' } : {}
   own[WebrpcHeader] = WebrpcHeaderValue
   return [hostname + path + (qs ? '?' + qs : ''), { method, headers: webrpcHeaders(headers, own), body: hasBody ? JsonEncode(req) : undefined, signal }]

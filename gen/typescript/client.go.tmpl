@@ -161,9 +161,7 @@
     const form = new globalThis.FormData()
     form.append('json', JsonEncodeUploadArgs(req))
     {{- range $_, $part := MethodFileParts $method }}
-    {{- if or (eq $part.FieldName "") (ne $part.PropertyName "-") }}
-    appendFilePart{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, req{{if and (ne $part.FieldName "") (not $method.Succinct)}}[{{template "jsString" $part.ArgName}}]?.{{end}}[{{template "jsString" $part.PropertyName}}])
-    {{- end }}
+    appendFilePart{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, req{{if and (ne $part.FieldName "") (not $method.Succinct)}}[{{template "jsString" $part.ArgName}}]?.{{end}}[{{template "jsString" $part.PartName}}])
     {{- end }}
     return this.fetch(
       this.url('{{MethodRPCName .}}'),
@@ -196,24 +194,7 @@
     return this.fetch(
       {{- if MethodHasRoute $method }}
       {{- $route := MethodCanonicalRoute $method }}
-      ...createHttpRestRequest(this.hostname, '{{$route.Verb}}', {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if .Inputs | len}}req{{else}}{}{{end}}, headers, signal
-      {{- /* A succinct field's path or query key honors go.tag.json, as the Go
-             server reads it. The map names the fields whose key differs from
-             their JSON name. */ -}}
-      {{- $wired := false -}}
-      {{- if and $method.Succinct $method.Inputs (isStructType (index $method.Inputs 0).Type) -}}
-        {{- range $_, $field := (index $method.Inputs 0).Type.Struct.Type.Fields -}}
-          {{- $key := $field.Name -}}
-          {{- range $meta := $field.Meta -}}
-            {{- if exists $meta "json" -}}{{- $key = get $meta "json" | split "," | first -}}{{- end -}}
-          {{- end -}}
-          {{- if and (ne $key "-") (ne $key $field.JSONName) -}}
-            {{- if $wired}}, {{else}}, { {{end}}{{template "jsString" $key}}: {{template "jsString" $field.JSONName}}
-            {{- $wired = true -}}
-          {{- end -}}
-        {{- end -}}
-      {{- end -}}
-      {{- if $wired}} }{{end}})).then((res) => {
+      ...createHttpRestRequest(this.hostname, '{{$route.Verb}}', {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{template "restQueryNames" $route}}, {{if .Inputs | len}}req{{else}}{}{{end}}, headers, signal)).then((res) => {
       {{- else }}
       this.url('{{MethodRPCName .}}'),
       {{- if .Inputs | len }}
@@ -245,6 +226,16 @@ export { $Object as Object }
 
 
 {{- /* The HTTP body or NDJSON line is already parsed. */ -}}
+{{- /* restQueryNames prints the query param names of a route as an array: the
+       fields that a verb without a body sends, less those in the path. A hidden
+       field is not one of them, so its value never leaves the client in a URL. */ -}}
+{{- define "restQueryNames" -}}
+{{- $inPath := dict -}}
+{{- range $_, $name := (RouteShapeOf .).Params}}{{set $inPath $name true}}{{end -}}
+{{- $n := 0 -}}
+[{{range $_, $p := RouteParams .}}{{if not (exists $inPath $p.Name)}}{{if $n}}, {{end}}{{$n = add $n 1}}{{template "jsString" $p.Name}}{{end}}{{end}}]
+{{- end -}}
+
 {{- define "decodeOutput" -}}
 {{- if and .Method.Succinct (index .Method.Outputs 0).Optional -}}data == null ? data : {{end -}}
 webrpcDecode({{template "jsString" .Name}}, data, 'response') as {{template "methodRespType" .}}

@@ -86,14 +86,13 @@ class RequestContext:
 
 {{- define "pyParams" -}}
 {{- /* The _Param tuple of a route; .M is the method's entry of $ctx.Methods. A
-       field hidden with json = - is on the wire nowhere, so it is no param. */ -}}
+       hidden struct field is on the wire nowhere: RouteParams leaves it out. */ -}}
 {{- $m := .M -}}
 {{- $method := .Method -}}
 {{- $segments := split "/" (RoutePath .Route) -}}
 {{- $n := 0 -}}
 (
 {{- range $_, $p := RouteParams .Route -}}
-{{- if ne $p.Name "-" -}}
 {{- $inPath := false -}}
 {{- range $_, $s := $segments}}{{if eq $s (printf "{%s}" $p.Name)}}{{$inPath = true}}{{end}}{{end -}}
 {{- if $n}}, {{end}}{{$n = add $n 1 -}}
@@ -103,7 +102,6 @@ _Param({{template "pyStr" $p.Name}}, {{template "paramKind" $p}}
 {{- if $p.Repeated}}, repeated=True{{end -}}
 {{- if $p.Optional}}, optional=True{{end -}}
 )
-{{- end -}}
 {{- end -}}
 {{- if eq $n 1}},{{end -}}
 )
