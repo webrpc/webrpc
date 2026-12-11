@@ -495,11 +495,15 @@ const errorText = (error: unknown): string => {
   }
 }
 
-// webrpcIsAbort reports whether a failed request was aborted: the error is an
-// AbortError, or the very reason the request's signal was aborted with. Any
-// other failure, also one that races an abort, is not an abort.
-const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean =>
-  error?.name === 'AbortError' || (!!signal?.aborted && Object.is(error, signal.reason))
+// webrpcIsAbort reports whether a failed request was aborted: the error is the
+// very reason the request's signal was aborted with, or an AbortError. The
+// reason is checked first, by identity, so nothing of it is read. A WebrpcError
+// that is not the reason is never an abort, whatever its name. Any other
+// failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean => {
+  if (signal?.aborted && Object.is(error, signal.reason)) return true
+  return !(error instanceof WebrpcError) && error?.name === 'AbortError'
+}
 
 // buildResponse reads a webrpc response. A succinct method's body is its output
 // struct's value, passed through as is; a succinct method without an output is
