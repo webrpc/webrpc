@@ -121,6 +121,14 @@ const bodySuite = async () => {
   // Already aborted before the read.
   const gone = await serveAlphaRpc(alpha, null, new Request('http://localhost/rpc/Alpha/Get', { method: 'POST', headers: json, body: stream(['{"n":"1"}']), signal: AbortSignal.abort(), duplex: 'half' } as RequestInit))
   assert.equal(gone.status, 499)
+  // Already aborted, with the whole body buffered before the read: the abort
+  // still wins, and the method never runs.
+  let served = false
+  const buffered = new ReadableStream<Uint8Array>({ start: (c) => { c.enqueue(new TextEncoder().encode('{"n":"1"}')); c.close() } })
+  const goneBuffered = await serveAlphaRpc({ ...alpha, get: async () => { served = true; return {} } }, null, new Request('http://localhost/rpc/Alpha/Get', { method: 'POST', headers: json, body: buffered, signal: AbortSignal.abort(), duplex: 'half' } as RequestInit))
+  assert.equal(goneBuffered.status, 499)
+  assert.equal((await errorJson(goneBuffered)).cause, 'request aborted while reading the body')
+  assert.equal(served, false)
 
   // Upload bodies are capped by options.maxUploadSize.
   const form = () => {

@@ -959,7 +959,8 @@ const webrpcReadBody = async (request, limit) => {
   let size = 0
   try {
     for (;;) {
-      const { done, value } = await globalThis.Promise.race([reader.read(), aborted])
+      // The abort comes first: it wins over a chunk that was already buffered.
+      const { done, value } = await globalThis.Promise.race([aborted, reader.read()])
       if (done) break
       size += value.byteLength
       if (size > limit) throw tooLarge()
