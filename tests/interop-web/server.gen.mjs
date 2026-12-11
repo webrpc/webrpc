@@ -99,7 +99,7 @@ export var Country;
 /**
  * @typedef {object} UploadAvatarRequest
  * @property {number} userId
- * @property {Blob} avatar
+ * @property {globalThis.Blob} avatar
  */
 
 /**

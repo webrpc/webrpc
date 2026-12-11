@@ -295,7 +295,9 @@
 {{- set $typeMap "float64" "number" -}}
 {{- set $typeMap "string" "string" -}}
 {{- set $typeMap "timestamp" "string" -}}
-{{- set $typeMap "file" "Blob" -}}
+{{- /* Platform types in JSDoc go through globalThis, so a schema type of the
+       same name (a Blob struct, say) doesn't shadow them. */ -}}
+{{- set $typeMap "file" "globalThis.Blob" -}}
 
 // {{.SchemaName}} {{.SchemaVersion}}{{if $opts.schemaHash}} {{.SchemaHash}}{{end}}
 // --

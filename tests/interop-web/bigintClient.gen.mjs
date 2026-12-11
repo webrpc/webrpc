@@ -65,7 +65,7 @@ export class BigIntApi {
     /**
      * @param {{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['BigIntApi', 'echo', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }> }}
+     * @returns {{ queryKey: readonly ['BigIntApi', 'echo', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }> }}
      */
     echo: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -81,7 +81,7 @@ export class BigIntApi {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['BigIntApi', 'echo'], mutationFn: (req: { id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }) => Promise<{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }> }}
+     * @returns {{ mutationKey: readonly ['BigIntApi', 'echo'], mutationFn: (req: { id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }) => globalThis.Promise<{ id: bigint, ids: bigint[], ledger: Ledger, note?: bigint }> }}
      */
     echo: (headers) => ({
       mutationKey: ['BigIntApi', 'echo'],

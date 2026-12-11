@@ -92,6 +92,8 @@ try {
   `VersionFromHeader(response.headers)` reads a server's header.
 * Each helper of the client carries JSDoc types, so editors and `tsc` with `allowJs` see the
   request and response types; see [TanStack Query](#tanstack-query-queryoptions-and-mutationoptions).
+  A struct or alias named like a class of the client (a service, `WebrpcError` or an error
+  class) is a duplicate identifier under `checkJs`, though the code runs; rename it to type-check.
 
 ### TanStack Query: `queryOptions` and `mutationOptions`
 
