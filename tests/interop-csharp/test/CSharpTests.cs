@@ -279,6 +279,72 @@ namespace Interop.Tests
                 });
             });
 
+            await check.Run("CSharp.StreamFrames(list, map, struct with webrpcError)", async () =>
+            {
+                static HttpResponseMessage Ndjson(params string[] lines) => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent(string.Join("\n", lines) + "\n", Encoding.UTF8, "application/x-ndjson"),
+                };
+
+                // List stream: top-level JSON array containing "webrpcError" is a normal item, not an error frame.
+                var listItems = new List<List<string>>();
+                var listEx = await Assert.Throws<CountdownFailedException>(async () =>
+                {
+                    await foreach (var item in WebrpcHttp.ReadStreamAsync<List<string>>(Ndjson(
+                        "[\"webrpcError\",\"ok\"]",
+                        "{\"webrpcError\":{\"error\":\"CountdownFailed\",\"code\":1000,\"msg\":\"boom\",\"cause\":\"list\",\"status\":500}}"
+                    ), CancellationToken.None))
+                    {
+                        listItems.Add(item);
+                    }
+                });
+                Assert.Equal(1, listItems.Count, "list item count");
+                Assert.SequenceEqual(new[] { "webrpcError", "ok" }, listItems[0], "list item");
+                Assert.Equal("list", listEx.Cause, "list stream error cause");
+
+                // Map stream: non-object value, null value, multi-key object, and nested webrpcError are normal items.
+                var mapItems = new List<Dictionary<string, object?>>();
+                var mapEx = await Assert.Throws<CountdownFailedException>(async () =>
+                {
+                    await foreach (var item in WebrpcHttp.ReadStreamAsync<Dictionary<string, object?>>(Ndjson(
+                        "{\"webrpcError\":\"not an object\"}",
+                        "{\"webrpcError\":null}",
+                        "{\"webrpcError\":{\"error\":\"fake\"},\"other\":\"ok\"}",
+                        "{\"nested\":{\"webrpcError\":{\"error\":\"fake\"}}}",
+                        "{\"webrpcError\":{\"error\":\"CountdownFailed\",\"code\":1000,\"msg\":\"boom\",\"cause\":\"map\",\"status\":500}}"
+                    ), CancellationToken.None))
+                    {
+                        mapItems.Add(item);
+                    }
+                });
+                Assert.Equal(4, mapItems.Count, "map item count");
+                Assert.Equal("not an object", mapItems[0]["webrpcError"]?.ToString(), "map string value");
+                Assert.Equal(null, mapItems[1]["webrpcError"], "map null value");
+                Assert.Equal("ok", mapItems[2]["other"]?.ToString(), "map multi-key object");
+                Assert.True(mapItems[3].ContainsKey("nested"), "map nested webrpcError");
+                Assert.Equal("map", mapEx.Cause, "map stream error cause");
+
+                // Struct stream: string values containing "webrpcError" or extra keys alongside webrpcError are normal items.
+                var structItems = new List<WatchResponse>();
+                var structEx = await Assert.Throws<CountdownFailedException>(async () =>
+                {
+                    await foreach (var item in WebrpcHttp.ReadStreamAsync<WatchResponse>(Ndjson(
+                        "{\"key\":\"webrpcError\",\"seq\":1}",
+                        "{\"key\":\"{\\\"webrpcError\\\":{\\\"error\\\":\\\"fake\\\"}}\",\"seq\":2}",
+                        "{\"key\":\"k\",\"seq\":3,\"webrpcError\":{\"error\":\"fake\"}}",
+                        "{\"webrpcError\":{\"error\":\"CountdownFailed\",\"code\":1000,\"msg\":\"boom\",\"cause\":\"struct\",\"status\":500}}"
+                    ), CancellationToken.None))
+                    {
+                        structItems.Add(item);
+                    }
+                });
+                Assert.Equal(3, structItems.Count, "struct item count");
+                Assert.Equal("webrpcError", structItems[0].Key, "struct literal webrpcError");
+                Assert.Equal("{\"webrpcError\":{\"error\":\"fake\"}}", structItems[1].Key, "struct embedded JSON");
+                Assert.Equal(3u, structItems[2].Seq, "struct multi-key with webrpcError");
+                Assert.Equal("struct", structEx.Cause, "struct stream error cause");
+            });
+
             await check.Run("CSharp.GetByName(REST)", async () =>
             {
                 var resp = await api.GetByNameAsync("a b/c?d", "x&y");

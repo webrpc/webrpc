@@ -175,7 +175,6 @@
   {{- range $_, $name := (list "WebrpcHttp" "WebrpcException" "WebrpcErrorEnvelope") -}}
     {{- template "declare" dict "Decls" $decls "Name" $name "What" "a generated runtime helper" "Target" $.WebrpcTarget -}}
   {{- end -}}
-  {{- if $opts.streaming }}{{ template "declare" dict "Decls" $decls "Name" "WebrpcStreamError" "What" "a generated runtime helper" "Target" $.WebrpcTarget }}{{ end -}}
   {{- if $opts.restRoutes }}{{ template "declare" dict "Decls" $decls "Name" "WebrpcRestUrl" "What" "a generated runtime helper" "Target" $.WebrpcTarget }}{{ end -}}
   {{- if $opts.fileUpload }}{{ template "declare" dict "Decls" $decls "Name" "WebrpcMultipartContent" "What" "a generated runtime helper" "Target" $.WebrpcTarget }}{{ end -}}
   {{- range $_, $error := .WebrpcErrors -}}

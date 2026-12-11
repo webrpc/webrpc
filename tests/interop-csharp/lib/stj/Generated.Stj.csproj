@@ -10,6 +10,9 @@
     <!-- Also checks the generated XML doc comments. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Interop.Stj" />
+  </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' != 'net8.0'">
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
   </ItemGroup>
