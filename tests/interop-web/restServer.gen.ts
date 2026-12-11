@@ -873,6 +873,29 @@ const webrpcTypes: { [name: string]: WebrpcShape } = {
   User: { struct: [['id', 'uint64'], ['USERNAME', 'string'], ['role', 'string']] },
   Complex: { struct: [['meta', 'map<string,any>'], ['metaNestedExample', 'map<string,map<string,uint32>>'], ['namesList', '[]string'], ['numsList', '[]int64'], ['doubleArray', '[][]string'], ['listOfMaps', '[]map<string,uint32>'], ['listOfUsers', '[]User'], ['mapOfUsers', 'map<string,User>'], ['user', 'User'], ['status', 'Status']] },
   EnumData: { struct: [['dict', 'map<Access,uint64>'], ['list', '[]Status']] },
+  DeleteItemRequest: { struct: [['id', 'uint64']] },
+  EchoBigIntRequest: { struct: [['id', 'bigint'], ['n', 'bigint']] },
+  EchoBigIntResponse: { struct: [['id', 'bigint'], ['n', 'bigint']] },
+  EchoParamsRequest: { struct: [['str', 'string'], ['num', 'int64'], ['flag', 'bool'], ['fl', 'float64'], ['ts', 'timestamp'], ['status', 'Status'], ['tags', '[]string'], ['opt', 'string', true]] },
+  EchoParamsResponse: { struct: [['echo', 'string']] },
+  FindItemsRequest: { struct: [['q', 'string']] },
+  FindItemsResponse: { struct: [['items', '[]Item']] },
+  GetChildRequest: { struct: [['id', 'uint64'], ['childId', 'uint64']] },
+  GetChildResponse: { struct: [['path', 'string']] },
+  GetItemStatusRequest: { struct: [['id', 'uint64']] },
+  GetItemStatusResponse: { struct: [['status', 'string']] },
+  LookupItemRequest: { struct: [['id', 'uint64']] },
+  LookupItemResponse: { struct: [['item', 'Item']] },
+  PatchItemRequest: { struct: [['id', 'uint64'], ['name', 'string', true]] },
+  PatchItemResponse: { struct: [['item', 'Item']] },
+  QueryItemsRequest: { struct: [['q', 'string']] },
+  QueryItemsResponse: { struct: [['items', '[]Item']] },
+  RpcMethodRequest: { struct: [['id', 'uint64']] },
+  RpcMethodResponse: { struct: [['item', 'Item']] },
+  UpdateItemRequest: { struct: [['id', 'uint64'], ['name', 'string']] },
+  UpdateItemResponse: { struct: [['item', 'Item']] },
+  UpsertItemRequest: { struct: [['item', 'Item']] },
+  UpsertItemResponse: { struct: [['item', 'Item']] },
 }
 
 // webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
@@ -887,9 +910,8 @@ const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
 // values as BigInt, each struct as a new object of its declared fields only,
 // and null optional struct fields removed; or webrpcInvalid.
-// Responses convert declared bigints and reject malformed ones. A request snapshot
-// restores valid bigints too, but leaves validation to the server when the request is sent.
-const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
+// A response converts declared bigints and rejects malformed ones.
+const webrpcDecode = (type: string, value: unknown, use?: 'response'): unknown => {
   const invalid = use ? value : webrpcInvalid
   const scalar = webrpcCoreTypes.get(type)
   if (scalar !== undefined) {
@@ -972,7 +994,7 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
 // type, optional], into out, and returns the problem with the first bad one.
 // Undeclared keys never reach out, as Go's decoder fills only declared fields.
 // Struct fields and a method's arguments and results all decode here.
-const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response' | 'snapshot'): string | undefined => {
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response'): string | undefined => {
   for (const [name, type, optional] of fields) {
     if (!globalThis.Object.hasOwn(value, name)) {
       if (optional || use) continue

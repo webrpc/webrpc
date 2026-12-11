@@ -442,6 +442,16 @@ const webrpcTypes: { [name: string]: WebrpcShape } = {
   Item: { struct: [['id', 'uint64'], ['note', 'string', true]] },
   CheckRequest: { struct: [['kinds', '[]Kind'], ['tiers', '[]Tier'], ['matrix', '[][]string'], ['maps', '[]map<string,string>'], ['items', '[]Item'], ['anything', 'any']] },
   CheckResponse: { struct: [['ok', 'bool']] },
+  NestedBytesRequest: { struct: [['byName', 'map<string,[]uint8>'], ['batches', '[]Octets']] },
+  NestedBytesResponse: { struct: [['ok', 'bool']] },
+  OptionalRequest: { struct: [['req', 'string'], ['opt', 'string', true], ['item', 'Item', true], ['aliased', 'ItemAlias', true]] },
+  OptionalResponse: { struct: [['hasOpt', 'bool'], ['hasItem', 'bool'], ['hasNote', 'bool']] },
+  WithBytesRequest: { struct: [['raw', '[]uint8'], ['octets', '[]Octet'], ['one', 'Octet']] },
+  WithBytesResponse: { struct: [['ok', 'bool']] },
+  WithMapRequest: { struct: [['meta', 'map<string,string>']] },
+  WithMapResponse: { struct: [['ok', 'bool']] },
+  WithStructRequest: { struct: [['item', 'Item'], ['aliased', 'ItemAlias'], ['tags', '[]string', true], ['kind', 'Kind', true], ['extra', 'any', true]] },
+  WithStructResponse: { struct: [['ok', 'bool']] },
 }
 
 // webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
@@ -456,9 +466,8 @@ const webrpcByteElements = new globalThis.Set(['byte', 'uint8', 'Octet'])
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
 // values as BigInt, each struct as a new object of its declared fields only,
 // and null optional struct fields removed; or webrpcInvalid.
-// Responses convert declared bigints and reject malformed ones. A request snapshot
-// restores valid bigints too, but leaves validation to the server when the request is sent.
-const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
+// A response converts declared bigints and rejects malformed ones.
+const webrpcDecode = (type: string, value: unknown, use?: 'response'): unknown => {
   const invalid = use ? value : webrpcInvalid
   const scalar = webrpcCoreTypes.get(type)
   if (scalar !== undefined) {
@@ -541,7 +550,7 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
 // type, optional], into out, and returns the problem with the first bad one.
 // Undeclared keys never reach out, as Go's decoder fills only declared fields.
 // Struct fields and a method's arguments and results all decode here.
-const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response' | 'snapshot'): string | undefined => {
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response'): string | undefined => {
   for (const [name, type, optional] of fields) {
     if (!globalThis.Object.hasOwn(value, name)) {
       if (optional || use) continue

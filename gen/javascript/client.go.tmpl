@@ -221,11 +221,12 @@
 {{end -}}
 
 {{- define "clientDecode" -}}
-{{- /* Decodes a method's response data: drops undeclared keys and converts bigint values to BigInt. */ -}}
+{{- /* Decodes a method's response data: drops undeclared keys and converts bigint values to BigInt.
+       A method with no outputs decodes against an empty list, so its result is {}. */ -}}
 {{- $method := .Method -}}
 {{- if and $method.Succinct $method.Outputs -}}
 .then((_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true))
-{{- else if $method.Outputs -}}
+{{- else -}}
 .then((_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]))
 {{- end -}}
 {{- end -}}
@@ -261,7 +262,7 @@
 {{- $method := .Method -}}
 {{- if and $method.Succinct $method.Outputs -}}
 , (_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true)
-{{- else if $method.Outputs -}}
+{{- else -}}
 , (_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}])
 {{- end -}}
 {{- end -}}

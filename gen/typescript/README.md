@@ -44,6 +44,9 @@ function UserProfile({ userId }: { userId: number }) {
 * `client.queryOptions.<method>(req, headers?)` returns `{ queryKey, queryFn }`. The `queryFn`
   passes TanStack's `AbortSignal` to the request, so cancelled queries abort it. The key and the
   request share one copy of `req`, taken when you call it, so changing `req` later affects neither.
+  The copy is a `structuredClone`; a request it can't clone, such as a Vue `reactive()` object,
+  is copied through its JSON encoding instead. It keeps undeclared keys, as `queryKey.<method>(req)`
+  does, so both name the same cache entry.
 * `client.mutationOptions.<method>(headers?)` returns `{ mutationKey, mutationFn }`; call
   `mutate(req)`.
 * Spread either object to add options:
@@ -224,6 +227,8 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 ## Undeclared keys
 
 A decoded struct holds only its declared fields, as in Go: the server drops undeclared keys from the arguments, REST body fields included, and the client drops them from responses and stream messages, at any depth. Map keys and `any` values are kept. Decoding never writes to its input.
+
+Each client method decodes against its own outputs, so a method with no outputs resolves with `{}`. Same-named methods of two services share one merged `<Method>Response` interface, but not their wire fields. `JsonDecode(data, '<Method>Response')` decodes against the merged interface.
 
 ## Server request limits
 

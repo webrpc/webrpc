@@ -186,24 +186,25 @@ export class Inputs implements InputsClient {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and decoded again.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
   queryOptions = {
     text: (req: string, headers?: object) => {
-      const snapshot = webrpcDecode('string', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as string
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.text(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.text(snapshot, headers, signal),
       }
     },
     list: (req: Names, headers?: object) => {
-      const snapshot = webrpcDecode('Names', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as Names
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.list(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.list(snapshot, headers, signal),
       }
     },
     object: (req: ReplyAlias, headers?: object) => {
-      const snapshot = webrpcDecode('ReplyAlias', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as ReplyAlias
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.object(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.object(snapshot, headers, signal),
@@ -214,56 +215,56 @@ export class Inputs implements InputsClient {
       queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<PingResponse> => this.ping(headers, signal),
     }),
     flag: (req: Flag, headers?: object) => {
-      const snapshot = webrpcDecode('Flag', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as Flag
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.flag(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.flag(snapshot, headers, signal),
       }
     },
     count: (req: Count, headers?: object) => {
-      const snapshot = webrpcDecode('Count', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as Count
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.count(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.count(snapshot, headers, signal),
       }
     },
     integer: (req: bigint, headers?: object) => {
-      const snapshot = webrpcDecode('bigint', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as bigint
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.integer(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.integer(snapshot, headers, signal),
       }
     },
     aliasedInteger: (req: Amount, headers?: object) => {
-      const snapshot = webrpcDecode('Amount', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as Amount
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.aliasedInteger(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.aliasedInteger(snapshot, headers, signal),
       }
     },
     labels: (req: Labels, headers?: object) => {
-      const snapshot = webrpcDecode('Labels', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as Labels
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.labels(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<Reply> => this.labels(snapshot, headers, signal),
       }
     },
     echoAmount: (req: bigint, headers?: object) => {
-      const snapshot = webrpcDecode('bigint', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as bigint
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.echoAmount(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<bigint> => this.echoAmount(snapshot, headers, signal),
       }
     },
     echoAmounts: (req: globalThis.Array<bigint>, headers?: object) => {
-      const snapshot = webrpcDecode('[]bigint', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as globalThis.Array<bigint>
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.echoAmounts(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<globalThis.Array<bigint>> => this.echoAmounts(snapshot, headers, signal),
       }
     },
     literal: (req: LiteralRequest, headers?: object) => {
-      const snapshot = webrpcDecode('LiteralRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as LiteralRequest
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.literal(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<LiteralResponse> => this.literal(snapshot, headers, signal),
@@ -364,7 +365,7 @@ export class Inputs implements InputsClient {
     return this.fetch(
       this.url('Ping'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, true, signal)
+      return buildResponse(res, true, signal).then(data => webrpcDecodeResult(data, []) as PingResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -460,7 +461,7 @@ export class Inputs implements InputsClient {
     return this.fetch(
       this.url('Literal'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(data => webrpcDecode('LiteralResponse', data, 'response') as LiteralResponse)
+      return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['amount[]', 'bigint'], ['amount', 'string']]) as LiteralResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -468,6 +469,19 @@ export class Inputs implements InputsClient {
     })
   }
 
+}
+
+// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
+// keeps BigInt values as they are. It throws on a value it can't clone, such as
+// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
+// encoding, with BigInt values as decimal strings. The copy is only ever
+// encoded again, for the query key and the request, so both are the same either way.
+const webrpcSnapshot = <T>(req: T): T => {
+  try {
+    return globalThis.structuredClone(req)
+  } catch {
+    return globalThis.JSON.parse(JsonEncode(req))
+  }
 }
 
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
@@ -963,9 +977,8 @@ const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
 // values as BigInt, each struct as a new object of its declared fields only,
 // and null optional struct fields removed; or webrpcInvalid.
-// Responses convert declared bigints and reject malformed ones. A request snapshot
-// restores valid bigints too, but leaves validation to the server when the request is sent.
-const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
+// A response converts declared bigints and rejects malformed ones.
+const webrpcDecode = (type: string, value: unknown, use?: 'response'): unknown => {
   const invalid = use ? value : webrpcInvalid
   const scalar = webrpcCoreTypes.get(type)
   if (scalar !== undefined) {
@@ -1048,7 +1061,7 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
 // type, optional], into out, and returns the problem with the first bad one.
 // Undeclared keys never reach out, as Go's decoder fills only declared fields.
 // Struct fields and a method's arguments and results all decode here.
-const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response' | 'snapshot'): string | undefined => {
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response'): string | undefined => {
   for (const [name, type, optional] of fields) {
     if (!globalThis.Object.hasOwn(value, name)) {
       if (optional || use) continue
@@ -1070,6 +1083,17 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcFie
     if (decoded === webrpcInvalid) return `invalid argument: ${name}`
     out[name] = decoded
   }
+}
+
+// webrpcDecodeResult decodes a method's outputs, given as [name, type,
+// optional], into a new object: undeclared keys are dropped and bigint values
+// become BigInt. buildResponse has checked that data is a JSON object. A
+// required output that is null is decoded too, so a required bigint that is
+// null is a bad response.
+const webrpcDecodeResult = (data: { [key: string]: unknown }, outputs: WebrpcField[]): any => {
+  const result: { [key: string]: unknown } = {}
+  webrpcDecodeFields(data, outputs, result, 'response')
+  return result
 }
 
 

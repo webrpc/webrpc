@@ -70,17 +70,14 @@
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and decoded again.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
   queryOptions = {
   {{- range $_, $method := $service.Methods}}
   {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
   {{- if $method.Inputs | len }}
     {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}, headers?: object) => {
-      {{- if $usesBigInts }}
-      const snapshot = webrpcDecode({{if $method.Succinct}}{{template "jsString" (index $method.Inputs 0).Type}}{{else}}'{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}'{{end}}, globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}
-      {{- else }}
-      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}
-      {{- end }}
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(snapshot, headers, signal),
@@ -144,7 +141,7 @@
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch, abortSignal{{if $method.Outputs}}, data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}{{end}})
+        await sseResponse(res, options, _fetch, abortSignal, data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}})
       }, (error) => {
         sseFetchError(error, options, _fetch, abortSignal)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -171,7 +168,7 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}).then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}})
       {{- end }}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -222,7 +219,7 @@
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
       {{- end }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}).then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}})
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -244,8 +241,13 @@ export { $Object as Object }
 {{- end -}}
 
 
-{{- /* The HTTP body or NDJSON line is already parsed. */ -}}
+{{- /* The HTTP body or NDJSON line is already parsed. A method decodes against its own
+       outputs: same-named methods of two services share one merged interface. */ -}}
 {{- define "decodeOutput" -}}
-{{- if and .Method.Succinct (index .Method.Outputs 0).Optional -}}data == null ? data : {{end -}}
+{{- if and .Method.Succinct .Method.Outputs -}}
+{{- if (index .Method.Outputs 0).Optional -}}data == null ? data : {{end -}}
 webrpcDecode({{template "jsString" .Name}}, data, 'response') as {{template "methodRespType" .}}
+{{- else -}}
+webrpcDecodeResult(data, [{{range $i, $out := .Method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]) as {{if .Method.Succinct}}{}{{else}}{{template "methodRespType" .}}{{end}}
+{{- end -}}
 {{- end -}}

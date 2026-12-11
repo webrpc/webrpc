@@ -377,7 +377,7 @@ export class Alpha {
     return this.fetch(
       this.url('Status'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, true, signal)
+      return buildResponse(res, true, signal).then((_data) => webrpcDecodeResult(_data, []))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -401,7 +401,7 @@ export class Alpha {
     return this.fetch(
       this.url('Fail'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, true, signal)
+      return buildResponse(res, true, signal).then((_data) => webrpcDecodeResult(_data, []))
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error

@@ -3,7 +3,7 @@
 // and come back as BigInt, also inside lists and nested structs.
 import assert from 'node:assert/strict'
 import { BigIntApi as TsClient, LedgerClientTest, JsonDecode, WebrpcBadResponseError as TsBadResponseError } from './bigintClient.gen'
-import { BigIntApiServer, serveBigIntApiRpc } from './bigintServer.gen'
+import { BigIntApiServer, serveBigIntApiRpc, JsonDecode as ServerJsonDecode } from './bigintServer.gen'
 // @ts-expect-error generated JS client has no declaration file
 import { BigIntApi as JsClient, WebrpcBadResponseError as JsBadResponseError } from './bigintClient.gen.mjs'
 // @ts-expect-error generated JS server has no declaration file
@@ -146,6 +146,9 @@ const otherResponsePaths = async () => {
   assert.deepEqual(JsonDecode('{"balance":"42","entries":[]}', 'Ledger'), { balance: 42n, entries: [] })
   assert.deepEqual(JsonDecode('["42"]', 'Amounts'), [42n])
   assert.deepEqual(JsonDecode('{"id":"42"}', 'EchoResponse'), { id: 42n })
+  // A server-only build decodes a method's request and response shapes too.
+  assert.deepEqual(ServerJsonDecode('{"id":"42","rogue":1}', 'EchoRequest'), { id: 42n })
+  assert.deepEqual(ServerJsonDecode('{"id":"42"}', 'EchoResponse'), { id: 42n })
 
   const ledger = { balance: '2', entries: [], amounts: [String(big)] }
   const lines = [
@@ -167,8 +170,20 @@ const otherResponsePaths = async () => {
   assert.deepEqual(followed, [{ balance: 2n, entries: [], amounts: [big] }])
 }
 
+const queryKeys = () => {
+  // A query key holds the request as given, undeclared keys too, whether it comes
+  // from queryKey or from queryOptions, so both find the same cache entry.
+  const req = { ...request, extra: 1, ledger: { ...request.ledger, extra: 2 } }
+  for (const Client of [TsClient, JsClient]) {
+    const client = new Client('http://localhost', fetch)
+    assert.deepEqual(client.queryOptions.echo(req).queryKey, client.queryKey.echo(req))
+    assert.equal((client.queryKey.echo(req)[2] as any).ledger.extra, 2)
+  }
+}
+
 const main = async () => {
   frozenInputs()
+  queryKeys()
   await serverShapes()
   await run('TypeScript client -> TypeScript server', TsClient, serveBigIntApiRpc)
   await run('JavaScript client -> TypeScript server', JsClient, serveBigIntApiRpc)

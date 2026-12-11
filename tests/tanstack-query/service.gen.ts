@@ -182,21 +182,22 @@ export class Catalog implements CatalogClient {
   // queryOptions.<method>(req) is a TanStack Query options object:
   // useQuery(client.queryOptions.getUser(req)). The query's AbortSignal cancels the request.
   // The key and the request share one copy of req, so changing req later affects neither.
-  // The copy is req encoded as JSON and decoded again.
+  // The copy is a structuredClone, which keeps BigInt values as they are, or for a request
+  // that can't be cloned, such as a Vue reactive() proxy, a copy of its JSON encoding.
   queryOptions = {
     count: (headers?: object) => ({
       queryKey: this.queryKey.count(),
       queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<CountResponse> => this.count(headers, signal),
     }),
     lookup: (req: LookupRequest, headers?: object) => {
-      const snapshot = webrpcDecode('LookupRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as LookupRequest
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.lookup(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<LookupResponse> => this.lookup(snapshot, headers, signal),
       }
     },
     save: (req: SaveRequest, headers?: object) => {
-      const snapshot = webrpcDecode('SaveRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as SaveRequest
+      const snapshot = webrpcSnapshot(req)
       return {
         queryKey: this.queryKey.save(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<SaveResponse> => this.save(snapshot, headers, signal),
@@ -241,7 +242,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Count'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(data => webrpcDecode('CountResponse', data, 'response') as CountResponse)
+      return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['count', 'uint32']]) as CountResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -253,7 +254,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Lookup'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(data => webrpcDecode('LookupResponse', data, 'response') as LookupResponse)
+      return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['id', 'bigint']]) as LookupResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -265,7 +266,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Save'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(data => webrpcDecode('SaveResponse', data, 'response') as SaveResponse)
+      return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['name', 'string']]) as SaveResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -280,7 +281,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Upload'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(data => webrpcDecode('UploadResponse', data, 'response') as UploadResponse)
+      return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['size', 'uint32']]) as UploadResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -304,7 +305,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Intents'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(data => webrpcDecode('IntentsResponse', data, 'response') as IntentsResponse)
+      return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['intents', '[]Intent']]) as IntentsResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -316,7 +317,7 @@ export class Catalog implements CatalogClient {
     return this.fetch(
       this.url('Ingest'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, true, signal)
+      return buildResponse(res, true, signal).then(data => webrpcDecodeResult(data, []) as IngestResponse)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -343,7 +344,7 @@ export class Catalog implements CatalogClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch, abortSignal, data => webrpcDecode('WatchResponse', data, 'response') as WatchResponse)
+        await sseResponse(res, options, _fetch, abortSignal, data => webrpcDecodeResult(data, [['n', 'uint32']]) as WatchResponse)
       }, (error) => {
         sseFetchError(error, options, _fetch, abortSignal)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -400,7 +401,7 @@ export class Events implements EventsClient {
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch, abortSignal, data => webrpcDecode('QueryOptionsResponse', data, 'response') as QueryOptionsResponse)
+        await sseResponse(res, options, _fetch, abortSignal, data => webrpcDecodeResult(data, [['n', 'uint32']]) as QueryOptionsResponse)
       }, (error) => {
         sseFetchError(error, options, _fetch, abortSignal)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -636,6 +637,19 @@ const sseResponse = async (
 };
 
 
+
+// webrpcSnapshot copies a request for a queryOptions helper. A structuredClone
+// keeps BigInt values as they are. It throws on a value it can't clone, such as
+// a Vue reactive() proxy, and then the copy is a parse of the request's JSON
+// encoding, with BigInt values as decimal strings. The copy is only ever
+// encoded again, for the query key and the request, so both are the same either way.
+const webrpcSnapshot = <T>(req: T): T => {
+  try {
+    return globalThis.structuredClone(req)
+  } catch {
+    return globalThis.JSON.parse(JsonEncode(req))
+  }
+}
 
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
@@ -1348,9 +1362,8 @@ const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
 // values as BigInt, each struct as a new object of its declared fields only,
 // and null optional struct fields removed; or webrpcInvalid.
-// Responses convert declared bigints and reject malformed ones. A request snapshot
-// restores valid bigints too, but leaves validation to the server when the request is sent.
-const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
+// A response converts declared bigints and rejects malformed ones.
+const webrpcDecode = (type: string, value: unknown, use?: 'response'): unknown => {
   const invalid = use ? value : webrpcInvalid
   const scalar = webrpcCoreTypes.get(type)
   if (scalar !== undefined) {
@@ -1435,7 +1448,7 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
 // type, optional], into out, and returns the problem with the first bad one.
 // Undeclared keys never reach out, as Go's decoder fills only declared fields.
 // Struct fields and a method's arguments and results all decode here.
-const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response' | 'snapshot'): string | undefined => {
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response'): string | undefined => {
   for (const [name, type, optional] of fields) {
     if (!globalThis.Object.hasOwn(value, name)) {
       if (optional || use) continue
@@ -1457,6 +1470,17 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcFie
     if (decoded === webrpcInvalid) return `invalid argument: ${name}`
     out[name] = decoded
   }
+}
+
+// webrpcDecodeResult decodes a method's outputs, given as [name, type,
+// optional], into a new object: undeclared keys are dropped and bigint values
+// become BigInt. buildResponse has checked that data is a JSON object. A
+// required output that is null is decoded too, so a required bigint that is
+// null is a bad response.
+const webrpcDecodeResult = (data: { [key: string]: unknown }, outputs: WebrpcField[]): any => {
+  const result: { [key: string]: unknown } = {}
+  webrpcDecodeFields(data, outputs, result, 'response')
+  return result
 }
 //
 // File helpers

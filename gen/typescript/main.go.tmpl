@@ -113,6 +113,17 @@
 {{- template "checkNames" (dict "Schema" . "Opts" $opts) -}}
 {{- $usesBigInts := SchemaUsesBigInts .WebRPCSchema -}}
 {{- $jsonKeys := and $opts.client (or $usesBigInts (SchemaUsesAny .WebRPCSchema)) -}}
+{{- /* Whether a queryOptions helper copies a request with webrpcSnapshot. */ -}}
+{{- $snapshot := false -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if and ($method.Inputs | len) (not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method))) -}}
+        {{- $snapshot = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 
 /* eslint-disable */
 // {{ regexReplaceAll "[\r\n\u2028\u2029]" .SchemaName " " }} {{ regexReplaceAll "[\r\n\u2028\u2029]" .SchemaVersion " " }}{{if $opts.schemaHash}} {{.SchemaHash}}{{end}}
@@ -152,7 +163,7 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 
 {{- if $opts.client -}}
 {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "JsonKeys" $jsonKeys}}
-{{template "clientHelpers" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts }}
+{{template "clientHelpers" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts "Snapshot" $snapshot }}
 {{- end -}}
 
 {{- "\n" -}}

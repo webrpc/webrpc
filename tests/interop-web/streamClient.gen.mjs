@@ -247,7 +247,7 @@ export class Stream {
         throw error
       }
       return reqPromise.then(
-        (res) => webrpcReadStream(res, options, _fetch, abortSignal),
+        (res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecodeResult(_data, [])),
         (error) => webrpcStreamFetchError(error, options, _fetch, abortSignal),
       ).finally(() => options.signal?.removeEventListener('abort', forward))
     }

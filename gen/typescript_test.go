@@ -270,7 +270,7 @@ service Users
 	for _, want := range []string{
 		"    ping: (headers?: object) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<PingResponse> => this.ping(headers, signal),",
 		// The key and the request share one copy of req.
-		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as GetUserRequest\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),",
+		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = webrpcSnapshot(req)\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),",
 		"    getUser: (headers?: object) => ({\n      mutationKey: ['Users', 'getUser'] as const,\n      mutationFn: (req: GetUserRequest): globalThis.Promise<GetUserResponse> => this.getUser(req, headers),",
 		"mutationFn: (): globalThis.Promise<PingResponse> => this.ping(headers),",
 		// A file method is a mutation, not a query: a downloaded body can be read once.
@@ -331,19 +331,24 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	assert.NotContains(t, onlyUpload.Code, "queryKeyReq")
 	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))")
 	// The request itself keeps its BigInt values.
-	// The request copy keeps its BigInt values: the snapshot restores them by type.
-	assert.Contains(t, out.Code, "const snapshot = webrpcDecode('GetBalanceRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as GetBalanceRequest")
+	// The request copy keeps its BigInt values, and its undeclared keys, as the
+	// query key does: a structuredClone.
+	assert.Contains(t, out.Code, "const snapshot = webrpcSnapshot(req)")
+	assert.Contains(t, out.Code, "return globalThis.structuredClone(req)")
 	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetBalanceResponse> => this.getBalance(snapshot, headers, signal),")
 
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
 	require.NoError(t, err)
 	assert.NotContains(t, out.Code, "queryKeyReq")
+	assert.NotContains(t, out.Code, "webrpcSnapshot")
+	// JsonDecode of a server-only build knows the method shapes too.
+	assert.Contains(t, out.Code, "  GetBalanceRequest: { struct: [['accountId', 'bigint']] },\n")
 
 	// No key takes a request here, so the helper would be an unused local.
 	outputOnly := parseTypeScriptTestSchema(t, "webrpc = v1\nname = totals\nversion = v1\nbasepath = /rpc\nservice Totals\n  - GetTotal() => (total: bigint)\n")
 	out, err = Generate(outputOnly, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
-	assert.Contains(t, out.Code, "webrpcDecode('GetTotalResponse', data, 'response')")
+	assert.Contains(t, out.Code, "webrpcDecodeResult(data, [['total', 'bigint']]) as GetTotalResponse")
 	assert.NotContains(t, out.Code, "queryKeyReq")
 	assert.NotContains(t, out.Code, "WebrpcQueryKeyReq")
 
@@ -524,8 +529,8 @@ func TestTypeScriptSuccinctWithoutInputOrOutput(t *testing.T) {
 		"  fire = (req: In, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<{}> => {",
 		"  poll = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<Out> => {",
 		"  ping = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<{}> => {",
-		// Without an output there is nothing to decode, and an empty body is the zero result.
-		"      return buildResponse(res, true, signal)\n",
+		// Without an output the body decodes against none: the result is {}, also for an empty body.
+		"      return buildResponse(res, true, signal).then(data => webrpcDecodeResult(data, []) as {})\n",
 		"mutationFn: (req: In): globalThis.Promise<{}> => this.fire(req, headers),",
 		"    poll: () => ['Svc', 'poll'] as const,",
 	} {
@@ -574,9 +579,10 @@ service Users
 	require.NoError(t, err)
 	for _, want := range []string{
 		"cause: `expected a JSON object: response text: ${text}`},",
-		// Only a succinct method with an output passes its body through as is.
-		"      return buildResponse(res, true, signal)\n",
-		"      return buildResponse(res, false, signal).then(data => webrpcDecode(",
+		// Only a succinct method with an output takes any JSON value; the others
+		// decode against their own outputs.
+		"      return buildResponse(res, true, signal).then(data => webrpcDecodeResult(data, []) as PingResponse)\n",
+		"      return buildResponse(res, false, signal).then(data => webrpcDecodeResult(data, [['user', 'User']]) as GetUserResponse)\n",
 		"      return buildResponse(res, false, signal, true).then(data => webrpcDecode(",
 		// Every request's headers go through webrpcHeaders.
 		"const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })",

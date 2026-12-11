@@ -609,6 +609,13 @@ const webrpcTypes: { [name: string]: WebrpcShape } = {
   UploadAvatarRequest: { struct: [['userId', 'uint64'], ['avatar', 'file']] },
   UploadAvatarResponse: { struct: [['size', 'uint64']] },
   DownloadAvatarRequest: { struct: [['userId', 'uint64']] },
+  CountIntentsRequest: { struct: [['userId', 'uint64']] },
+  CountIntentsResponse: { struct: [['count', 'map<Intent,uint32>']] },
+  FindUserRequest: { struct: [['s', 'SearchFilter']] },
+  FindUserResponse: { struct: [['name', 'string'], ['user', 'User']] },
+  GetIntentsResponse: { struct: [['intents', '[]Intent']] },
+  StatusResponse: { struct: [['status', 'bool']] },
+  VersionResponse: { struct: [['version', 'Version']] },
 }
 
 // webrpcInvalid is what webrpcDecode returns for a value of the wrong type.
@@ -623,9 +630,8 @@ const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
 // values as BigInt, each struct as a new object of its declared fields only,
 // and null optional struct fields removed; or webrpcInvalid.
-// Responses convert declared bigints and reject malformed ones. A request snapshot
-// restores valid bigints too, but leaves validation to the server when the request is sent.
-const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
+// A response converts declared bigints and rejects malformed ones.
+const webrpcDecode = (type: string, value: unknown, use?: 'response'): unknown => {
   const invalid = use ? value : webrpcInvalid
   const scalar = webrpcCoreTypes.get(type)
   if (scalar !== undefined) {
@@ -710,7 +716,7 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
 // type, optional], into out, and returns the problem with the first bad one.
 // Undeclared keys never reach out, as Go's decoder fills only declared fields.
 // Struct fields and a method's arguments and results all decode here.
-const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response' | 'snapshot'): string | undefined => {
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response'): string | undefined => {
   for (const [name, type, optional] of fields) {
     if (!globalThis.Object.hasOwn(value, name)) {
       if (optional || use) continue

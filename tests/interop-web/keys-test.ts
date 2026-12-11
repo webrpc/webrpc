@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { Keys as TsClient, serveKeysRpc as serveTs, type KeysServer } from './keys.gen'
+import { Keys as TsClient, Other as TsOther, serveKeysRpc as serveTs, type KeysServer } from './keys.gen'
 // @ts-expect-error generated JS module has no declaration file
-import { Keys as JsClient, serveKeysRpc as serveJs } from './keys.gen.mjs'
+import { Keys as JsClient, Other as JsOther, serveKeysRpc as serveJs } from './keys.gen.mjs'
 
 // Decoding a struct keeps only its declared fields, as Go's decoder does, on the
 // server and the client alike. Map and any values keep all their keys. Raw JSON
@@ -40,6 +40,7 @@ const servers = async () => {
       async echo(_ctx, req) { seen.echo = req; return req },
       async find(_ctx, req) { seen.find = req; return req },
       async put(_ctx, req) { seen.put = req; return { doc: req.doc } },
+      async touch() { return {} },
     }
     const call = async (method: string, path: string, body: string) => {
       const res = await serve(service, null, new Request('http://localhost' + path, {
@@ -61,14 +62,24 @@ const servers = async () => {
 }
 
 const clients = async () => {
-  for (const [label, Client] of [['TypeScript client', TsClient], ['JavaScript client', JsClient]] as const) {
-    const respond = (body: string) => new Client('http://localhost', async () => new Response(body, { status: 200 }))
+  for (const [label, Client, Other] of [['TypeScript client', TsClient, TsOther], ['JavaScript client', JsClient, JsOther]] as const) {
+    const stub = async () => new Response(body, { status: 200 })
+    let body = ''
+    const respond = (text: string) => { body = text; return new Client('http://localhost', stub) }
     const echoed = await respond(`{ "doc": ${doc}, "rogue": 1 }`).echo({ doc: JSON.parse(serverDoc) })
     assert.deepEqual(Object.keys(echoed), ['doc'], `${label}: named outputs`)
     checkDoc(`${label}: Echo`, echoed.doc, clientDoc)
     checkDoc(`${label}: succinct Find`, await respond(doc).find(JSON.parse(serverDoc)), clientDoc)
     const put = await respond(`{ "doc": ${doc}, "rogue": 1 }`).put({ id: 7, doc: JSON.parse(serverDoc) })
     checkDoc(`${label}: REST Put`, put.doc, clientDoc)
+
+    // Keys.Echo and Other.Echo share the EchoResponse type, but Keys.Echo has no label.
+    const labelled = `{ "doc": ${serverDoc}, "label": "other" }`
+    body = labelled
+    assert.deepEqual(Object.keys(await new Other('http://localhost', stub).echo({ doc: JSON.parse(serverDoc) })), ['doc', 'label'], `${label}: Other.Echo`)
+    assert.deepEqual(Object.keys(await respond(labelled).echo({ doc: JSON.parse(serverDoc) })), ['doc'], `${label}: Keys.Echo decodes its own outputs`)
+    // A method with no outputs resolves with {}, not the body.
+    assert.deepEqual(await respond('{ "rogue": 1 }').touch({ doc: JSON.parse(serverDoc) }), {}, `${label}: no outputs`)
   }
 }
 

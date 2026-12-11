@@ -682,8 +682,9 @@ func TestJavaScriptClientJSONSchema(t *testing.T) {
 		"queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}",
 		"mutationFn: (req: { 'user-id': string, ok_$1: Kind }) => globalThis.Promise<{ 'x*\\/y': Mark }> }}",
 		"const snapshot = webrpcSnapshot(req)",
-		// Without an output, the body is checked like a method's with named outputs.
-		"return buildResponse(res, true, signal)\n",
+		// Without an output, the body is checked like a method's with named outputs,
+		// and decodes against none of them: the result is {}.
+		"return buildResponse(res, true, signal).then((_data) => webrpcDecodeResult(_data, []))\n",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated JS client to contain %q", want)
