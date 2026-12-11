@@ -1,9 +1,7 @@
 package gen
 
 import (
-	"encoding/json"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -74,20 +72,6 @@ func TestTypeScriptMethodInterfaceNameCollisions(t *testing.T) {
 }
 
 func TestTypeScriptStreamGenerationErrors(t *testing.T) {
-	if rawOpts := os.Getenv("WEBRPC_TEST_TS_OPTS"); rawOpts != "" {
-		var opts map[string]any
-		if err := json.Unmarshal([]byte(rawOpts), &opts); err != nil {
-			t.Fatal(err)
-		}
-		_, err := Generate(parseTypeScriptTestSchema(t, os.Getenv("WEBRPC_TEST_TS_SCHEMA")), "typescript", &Config{
-			TemplateOptions: opts,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-
 	dr2JSON, err := os.ReadFile("../tests/interop-rust/dr2-stream-shapes.json")
 	require.NoError(t, err)
 
@@ -139,18 +123,11 @@ service Items
 	for _, tc := range cases {
 		for _, mode := range []string{"client", "server"} {
 			t.Run(tc.name+"/"+mode, func(t *testing.T) {
-				opts, err := json.Marshal(map[string]any{mode: ""})
-				require.NoError(t, err)
-
-				cmd := exec.Command(os.Args[0], "-test.run=^TestTypeScriptStreamGenerationErrors$")
-				cmd.Env = append(os.Environ(), "WEBRPC_TEST_TS_OPTS="+string(opts), "WEBRPC_TEST_TS_SCHEMA="+tc.schema)
-				out, err := cmd.CombinedOutput()
-
-				exitErr, ok := err.(*exec.ExitError)
-				if !ok || exitErr.ExitCode() != 1 {
-					t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
-				}
-				assert.Contains(t, string(out), tc.want)
+				_, err := Generate(parseTypeScriptTestSchema(t, tc.schema), "typescript", &Config{
+					TemplateOptions: map[string]any{mode: ""},
+				})
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.want)
 			})
 		}
 	}
@@ -172,7 +149,7 @@ service Events
 		})
 		require.NoError(t, err)
 		assert.Contains(t, out.Code, "export interface WebrpcStreamWriter<T>")
-		assert.Contains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.Contains(t, out.Code, "options: WebrpcServerOptions = {}")
 		assert.NotContains(t, out.Code, "const webrpcJsonResponse")
 		assert.NotContains(t, out.Code, "const webrpcSuccessResponse")
 		assert.NotContains(t, out.Code, "const webrpcTaggedStatus")
@@ -195,13 +172,13 @@ service Events
 		})
 		require.NoError(t, err)
 		assert.Contains(t, out.Code, "export interface WebrpcStreamWriter<T>")
-		assert.Contains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.Contains(t, out.Code, "options: WebrpcServerOptions = {}")
 		assert.Contains(t, out.Code, "const webrpcJsonResponse")
 		assert.Contains(t, out.Code, "const webrpcSuccessResponse")
 		assert.Contains(t, out.Code, "const webrpcTaggedStatus")
 	})
 
-	t.Run("unary-only schema omits streaming helpers and options", func(t *testing.T) {
+	t.Run("unary-only schema omits streaming helpers and keep-alive option", func(t *testing.T) {
 		s := parseTypeScriptTestSchema(t, `
 webrpc = v1
 name = unary-only
@@ -216,7 +193,8 @@ service Events
 		})
 		require.NoError(t, err)
 		assert.NotContains(t, out.Code, "WebrpcStreamWriter")
-		assert.NotContains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.NotContains(t, out.Code, "streamKeepAliveInterval")
+		assert.Contains(t, out.Code, "options: WebrpcServerOptions = {}")
 		assert.Contains(t, out.Code, "const webrpcJsonResponse")
 		assert.Contains(t, out.Code, "const webrpcSuccessResponse")
 		assert.Contains(t, out.Code, "const webrpcTaggedStatus")
@@ -403,6 +381,73 @@ func TestTypeScriptClientHelperNameCollisions(t *testing.T) {
 	require.ErrorContains(t, err, "the method Items.MutationOptions collides with the mutationOptions helper")
 }
 
+// A route param of a succinct method is read by its Go JSON name (go.tag.json),
+// as the Go server reads it, and binds to the field's JSON name; a field left
+// out of the JSON encoding is checked but not bound (#716).
+func TestTypeScriptServerRestParams(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, `
+webrpc = v1
+
+name = items
+version = v1.0.0
+basepath = /rpc
+
+struct Req
+  - id: uint64
+    + go.tag.json = item_id
+  - plain: string
+  - renamed?: string
+    + json = other
+  - hidden?: string
+    + json = -
+    + go.tag.json = secret
+
+struct Resp
+  - ok: bool
+
+service Items
+  - Get(Req) => (Resp)
+      + GET /items/{item_id}
+`)
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		"params: [{ name: 'item_id', key: 'id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }, { name: 'secret', key: null, type: 'string', optional: true, list: false }] },",
+		"type WebrpcRestParam = { name: string, key?: string | null, type: string, optional: boolean, list: boolean }",
+		"for (const { name, key = name, type, optional, list } of route.params) {",
+		// A scalar takes the first of repeated values.
+		"const values = list ? all : all.slice(0, 1)",
+		// A float32 rounds to float32 before the finiteness check.
+		"const n = type === 'float32' ? Math.fround(Number(value)) : Number(value)",
+		// Every response to HEAD loses its body, also an error.
+		"if (rest instanceof Response) return head(rest)",
+		"return head(webrpcErrorResponse(err))",
+		"return head(webrpcErrorResponse(new WebrpcBadMethodError(",
+	} {
+		assert.Contains(t, out.Code, want)
+	}
+
+	// go.tag.json takes any text, and a JSON schema can carry a backslash. A
+	// param's name is a string literal, so a quote or a backslash in it is escaped.
+	s = parseTypeScriptTestSchema(t, `{
+		"webrpc": "v1", "name": "items", "version": "v1.0.0", "basepath": "/rpc",
+		"types": [
+			{"kind": "struct", "name": "Req", "fields": [
+				{"name": "q", "type": "string", "meta": [{"go.tag.json": "it's"}]},
+				{"name": "path", "type": "string", "optional": true, "meta": [{"go.tag.json": "a\\b"}]}
+			]},
+			{"kind": "struct", "name": "Resp", "fields": [{"name": "ok", "type": "bool"}]}
+		],
+		"services": [{"name": "Items", "methods": [
+			{"name": "Search", "succinct": true, "routes": [{"verb": "GET", "path": "/search"}],
+				"inputs": [{"name": "req", "type": "Req"}], "outputs": [{"name": "resp", "type": "Resp"}]}
+		]}]
+	}`)
+	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, `params: [{ name: 'it\'s', key: 'q', type: 'string', optional: false, list: false }, { name: 'a\\b', key: 'path', type: 'string', optional: true, list: false }] },`)
+}
+
 // A JSON schema can declare what RIDL can't: a succinct method without an
 // input, without an output, or without both.
 func TestTypeScriptSuccinctWithoutInputOrOutput(t *testing.T) {
@@ -494,6 +539,8 @@ service Users
 		assert.Contains(t, out.Code, want)
 	}
 	assert.NotContains(t, out.Code, "...headers")
+	// The object guard is there once.
+	assert.Equal(t, 1, strings.Count(out.Code, "expected a JSON object: response text"))
 
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": "", "webrpcHeader": "false"}})
 	require.NoError(t, err)

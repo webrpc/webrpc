@@ -1,10 +1,6 @@
 package gen
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 )
@@ -100,30 +96,6 @@ func TestRustClientFlags(t *testing.T) {
 }
 
 func TestRustClientRejections(t *testing.T) {
-	if opts := os.Getenv("WEBRPC_TEST_RUST_CLIENT_OPTS"); opts != "" {
-		var templateOptions map[string]any
-		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Generate(parseCSharpTestSchema(t, os.Getenv("WEBRPC_TEST_RUST_CLIENT_SCHEMA")), "rust", &Config{TemplateOptions: templateOptions}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(0)
-	}
-
-	const base = `
-webrpc = v1
-
-name = rust-client-reject
-version = v1.0.0
-basepath = /rpc
-
-struct Item
-  - id: uint64
-
-service Items
-`
-
 	tt := []struct {
 		name   string
 		schema string
@@ -138,20 +110,14 @@ service Items
 
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
-			opts, err := json.Marshal(map[string]any{"client": ""})
-			if err != nil {
-				t.Fatal(err)
+			_, err := Generate(parseCSharpTestSchema(t, tc.schema), "rust", &Config{
+				TemplateOptions: map[string]any{"client": ""},
+			})
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.err)
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestRustClientRejections$")
-			cmd.Env = append(os.Environ(), "WEBRPC_TEST_RUST_CLIENT_OPTS="+string(opts), "WEBRPC_TEST_RUST_CLIENT_SCHEMA="+tc.schema)
-			out, err := cmd.CombinedOutput()
-
-			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 1 {
-				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
-			}
-			if !strings.Contains(string(out), tc.err) {
-				t.Errorf("expected error %q, got:\n%s", tc.err, out)
+			if !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("expected error %q, got:\n%v", tc.err, err)
 			}
 		})
 	}

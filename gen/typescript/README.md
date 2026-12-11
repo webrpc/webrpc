@@ -195,7 +195,8 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - With `GET /a/{id}` and `QUERY /a/find`, `GET /a/find` binds `id=find`.
 - `{id}` binds to the required scalar field `id` on `GetUserRequest`.
 - `GET` and `DELETE`: every other field is a query param.
-- Lists repeat the key: `?ids=1&ids=2`.
+- Lists repeat the key: `?ids=1&ids=2`. A scalar takes the first value of a repeated key, as in Go; later values aren't checked.
+- A param's key is its field's Go JSON name (`+ go.tag.json`), as the Go server reads it. The value binds to the field's JSON name.
 - `POST`, `PUT`, `PATCH` and `QUERY`: other fields come from the JSON body.
 - Precedence: body, then path, then query. A path param wins over a same-named body field.
 - A required list missing from the query binds to `[]`.
@@ -203,16 +204,26 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - Body verbs require `Content-Type: application/json`, even with an empty body.
 - Other content types get 400. This blocks cross-site `text/plain` posts, which skip CORS preflight.
 - A body of `null` is read as `{}`, as in Go. Other non-object bodies return 400.
-- `HEAD` is served by `GET` routes, without a body.
+- `HEAD` is served by `GET` routes, without a body. An error answers `HEAD` without its body too.
 - A 405 response sets `Allow`, and it lists `HEAD` next to `GET`.
 - A bad path param returns 400, e.g. `invalid path param 'id'`.
 - Timestamp params must be RFC 3339 with an uppercase `T` and `Z`, as in Go. `2026-02-30T...` returns 400.
-- Float params must be finite decimals. `0x10`, `NaN` and `Inf` return 400, and a `float32` above its max returns 400.
+- Float params must be finite decimals. `0x10`, `NaN` and `Inf` return 400. A `float32` rounds to `float32` first, as in Go: `16777217` is read as `16777216`, and a value that rounds past its max returns 400.
 - A missing required query param returns 400, e.g. `missing query param 'limit'`.
 - Integer params are range-checked per type. `int8` value `300` returns 400.
 - 64-bit integer params must be safe integers (`Number.isSafeInteger`). Larger values return 400.
 - `bigint` params are an optional `-` and decimal digits, of any size. `0x1f`, `1e3`, `+5`, `1_000` and whitespace return 400.
 - The JavaScript, Kotlin, Dart, Swift and OpenAPI targets exit with an error on routed methods.
+
+## Server request limits
+
+The generated server reads at most 100 KiB of JSON or 32 MiB of multipart data per request, including requests without a `Content-Length`. An oversized body gets HTTP 413 with a `WebrpcBadRequest` error. To change a limit, pass a byte count as the fourth argument to the handler:
+
+```ts
+await servePetStoreRpc(service, ctx, request, { maxBodySize: 256 * 1024, maxUploadSize: 8 * 1024 * 1024 })
+```
+
+For multipart uploads, send at most one text part named `json`. A single file field accepts one file part, and a list accepts multiple file parts with the same name.
 
 ## Streaming
 

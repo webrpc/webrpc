@@ -10,7 +10,7 @@ import {
 import "./style.css";
 
 // Create API client
-const api = new Chat("http://localhost:4848", fetch);
+const api = new Chat(import.meta.env.VITE_API_URL || "http://localhost:4848", fetch);
 
 // Create signal for messages and log
 const messages = signal<Message[]>([]);

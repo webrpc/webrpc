@@ -119,8 +119,7 @@
   {{- $raw := .Value -}}
   {{- $repr := .Repr -}}
   {{- if not (regexMatch "^[+-]?[0-9]+$" $raw) -}}
-    {{- stderrPrintf "%s generator error: enum %s.%s has invalid %s discriminant %q\n" .Target .Enum .Member $repr $raw -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: enum %s.%s has invalid %s discriminant %q" .Target .Enum .Member $repr $raw) -}}
   {{- end -}}
   {{- $neg := hasPrefix $raw "-" -}}
   {{- $digits := trimPrefix (trimPrefix $raw "-") "+" -}}
@@ -139,16 +138,13 @@
   {{- else if eq $repr "i32" -}}{{- $max = ternary $neg "2147483648" "2147483647" -}}
   {{- else if eq $repr "i64" -}}{{- $max = ternary $neg "9223372036854775808" "9223372036854775807" -}}
   {{- else -}}
-    {{- stderrPrintf "%s generator error: enum %s has unsupported integer repr %q\n" .Target .Enum $repr -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: enum %s has unsupported integer repr %q" .Target .Enum $repr) -}}
   {{- end -}}
   {{- if and $neg (hasPrefix $repr "u") -}}
-    {{- stderrPrintf "%s generator error: enum %s.%s discriminant %q is out of range for %s\n" .Target .Enum .Member $raw $repr -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: enum %s.%s discriminant %q is out of range for %s" .Target .Enum .Member $raw $repr) -}}
   {{- end -}}
   {{- if or (gt (len $digits) (len $max)) (and (eq (len $digits) (len $max)) (gt $digits $max)) -}}
-    {{- stderrPrintf "%s generator error: enum %s.%s discriminant %q is out of range for %s\n" .Target .Enum .Member $raw $repr -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: enum %s.%s discriminant %q is out of range for %s" .Target .Enum .Member $raw $repr) -}}
   {{- end -}}
   {{- set .Out "v" (ternary $neg (printf "-%s" $digits) $digits) -}}
 {{- end -}}
@@ -164,41 +160,33 @@
 {{- $names := dict -}}
 {{- range $_, $type := .Types -}}
   {{- if hasPrefix $type.Name "Webrpc" -}}
-    {{- stderrPrintf "%s generator error: the type name %q starts with Webrpc, which is reserved for generated code\n" $target $type.Name -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: the type name %q starts with Webrpc, which is reserved for generated code" $target $type.Name) -}}
   {{- end -}}
   {{- if has $type.Name $reserved -}}
-    {{- stderrPrintf "%s generator error: the type name %q collides with a generated Rust name\n" $target $type.Name -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: the type name %q collides with a generated Rust name" $target $type.Name) -}}
   {{- end -}}
   {{- set $names $type.Name (printf "type %s" $type.Name) -}}
 {{- end -}}
 {{- range $_, $err := .Errors -}}
   {{- if hasPrefix $err.Name "Webrpc" -}}
-    {{- stderrPrintf "%s generator error: the error name %q starts with Webrpc, which is reserved for generated code\n" $target $err.Name -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: the error name %q starts with Webrpc, which is reserved for generated code" $target $err.Name) -}}
   {{- end -}}
   {{- if eq $err.Name "Self" -}}
-    {{- stderrPrintf "%s generator error: the error name %q is a Rust keyword\n" $target $err.Name -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: the error name %q is a Rust keyword" $target $err.Name) -}}
   {{- end -}}
 {{- end -}}
 {{- range $_, $service := .Services -}}
   {{- if hasPrefix $service.Name "Webrpc" -}}
-    {{- stderrPrintf "%s generator error: the service name %q starts with Webrpc, which is reserved for generated code\n" $target $service.Name -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: the service name %q starts with Webrpc, which is reserved for generated code" $target $service.Name) -}}
   {{- end -}}
   {{- if has $service.Name $reserved -}}
-    {{- stderrPrintf "%s generator error: the service name %q collides with a generated Rust name\n" $target $service.Name -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: the service name %q collides with a generated Rust name" $target $service.Name) -}}
   {{- end -}}
   {{- if has $service.Name (list "self" "super" "crate" "_") -}}
-    {{- stderrPrintf "%s generator error: the service name %q is a Rust keyword that cannot be a raw identifier\n" $target $service.Name -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: the service name %q is a Rust keyword that cannot be a raw identifier" $target $service.Name) -}}
   {{- end -}}
   {{- if exists $names $service.Name -}}
-    {{- stderrPrintf "%s generator error: the service name %q collides with the %s\n" $target $service.Name (get $names $service.Name) -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: the service name %q collides with the %s" $target $service.Name (get $names $service.Name)) -}}
   {{- end -}}
   {{- set $names $service.Name (printf "service %s" $service.Name) -}}
 {{- end -}}
@@ -213,12 +201,10 @@
   {{- end -}}
   {{- range $_, $name := $gen -}}
     {{- if exists $names $name -}}
-      {{- stderrPrintf "%s generator error: the %s collides with the generated Rust type %s of service %s\n" $target (get $names $name) $name $service.Name -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: the %s collides with the generated Rust type %s of service %s" $target (get $names $name) $name $service.Name) -}}
     {{- end -}}
     {{- if exists $generated $name -}}
-      {{- stderrPrintf "%s generator error: services %s and %s both generate the Rust type %s\n" $target (get $generated $name) $service.Name $name -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: services %s and %s both generate the Rust type %s" $target (get $generated $name) $service.Name $name) -}}
     {{- end -}}
     {{- set $generated $name $service.Name -}}
   {{- end -}}
@@ -233,15 +219,13 @@
       {{- template "rustEscape" (dict "Name" $field.Name "Kind" "field" "Out" $out) -}}
       {{- $id := get $out "v" -}}
       {{- if exists $seen $id -}}
-        {{- stderrPrintf "%s generator error: fields %s.%s and %s.%s both generate the Rust field %q\n" $target $type.Name (get $seen $id) $type.Name $field.Name $id -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: fields %s.%s and %s.%s both generate the Rust field %q" $target $type.Name (get $seen $id) $type.Name $field.Name $id) -}}
       {{- end -}}
       {{- set $seen $id $field.Name -}}
     {{- end -}}
   {{- else if isEnumType $type -}}
     {{- if not $type.Fields -}}
-      {{- stderrPrintf "%s generator error: the enum %s has no members\n" $target $type.Name -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: the enum %s has no members" $target $type.Name) -}}
     {{- end -}}
     {{- $seen := dict -}}
     {{- $vals := dict -}}
@@ -257,8 +241,7 @@
       {{- template "rustEscape" (dict "Name" $member.Name "Kind" "member" "Out" $out) -}}
       {{- $id := get $out "v" -}}
       {{- if exists $seen $id -}}
-        {{- stderrPrintf "%s generator error: enum members %s.%s and %s.%s both generate the Rust variant %q\n" $target $type.Name (get $seen $id) $type.Name $member.Name $id -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: enum members %s.%s and %s.%s both generate the Rust variant %q" $target $type.Name (get $seen $id) $type.Name $member.Name $id) -}}
       {{- end -}}
       {{- set $seen $id $member.Name -}}
       {{- if $isIntEnum -}}
@@ -266,8 +249,7 @@
         {{- template "rustEnumDiscriminant" (dict "Target" $target "Enum" $type.Name "Member" $member.Name "Repr" $repr "Value" $member.Value "Out" $d) -}}
         {{- $canon := get $d "v" -}}
         {{- if exists $vals $canon -}}
-          {{- stderrPrintf "%s generator error: enum %s members %s and %s have duplicate numeric value %s\n" $target $type.Name (get $vals $canon) $member.Name $canon -}}
-          {{- exit 1 -}}
+          {{- fail (printf "%s generator error: enum %s members %s and %s have duplicate numeric value %s" $target $type.Name (get $vals $canon) $member.Name $canon) -}}
         {{- end -}}
         {{- set $vals $canon $member.Name -}}
       {{- end -}}
@@ -282,8 +264,7 @@
   {{- template "rustEscape" (dict "Name" $err.Name "Kind" "const" "Out" $out) -}}
   {{- $id := get $out "v" -}}
   {{- if exists $consts $id -}}
-    {{- stderrPrintf "%s generator error: errors %s and %s both generate the Rust constant %q\n" $target (get $consts $id) $err.Name $id -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: errors %s and %s both generate the Rust constant %q" $target (get $consts $id) $err.Name $id) -}}
   {{- end -}}
   {{- set $consts $id $err.Name -}}
 {{- end -}}
@@ -296,12 +277,10 @@
     {{- template "rustEscape" (dict "Name" $method.Name "Kind" "method" "Out" $out) -}}
     {{- $id := get $out "v" -}}
     {{- if hasPrefix $id "webrpc_" -}}
-      {{- stderrPrintf "%s generator error: the method %s.%s generates the Rust name %q, which starts with webrpc_ (reserved for generated code)\n" $target $service.Name $method.Name $id -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: the method %s.%s generates the Rust name %q, which starts with webrpc_ (reserved for generated code)" $target $service.Name $method.Name $id) -}}
     {{- end -}}
     {{- if exists $methods $id -}}
-      {{- stderrPrintf "%s generator error: methods %s.%s and %s.%s both generate the Rust method %q\n" $target $service.Name (get $methods $id) $service.Name $method.Name $id -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: methods %s.%s and %s.%s both generate the Rust method %q" $target $service.Name (get $methods $id) $service.Name $method.Name $id) -}}
     {{- end -}}
     {{- set $methods $id $method.Name -}}
     {{- if $method.StreamOutput -}}
@@ -309,8 +288,7 @@
         {{- $w := dict -}}
         {{- template "rustWireName" (dict "Field" $arg "Out" $w) -}}
         {{- if eq (get $w "v") "webrpcError" -}}
-          {{- stderrPrintf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $target $arg.Name $service.Name $method.Name -}}
-          {{- exit 1 -}}
+          {{- fail (printf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors" $target $arg.Name $service.Name $method.Name) -}}
         {{- end -}}
       {{- end -}}
       {{- if and $method.Succinct (eq (len $method.Outputs) 1) -}}
@@ -318,15 +296,13 @@
         {{- template "rustResolve" (dict "Type" (index $method.Outputs 0).Type "Out" $r) -}}
         {{- $rt := get $r "v" -}}
         {{- if or (isMapType $rt) (eq (printf "%v" $rt) "any") -}}
-          {{- stderrPrintf "%s generator error: succinct stream output of type %v is not supported (%s.%s); use a named output such as => stream (item: %v)\n" $target $rt $service.Name $method.Name $rt -}}
-          {{- exit 1 -}}
+          {{- fail (printf "%s generator error: succinct stream output of type %v is not supported (%s.%s); use a named output such as => stream (item: %v)" $target $rt $service.Name $method.Name $rt) -}}
         {{- else if isStructType $rt -}}
           {{- range $_, $field := $rt.Struct.Type.Fields -}}
             {{- $w := dict -}}
             {{- template "rustWireName" (dict "Field" $field "Out" $w) -}}
             {{- if eq (get $w "v") "webrpcError" -}}
-              {{- stderrPrintf "%s generator error: the field %s.%s of the stream output of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $target $rt.Struct.Name $field.Name $service.Name $method.Name -}}
-              {{- exit 1 -}}
+              {{- fail (printf "%s generator error: the field %s.%s of the stream output of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors" $target $rt.Struct.Name $field.Name $service.Name $method.Name) -}}
             {{- end -}}
           {{- end -}}
         {{- end -}}
@@ -339,12 +315,10 @@
         {{- template "rustEscape" (dict "Name" $arg.Name "Kind" "arg" "Out" $out) -}}
         {{- $id := get $out "v" -}}
         {{- if hasPrefix $id "webrpc_" -}}
-          {{- stderrPrintf "%s generator error: the argument %s of %s.%s generates the Rust name %q, which starts with webrpc_ (reserved for generated code)\n" $target $arg.Name $service.Name $method.Name $id -}}
-          {{- exit 1 -}}
+          {{- fail (printf "%s generator error: the argument %s of %s.%s generates the Rust name %q, which starts with webrpc_ (reserved for generated code)" $target $arg.Name $service.Name $method.Name $id) -}}
         {{- end -}}
         {{- if exists $seen $id -}}
-          {{- stderrPrintf "%s generator error: %s %s and %s of %s.%s both generate the Rust name %q\n" $target $group.Kind (get $seen $id) $arg.Name $service.Name $method.Name $id -}}
-          {{- exit 1 -}}
+          {{- fail (printf "%s generator error: %s %s and %s of %s.%s both generate the Rust name %q" $target $group.Kind (get $seen $id) $arg.Name $service.Name $method.Name $id) -}}
         {{- end -}}
         {{- set $seen $id $arg.Name -}}
       {{- end -}}

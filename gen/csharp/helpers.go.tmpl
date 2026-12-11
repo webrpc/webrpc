@@ -8,8 +8,7 @@
 {{- define "member" -}}
 {{- $names := get .Ctx.Members .Key -}}
 {{- if not (exists $names .Name) -}}
-  {{- stderrPrintf "%s generator error: field %s.%s is left out with + json = -, but a REST route or file upload of a method uses it\n" .Ctx.Target .Key .Name -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: field %s.%s is left out with + json = -, but a REST route or file upload of a method uses it" .Ctx.Target .Key .Name) -}}
 {{- end -}}
 {{ template "ident" dict "Name" (get $names .Name) "Ctx" .Ctx }}
 {{- end -}}
@@ -18,8 +17,7 @@
 {{- define "declare" -}}
 {{- if exists .Decls .Name -}}
   {{- $other := get .Decls .Name -}}
-  {{- stderrPrintf "%s generator error: %q, %s, clashes with %s; %s\n" .Target .Name .What $other (ternary (eq $other "a generated runtime helper") "rename it in the schema" "rename one of them in the schema") -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: %q, %s, clashes with %s; %s" .Target .Name .What $other (ternary (eq $other "a generated runtime helper") "rename it in the schema" "rename one of them in the schema")) -}}
 {{- end -}}
 {{- set .Decls .Name .What -}}
 {{- end -}}
@@ -40,8 +38,7 @@
     {{- $name := printf "%s_" $natural -}}
     {{- range $_, $i := (until 32) }}{{ if exists $.Taken $name }}{{ $name = printf "%s_" $name }}{{ end }}{{ end -}}
     {{- if exists $.Taken $name -}}
-      {{- stderrPrintf "%s generator error: can't find a unique C# name for %q in %s\n" $.Target $key $.Owner -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: can't find a unique C# name for %q in %s" $.Target $key $.Owner) -}}
     {{- end -}}
     {{- set $.Taken $name true }}{{ set $.Names $key $name -}}
   {{- end -}}
