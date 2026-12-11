@@ -223,7 +223,7 @@ try {
 }
 ```
 
-A `fetch` that rejects for any other reason is still a `WebrpcRequestFailedError`, also when it happens while the signal is aborted. The other failures did not change: an error the server sent rejects with its `WebrpcError`, and a response body the client can't use with a `WebrpcBadResponseError`.
+A `fetch` that rejects for any other reason is still a `WebrpcRequestFailedError`, also when it happens while the signal is aborted. The other failures did not change: an error the server sent rejects with its `WebrpcError`, and a JSON body the client can't read, or rejects while decoding, with a `WebrpcBadResponseError`.
 
 ### TypeScript client: a stream's `onError` always gets a `WebrpcError`
 
@@ -239,7 +239,7 @@ No error. `onError` receives other errors than before in three cases.
 
 If your `onError` checked `error.name === 'AbortError'` or `error instanceof TypeError`, check `error instanceof WebrpcClientAbortedError` or `WebrpcRequestFailedError` instead.
 
-If your `onError` stops on a `WebrpcRequestFailedError`, as the `webrpc-streaming` example did, it now stops reconnecting when the server is down. Retry a `WebrpcRequestFailedError`, and leave the rest of the handler as it is: an error that ends the stream for good, such as `WebrpcClientAbortedError` (your abort) or `WebrpcStreamFinishedError` (the server closed the stream), should still not be retried.
+If your `onError` stops on a `WebrpcRequestFailedError`, as the `webrpc-streaming` example did, it now stops reconnecting when the server is down. Retry the failed fetches: a `WebrpcRequestFailedError` whose `cause` starts with `fetch():`. An error line the server sends with code -1 is a `WebrpcRequestFailedError` too, without that `cause`; handle it like any other error from the server, so that it can't make the handler reconnect forever. Leave the rest of the handler as it is: an error that ends the stream for good, such as `WebrpcClientAbortedError` (your abort) or `WebrpcStreamFinishedError` (the server closed the stream), should still not be retried.
 
 ### TypeScript server: REST params follow the Go server
 

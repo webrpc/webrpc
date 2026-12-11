@@ -96,7 +96,7 @@ Every unary method takes an optional `AbortSignal` as its last argument. An abor
 with the abort itself: an `AbortError`, or the reason you passed to `abort(reason)`. It is not a
 `WebrpcError`. A `fetch` that rejects for any other reason is a `WebrpcRequestFailedError`. The
 other failures are as without a signal: an error the server sent rejects with its `WebrpcError`,
-and a response body the client can't use with a `WebrpcBadResponseError`.
+and a JSON body the client can't read, or rejects while decoding, with a `WebrpcBadResponseError`.
 
 ### Enum style: `enum` vs `union`
 
