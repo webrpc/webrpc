@@ -187,6 +187,60 @@ No error. `err.status` changes for some failed calls.
 
 When a failed response is a JSON object without a numeric `status`, the error's `status` is now the HTTP status of the response. It used to be the default of the error class, so a proxy's `{"message":"bad gateway"}` with HTTP 502 gave a `WebrpcEndpointError` with `status` 400; it now has `status` 502. A `status` in the body still wins, and webrpc servers always send one, so errors from a webrpc server are unchanged. If your code compares `err.status` with 400 to catch such answers, check `err instanceof WebrpcEndpointError` or `err.code` instead.
 
+### TypeScript and JavaScript clients: an aborted call rejects with the abort, not `WebrpcRequestFailedError`
+
+**Error**
+
+No error. A `catch` that looked for `WebrpcRequestFailedError` no longer sees aborted calls.
+
+**Fix**
+
+A call aborted through its `AbortSignal` now rejects with the abort itself: an `AbortError`, or the reason you passed to `abort(reason)`. It used to reject with `WebrpcRequestFailedError` when the abort came before the response headers, and with the abort only when it came while the body was read.
+
+```ts
+// Before
+try {
+  await api.getUser({ userId: 1 }, undefined, signal)
+} catch (err) {
+  if (err instanceof WebrpcRequestFailedError && signal.aborted) return
+  throw err
+}
+
+// After
+import { WebrpcError } from './client.gen'
+
+try {
+  await api.getUser({ userId: 1 }, undefined, signal)
+} catch (err) {
+  // Only the abort itself: the reason you aborted with, or an AbortError. Another failure
+  // can race a cancel and should still be reported. A WebrpcError is never the abort by
+  // its name: the server can send an error named AbortError.
+  const aborted =
+    (signal.aborted && err === signal.reason) ||
+    (!(err instanceof WebrpcError) && (err as Error)?.name === 'AbortError')
+  if (aborted) return
+  throw err
+}
+```
+
+A request that fails for any other reason is still a `WebrpcRequestFailedError`, also when it happens while the signal is aborted.
+
+### TypeScript client: a stream's `onError` always gets a `WebrpcError`
+
+**Error**
+
+No error. `onError` receives other errors than before in three cases.
+
+**Fix**
+
+- A failed `fetch` used to reach `onError` as the raw error, such as a `TypeError`. It is now a `WebrpcRequestFailedError` whose `cause` starts with `fetch():`. `reconnect()` works as before.
+- An abort before the response headers used to reach `onError` as the raw `AbortError`. It is now a `WebrpcClientAbortedError`, as for an abort of an open stream, and its `reconnect` throws.
+- An abort with a reason, `abort(new Error('stop'))`, on an open stream used to be a `WebrpcStreamLostError`. It is now a `WebrpcClientAbortedError`. An `AbortError` that is not your abort, while the stream's signal is still live, is now a `WebrpcStreamLostError` and can reconnect.
+
+If your `onError` checked `error.name === 'AbortError'` or `error instanceof TypeError`, check `error instanceof WebrpcClientAbortedError` or `WebrpcRequestFailedError` instead.
+
+If your `onError` stops on a `WebrpcRequestFailedError`, as the `webrpc-streaming` example did, it now stops reconnecting when the server is down. Stop on `WebrpcClientAbortedError` only, and retry the rest.
+
 ### TypeScript server: REST params follow the Go server
 
 **Error**

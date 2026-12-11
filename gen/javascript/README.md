@@ -84,8 +84,8 @@ try {
   declares is the base `WebrpcError`. An error body that is not a webrpc error object, a
   success body that is not a JSON object, and a body that fails to read (`cause` starts with
   `res.text():`) are a `WebrpcBadResponseError`; a `fetch` that throws or rejects, also
-  synchronously or on abort, is a `WebrpcRequestFailedError`. An abort while the body is read
-  rejects with the abort reason itself.
+  synchronously, is a `WebrpcRequestFailedError`. An aborted call rejects with the abort itself:
+  an `AbortError`, or the reason you passed to `abort(reason)`.
 * Requests carry the `Webrpc` header, which names the generator and schema versions; turn it off
   with `-webrpcHeader=false`. A header of yours with the name of one the client sets
   (`Webrpc`, or `Content-Type` on JSON requests), in any letter case, is dropped.

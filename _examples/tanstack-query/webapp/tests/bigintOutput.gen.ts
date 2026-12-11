@@ -92,6 +92,8 @@ export class Totals implements TotalsClient {
         return JsonDecode<GetTotalResponse>(_data, 'GetTotalResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -124,6 +126,16 @@ const errorText = (error: unknown): string => {
   } catch {
     return 'unknown error'
   }
+}
+
+// webrpcIsAbort reports whether a failed request was aborted: the error is the
+// very reason the request's signal was aborted with, or an AbortError. The
+// reason is checked first, by identity, so nothing of it is read. A WebrpcError
+// that is not the reason is never an abort, whatever its name. Any other
+// failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean => {
+  if (signal?.aborted && Object.is(error, signal.reason)) return true
+  return !(error instanceof WebrpcError) && error?.name === 'AbortError'
 }
 
 // buildResponse reads a webrpc response. A succinct method's body is its output
@@ -166,7 +178,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
   }, (error) => {
     // An abort is the caller's own doing: it passes through unchanged. Another error
     // that happens to arrive after an abort is still a failed read.
-    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    if (webrpcIsAbort(error, signal)) throw error
     // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,

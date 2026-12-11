@@ -687,6 +687,112 @@ const runInProcessTests = async (): Promise<void> => {
     assert.deepEqual([errs[0].name, errs[0].code, errs[0].status], ['WebrpcBadResponse', -5, 503])
     assert.equal(calls, 2)
   }
+  // onError always gets a WebrpcError, at every stage (#684). watchErrors runs a stream
+  // against a stub fetch and collects what onError receives.
+  const watchErrors = (stub: typeof fetch) => {
+    const errs: unknown[] = []
+    const state: { reconnect?: () => unknown } = {}
+    const ctl = new StreamClient('http://x', stub).watch(
+      { key: 'k', count: 1 },
+      { onMessage: () => {}, onError: (e, retry) => { errs.push(e); state.reconnect = state.reconnect ?? (retry as () => unknown) } },
+    )
+    return { ctl, errs, state }
+  }
+  const webrpcError = (e: unknown): [string, number] => {
+    assert.ok(e instanceof ClientWebrpcError, `expected a WebrpcError, got ${e}`)
+    return [e.name, e.code]
+  }
+  // A failed fetch is a failed request, and reconnect fetches again.
+  {
+    let calls = 0
+    const { ctl, errs, state } = watchErrors(async () => {
+      calls++
+      if (calls > 1) return new Response('\n')
+      throw new TypeError('network down')
+    })
+    await ctl.closed
+    assert.equal(errs.length, 1)
+    assert.deepEqual(webrpcError(errs[0]), ['WebrpcRequestFailed', -1])
+    assert.equal((errs[0] as ClientWebrpcError).cause, 'fetch(): network down')
+    await state.reconnect!()
+    assert.equal(calls, 2)
+  }
+  // An abort before the response headers is the caller's abort, whatever its reason,
+  // and can't reconnect.
+  for (const reason of [undefined, new Error('stop'), new ClientWebrpcError({ message: 'stop' })]) {
+    const { ctl, errs, state } = watchErrors((_i, init) =>
+      new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))))
+    await flush()
+    ctl.abort(reason)
+    await ctl.closed
+    assert.equal(errs.length, 1)
+    assert.notEqual(errs[0], reason)
+    assert.deepEqual(webrpcError(errs[0]), ['WebrpcClientAborted', -8])
+    assert.throws(() => state.reconnect!(), /Abort signal cannot be used to reconnect/)
+  }
+  // The same holds for an abort with a reason while an open stream is read.
+  for (const reason of [new Error('stop'), new ClientWebrpcError({ message: 'stop' })]) {
+    const { ctl, errs, state } = watchErrors(async (_i, init) =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode('\n'))
+            init!.signal!.addEventListener('abort', () => c.error(init!.signal!.reason))
+          },
+        }),
+      ))
+    await flush()
+    ctl.abort(reason)
+    await ctl.closed
+    assert.equal(errs.length, 1)
+    assert.notEqual(errs[0], reason)
+    assert.deepEqual(webrpcError(errs[0]), ['WebrpcClientAborted', -8])
+    assert.throws(() => state.reconnect!(), /Abort signal cannot be used to reconnect/)
+  }
+  // An error the server sent is reported as it is, also when it is named AbortError and
+  // the stream is aborted while its body is read. Only the abort reason itself, or an
+  // AbortError that is no WebrpcError, is the stream's abort.
+  {
+    const ext = new AbortController()
+    const errs: unknown[] = []
+    const sent = '{"error":"AbortError","code":1234,"msg":"server says abort","status":409}'
+    await new StreamClient('http://x', async () =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            ext.abort()
+            c.enqueue(new TextEncoder().encode(sent))
+            c.close()
+          },
+        }),
+        { status: 409 },
+      )).watch({ key: 'k', count: 1 }, { onMessage: () => {}, onError: (e) => { errs.push(e) }, signal: ext.signal }).closed
+    assert.equal(ext.signal.aborted, true)
+    assert.equal(errs.length, 1)
+    assert.ok(errs[0] instanceof ClientWebrpcError, `expected a WebrpcError, got ${errs[0]}`)
+    assert.deepEqual([errs[0].name, errs[0].code, errs[0].status, errs[0].message], ['AbortError', 1234, 409, 'server says abort'])
+  }
+  // An AbortError while the stream is not aborted is a lost stream: reconnect fetches again.
+  {
+    let calls = 0
+    const { ctl, errs, state } = watchErrors(async () => {
+      calls++
+      if (calls > 1) return new Response('\n')
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode('\n'))
+            c.error(new DOMException('read aborted', 'AbortError'))
+          },
+        }),
+      )
+    })
+    await ctl.closed
+    assert.equal(errs.length, 1)
+    assert.deepEqual(webrpcError(errs[0]), ['WebrpcStreamLost', -9])
+    await state.reconnect!()
+    assert.equal(calls, 2)
+  }
   // Synchronous throw in fetch or JsonEncode must not leak the caller's abort listener.
   {
     const ext = new AbortController()
@@ -698,7 +804,8 @@ const runInProcessTests = async (): Promise<void> => {
       { onMessage: () => {}, onError: (e) => { errs.push(e) }, signal: ext.signal },
     ).closed
     assert.equal(errs.length, 1)
-    assert.match(String(errs[0]), /sync fetch throw/)
+    assert.ok(errs[0] instanceof ClientWebrpcError, `expected a WebrpcError, got ${errs[0]}`)
+    assert.deepEqual([errs[0].name, errs[0].cause], ['WebrpcRequestFailed', 'fetch(): sync fetch throw'])
     assert.equal(listeners(ext.signal), 0)
 
     const cyclic: any = { key: 'k', count: 1 }

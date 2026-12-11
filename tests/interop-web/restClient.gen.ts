@@ -559,6 +559,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<GetItemResponse>(_data, 'GetItemResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -570,6 +572,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<ListItemsResponse>(_data, 'ListItemsResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -581,6 +585,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<CreateItemResponse>(_data, 'CreateItemResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -592,6 +598,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<UpdateItemResponse>(_data, 'UpdateItemResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -603,6 +611,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<PatchItemResponse>(_data, 'PatchItemResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -614,6 +624,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<UpsertItemResponse>(_data, 'UpsertItemResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -625,6 +637,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<DeleteItemResponse>(_data, 'DeleteItemResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -636,6 +650,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<PurgeItemsResponse>(_data, 'PurgeItemsResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -647,6 +663,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<QueryItemsResponse>(_data, 'QueryItemsResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -658,6 +676,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<EchoParamsResponse>(_data, 'EchoParamsResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -669,6 +689,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<GetChildResponse>(_data, 'GetChildResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -680,6 +702,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<GetItemStatusResponse>(_data, 'GetItemStatusResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -691,6 +715,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<ResetItemsResponse>(_data, 'ResetItemsResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -702,6 +728,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<LookupItemResponse>(_data, 'LookupItemResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -713,6 +741,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<FindItemsResponse>(_data, 'FindItemsResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -724,6 +754,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<EchoBigIntResponse>(_data, 'EchoBigIntResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -736,6 +768,8 @@ export class TestApiRest implements TestApiRestClient {
         return JsonDecode<RpcMethodResponse>(_data, 'RpcMethodResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -802,6 +836,16 @@ const errorText = (error: unknown): string => {
   }
 }
 
+// webrpcIsAbort reports whether a failed request was aborted: the error is the
+// very reason the request's signal was aborted with, or an AbortError. The
+// reason is checked first, by identity, so nothing of it is read. A WebrpcError
+// that is not the reason is never an abort, whatever its name. Any other
+// failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean => {
+  if (signal?.aborted && Object.is(error, signal.reason)) return true
+  return !(error instanceof WebrpcError) && error?.name === 'AbortError'
+}
+
 // buildResponse reads a webrpc response. A succinct method's body is its output
 // struct's value, passed through as is; a succinct method without an output is
 // checked like one with named outputs.
@@ -842,7 +886,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
   }, (error) => {
     // An abort is the caller's own doing: it passes through unchanged. Another error
     // that happens to arrive after an abort is still a failed read.
-    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    if (webrpcIsAbort(error, signal)) throw error
     // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,

@@ -245,6 +245,8 @@ export class Catalog implements CatalogClient {
         return JsonDecode<CountResponse>(_data, 'CountResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -257,6 +259,8 @@ export class Catalog implements CatalogClient {
         return JsonDecode<LookupResponse>(_data, 'LookupResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -269,6 +273,8 @@ export class Catalog implements CatalogClient {
         return JsonDecode<SaveResponse>(_data, 'SaveResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -284,6 +290,8 @@ export class Catalog implements CatalogClient {
         return JsonDecode<UploadResponse>(_data, 'UploadResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -294,6 +302,8 @@ export class Catalog implements CatalogClient {
       createHttpRequest('{}', headers, signal)).then((res) => {
       return buildFileResponse(res, signal)
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -306,6 +316,8 @@ export class Catalog implements CatalogClient {
         return JsonDecode<IntentsResponse>(_data, 'IntentsResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -318,6 +330,8 @@ export class Catalog implements CatalogClient {
         return JsonDecode<IngestResponse>(_data, 'IngestResponse')
       })
     }, (error) => {
+      // An abort reaches the caller unchanged, as it does while the body is read.
+      if (webrpcIsAbort(error, signal)) throw error
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
   }
@@ -343,7 +357,7 @@ export class Catalog implements CatalogClient {
       return reqPromise.then(async (res) => {
         await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
-        options.onError(error, _fetch)
+        sseFetchError(error, options, _fetch, abortSignal)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
     }
 
@@ -400,7 +414,7 @@ export class Events implements EventsClient {
       return reqPromise.then(async (res) => {
         await sseResponse(res, options, _fetch, abortSignal)
       }, (error) => {
-        options.onError(error, _fetch)
+        sseFetchError(error, options, _fetch, abortSignal)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
     }
 
@@ -412,6 +426,46 @@ export class Events implements EventsClient {
   }
 }
   
+// sseAborted reports whether a stream failed because the stream itself was
+// aborted: its signal is aborted, and the error is the abort reason or an
+// AbortError. The reason is checked first, by identity. A WebrpcError that is
+// not the reason is never the abort, whatever its name: it is an error the
+// server sent. An AbortError while the signal is live is a failure of that
+// attempt, so the stream can reconnect.
+const sseAborted = (error: any, signal?: AbortSignal): boolean => {
+    if (!signal?.aborted) return false
+    if (Object.is(error, signal.reason)) return true
+    return !(error instanceof WebrpcError) && error?.name === 'AbortError'
+}
+
+// sseAbortError reports the stream's own abort to onError. An aborted stream can't reconnect.
+const sseAbortError = (error: unknown, onError: WebrpcStreamOptions<any>['onError'], status?: number) => {
+    onError(
+        WebrpcClientAbortedError.new({
+            message: "AbortError",
+            status,
+            cause: `AbortError: ${errorText(error)}`,
+        }),
+        () => {
+            throw new Error("Abort signal cannot be used to reconnect")
+        }
+    )
+}
+
+// sseFetchError reports a stream's failed fetch to onError.
+const sseFetchError = (
+    error: unknown,
+    options: WebrpcStreamOptions<any>,
+    retryFetch: () => Promise<void>,
+    signal?: AbortSignal
+) => {
+    if (sseAborted(error, signal)) {
+        sseAbortError(error, options.onError)
+        return
+    }
+    options.onError(WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` }), retryFetch)
+}
+
 const sseResponse = async (
     res: Response,
     options: WebrpcStreamOptions<any>,
@@ -425,11 +479,13 @@ const sseResponse = async (
             await buildResponse(res, false, signal)
         } catch (error) {
             // buildResponse passes an abort through as it is: an AbortError or the signal's
-            // own reason, which can be any value, even a WebrpcError. onError takes a WebrpcError.
-            const aborted = signal?.aborted && (Object.is(error, signal.reason) || !(error instanceof WebrpcError))
-            if (!aborted && error instanceof WebrpcError) {
+            // own reason, which can be any value, even a WebrpcError. sseAborted tells that
+            // reason from an error the server sent, which goes to onError as it is.
+            if (sseAborted(error, signal)) {
+                sseAbortError(error, onError, res.status)
+            } else if (error instanceof WebrpcError) {
                 onError(error, retryFetch)
-            } else if (!aborted) {
+            } else {
                 // An AbortError that is not this stream's abort: the read failed, so retry works.
                 onError(
                     WebrpcBadResponseError.new({
@@ -437,17 +493,6 @@ const sseResponse = async (
                         cause: `res.text(): ${errorText(error)}`,
                     }),
                     retryFetch
-                )
-            } else {
-                onError(
-                    WebrpcClientAbortedError.new({
-                        message: "AbortError",
-                        status: res.status,
-                        cause: `AbortError: ${errorText(error)}`,
-                    }),
-                    () => {
-                        throw new Error("Abort signal cannot be used to reconnect")
-                    }
                 )
             }
         }
@@ -490,16 +535,8 @@ const sseResponse = async (
             lastReadTime = Date.now()
             buffer += decoder.decode(value, {stream: true})
         } catch (error) {
-            if (error instanceof DOMException && error.name === "AbortError") {
-                onError(
-                    WebrpcClientAbortedError.new({
-                        message: "AbortError",
-                        cause: `AbortError: ${errorText(error)}`,
-                    }),
-                    () => {
-                        throw new Error("Abort signal cannot be used to reconnect")
-                    }
-                )
+            if (sseAborted(error, signal)) {
+                sseAbortError(error, onError)
             } else {
                 onError(
                     WebrpcStreamLostError.new({
@@ -589,6 +626,16 @@ const errorText = (error: unknown): string => {
   }
 }
 
+// webrpcIsAbort reports whether a failed request was aborted: the error is the
+// very reason the request's signal was aborted with, or an AbortError. The
+// reason is checked first, by identity, so nothing of it is read. A WebrpcError
+// that is not the reason is never an abort, whatever its name. Any other
+// failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean => {
+  if (signal?.aborted && Object.is(error, signal.reason)) return true
+  return !(error instanceof WebrpcError) && error?.name === 'AbortError'
+}
+
 // buildResponse reads a webrpc response. A succinct method's body is its output
 // struct's value, passed through as is; a succinct method without an output is
 // checked like one with named outputs.
@@ -629,7 +676,7 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
   }, (error) => {
     // An abort is the caller's own doing: it passes through unchanged. Another error
     // that happens to arrive after an abort is still a failed read.
-    if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error
+    if (webrpcIsAbort(error, signal)) throw error
     // Otherwise the body could not be read, for example because the connection dropped.
     throw WebrpcBadResponseError.new({
       status: res.status,

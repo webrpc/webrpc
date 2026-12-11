@@ -265,7 +265,7 @@ service Users
 		// A failed body read is a WebrpcError too.
 		"cause: `res.text(): ${errorText(error)}`},",
 		// An abort during the body read passes through unchanged.
-		"if (error?.name === 'AbortError' || (signal?.aborted && Object.is(error, signal.reason))) throw error",
+		"    if (webrpcIsAbort(error, signal)) throw error\n",
 	} {
 		if !strings.Contains(out.Code, want) {
 			t.Errorf("expected generated TS client to contain %q", want)
@@ -582,6 +582,32 @@ func TestTypeScriptClientErrorStatus(t *testing.T) {
 	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
 	assert.Contains(t, out.Code, "throw (webrpcErrorByCode[code] || WebrpcError).new(typeof data.status === 'number' ? data : { ...data, status: res.status })")
+}
+
+// One abort rule at every stage (#684): a unary call rethrows an abort as it is,
+// and a stream's onError always gets a WebrpcError.
+func TestTypeScriptClientAborts(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, "webrpc = v1\nname = t\nversion = v1\nbasepath = /rpc\nservice Svc\n  - Ping()\n  - Watch() => stream (n: uint32)\n")
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		// The reason by identity first, and a WebrpcError that is not the reason is never an abort.
+		"  if (signal?.aborted && Object.is(error, signal.reason)) return true\n  return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
+		// The fetch stage and the body read share the rule.
+		"      if (webrpcIsAbort(error, signal)) throw error\n      throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })",
+		"    if (webrpcIsAbort(error, signal)) throw error\n",
+		// Streams: the fetch stage, the body of an error response and the read loop.
+		"        sseFetchError(error, options, _fetch, abortSignal)",
+		"        sseAbortError(error, options.onError)",
+		"                sseAbortError(error, onError, res.status)",
+		"            if (sseAborted(error, signal)) {\n                sseAbortError(error, onError)\n            } else {",
+		"    if (!signal?.aborted) return false\n    if (Object.is(error, signal.reason)) return true\n    return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
+	} {
+		assert.Contains(t, out.Code, want)
+	}
+	// No raw error reaches onError.
+	assert.NotContains(t, out.Code, "options.onError(error, _fetch)")
+	assert.NotContains(t, out.Code, "error instanceof DOMException")
 }
 
 // A JSON schema can give a succinct method an input or an output that is no

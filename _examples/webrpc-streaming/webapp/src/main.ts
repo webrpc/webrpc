@@ -47,7 +47,8 @@ const onError = (error: WebrpcError, reconnect: () => void) => {
       connectionStatus.value = "finished";
       return;
     case WebrpcErrorCodes.WebrpcClientAborted:
-    case WebrpcErrorCodes.WebrpcRequestFailed /* THIS IS WRONG */:
+      // The user disconnected. Every other error is retried below, also a failed
+      // request (WebrpcRequestFailed): that is what a server that is down gives.
       appendLog({ type: "debug", log: `Disconnected` });
       connectionStatus.value = "disconnected";
       return;

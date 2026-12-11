@@ -1,4 +1,44 @@
 {{ define "sse" }}
+// sseAborted reports whether a stream failed because the stream itself was
+// aborted: its signal is aborted, and the error is the abort reason or an
+// AbortError. The reason is checked first, by identity. A WebrpcError that is
+// not the reason is never the abort, whatever its name: it is an error the
+// server sent. An AbortError while the signal is live is a failure of that
+// attempt, so the stream can reconnect.
+const sseAborted = (error: any, signal?: AbortSignal): boolean => {
+    if (!signal?.aborted) return false
+    if (Object.is(error, signal.reason)) return true
+    return !(error instanceof WebrpcError) && error?.name === 'AbortError'
+}
+
+// sseAbortError reports the stream's own abort to onError. An aborted stream can't reconnect.
+const sseAbortError = (error: unknown, onError: WebrpcStreamOptions<any>['onError'], status?: number) => {
+    onError(
+        WebrpcClientAbortedError.new({
+            message: "AbortError",
+            status,
+            cause: `AbortError: ${errorText(error)}`,
+        }),
+        () => {
+            throw new Error("Abort signal cannot be used to reconnect")
+        }
+    )
+}
+
+// sseFetchError reports a stream's failed fetch to onError.
+const sseFetchError = (
+    error: unknown,
+    options: WebrpcStreamOptions<any>,
+    retryFetch: () => Promise<void>,
+    signal?: AbortSignal
+) => {
+    if (sseAborted(error, signal)) {
+        sseAbortError(error, options.onError)
+        return
+    }
+    options.onError(WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` }), retryFetch)
+}
+
 const sseResponse = async (
     res: Response,
     options: WebrpcStreamOptions<any>,
@@ -12,11 +52,13 @@ const sseResponse = async (
             await buildResponse(res, false, signal)
         } catch (error) {
             // buildResponse passes an abort through as it is: an AbortError or the signal's
-            // own reason, which can be any value, even a WebrpcError. onError takes a WebrpcError.
-            const aborted = signal?.aborted && (Object.is(error, signal.reason) || !(error instanceof WebrpcError))
-            if (!aborted && error instanceof WebrpcError) {
+            // own reason, which can be any value, even a WebrpcError. sseAborted tells that
+            // reason from an error the server sent, which goes to onError as it is.
+            if (sseAborted(error, signal)) {
+                sseAbortError(error, onError, res.status)
+            } else if (error instanceof WebrpcError) {
                 onError(error, retryFetch)
-            } else if (!aborted) {
+            } else {
                 // An AbortError that is not this stream's abort: the read failed, so retry works.
                 onError(
                     WebrpcBadResponseError.new({
@@ -24,17 +66,6 @@ const sseResponse = async (
                         cause: `res.text(): ${errorText(error)}`,
                     }),
                     retryFetch
-                )
-            } else {
-                onError(
-                    WebrpcClientAbortedError.new({
-                        message: "AbortError",
-                        status: res.status,
-                        cause: `AbortError: ${errorText(error)}`,
-                    }),
-                    () => {
-                        throw new Error("Abort signal cannot be used to reconnect")
-                    }
                 )
             }
         }
@@ -77,16 +108,8 @@ const sseResponse = async (
             lastReadTime = Date.now()
             buffer += decoder.decode(value, {stream: true})
         } catch (error) {
-            if (error instanceof DOMException && error.name === "AbortError") {
-                onError(
-                    WebrpcClientAbortedError.new({
-                        message: "AbortError",
-                        cause: `AbortError: ${errorText(error)}`,
-                    }),
-                    () => {
-                        throw new Error("Abort signal cannot be used to reconnect")
-                    }
-                )
+            if (sseAborted(error, signal)) {
+                sseAbortError(error, onError)
             } else {
                 onError(
                     WebrpcStreamLostError.new({
