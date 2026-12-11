@@ -1,0 +1,15 @@
+webrpc = v1
+name = http-tests
+version = v1
+basepath = /rpc
+
+struct Attachment
+  - data: file
+
+service HttpApi
+  - Ping()
+  - Status(code: uint32)
+    + POST /status
+  - Upload(data: file, files?: []file) => (size: uint32)
+  - UploadNested(doc?: Attachment) => (size: uint32)
+  - Download(code: uint32) => (data: file)

@@ -147,7 +147,9 @@ export class Catalog implements CatalogClient {
     let hostnameEnd = hostname.length
     while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
-    this.fetch = (input: RequestInfo, init?: RequestInit) => fetch(input, init)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))
   }
 
   private url(name: string): string {
@@ -361,7 +363,9 @@ export class Events implements EventsClient {
     let hostnameEnd = hostname.length
     while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
-    this.fetch = (input: RequestInfo, init?: RequestInit) => fetch(input, init)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))
   }
 
   private url(name: string): string {
@@ -557,8 +561,21 @@ const sseResponse = async (
 
 
 
+// webrpcHeaders merges the caller's headers with the ones the client sets. A
+// caller's entry for one of those, in any letter case, is dropped rather than
+// sent alongside it. merged has no prototype, so a header named __proto__ is
+// kept as an entry like any other.
+const webrpcHeaders = (headers: object | null | undefined, own: { [name: string]: string }): { [name: string]: string } => {
+  const ownNames = Object.keys(own).map((name) => name.toLowerCase())
+  const merged: { [name: string]: string } = Object.create(null)
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    if (!ownNames.includes(name.toLowerCase())) merged[name] = value
+  }
+  return { ...merged, ...own }
+}
+
 const createHttpRequest = (body: string = '{}', headers: object = {}, signal: AbortSignal | null = null): object => {
-  const reqHeaders: { [key: string]: string } = { ...headers, 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue }
+  const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
@@ -572,7 +589,10 @@ const errorText = (error: unknown): string => {
   }
 }
 
-const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null): Promise<any> => {
+// buildResponse reads a webrpc response. A succinct method's body is its output
+// struct's value, passed through as is; a succinct method without an output is
+// checked like one with named outputs.
+const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSignal | null, succinct: boolean = false): Promise<any> => {
   return res.text().then(text => {
     let data
     try {
@@ -596,6 +616,13 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
       }
       const code: number = (typeof data.code === 'number') ? data.code : 0
       throw (webrpcErrorByCode[code] || WebrpcError).new(data)
+    }
+    // A method with named outputs responds with a JSON object of them.
+    if (!succinct && (data === null || typeof data !== 'object' || Array.isArray(data))) {
+      throw WebrpcBadResponseError.new({
+        status: res.status,
+        cause: `expected a JSON object: response text: ${text}`},
+      )
     }
     return data
   }, (error) => {
@@ -639,7 +666,7 @@ export interface WebrpcStreamController {
 // serveCatalogRpc dispatches a web-standard Request to the Catalog service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
-export const serveCatalogRpc = async <Context>(service: CatalogServer<Context>, ctx: Context, request: Request, options?: WebrpcServerOptions): Promise<Response | null> => {
+export const serveCatalogRpc = async <Context>(service: CatalogServer<Context>, ctx: Context, request: Request, options: WebrpcServerOptions = {}): Promise<Response | null> => {
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('/rpc/Catalog/')) return null
   const method = pathname.slice('/rpc/Catalog/'.length)
@@ -650,7 +677,7 @@ export const serveCatalogRpc = async <Context>(service: CatalogServer<Context>, 
   }
 
   try {
-    return await dispatchCatalogRequest(service, ctx, method, request, 200, options)
+    return await dispatchCatalogRequest(service, ctx, method, request, options)
   } catch (err) {
     return webrpcErrorResponse(err)
   }
@@ -658,17 +685,17 @@ export const serveCatalogRpc = async <Context>(service: CatalogServer<Context>, 
 
 const catalogUnroutedMethods = new globalThis.Set<string>(['Count', 'Lookup', 'Save', 'Upload', 'Download', 'Intents', 'Ingest', 'Watch', ])
 
-const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, ctx: Context, method: string, request: Request, status = 200, options?: WebrpcServerOptions): Promise<Response> => {
+const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, ctx: Context, method: string, request: Request, options: WebrpcServerOptions, status = 200): Promise<Response> => {
   switch (method) {
     case 'Count': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'CountRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'CountRequest')
       const result = await service.count(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Lookup': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'LookupRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'LookupRequest')
       if (!("filter" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `filter`" })
       }
@@ -681,7 +708,7 @@ const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, 
     }
   
     case 'Save': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'SaveRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'SaveRequest')
       if (!("name" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `name`" })
       }
@@ -694,8 +721,8 @@ const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, 
     }
   
     case 'Upload': {
-      const form = await webrpcUploadFormData(request)
-      const payload: any = webrpcParseRequestBody(form.get('json'), 'UploadRequest')
+      const form = await webrpcUploadFormData(request, options)
+      const payload: any = webrpcParseRequestBody(webrpcFormJson(form), 'UploadRequest')
       webrpcFormFile(form, 'data', payload)
       if (!("data" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `data`" })
@@ -709,21 +736,21 @@ const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, 
     }
   
     case 'Download': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'DownloadRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'DownloadRequest')
       const result = await service.download(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
-      return webrpcFileResponse(tagged ? tagged.result : result)
+      return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
     }
   
     case 'Intents': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'IntentsRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'IntentsRequest')
       const result = await service.intents(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Ingest': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'IngestRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'IngestRequest')
       if (!("n" in payload)) {
         throw new WebrpcBadRequestError({ cause: "missing argument `n`" })
       }
@@ -736,7 +763,7 @@ const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, 
     }
   
     case 'Watch': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'WatchRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'WatchRequest')
       return webrpcStreamResponse(request, options, (stream) => service.watch(ctx, payload || {}, stream))
     }
   
@@ -747,7 +774,7 @@ const dispatchCatalogRequest = async <Context>(service: CatalogServer<Context>, 
 // serveEventsRpc dispatches a web-standard Request to the Events service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
-export const serveEventsRpc = async <Context>(service: EventsServer<Context>, ctx: Context, request: Request, options?: WebrpcServerOptions): Promise<Response | null> => {
+export const serveEventsRpc = async <Context>(service: EventsServer<Context>, ctx: Context, request: Request, options: WebrpcServerOptions = {}): Promise<Response | null> => {
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('/rpc/Events/')) return null
   const method = pathname.slice('/rpc/Events/'.length)
@@ -766,10 +793,10 @@ export const serveEventsRpc = async <Context>(service: EventsServer<Context>, ct
 
 const eventsUnroutedMethods = new globalThis.Set<string>(['QueryOptions', ])
 
-const dispatchEventsRequest = async <Context>(service: EventsServer<Context>, ctx: Context, method: string, request: Request, options?: WebrpcServerOptions): Promise<Response> => {
+const dispatchEventsRequest = async <Context>(service: EventsServer<Context>, ctx: Context, method: string, request: Request, options: WebrpcServerOptions): Promise<Response> => {
   switch (method) {
     case 'QueryOptions': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'QueryOptionsRequest')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'QueryOptionsRequest')
       return webrpcStreamResponse(request, options, (stream) => service.queryOptions(ctx, payload || {}, stream))
     }
   
@@ -779,32 +806,58 @@ const dispatchEventsRequest = async <Context>(service: EventsServer<Context>, ct
 }
 
 
-const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boolean = false): Promise<string> => {
-  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
-  const checkContentType = () => {
-    if (contentType !== 'application/json' && !skipContentTypeCheck) {
-      throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
+export interface WebrpcServerOptions {
+  // Maximum JSON and multipart request sizes in bytes (defaults: 100 KiB and 32 MiB).
+  maxBodySize?: number
+  maxUploadSize?: number
+  // Stream ping period in milliseconds. Defaults to
+  // DefaultStreamKeepAliveInterval when 0 or unset. Negative disables keep-alive.
+  // Generated TypeScript clients assume pings at least every ~10 s (11 s idle
+  // timeout); only raise or disable this when clients do not enforce that limit.
+  streamKeepAliveInterval?: number
+}
+
+// Count bytes as they arrive, including when Content-Length is absent.
+const webrpcReadBody = async (request: Request, limit: number) => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
+  const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
+  if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
+  if (request.body === null) return new Uint8Array(0)
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        // A cloned request's cancel promise can wait for its other branch.
+        void reader.cancel().catch(() => {})
+        throw tooLarge()
+      }
+      if (value.byteLength) chunks.push(value)
     }
+  } finally {
+    reader.releaseLock()
   }
-  // Reject a declared body before buffering it: a non-zero Content-Length must
-  // already declare 'application/json' (a CSRF guard forcing a CORS preflight
-  // for cross-site form posts).
-  let checked = false
-  const contentLength = parseInt(request.headers.get('Content-Length') || '0', 10)
-  if (!skipContentTypeCheck && contentLength > 0) {
-    checkContentType()
-    checked = true
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
   }
-  const text = await request.text()
-  // Only a zero-byte body is an empty request; whitespace-only counts as a
-  // payload and must still declare 'application/json'.
-  if (text === '') {
-    return ''
+  return bytes
+}
+
+const webrpcRequestBodyText = async (request: Request, options: WebrpcServerOptions, skipContentTypeCheck = false): Promise<string> => {
+  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) return ''
+  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
+  if (!skipContentTypeCheck && contentType !== 'application/json') {
+    throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
   }
-  if (!checked) {
-    checkContentType()
-  }
-  return text
+  const bytes = await webrpcReadBody(request, options.maxBodySize ?? (100 << 10))
+  return new TextDecoder().decode(bytes)
 }
 
 const webrpcParseRequestBody = (body: unknown, typ: string): any => {
@@ -831,11 +884,10 @@ const webrpcJsonResponse = (data: any, status = 200): Response => {
   })
 }
 
-// A route's declared default status applies unless the method result was
-// tagged with withStatus; 204/205 carry no body, and the Response constructor
-// throws on one.
+const webrpcNullBodyStatus = (status: number) => status === 204 || status === 205 || status === 304
+
 const webrpcSuccessResponse = (data: any, status = 200): Response => {
-  if (status === 204 || status === 205) {
+  if (webrpcNullBodyStatus(status)) {
     // Bodyless: the Go server sends no Content-Type here either.
     return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
   }
@@ -882,14 +934,6 @@ export interface WebrpcStreamWriter<T> {
   write(message: T): Promise<void>
   // signal aborts when the client goes away, and when the method settles.
   readonly signal: AbortSignal
-}
-
-export interface WebrpcServerOptions {
-  // Stream ping period in milliseconds. Defaults to
-  // DefaultStreamKeepAliveInterval when 0 or unset. Negative disables keep-alive.
-  // Generated TypeScript clients assume pings at least every ~10 s (11 s idle
-  // timeout); only raise or disable this when clients do not enforce that limit.
-  streamKeepAliveInterval?: number
 }
 
 export const DefaultStreamKeepAliveInterval = 10_000
@@ -1011,24 +1055,41 @@ const webrpcStreamResponse = <T>(request: Request, options: WebrpcServerOptions 
 }
 
 
-const webrpcUploadFormData = async (request: Request): Promise<FormData> => {
+const webrpcUploadFormData = async (request: Request, options: WebrpcServerOptions): Promise<FormData> => {
   const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
   if (contentType !== 'multipart/form-data') {
     throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only multipart/form-data is allowed)` })
   }
   try {
-    return await request.formData()
+    const bytes = await webrpcReadBody(request, options.maxUploadSize ?? (32 << 20))
+    return await new Response(bytes, { headers: { 'Content-Type': request.headers.get('Content-Type')! } }).formData()
   } catch (err) {
+    if (err instanceof WebrpcError) throw err
     throw new WebrpcBadRequestError({ cause: `failed to parse multipart form: ${err instanceof Error ? err.message : String(err)}` })
   }
 }
 
-// webrpcFormFile sets the named file argument from its multipart form part,
-// or removes the argument when the part is absent.
-const webrpcFormFile = (form: FormData, name: string, args: any) => {
-  const file = form.get(name)
-  if (file instanceof Blob) {
-    args[name] = file
+// webrpcFormJson returns the "json" part: at most one, and a text field.
+const webrpcFormJson = (form: FormData): string => {
+  const parts = form.getAll('json')
+  if (!parts.length) return ''
+  const part = parts[0]
+  if (parts.length !== 1 || typeof part !== 'string') {
+    throw new WebrpcBadRequestError({ cause: 'multipart part "json" must be a single text field' })
+  }
+  return part
+}
+
+// webrpcFormFile sets the named file argument from its multipart part, or
+// removes the argument when the part is absent. The part must be a file, and
+// appear at most once.
+const webrpcFormFile = (form: FormData, name: string, args: Record<string, unknown>) => {
+  const parts = form.getAll(name)
+  if (parts.length > 1 || (parts.length === 1 && !(parts[0] instanceof globalThis.Blob))) {
+    throw new WebrpcBadRequestError({ cause: `multipart part "${name}" must be a single file` })
+  }
+  if (parts.length === 1) {
+    args[name] = parts[0]
   } else {
     delete args[name]
   }
@@ -1039,9 +1100,12 @@ const webrpcFormFile = (form: FormData, name: string, args: any) => {
 // raw response body, with the file's metadata carried in the headers. The
 // inline Content-Disposition lets browsers preview the file in place; its
 // filename still names the file on save-as.
-const webrpcFileResponse = (file: Blob | File): Response => {
+const webrpcFileResponse = (file: Blob | File, status: number): Response => {
   if (!(file instanceof Blob)) {
     return webrpcErrorResponse(new WebrpcBadResponseError({ cause: 'download method did not return a file' }))
+  }
+  if (webrpcNullBodyStatus(status)) {
+    return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
   }
   const headers = new Headers({
     [WebrpcHeader]: WebrpcHeaderValue,
@@ -1052,7 +1116,7 @@ const webrpcFileResponse = (file: Blob | File): Response => {
   if (file instanceof File && file.name !== '') {
     headers.set('Content-Disposition', webrpcContentDisposition(file.name))
   }
-  return new Response(file, { status: 200, headers })
+  return new Response(file, { status, headers })
 }
 
 // webrpcContentDisposition formats the inline Content-Disposition header,
@@ -1149,7 +1213,7 @@ const JsonEncodeUploadArgs = <T = any>(obj: T): string => {
 const createHttpUploadRequest = (form: FormData, headers: object = {}, signal: AbortSignal | null = null): object => {
   // NOTE: no explicit Content-Type header; fetch() derives the multipart
   // boundary from the FormData body.
-  const reqHeaders: { [key: string]: string } = { ...headers, [WebrpcHeader]: WebrpcHeaderValue }
+  const reqHeaders = webrpcHeaders(headers, { [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body: form, signal }
 }
 

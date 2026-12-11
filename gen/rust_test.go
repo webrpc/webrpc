@@ -1,10 +1,7 @@
 package gen
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -512,29 +509,7 @@ func TestRustLargeErrorCode(t *testing.T) {
 	}
 }
 
-// The templates exit the process on unsupported input, so the error cases run
-// in a subprocess of the test binary.
 func TestRustErrors(t *testing.T) {
-	if opts := os.Getenv("WEBRPC_TEST_RUST_OPTS"); opts != "" {
-		var templateOptions map[string]any
-		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
-			t.Fatal(err)
-		}
-		// A schema that starts with "{" is a JSON schema; any other is RIDL.
-		var s *schema.WebRPCSchema
-		if src := os.Getenv("WEBRPC_TEST_RUST_SCHEMA"); strings.HasPrefix(src, "{") {
-			var err error
-			if s, err = schema.ParseSchemaJSON([]byte(src)); err != nil {
-				t.Fatal(err)
-			}
-		} else {
-			s = parseCSharpTestSchema(t, src)
-		}
-		if _, err := Generate(s, "rust", &Config{TemplateOptions: templateOptions}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(0)
-	}
 
 	const base = `
 webrpc = v1
@@ -559,7 +534,7 @@ service Items
 		{
 			name: "unknown option",
 			opts: map[string]any{"pkg": "api"},
-			err:  "-pkg=\"api\" is not supported target option\n\nUsage:\n",
+			err:  `-pkg="api" is not supported target option`,
 		},
 		{
 			name:   "stream input",
@@ -711,25 +686,26 @@ service Items
 
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
-			ridlSchema := tc.schema
-			if ridlSchema == "" {
-				ridlSchema = base
+			src := tc.schema
+			if src == "" {
+				src = base
 			}
-			opts, err := json.Marshal(tc.opts)
-			if err != nil {
-				t.Fatal(err)
+			// A schema that starts with "{" is a JSON schema; any other is RIDL.
+			var s *schema.WebRPCSchema
+			if strings.HasPrefix(src, "{") {
+				var err error
+				if s, err = schema.ParseSchemaJSON([]byte(src)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				s = parseCSharpTestSchema(t, src)
 			}
-
-			cmd := exec.Command(os.Args[0], "-test.run=^TestRustErrors$")
-			cmd.Env = append(os.Environ(), "WEBRPC_TEST_RUST_OPTS="+string(opts), "WEBRPC_TEST_RUST_SCHEMA="+ridlSchema)
-			out, err := cmd.CombinedOutput()
-
-			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 1 {
-				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
+			_, err := Generate(s, "rust", &Config{TemplateOptions: tc.opts})
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.err)
 			}
-			if !strings.Contains(string(out), tc.err) {
-				t.Errorf("expected error %q, got:\n%s", tc.err, out)
+			if !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("expected error %q, got:\n%v", tc.err, err)
 			}
 		})
 	}
@@ -780,7 +756,7 @@ struct Item
   - id: uint64
 
 struct Upload
-  - f: file
+  - doc: file
   - note: string
 
 service S

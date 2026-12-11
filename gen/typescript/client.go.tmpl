@@ -40,7 +40,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     let hostnameEnd = hostname.length
     while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
-    this.fetch = (input: RequestInfo, init?: RequestInit) => fetch(input, init)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))
   }
 
   private url(name: string): string {
@@ -52,21 +54,11 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   // file has only the prefix: a file can't be part of a key.
   queryKey = {
   {{- range $i, $method := $service.Methods}}
-    {{- $methodReqName := "" -}}
-    {{- if $method.Succinct -}}
-      {{- $methodReqName = (index $method.Inputs 0).Type -}}
-    {{- else -}}
-      {{- if $opts.compat -}}
-        {{- $methodReqName = printf "%sArgs" $method.Name -}}
-      {{- else -}}
-        {{- $methodReqName = printf "%sRequest" $method.Name -}}
-      {{- end -}}
-    {{- end}}
     {{- $key := printf "'%s', '%s'" $service.Name (firstWordToLower .Name) }}
     {{- if and (.Inputs | len) (not (MethodHasFileUpload $method)) }}
-    {{firstLetterToLower .Name}}: ((req?: {{$methodReqName}}) => req === undefined ? [{{$key}}] as const : [{{$key}}, {{if $usesBigInts}}queryKeyReq(req){{else}}req{{end}}] as const) as {
+    {{firstLetterToLower .Name}}: ((req?: {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}) => req === undefined ? [{{$key}}] as const : [{{$key}}, {{if $usesBigInts}}queryKeyReq(req){{else}}req{{end}}] as const) as {
       (): readonly [{{$key}}]
-      (req: {{$methodReqName}}): readonly [{{$key}}, {{if $usesBigInts}}WebrpcQueryKeyReq<{{$methodReqName}}>{{else}}{{$methodReqName}}{{end}}]
+      (req: {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}): readonly [{{$key}}, {{if $usesBigInts}}WebrpcQueryKeyReq<{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>{{else}}{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}{{end}}]
     },
     {{- else }}
     {{firstLetterToLower .Name}}: () => [{{$key}}] as const,
@@ -83,17 +75,17 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   {{- range $_, $method := $service.Methods}}
   {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
   {{- if $method.Inputs | len }}
-    {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts}}, headers?: object) => {
-      const snapshot = JsonDecode<{{template "methodReqType" dict "Method" $method "Opts" $opts}}>(JsonEncode(req), '{{template "methodReqType" dict "Method" $method "Opts" $opts}}')
+    {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}, headers?: object) => {
+      const snapshot = JsonDecode<{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>(JsonEncode(req), '{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}')
       return {
         queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(snapshot),
-        queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}(snapshot, headers, signal),
+        queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(snapshot, headers, signal),
       }
     },
   {{- else }}
     {{firstLetterToLower $method.Name}}: (headers?: object) => ({
       queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(),
-      queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}(headers, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(headers, signal),
     }),
   {{- end }}
   {{- end }}
@@ -109,7 +101,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   {{- if not (or $method.StreamInput $method.StreamOutput) }}
     {{firstLetterToLower $method.Name}}: (headers?: object) => ({
       mutationKey: ['{{$service.Name}}', '{{firstWordToLower $method.Name}}'] as const,
-      mutationFn: ({{template "methodReq" dict "Method" $method "Opts" $opts}}): {{template "methodResult" dict "Method" $method "Opts" $opts}} => this.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req, {{end}}headers),
+      mutationFn: ({{template "methodReq" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}({{if $method.Inputs | len}}req, {{end}}headers),
     }),
   {{- end }}
   {{- end}}
@@ -120,8 +112,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
   {{- $methodReqName := "" -}}
   {{- $methodRespName := "" -}}
   {{- if $method.Succinct -}}
-    {{- $methodReqName = (index $method.Inputs 0).Type -}}
-    {{- $methodRespName = (index $method.Outputs 0).Type -}}
+    {{- /* A JSON schema can declare a succinct method without an input or an output. */ -}}
+    {{- if $method.Inputs -}}{{- $methodReqName = (index $method.Inputs 0).Type -}}{{- end -}}
+    {{- if $method.Outputs -}}{{- $methodRespName = (index $method.Outputs 0).Type -}}{{- end -}}
   {{- else -}}
     {{- if $opts.compat -}}
       {{- $methodReqName = printf "%sArgs" $method.Name -}}
@@ -131,7 +124,7 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- $methodRespName = printf "%sResponse" $method.Name -}}
     {{- end -}}
   {{- end}}
-  {{firstLetterToLower .Name}} = {{if MethodHasRoute $method}}async {{end}}({{template "methodInputs" dict "Method" . "Opts" $opts "TypeMap" $typeMap}}): {{if $method.StreamOutput}}WebrpcStreamController{{else}}{{if MethodHasFileDownload $method}}Promise<WebrpcFile>{{else if $method.Succinct}}Promise<{{(index $method.Outputs 0).Type}}>{{else}}Promise<{{$method.Name}}{{if $opts.compat}}Return{{else}}Response{{end}}>{{end}}{{end}} => {
+  {{firstLetterToLower .Name}} = {{if MethodHasRoute $method}}async {{end}}({{template "methodInputs" dict "Method" . "Opts" $opts "TypeMap" $typeMap}}): {{if $method.StreamOutput}}WebrpcStreamController{{else}}{{if MethodHasFileDownload $method}}Promise<WebrpcFile>{{else}}{{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}{{end}}{{end}} => {
   {{- if $method.StreamOutput }}
     const abortController = new AbortController()
     const abortSignal = abortController.signal
@@ -176,9 +169,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal).then(_data => {
-        return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
-      })
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if $methodRespName}}.then(_data => {
+        return JsonDecode<{{template "methodRespType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>(_data, '{{$methodRespName}}')
+      }){{end}}
       {{- end }}
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
@@ -208,9 +201,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
       {{- end }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal).then(_data => {
-        return JsonDecode<{{$methodRespName}}>(_data, '{{$methodRespName}}')
-      })
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if $methodRespName}}.then(_data => {
+        return JsonDecode<{{template "methodRespType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>(_data, '{{$methodRespName}}')
+      }){{end}}
     }, (error) => {
       throw WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` })
     })
