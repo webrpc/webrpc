@@ -287,7 +287,10 @@ const webrpcDecode = (type, value, lenient = false) => {
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
-      return value
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      // The pattern has no repeated group, so a long string needs no deep stack.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
     }
     if (!globalThis.Array.isArray(value)) {
       return invalid

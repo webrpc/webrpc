@@ -200,6 +200,21 @@ const main = async () => {
     assert.equal((await post('WithBytes', { raw: 123, octets: 'AQI=', one: 42 })).status, 400, 'rejects number for []uint8')
     assert.equal((await post('WithBytes', { raw: 'AQI=', octets: {}, one: 42 })).status, 400, 'rejects object for []Octet')
     assert.equal((await post('WithBytes', { raw: 'AQI=', octets: 'AQI=', one: '42' })).status, 400, 'rejects string for scalar Octet')
+    // A base64 string is checked as Go's standard encoding reads it: padded, in
+    // its alphabet, with CR and LF ignored.
+    for (const bad of ['!!==', 'AAA', 'A=AA', 'A===']) {
+      assert.equal((await post('WithBytes', { raw: bad, octets: 'AQI=', one: 42 })).status, 400, `rejects ${bad} for []uint8`)
+      assert.equal((await post('WithBytes', { raw: 'AQI=', octets: bad, one: 42 })).status, 400, `rejects ${bad} for []Octet`)
+    }
+    assert.equal((await post('WithBytes', { raw: 'AQ\r\nI=', octets: '', one: 42 })).status, 200, 'accepts CR, LF and an empty string')
+    // A long string is checked without a deep stack: 8 MiB of base64, one trailing =.
+    const raw = Buffer.alloc(6 * 1024 * 1024 - 1, 0xff).toString('base64')
+    const body = JSON.stringify({ raw, octets: '', one: 0 })
+    const large = await serveValidateRpcJs({ ...service, withBytes: async (_ctx: null, args: { raw: string }) => ({ ok: args.raw === raw }) }, null,
+      new Request('http://localhost/rpc/Validate/WithBytes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }),
+      { maxBodySize: Buffer.byteLength(body) })
+    assert.equal(large.status, 200)
+    assert.deepEqual(await large.json(), { ok: true })
   }
 
   const jsServer = createHttpServer(serve)

@@ -201,8 +201,9 @@ The handler matches the TypeScript server:
   (default 100 KiB) and `options.maxUploadSize` for upload methods (default 32 MiB), passed as
   `serveExampleRpc(service, ctx, request, { maxBodySize: 1 << 20 })`. A larger body is a 413.
 * It validates every argument against its schema type, including nested structs, lists, map
-  values, enums and aliases, and reads `bigint` values as `BigInt` at any depth. Explicit `null`
-  for an optional argument or field is read as absent.
+  values, enums and aliases, and reads `bigint` values as `BigInt` at any depth. A byte list sent
+  as a string must be base64 as Go's standard encoding reads it: padded, with CR and LF ignored.
+  Explicit `null` for an optional argument or field is read as absent.
 * Errors are written as the webrpc error JSON, `{"error", "code", "msg", "cause", "status"}`.
   Throw the generated error classes for schema errors; any other exception is a
   `WebrpcEndpoint` error whose `cause` is its message.
