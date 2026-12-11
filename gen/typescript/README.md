@@ -205,7 +205,7 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - Precedence: body, then path, then query. A path param wins over a same-named body field.
 - A required list missing from the query binds to `[]`.
 - An optional list missing from the query stays `undefined`.
-- Body verbs require `Content-Type: application/json`, even with an empty body.
+- Body verbs require `Content-Type: application/json` unless the body is empty: no body, `Content-Length: 0`, or a body of unknown length that ends before its first byte.
 - Other content types get 400. This blocks cross-site `text/plain` posts, which skip CORS preflight.
 - A body of `null` is read as `{}`, as in Go. Other non-object bodies return 400.
 - `HEAD` is served by `GET` routes, without a body. An error answers `HEAD` without its body too.

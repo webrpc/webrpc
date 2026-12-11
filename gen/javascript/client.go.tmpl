@@ -58,7 +58,7 @@
     /**
      * @param {{"{"}}{{template "jsdocReq" dict "Method" $method "TypeMap" $.TypeMap}}{{"}"}} req
      * @param {object} [headers]
-     * @returns {{"{{"}} queryKey: readonly [{{$key}}, {{template "jsdocKeyReq" dict "Method" $method "TypeMap" $.TypeMap "UsesBigInt" $.UsesBigInt}}], queryFn: (context: { signal: AbortSignal }) => {{template "jsdocResult" dict "Method" $method "TypeMap" $.TypeMap}} {{"}}"}}
+     * @returns {{"{{"}} queryKey: readonly [{{$key}}, {{template "jsdocKeyReq" dict "Method" $method "TypeMap" $.TypeMap "UsesBigInt" $.UsesBigInt}}], queryFn: (context: { signal: globalThis.AbortSignal }) => {{template "jsdocResult" dict "Method" $method "TypeMap" $.TypeMap}} {{"}}"}}
      */
     {{$name}}: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -70,7 +70,7 @@
   {{- else }}
     /**
      * @param {object} [headers]
-     * @returns {{"{{"}} queryKey: readonly [{{$key}}], queryFn: (context: { signal: AbortSignal }) => {{template "jsdocResult" dict "Method" $method "TypeMap" $.TypeMap}} {{"}}"}}
+     * @returns {{"{{"}} queryKey: readonly [{{$key}}], queryFn: (context: { signal: globalThis.AbortSignal }) => {{template "jsdocResult" dict "Method" $method "TypeMap" $.TypeMap}} {{"}}"}}
      */
     {{$name}}: (headers) => ({
       queryKey: this.queryKey.{{$name}}(),
@@ -126,8 +126,8 @@
     {{- if $method.Inputs | len }}
    * @param {{"{"}}{{template "jsdocReq" dict "Method" $method "TypeMap" $.TypeMap}}{{"}"}} req
     {{- end }}
-   * @param {{"{{"}} onMessage: (message: {{template "jsdocMessage" dict "Method" $method "TypeMap" $.TypeMap}}) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal {{"}}"}} options
-   * @returns {{"{{"}} abort: (reason?: any) => void, closed: Promise<void> {{"}}"}}
+   * @param {{"{{"}} onMessage: (message: {{template "jsdocMessage" dict "Method" $method "TypeMap" $.TypeMap}}) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal {{"}}"}} options
+   * @returns {{"{{"}} abort: (reason?: any) => void, closed: globalThis.Promise<void> {{"}}"}}
     {{- end }}
    */
   {{- else }}
@@ -318,12 +318,12 @@ object
 {{- /* The JSDoc type of a method's result. */ -}}
 {{- $method := .Method -}}
 {{- if not $method.Outputs -}}
-Promise<{}>
+globalThis.Promise<{}>
 {{- else if MethodHasFileDownload $method -}}
-Promise<{ name?: string, contentType: string, size?: number, body: ReadableStream<Uint8Array> | null, blob: () => Promise<Blob> }>
+globalThis.Promise<{ name?: string, contentType: string, size?: number, body: globalThis.ReadableStream<globalThis.Uint8Array> | null, blob: () => globalThis.Promise<globalThis.Blob> }>
 {{- else if $method.Succinct -}}
-Promise<{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" .TypeMap}}>
+globalThis.Promise<{{template "type" dict "Type" (index $method.Outputs 0).Type "TypeMap" .TypeMap}}>
 {{- else -}}
-Promise<{{template "jsdocFields" dict "Args" $method.Outputs "TypeMap" .TypeMap}}>
+globalThis.Promise<{{template "jsdocFields" dict "Args" $method.Outputs "TypeMap" .TypeMap}}>
 {{- end -}}
 {{- end -}}
