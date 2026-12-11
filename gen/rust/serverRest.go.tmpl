@@ -68,7 +68,7 @@
 {{- end -}}
 {{- range $_, $p := $shape.Params -}}
   {{- if not (exists $matched $p) -}}
-    {{- fail (printf "rust generator error: route %s %s references path param %q, which has no matching field (go.tag.json is ignored; use + json = %s)" $route.Verb $route.Path $p $p) -}}
+    {{- fail (printf "rust generator error: route %s %s references path param %q, which has no matching field" $route.Verb $route.Path $p) -}}
   {{- end -}}
 {{- end -}}
 {{- set .Out "fields" $fields -}}

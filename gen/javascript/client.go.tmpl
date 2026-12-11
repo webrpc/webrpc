@@ -190,7 +190,7 @@
   {{- else if MethodHasRoute $method }}
     {{- $route := MethodCanonicalRoute $method }}
     return this.fetch(
-      ...createHttpRestRequest(this.hostname, {{template "jsString" $route.Verb}}, {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if $method.Inputs | len}}req{{else}}{}{{end}}, headers, signal{{template "restWireNames" dict "Method" $method "Route" $route}})).then((res) => {
+      ...createHttpRestRequest(this.hostname, {{template "jsString" $route.Verb}}, {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if $method.Inputs | len}}req{{else}}{}{{end}}, headers, signal)).then((res) => {
       return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{template "clientDecode" dict "Method" $method "UsesBigInt" $.UsesBigInt}}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -227,32 +227,6 @@
 .then((_data) => webrpcDecode({{template "jsString" (index $method.Outputs 0).Type}}, _data, true))
 {{- else if and .UsesBigInt $method.Outputs -}}
 .then((_data) => webrpcDecodeResult(_data, [{{range $i, $out := $method.Outputs}}{{if $i}}, {{end}}[{{template "jsString" $out.Name}}, {{template "jsString" $out.Type}}{{if $out.Optional}}, true{{end}}]{{end}}]))
-{{- end -}}
-{{- end -}}
-
-{{- define "restWireNames" -}}
-{{- /* The wireNames argument of createHttpRestRequest, or nothing: the path and
-       query keys of succinct fields whose Go JSON name (go.tag.json), which
-       the Go server reads, differs from their JSON name. */ -}}
-{{- $method := .Method -}}
-{{- $entries := array -}}
-{{- if and $method.Succinct $method.Inputs -}}
-  {{- range $_, $p := RouteParams .Route -}}
-    {{- range $_, $field := (index $method.Inputs 0).Type.Struct.Type.Fields -}}
-      {{- if eq $field.JSONName $p.Name -}}
-        {{- $key := $field.Name -}}
-        {{- range $meta := $field.Meta -}}
-          {{- if exists $meta "json" -}}{{- $key = get $meta "json" | split "," | first -}}{{- end -}}
-        {{- end -}}
-        {{- if and (ne $key "-") (ne $key $p.Name) -}}
-          {{- $entries = append $entries (array $key $p.Name) -}}
-        {{- end -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-{{- if $entries -}}
-, { {{range $i, $e := $entries}}{{if $i}}, {{end}}{{template "jsdocKey" (index $e 0)}}: {{template "jsString" (index $e 1)}}{{end}} }
 {{- end -}}
 {{- end -}}
 

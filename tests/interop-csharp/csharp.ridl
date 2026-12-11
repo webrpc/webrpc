@@ -39,7 +39,7 @@ service CSharp
   - GetByName(name: string, suffix?: string) => (name: string, suffix?: string)
       + GET /names/{name}
 
-  # Fields renamed with + go.tag.json: their Go wire name names the REST params and file parts.
+  # Fields renamed with + json, with + go.tag.json options: the wire name names the REST params and file parts.
   - GetTagged(TaggedRequest) => (TaggedResponse)
       + GET /tagged/{tagId}
   - UploadTagged(TaggedUpload) => (TaggedResponse)
@@ -151,13 +151,16 @@ struct AttachResponse
 
 struct TaggedRequest
   - id: string
+    + json = tagId
     + go.tag.json = tagId
   - label?: string
-    + go.tag.json = lbl
+    + json = lbl
+    + go.tag.json = lbl,omitempty
 
 struct TaggedUpload
   - doc: file
-    + go.tag.json = document
+    + json = document
+    + go.tag.json = document,omitempty
 
 struct TaggedResponse
   - echo: string

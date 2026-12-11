@@ -635,7 +635,7 @@ func routeFieldCustomTypes(m *Method) map[string]string {
 	}
 	if m.Succinct && len(m.Inputs) == 1 && m.Inputs[0].Type != nil && m.Inputs[0].Type.Type == T_Struct {
 		for _, fld := range m.Inputs[0].Type.Struct.Type.Fields {
-			out[fld.JSONName()] = custom(fld.Meta)
+			out[fld.SchemaJSONName()] = custom(fld.Meta)
 		}
 		return out
 	}

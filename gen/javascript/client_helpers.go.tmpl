@@ -59,15 +59,13 @@ const isDotPathSegment = (segment) => segment === '' || segment === '.' || segme
 
 // createHttpRestRequest returns the URL and the fetch init of a REST route call.
 // Path fields fill the route's template; the other fields go to the query
-// string, or to the JSON body for a verb with a body. wireNames maps a field's
-// JSON name to its path or query key where they differ: the Go JSON name of a
-// field with go.tag.json, which the Go server reads.
-const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null, wireNames = {}) => {
+// string, or to the JSON body for a verb with a body.
+const createHttpRestRequest = (hostname, method, path, hasBody, req, headers = {}, signal = null) => {
   // fields has no prototype, so a field named __proto__ is an entry like any
   // other, and a path param never reads an Object.prototype member.
   const fields = globalThis.Object.create(null)
   for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
-    fields[globalThis.Object.hasOwn(wireNames, name) ? wireNames[name] : name] = value
+    fields[name] = value
   }
   const query = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.

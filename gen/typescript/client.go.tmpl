@@ -161,8 +161,8 @@
     const form = new globalThis.FormData()
     form.append('json', JsonEncodeUploadArgs(req))
     {{- range $_, $part := MethodFileParts $method }}
-    {{- if or (eq $part.FieldName "") (ne $part.PropertyName "-") }}
-    appendFilePart{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, req{{if and (ne $part.FieldName "") (not $method.Succinct)}}[{{template "jsString" $part.ArgName}}]?.{{end}}[{{template "jsString" $part.PropertyName}}])
+    {{- if or (eq $part.FieldName "") (ne $part.PartName "-") }}
+    appendFilePart{{if $part.Repeated}}s{{end}}(form, {{template "jsString" $part.PartName}}, req{{if and (ne $part.FieldName "") (not $method.Succinct)}}[{{template "jsString" $part.ArgName}}]?.{{end}}[{{template "jsString" $part.PartName}}])
     {{- end }}
     {{- end }}
     return this.fetch(
@@ -196,24 +196,7 @@
     return this.fetch(
       {{- if MethodHasRoute $method }}
       {{- $route := MethodCanonicalRoute $method }}
-      ...createHttpRestRequest(this.hostname, '{{$route.Verb}}', {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if .Inputs | len}}req{{else}}{}{{end}}, headers, signal
-      {{- /* A succinct field's path or query key honors go.tag.json, as the Go
-             server reads it. The map names the fields whose key differs from
-             their JSON name. */ -}}
-      {{- $wired := false -}}
-      {{- if and $method.Succinct $method.Inputs (isStructType (index $method.Inputs 0).Type) -}}
-        {{- range $_, $field := (index $method.Inputs 0).Type.Struct.Type.Fields -}}
-          {{- $key := $field.Name -}}
-          {{- range $meta := $field.Meta -}}
-            {{- if exists $meta "json" -}}{{- $key = get $meta "json" | split "," | first -}}{{- end -}}
-          {{- end -}}
-          {{- if and (ne $key "-") (ne $key $field.JSONName) -}}
-            {{- if $wired}}, {{else}}, { {{end}}{{template "jsString" $key}}: {{template "jsString" $field.JSONName}}
-            {{- $wired = true -}}
-          {{- end -}}
-        {{- end -}}
-      {{- end -}}
-      {{- if $wired}} }{{end}})).then((res) => {
+      ...createHttpRestRequest(this.hostname, '{{$route.Verb}}', {{template "jsString" (RoutePath $route)}}, {{if RouteHasBody $route}}true{{else}}false{{end}}, {{if .Inputs | len}}req{{else}}{}{{end}}, headers, signal)).then((res) => {
       {{- else }}
       this.url('{{MethodRPCName .}}'),
       {{- if .Inputs | len }}

@@ -425,7 +425,7 @@ class InProcessTest(unittest.TestCase):
             400,
             'multipart part "json" must declare "attachments" as a JSON array with one null per file part',
         )
-        # Renamed: the part is the field's json name, and go.tag.json is ignored.
+        # Renamed: the part is the field's json name; go.tag.json only adds Go tag options.
         renamed = {"title": "r", "mainFile": None, "parts": [None]}
         response = post(self.server, "Rename", body(json_part(renamed), part("mainFile", b"M"), part("parts", b"P")))
         self.assertEqual(200, response.status, response.body)

@@ -246,9 +246,6 @@ object {{$serviceApiName}} {
                 {{- if exists $meta "json" -}}
                     {{- $partName = get $meta "json" | split "," | first -}}
                 {{- end -}}
-                {{- if exists $meta "go.tag.json" -}}
-                    {{- $partName = get $meta "go.tag.json" | split "," | first -}}
-                {{- end -}}
             {{- end -}}
             {{- if ne $partName "-" }}
             {{- if eq $fieldTypeExpr "file" }}

@@ -43,6 +43,32 @@ type MethodArgument struct {
 	TypeExtra `json:",omitempty"`
 }
 
+// checkGoTagJSON applies the go.tag.json rule of struct fields to a method
+// argument, whose Go request or response struct carries the same tag.
+func (a *MethodArgument) checkGoTagJSON(kind, methodName, serviceName string) error {
+	wireName, omitted := a.Name, false
+	goTag, hasGoTag := "", false
+	for _, meta := range a.Meta {
+		if v, ok := meta["json"].(string); ok {
+			wireName, omitted = v, v == "-"
+		}
+		if v, ok := meta["go.tag.json"]; ok {
+			s, ok := v.(string)
+			if !ok {
+				return fmt.Errorf("schema error: invalid go.tag.json type '%T' in %s '%s' of method '%s' in service '%s': must be string", v, kind, a.Name, methodName, serviceName)
+			}
+			goTag, hasGoTag = s, true
+		}
+	}
+	if !hasGoTag {
+		return nil
+	}
+	if problem, fix := goTagJSONProblem(goTag, wireName, omitted, ""); problem != "" {
+		return fmt.Errorf("schema error: %s in %s '%s' of method '%s' in service '%s': %s", problem, kind, a.Name, methodName, serviceName, fix)
+	}
+	return nil
+}
+
 type Annotations map[string]*Annotation
 
 type Annotation struct {
@@ -125,6 +151,9 @@ func (m *Method) Parse(schema *WebRPCSchema, service *Service) error {
 		if err != nil {
 			return err
 		}
+		if err := input.checkGoTagJSON("input argument", m.Name, serviceName); err != nil {
+			return err
+		}
 	}
 
 	// Parse+validate outputs
@@ -138,6 +167,9 @@ func (m *Method) Parse(schema *WebRPCSchema, service *Service) error {
 		}
 		err := output.Type.Parse(schema)
 		if err != nil {
+			return err
+		}
+		if err := output.checkGoTagJSON("output", m.Name, serviceName); err != nil {
 			return err
 		}
 	}

@@ -5,10 +5,11 @@ basepath = /rpc
 
 struct Document
   - payload: file
+    + json = json
     + go.tag.json = json
   - note?: file
     + json = attachment
-    + go.tag.json = extra
+    + go.tag.json = attachment,omitempty
 
 struct Receipt
   - size: uint32

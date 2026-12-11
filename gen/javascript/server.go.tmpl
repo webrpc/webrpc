@@ -76,20 +76,8 @@ const {{$name}}RestRoutes = [
 {{- range $_, $method := $service.Methods}}
 {{- range $_, $route := $method.Routes}}
   { method: {{template "jsString" $route.Verb}}, path: {{template "jsString" (RoutePath $route)}}, name: {{template "jsString" (MethodRPCName $method)}}, hasBody: {{if RouteHasBody $route}}true{{else}}false{{end}}, hasBodyFields: {{if RouteHasBodyFields $route}}true{{else}}false{{end}}{{if $route.Success}}, success: {{RouteSuccessStatus $route}}{{end}}, params: [{{range $i, $p := RouteParams $route}}
-    {{- /* The wire name of a succinct field honors go.tag.json, as the Go
-           server reads it; the request property is the field's JSON name. */ -}}
-    {{- $key := $p.Name -}}
-    {{- if and $method.Succinct $method.Inputs -}}
-      {{- range $_, $field := (index $method.Inputs 0).Type.Struct.Type.Fields -}}
-        {{- if eq $field.JSONName $p.Name -}}
-          {{- $key = $field.Name -}}
-          {{- range $meta := $field.Meta -}}
-            {{- if exists $meta "json" -}}{{- $key = get $meta "json" | split "," | first -}}{{- end -}}
-          {{- end -}}
-        {{- end -}}
-      {{- end -}}
-    {{- end -}}
-    {{if $i}}, {{end}}{ name: {{template "jsString" $p.Name}}{{if eq $key "-"}}, key: null{{else if ne $key $p.Name}}, key: {{template "jsString" $key}}{{end}}, type: {{template "jsString" $p.TypeExpr}}, optional: {{if $p.Optional}}true{{else}}false{{end}}, list: {{if $p.Repeated}}true{{else}}false{{end}} }{{end}}] },
+    {{- /* A field left out of JSON (json = -) has the name "-": checked, not bound. */ -}}
+    {{if $i}}, {{end}}{ name: {{template "jsString" $p.Name}}{{if eq $p.Name "-"}}, key: null{{end}}, type: {{template "jsString" $p.TypeExpr}}, optional: {{if $p.Optional}}true{{else}}false{{end}}, list: {{if $p.Repeated}}true{{else}}false{{end}} }{{end}}] },
 {{- end}}
 {{- end}}
 ]
@@ -483,9 +471,9 @@ const webrpcStreamResponse = (request, options, handler) => {
 
 // A REST route is generated data: { method, path, name, hasBody, hasBodyFields,
 // success?, params: [{ name, key?, type, optional, list }] }, so the server never
-// parses RIDL param strings. A param's name is its path or query key; key, when
-// it differs, is the request property it binds to (null: a field left out of
-// the JSON encoding, which is checked but not bound).
+// parses RIDL param strings. A param's name is its path or query key, and the
+// request property it binds to; key is null for a field left out of the JSON
+// encoding, which is checked but not bound.
 
 // webrpcRestRoute matches a request to a route, as { route, pathParams }; a 405
 // Response when the path matches only routes of other HTTP methods; or null,

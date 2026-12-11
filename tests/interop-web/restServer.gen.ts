@@ -667,10 +667,10 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 
 
 // Routes are generated data, so the server never parses RIDL param strings.
-// A param's name is its path or query key. key, when it differs, is the request
-// property it binds to; null is a field left out of the JSON encoding, which is
-// checked but not bound.
-type WebrpcRestParam = { name: string, key?: string | null, type: string, optional: boolean, list: boolean }
+// A param's name is its path or query key, and the request property it binds
+// to. key is null for a field left out of the JSON encoding, which is checked
+// but not bound.
+type WebrpcRestParam = { name: string, key?: null, type: string, optional: boolean, list: boolean }
 
 type WebrpcRestRoute = { method: string, path: string, name: string, hasBody: boolean, hasBodyFields: boolean, params: WebrpcRestParam[], success?: number }
 

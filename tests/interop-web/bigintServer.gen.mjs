@@ -514,9 +514,9 @@ const webrpcStreamResponse = (request, options, handler) => {
 
 // A REST route is generated data: { method, path, name, hasBody, hasBodyFields,
 // success?, params: [{ name, key?, type, optional, list }] }, so the server never
-// parses RIDL param strings. A param's name is its path or query key; key, when
-// it differs, is the request property it binds to (null: a field left out of
-// the JSON encoding, which is checked but not bound).
+// parses RIDL param strings. A param's name is its path or query key, and the
+// request property it binds to; key is null for a field left out of the JSON
+// encoding, which is checked but not bound.
 
 // webrpcRestRoute matches a request to a route, as { route, pathParams }; a 405
 // Response when the path matches only routes of other HTTP methods; or null,

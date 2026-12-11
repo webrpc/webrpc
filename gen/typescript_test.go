@@ -429,9 +429,9 @@ func TestTypeScriptClientHelperNameCollisions(t *testing.T) {
 	require.ErrorContains(t, err, "the method Items.MutationOptions collides with the mutationOptions helper")
 }
 
-// A route param of a succinct method is read by its Go JSON name (go.tag.json),
-// as the Go server reads it, and binds to the field's JSON name; a field left
-// out of the JSON encoding is checked but not bound (#716).
+// A route param of a succinct method is read by its field's wire name, the json
+// meta or else the field name, and binds to it. go.tag.json only adds Go tag
+// options. A field left out of the JSON encoding is checked but not bound.
 func TestTypeScriptServerRestParams(t *testing.T) {
 	s := parseTypeScriptTestSchema(t, `
 webrpc = v1
@@ -442,13 +442,14 @@ basepath = /rpc
 
 struct Req
   - id: uint64
-    + go.tag.json = item_id
+    + json = item_id
+    + go.tag.json = item_id,omitempty
   - plain: string
+    + go.tag.json = plain,omitempty
   - renamed?: string
     + json = other
   - hidden?: string
     + json = -
-    + go.tag.json = secret
 
 struct Resp
   - ok: bool
@@ -460,8 +461,8 @@ service Items
 	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
 	require.NoError(t, err)
 	for _, want := range []string{
-		"params: [{ name: 'item_id', key: 'id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }, { name: 'secret', key: null, type: 'string', optional: true, list: false }] },",
-		"type WebrpcRestParam = { name: string, key?: string | null, type: string, optional: boolean, list: boolean }",
+		"params: [{ name: 'item_id', type: 'uint64', optional: false, list: false }, { name: 'plain', type: 'string', optional: false, list: false }, { name: 'other', type: 'string', optional: true, list: false }, { name: '-', key: null, type: 'string', optional: true, list: false }] },",
+		"type WebrpcRestParam = { name: string, key?: null, type: string, optional: boolean, list: boolean }",
 		"for (const { name, key = name, type, optional, list } of route.params) {",
 		// A scalar takes the first of repeated values.
 		"const values = list ? all : all.slice(0, 1)",
@@ -474,26 +475,6 @@ service Items
 	} {
 		assert.Contains(t, out.Code, want)
 	}
-
-	// go.tag.json takes any text, and a JSON schema can carry a backslash. A
-	// param's name is a string literal, so a quote or a backslash in it is escaped.
-	s = parseTypeScriptTestSchema(t, `{
-		"webrpc": "v1", "name": "items", "version": "v1.0.0", "basepath": "/rpc",
-		"types": [
-			{"kind": "struct", "name": "Req", "fields": [
-				{"name": "q", "type": "string", "meta": [{"go.tag.json": "it's"}]},
-				{"name": "path", "type": "string", "optional": true, "meta": [{"go.tag.json": "a\\b"}]}
-			]},
-			{"kind": "struct", "name": "Resp", "fields": [{"name": "ok", "type": "bool"}]}
-		],
-		"services": [{"name": "Items", "methods": [
-			{"name": "Search", "succinct": true, "routes": [{"verb": "GET", "path": "/search"}],
-				"inputs": [{"name": "req", "type": "Req"}], "outputs": [{"name": "resp", "type": "Resp"}]}
-		]}]
-	}`)
-	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
-	require.NoError(t, err)
-	assert.Contains(t, out.Code, `params: [{ name: 'it\'s', key: 'q', type: 'string', optional: false, list: false }, { name: 'a\\b', key: 'path', type: 'string', optional: true, list: false }] },`)
 }
 
 // A JSON schema can declare what RIDL can't: a succinct method without an
@@ -704,9 +685,9 @@ func TestTypeScriptClientStreamReadLoop(t *testing.T) {
 	assert.NotContains(t, out.Code, "mid-line: ${buffer}")
 }
 
-// A routed call sends a go.tag.json field under that name in the path and the
-// query, the key the Go server reads (#716). The map names only the fields
-// whose key differs from their JSON name.
+// A routed call sends a succinct field by its wire name, the json meta or else
+// the field name, in the path, the query and the body. go.tag.json only adds Go
+// tag options, so the client needs no map of names.
 func TestTypeScriptClientRestWireNames(t *testing.T) {
 	s := parseTypeScriptTestSchema(t, `
 webrpc = v1
@@ -717,19 +698,14 @@ basepath = /rpc
 
 struct Req
   - id: uint64
-    + go.tag.json = item_id
+    + json = item_id
+    + go.tag.json = item_id,omitempty
   - plain: string
+    + go.tag.json = plain,omitempty
   - renamed?: string
     + json = other
-  - both?: string
-    + json = a
-    + go.tag.json = b
   - hidden?: string
     + json = -
-    + go.tag.json = secret
-
-struct Plain
-  - id: uint64
 
 struct Resp
   - ok: bool
@@ -739,44 +715,21 @@ service Items
       + GET /items/{item_id}
   - Put(Req) => (Resp)
       + PUT /items/{item_id}
-  - Find(Plain) => (Resp)
-      + GET /plain/{id}
   - List(after: uint64) => (ok: bool)
       + GET /items
 `)
 	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
 	for _, want := range []string{
-		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{item_id}', false, req, headers, signal, { 'id': 'item_id', 'a': 'b' })).then((res) => {",
-		"...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{item_id}', true, req, headers, signal, { 'id': 'item_id', 'a': 'b' })).then((res) => {",
-		// Nothing to map: the call is as before.
-		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/plain/{id}', false, req, headers, signal)).then((res) => {",
+		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/items/{item_id}', false, req, headers, signal)).then((res) => {",
+		"...createHttpRestRequest(this.hostname, 'PUT', '/rpc/items/{item_id}', true, req, headers, signal)).then((res) => {",
 		"...createHttpRestRequest(this.hostname, 'GET', '/rpc/items', false, req, headers, signal)).then((res) => {",
-		"wire: { [field: string]: string } = {}): [string, object] => {",
-		"fields[globalThis.Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value",
+		"signal: globalThis.AbortSignal | null = null): [string, object] => {",
+		"    fields[name] = value\n",
 	} {
 		assert.Contains(t, out.Code, want)
 	}
-
-	// go.tag.json takes any text, and a JSON schema can carry a backslash. The
-	// map's names are string literals, so a quote or a backslash in one is escaped.
-	s = parseTypeScriptTestSchema(t, `{
-		"webrpc": "v1", "name": "items", "version": "v1.0.0", "basepath": "/rpc",
-		"types": [
-			{"kind": "struct", "name": "Req", "fields": [
-				{"name": "q", "type": "string", "meta": [{"go.tag.json": "it's"}]},
-				{"name": "path", "type": "string", "optional": true, "meta": [{"go.tag.json": "a\\b"}]}
-			]},
-			{"kind": "struct", "name": "Resp", "fields": [{"name": "ok", "type": "bool"}]}
-		],
-		"services": [{"name": "Items", "methods": [
-			{"name": "Search", "succinct": true, "routes": [{"verb": "GET", "path": "/search"}],
-				"inputs": [{"name": "req", "type": "Req"}], "outputs": [{"name": "resp", "type": "Resp"}]}
-		]}]
-	}`)
-	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
-	require.NoError(t, err)
-	assert.Contains(t, out.Code, `headers, signal, { 'q': 'it\'s', 'path': 'a\\b' })).then((res) => {`)
+	assert.NotContains(t, out.Code, "wire:")
 }
 
 func TestTypeScriptGeneratedNames(t *testing.T) {

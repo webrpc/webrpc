@@ -19,19 +19,19 @@ async function checkUploadProperties() {
     const request = new Request(input, init)
     const form = await request.formData()
     const parts = [...form.entries()]
-    assert.deepEqual(parts.map(([name]) => name), ['json', 'json', 'extra'])
+    assert.deepEqual(parts.map(([name]) => name), ['json', 'json', 'attachment'])
     const metadata = form.get('json')
     assert.ok(typeof metadata === 'string')
-    const placeholders = { payload: null, attachment: null }
+    const placeholders = { json: null, attachment: null }
     assert.deepEqual(JSON.parse(metadata),
       request.url.endsWith('/Upload') ? { req: placeholders } : placeholders)
     const [, file] = form.getAll('json')
-    const extra = form.get('extra')
+    const extra = form.get('attachment')
     assert.ok(file instanceof File && extra instanceof File)
     assert.deepEqual([await file.text(), await extra.text()], ['main file', 'other file'])
     return Response.json({ size: file.size })
   })
-  const doc = { payload: new File(['main file'], 'a'), attachment: new File(['other file'], 'b') }
+  const doc = { json: new File(['main file'], 'a'), attachment: new File(['other file'], 'b') }
   await client.upload({ req: doc })
   assert.deepEqual(await client.attach(doc), { size: 9 })
 }

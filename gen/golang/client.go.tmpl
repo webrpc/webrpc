@@ -374,7 +374,7 @@ var ub restURL
 {{- if exists $meta "go.field.name" }}{{ $gn = get $meta "go.field.name" }}{{ end }}
 {{- if exists $meta "go.field.type" }}{{ $custom = get $meta "go.field.type" }}{{ end }}
 {{- end }}
-{{- if eq $f.JSONName $param.Name }}{{ $expr = printf "%s.%s" $inName $gn }}{{ $matchCustom = $custom }}{{ end }}
+{{- if eq $f.SchemaJSONName $param.Name }}{{ $expr = printf "%s.%s" $inName $gn }}{{ $matchCustom = $custom }}{{ end }}
 {{- end }}
 {{- else }}
 {{- range $_, $in := $method.Inputs }}

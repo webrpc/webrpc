@@ -562,13 +562,11 @@ const createHttpRequest = (body: string = '{}', headers: object = {}, signal: gl
 const isDotPathSegment = (segment: string): boolean => segment === '' || segment === '.' || segment === '..'
 
 // Path fields fill the template; the rest go to the query string, or to the JSON body for body verbs.
-// wire maps a field's JSON name to its path or query key, where the two differ
-// (go.tag.json): the Go server reads the key. The JSON body keeps the JSON names.
-const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null, wire: { [field: string]: string } = {}): [string, object] => {
+const createHttpRestRequest = (hostname: string, method: string, path: string, hasBody: boolean, req: object, headers: object = {}, signal: globalThis.AbortSignal | null = null): [string, object] => {
   // fields has no prototype, so a field named __proto__ is an entry like any other.
   const fields: { [key: string]: any } = globalThis.Object.create(null)
   for (const [name, value] of globalThis.Object.entries(globalThis.JSON.parse(JsonEncode(req)))) {
-    fields[globalThis.Object.prototype.hasOwnProperty.call(wire, name) ? wire[name]! : name] = value
+    fields[name] = value
   }
   const query = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.

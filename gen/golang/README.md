@@ -71,25 +71,28 @@ Generated Go output that talks to JavaScript should never send `null` where the 
 | `+ go.field.name = ID`                       | Set custom field name                                            |
 | `+ go.field.type = uuid.UUID`                | Set custom field type (must be able to JSON unmarshal the value) |
 | `+ go.type.import = github.com/google/uuid`  | Set custom field type's import path                              |
-| `+ go.tag.json = id`                         | Set `json:"id"` struct tag                                       |
+| `+ go.tag.json = id,omitempty`               | Set the options of the `json` struct tag (see below)             |
 | `+ go.tag.db = id`                           | Set `db:"id"` struct tag                                         |
 
 Example:
 ```ridl
 struct User
   - ID: int64
+    + json = id
     + go.tag.db = id
-    + go.tag.json = id
   - UUID: string
+    + json = uuid
     + go.field.type = uuid.UUID
     + go.type.import = github.com/google/uuid
-    + go.tag.json = uuid
+    + go.tag.json = uuid,omitempty
     + go.tag.db = uuid
   - Age: int
-    + go.tag.db: age
+    + go.tag.json = Age,omitempty
+    + go.tag.db = age
   - Name: string
     + go.tag.db = name
   - PasswordHash: string
+    + go.tag.json = -
     + go.tag.db = passwd_hash
 ```
 
@@ -100,12 +103,24 @@ import "github.com/google/uuid"
 
 type User struct {
 	ID           int64     `json:"id" db:"id"`
-	UUID         uuid.UUID `json:"uuid" db:"uuid"`
-	Name         string    `db:"name"`
-	Age          int       `db:"age"`
+	UUID         uuid.UUID `json:"uuid,omitempty" db:"uuid"`
+	Age          int       `json:"Age,omitempty" db:"age"`
+	Name         string    `json:"Name" db:"name"`
 	PasswordHash string    `json:"-" db:"passwd_hash"`
 }
 ```
+
+`go.tag.json` is copied into the `json` tag as written. It is for the tag's options,
+not for its key: the part before the first comma must be the field's JSON name, which
+is its `+ json` value or else the field name. `webrpc-gen` fails on any other key, and
+on an empty one such as `,omitempty`, because only Go would use that key:
+
+```
+schema error: go.tag.json key 'created_at' differs from the wire name 'createdAt' in field 'createdAt' in type 'User': go.tag.json can't rename a field; use '+ json = created_at' to rename it for every target
+```
+
+To rename a field, use `+ json = name`: every target follows it.
+`+ go.tag.json = -` leaves the field out of Go's JSON only.
 
 ## Optional JSON fields
 

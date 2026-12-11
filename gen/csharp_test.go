@@ -310,8 +310,8 @@ func TestCSharpErrors(t *testing.T) {
 		},
 		{
 			name: "ignored route field",
-			schema: strings.Replace(csharpTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - Find(FindRequest) => (FindResponse)\n      + GET /items/{id}", 1) +
-				"\nstruct FindRequest\n  - ident: string\n    + json = -\n    + go.tag.json = id\n\nstruct FindResponse\n  - ok: bool\n",
+			schema: strings.Replace(csharpTestSchema, "  - GetItem(id: uint64) => (item: Item)", "  - Find(FindRequest) => (FindResponse)\n      + GET /items", 1) +
+				"\nstruct FindRequest\n  - ident: string\n    + json = -\n\nstruct FindResponse\n  - ok: bool\n",
 			opts: map[string]interface{}{"client": ""},
 			err:  "field FindRequest.ident is left out with + json = -, but a REST route or file upload of a method uses it",
 		},

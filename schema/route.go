@@ -137,7 +137,7 @@ func methodRouteFields(m *Method) []*routeField {
 	var fields []*routeField
 	if m.Succinct && len(m.Inputs) == 1 && m.Inputs[0].Type != nil && m.Inputs[0].Type.Type == T_Struct {
 		for _, f := range m.Inputs[0].Type.Struct.Type.Fields {
-			fields = append(fields, &routeField{name: f.JSONName(), typ: f.Type, optional: f.Optional})
+			fields = append(fields, &routeField{name: f.SchemaJSONName(), typ: f.Type, optional: f.Optional})
 		}
 		return fields
 	}

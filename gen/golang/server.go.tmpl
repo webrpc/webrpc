@@ -154,7 +154,7 @@ func New{{firstLetterToUpper $service.Name}}Server(svc {{$typePrefix}}{{.Name}}S
 						{{- if exists $meta "go.field.name"}}{{$gn = get $meta "go.field.name"}}{{end}}
 						{{- if exists $meta "go.field.type"}}{{$custom = get $meta "go.field.type"}}{{end}}
 					{{- end}}
-					{{- if eq $f.JSONName $param.Name}}{{$expr = $gn}}{{$matchCustom = $custom}}{{end}}
+					{{- if eq $f.SchemaJSONName $param.Name}}{{$expr = $gn}}{{$matchCustom = $custom}}{{end}}
 				{{- end}}
 			{{- else}}
 				{{- range $i, $in := $method.Inputs}}
