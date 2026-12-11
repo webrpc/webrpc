@@ -4,42 +4,52 @@ import "strings"
 
 // SchemaUsesBigInts reports whether any declared type or method argument uses bigint.
 func SchemaUsesBigInts(s *WebRPCSchema) bool {
+	return schemaUsesCoreType(s, T_BigInt)
+}
+
+// SchemaUsesAny reports whether a value can contain data without a declared type.
+func SchemaUsesAny(s *WebRPCSchema) bool {
+	return schemaUsesCoreType(s, T_Any)
+}
+
+func schemaUsesCoreType(s *WebRPCSchema, typ CoreType) bool {
 	if s == nil {
 		return false
 	}
 	seen := map[*VarType]bool{}
-	var hasBigInt func(*VarType) bool
-	hasBigInt = func(v *VarType) bool {
+	var uses func(*VarType) bool
+	uses = func(v *VarType) bool {
 		if v == nil || seen[v] {
 			return false
 		}
 		seen[v] = true
-		switch v.Type {
-		case T_BigInt:
+		if v.Type == typ {
 			return true
+		}
+		switch v.Type {
 		case T_Alias:
-			return v.Alias != nil && v.Alias.Type != nil && hasBigInt(v.Alias.Type.Type)
+			return v.Alias != nil && v.Alias.Type != nil && uses(v.Alias.Type.Type)
 		case T_List:
-			return v.List != nil && hasBigInt(v.List.Elem)
+			return v.List != nil && uses(v.List.Elem)
 		case T_Map:
-			return v.Map != nil && hasBigInt(v.Map.Value)
+			return v.Map != nil && uses(v.Map.Value)
 		case T_Struct:
 			if v.Struct != nil && v.Struct.Type != nil {
 				for _, f := range v.Struct.Type.Fields {
-					if hasBigInt(f.Type) {
+					if uses(f.Type) {
 						return true
 					}
 				}
 			}
 		}
-		return strings.EqualFold(v.Expr, "bigint")
+		return strings.EqualFold(v.Expr, typ.String())
 	}
 	for _, t := range s.Types {
-		if hasBigInt(t.Type) {
+		if uses(t.Type) {
 			return true
 		}
 		for _, f := range t.Fields {
-			if hasBigInt(f.Type) {
+			if uses(f.Type) {
 				return true
 			}
 		}
@@ -48,7 +58,7 @@ func SchemaUsesBigInts(s *WebRPCSchema) bool {
 		for _, m := range svc.Methods {
 			for _, args := range [][]*MethodArgument{m.Inputs, m.Outputs} {
 				for _, arg := range args {
-					if arg != nil && hasBigInt(arg.Type) {
+					if arg != nil && uses(arg.Type) {
 						return true
 					}
 				}

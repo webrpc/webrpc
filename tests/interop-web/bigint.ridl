@@ -7,6 +7,13 @@ basepath = /rpc
 service BigIntApi
   - Echo(id: bigint, ids: []bigint, ledger: Ledger, note?: bigint) => (id: bigint, ids: []bigint, ledger: Ledger, note?: bigint)
 
+service LedgerClientTest
+  - Watch() => stream (id: bigint, ledger: Ledger)
+  - Follow(Ledger) => stream (Ledger)
+  - Total() => (total: Amount)
+    + GET /total
+  - Upload(data: file) => (total: Amount)
+
 struct Ledger
   - balance: bigint
   - entries: []Entry

@@ -56,7 +56,7 @@
   {{- range $i, $method := $service.Methods}}
     {{- $key := printf "'%s', '%s'" $service.Name (firstWordToLower .Name) }}
     {{- if and (.Inputs | len) (not (MethodHasFileUpload $method)) }}
-    {{firstLetterToLower .Name}}: ((req?: {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}) => req === undefined ? [{{$key}}] as const : [{{$key}}, {{if $usesBigInts}}queryKeyReq(req){{else}}req{{end}}] as const) as {
+    {{firstLetterToLower .Name}}: ((req?: {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}) => req === undefined ? [{{$key}}] as const : [{{$key}}, {{if $.JsonKeys}}queryKeyReq(req){{else}}req{{end}}] as const) as {
       (): readonly [{{$key}}]
       (req: {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}): readonly [{{$key}}, {{if $usesBigInts}}WebrpcQueryKeyReq<{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>{{else}}{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}{{end}}]
     },
@@ -76,7 +76,11 @@
   {{- if not (or $method.StreamInput $method.StreamOutput (MethodHasFileUpload $method) (MethodHasFileDownload $method)) }}
   {{- if $method.Inputs | len }}
     {{firstLetterToLower $method.Name}}: ({{template "methodReq" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}, headers?: object) => {
-      const snapshot = JsonDecode<{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>(JsonEncode(req), '{{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}')
+      {{- if $usesBigInts }}
+      const snapshot = webrpcDecode({{if $method.Succinct}}{{template "jsString" (index $method.Inputs 0).Type}}{{else}}'{{$method.Name}}{{if $opts.compat}}Args{{else}}Request{{end}}'{{end}}, globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}
+      {{- else }}
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as {{template "methodReqType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}
+      {{- end }}
       return {
         queryKey: this.queryKey.{{firstLetterToLower $method.Name}}(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): {{template "methodResult" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}} => this.{{firstLetterToLower $method.Name}}(snapshot, headers, signal),
@@ -109,18 +113,14 @@
   {{- end }}
 
   {{- "\n" -}}{{- range $_, $method := $service.Methods}}
-  {{- $methodReqName := "" -}}
   {{- $methodRespName := "" -}}
   {{- if $method.Succinct -}}
     {{- /* A JSON schema can declare a succinct method without an input or an output. */ -}}
-    {{- if $method.Inputs -}}{{- $methodReqName = (index $method.Inputs 0).Type -}}{{- end -}}
     {{- if $method.Outputs -}}{{- $methodRespName = (index $method.Outputs 0).Type -}}{{- end -}}
   {{- else -}}
     {{- if $opts.compat -}}
-      {{- $methodReqName = printf "%sArgs" $method.Name -}}
       {{- $methodRespName = printf "%sReturn" $method.Name -}}
     {{- else -}}
-      {{- $methodReqName = printf "%sRequest" $method.Name -}}
       {{- $methodRespName = printf "%sResponse" $method.Name -}}
     {{- end -}}
   {{- end}}
@@ -144,7 +144,7 @@
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch, abortSignal)
+        await sseResponse(res, options, _fetch, abortSignal{{if and $usesBigInts $method.Outputs}}, data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}{{end}})
       }, (error) => {
         sseFetchError(error, options, _fetch, abortSignal)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -171,9 +171,7 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if $methodRespName}}.then(_data => {
-        return JsonDecode<{{template "methodRespType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>(_data, '{{$methodRespName}}')
-      }){{end}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if and $usesBigInts $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
       {{- end }}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -224,9 +222,7 @@
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
       {{- end }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if $methodRespName}}.then(_data => {
-        return JsonDecode<{{template "methodRespType" dict "Method" $method "Opts" $opts "TypeMap" $typeMap}}>(_data, '{{$methodRespName}}')
-      }){{end}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if and $usesBigInts $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -245,4 +241,11 @@ export { $Object as Object }
 {{if $opts.streaming}}
   {{template "sse"}}
 {{end}}
+{{- end -}}
+
+
+{{- /* The HTTP body or NDJSON line is already parsed. */ -}}
+{{- define "decodeOutput" -}}
+{{- if and .Method.Succinct (index .Method.Outputs 0).Optional -}}data == null ? data : {{end -}}
+webrpcDecode({{template "jsString" .Name}}, data, 'response') as {{template "methodRespType" .}}
 {{- end -}}

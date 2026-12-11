@@ -53,7 +53,8 @@ const sseResponse = async (
     res: globalThis.Response,
     options: WebrpcStreamOptions<any>,
     retryFetch: () => globalThis.Promise<void>,
-    signal?: globalThis.AbortSignal
+    signal?: globalThis.AbortSignal,
+    decode?: (data: any) => unknown
 ) => {
     const {onMessage, onOpen, onClose, onError} = options;
 
@@ -173,21 +174,21 @@ const sseResponse = async (
                     if (data === null || typeof data !== "object" || globalThis.Array.isArray(data)) {
                         throw new globalThis.Error("expected a JSON object")
                     }
+                    if (globalThis.Object.prototype.hasOwnProperty.call(data, "webrpcError")) {
+                        const error = data.webrpcError
+                        const code: number = typeof error?.code === "number" ? error.code : 0
+                        throw (webrpcErrorByCode[code] || WebrpcError).new(error ?? {})
+                    }
+                    if (decode) data = decode(data)
                 } catch (error) {
                     // A bad line ends the stream: what follows it can't be trusted.
                     onError(
-                        WebrpcBadResponseError.new({
+                        error instanceof WebrpcError ? error : WebrpcBadResponseError.new({
                             status: res.status,
                             cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}`,
                         }),
                         retryFetch
                     )
-                    return
-                }
-                if (globalThis.Object.prototype.hasOwnProperty.call(data, "webrpcError")) {
-                    const error = data.webrpcError
-                    const code: number = typeof error?.code === "number" ? error.code : 0
-                    onError((webrpcErrorByCode[code] || WebrpcError).new(error ?? {}), retryFetch)
                     return
                 }
                 onMessage(data)

@@ -181,6 +181,61 @@
               "type": "Reply"
             }
           ]
+        },
+        {
+          "name": "EchoAmount",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "v",
+              "type": "bigint"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "v",
+              "type": "bigint"
+            }
+          ]
+        },
+        {
+          "name": "EchoAmounts",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "v",
+              "type": "[]bigint"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "v",
+              "type": "[]bigint"
+            }
+          ]
+        },
+        {
+          "name": "Literal",
+          "inputs": [
+            {
+              "name": "amount[]",
+              "type": "bigint"
+            },
+            {
+              "name": "amount",
+              "type": "string"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "amount[]",
+              "type": "bigint"
+            },
+            {
+              "name": "amount",
+              "type": "string"
+            }
+          ]
         }
       ]
     }

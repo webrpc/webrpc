@@ -204,25 +204,25 @@ export class Example implements ExampleClient {
     ping: () => ['Example', 'ping'] as const,
     status: () => ['Example', 'status'] as const,
     version: () => ['Example', 'version'] as const,
-    getUser: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUser'] as const : ['Example', 'getUser', req] as const) as {
+    getUser: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUser'] as const : ['Example', 'getUser', queryKeyReq(req)] as const) as {
       (): readonly ['Example', 'getUser']
       (req: GetUserRequest): readonly ['Example', 'getUser', GetUserRequest]
     },
-    getUserV2: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUserV2'] as const : ['Example', 'getUserV2', req] as const) as {
+    getUserV2: ((req?: GetUserRequest) => req === undefined ? ['Example', 'getUserV2'] as const : ['Example', 'getUserV2', queryKeyReq(req)] as const) as {
       (): readonly ['Example', 'getUserV2']
       (req: GetUserRequest): readonly ['Example', 'getUserV2', GetUserRequest]
     },
-    findUser: ((req?: FindUserRequest) => req === undefined ? ['Example', 'findUser'] as const : ['Example', 'findUser', req] as const) as {
+    findUser: ((req?: FindUserRequest) => req === undefined ? ['Example', 'findUser'] as const : ['Example', 'findUser', queryKeyReq(req)] as const) as {
       (): readonly ['Example', 'findUser']
       (req: FindUserRequest): readonly ['Example', 'findUser', FindUserRequest]
     },
     getIntents: () => ['Example', 'getIntents'] as const,
-    countIntents: ((req?: CountIntentsRequest) => req === undefined ? ['Example', 'countIntents'] as const : ['Example', 'countIntents', req] as const) as {
+    countIntents: ((req?: CountIntentsRequest) => req === undefined ? ['Example', 'countIntents'] as const : ['Example', 'countIntents', queryKeyReq(req)] as const) as {
       (): readonly ['Example', 'countIntents']
       (req: CountIntentsRequest): readonly ['Example', 'countIntents', CountIntentsRequest]
     },
     uploadAvatar: () => ['Example', 'uploadAvatar'] as const,
-    downloadAvatar: ((req?: DownloadAvatarRequest) => req === undefined ? ['Example', 'downloadAvatar'] as const : ['Example', 'downloadAvatar', req] as const) as {
+    downloadAvatar: ((req?: DownloadAvatarRequest) => req === undefined ? ['Example', 'downloadAvatar'] as const : ['Example', 'downloadAvatar', queryKeyReq(req)] as const) as {
       (): readonly ['Example', 'downloadAvatar']
       (req: DownloadAvatarRequest): readonly ['Example', 'downloadAvatar', DownloadAvatarRequest]
     },
@@ -246,21 +246,21 @@ export class Example implements ExampleClient {
       queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<VersionResponse> => this.version(headers, signal),
     }),
     getUser: (req: GetUserRequest, headers?: object) => {
-      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as GetUserRequest
       return {
         queryKey: this.queryKey.getUser(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
       }
     },
     getUserV2: (req: GetUserRequest, headers?: object) => {
-      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as GetUserRequest
       return {
         queryKey: this.queryKey.getUserV2(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUserV2(snapshot, headers, signal),
       }
     },
     findUser: (req: FindUserRequest, headers?: object) => {
-      const snapshot = JsonDecode<FindUserRequest>(JsonEncode(req), 'FindUserRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as FindUserRequest
       return {
         queryKey: this.queryKey.findUser(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<FindUserResponse> => this.findUser(snapshot, headers, signal),
@@ -271,7 +271,7 @@ export class Example implements ExampleClient {
       queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetIntentsResponse> => this.getIntents(headers, signal),
     }),
     countIntents: (req: CountIntentsRequest, headers?: object) => {
-      const snapshot = JsonDecode<CountIntentsRequest>(JsonEncode(req), 'CountIntentsRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as CountIntentsRequest
       return {
         queryKey: this.queryKey.countIntents(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<CountIntentsResponse> => this.countIntents(snapshot, headers, signal),
@@ -328,9 +328,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('Ping'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, true, signal).then(_data => {
-        return JsonDecode<PingResponse>(_data, 'PingResponse')
-      })
+      return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -342,9 +340,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('Status'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<StatusResponse>(_data, 'StatusResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -356,9 +352,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('Version'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<VersionResponse>(_data, 'VersionResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -370,9 +364,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal, true).then(_data => {
-        return JsonDecode<GetUserResponse>(_data, 'GetUserResponse')
-      })
+      return buildResponse(res, false, signal, true)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -384,9 +376,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetUserV2'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal, true).then(_data => {
-        return JsonDecode<GetUserResponse>(_data, 'GetUserResponse')
-      })
+      return buildResponse(res, false, signal, true)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -398,9 +388,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('FindUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<FindUserResponse>(_data, 'FindUserResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -412,9 +400,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('GetIntents'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<GetIntentsResponse>(_data, 'GetIntentsResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -426,9 +412,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('CountIntents'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<CountIntentsResponse>(_data, 'CountIntentsResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -443,9 +427,7 @@ export class Example implements ExampleClient {
     return this.fetch(
       this.url('UploadAvatar'),
       createHttpUploadRequest(form, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal, true).then(_data => {
-        return JsonDecode<UploadAvatarResponse>(_data, 'UploadAvatarResponse')
-      })
+      return buildResponse(res, false, signal, true)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -652,12 +634,20 @@ const fileNameFromContentDisposition = (header: string | null): string | undefin
 }
 
 
+// Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
-  return globalThis.JSON.stringify(obj)
+  return globalThis.JSON.stringify(obj, (_key, value) =>
+    typeof value === 'bigint' ? value.toString() : value
+  )
 }
 
-export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
-  let parsed: any = data
+// queryKeyReq copies a request for a query key, with BigInt values as decimal strings.
+// TanStack Query hashes a key with JSON.stringify, which throws on a BigInt.
+const queryKeyReq = <T>(req: T): T => globalThis.JSON.parse(JsonEncode(req))
+
+// Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
+export const JsonDecode = <T = any>(data: unknown, _typ: string = ''): T => {
+  let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })

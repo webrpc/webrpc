@@ -196,63 +196,63 @@ export class ParamRest implements ParamRestClient {
   // The copy is req encoded as JSON and decoded again.
   queryOptions = {
     probe: (req: ProbeRequest, headers?: object) => {
-      const snapshot = JsonDecode<ProbeRequest>(JsonEncode(req), 'ProbeRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as ProbeRequest
       return {
         queryKey: this.queryKey.probe(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<ProbeResponse> => this.probe(snapshot, headers, signal),
       }
     },
     make: (req: MakeRequest, headers?: object) => {
-      const snapshot = JsonDecode<MakeRequest>(JsonEncode(req), 'MakeRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as MakeRequest
       return {
         queryKey: this.queryKey.make(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<MakeResponse> => this.make(snapshot, headers, signal),
       }
     },
     tag: (req: TagRequest, headers?: object) => {
-      const snapshot = JsonDecode<TagRequest>(JsonEncode(req), 'TagRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as TagRequest
       return {
         queryKey: this.queryKey.tag(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<TagResponse> => this.tag(snapshot, headers, signal),
       }
     },
     numbers: (req: NumbersRequest, headers?: object) => {
-      const snapshot = JsonDecode<NumbersRequest>(JsonEncode(req), 'NumbersRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as NumbersRequest
       return {
         queryKey: this.queryKey.numbers(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<NumbersResponse> => this.numbers(snapshot, headers, signal),
       }
     },
     search: (req: SearchRequest, headers?: object) => {
-      const snapshot = JsonDecode<SearchRequest>(JsonEncode(req), 'SearchRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as SearchRequest
       return {
         queryKey: this.queryKey.search(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<SearchResponse> => this.search(snapshot, headers, signal),
       }
     },
     legacy: (req: LegacyRequest, headers?: object) => {
-      const snapshot = JsonDecode<LegacyRequest>(JsonEncode(req), 'LegacyRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as LegacyRequest
       return {
         queryKey: this.queryKey.legacy(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<LegacyResponse> => this.legacy(snapshot, headers, signal),
       }
     },
     both: (req: BothRequest, headers?: object) => {
-      const snapshot = JsonDecode<BothRequest>(JsonEncode(req), 'BothRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as BothRequest
       return {
         queryKey: this.queryKey.both(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<BothResponse> => this.both(snapshot, headers, signal),
       }
     },
     wild: (req: WildRequest, headers?: object) => {
-      const snapshot = JsonDecode<WildRequest>(JsonEncode(req), 'WildRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as WildRequest
       return {
         queryKey: this.queryKey.wild(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<WildResponse> => this.wild(snapshot, headers, signal),
       }
     },
     rename: (req: RenameRequest, headers?: object) => {
-      const snapshot = JsonDecode<RenameRequest>(JsonEncode(req), 'RenameRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as RenameRequest
       return {
         queryKey: this.queryKey.rename(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<SearchResponse> => this.rename(snapshot, headers, signal),
@@ -304,9 +304,7 @@ export class ParamRest implements ParamRestClient {
   probe = async (req: ProbeRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<ProbeResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/probe', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<ProbeResponse>(_data, 'ProbeResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -317,9 +315,7 @@ export class ParamRest implements ParamRestClient {
   make = async (req: MakeRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<MakeResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/params/make', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<MakeResponse>(_data, 'MakeResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -330,9 +326,7 @@ export class ParamRest implements ParamRestClient {
   tag = async (req: TagRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<TagResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/tags/{name}', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<TagResponse>(_data, 'TagResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -343,9 +337,7 @@ export class ParamRest implements ParamRestClient {
   numbers = async (req: NumbersRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<NumbersResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/numbers', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<NumbersResponse>(_data, 'NumbersResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -356,9 +348,7 @@ export class ParamRest implements ParamRestClient {
   search = async (req: SearchRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<SearchResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/search', false, req, headers, signal, { 'page': 'page_no' })).then((res) => {
-      return buildResponse(res, false, signal, true).then(_data => {
-        return JsonDecode<SearchResponse>(_data, 'SearchResponse')
-      })
+      return buildResponse(res, false, signal, true)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -369,9 +359,7 @@ export class ParamRest implements ParamRestClient {
   legacy = async (req: LegacyRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<LegacyResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/legacy', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<LegacyResponse>(_data, 'LegacyResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -382,9 +370,7 @@ export class ParamRest implements ParamRestClient {
   both = async (req: BothRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<BothResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'GET', '/rpc/params/both', false, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<BothResponse>(_data, 'BothResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -395,9 +381,7 @@ export class ParamRest implements ParamRestClient {
   wild = async (req: WildRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<WildResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'POST', '/rpc/ParamRest/{x}', true, req, headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<WildResponse>(_data, 'WildResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -408,9 +392,7 @@ export class ParamRest implements ParamRestClient {
   rename = async (req: RenameRequest, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<SearchResponse> => {
     return this.fetch(
       ...createHttpRestRequest(this.hostname, 'PUT', '/rpc/params/items/{item_id}', true, req, headers, signal, { 'id': 'item_id' })).then((res) => {
-      return buildResponse(res, false, signal, true).then(_data => {
-        return JsonDecode<SearchResponse>(_data, 'SearchResponse')
-      })
+      return buildResponse(res, false, signal, true)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -557,12 +539,16 @@ export type Fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestIni
 
 
 
+// Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
-  return globalThis.JSON.stringify(obj)
+  return globalThis.JSON.stringify(obj, (_key, value) =>
+    typeof value === 'bigint' ? value.toString() : value
+  )
 }
 
-export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
-  let parsed: any = data
+// Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
+export const JsonDecode = <T = any>(data: unknown, _typ: string = ''): T => {
+  let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })

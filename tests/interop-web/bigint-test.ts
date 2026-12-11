@@ -2,7 +2,7 @@
 // (bigint.ridl): values beyond Number.MAX_SAFE_INTEGER travel as decimal strings
 // and come back as BigInt, also inside lists and nested structs.
 import assert from 'node:assert/strict'
-import { BigIntApi as TsClient } from './bigintClient.gen'
+import { BigIntApi as TsClient, LedgerClientTest, JsonDecode, WebrpcBadResponseError as TsBadResponseError } from './bigintClient.gen'
 import { BigIntApiServer, serveBigIntApiRpc } from './bigintServer.gen'
 // @ts-expect-error generated JS client has no declaration file
 import { BigIntApi as JsClient, WebrpcBadResponseError as JsBadResponseError } from './bigintClient.gen.mjs'
@@ -25,7 +25,11 @@ const service: BigIntApiServer<null> = {
 const request = {
   id: big,
   ids: [big, -big, 0n],
-  ledger: { balance: -big, entries: [{ amount: big, memo: 'a' }, { amount: 1n, memo: 'b' }] },
+  ledger: {
+    balance: -big, entries: [{ amount: big, memo: 'a' }, { amount: 1n, memo: 'b' }],
+    byKey: { a: big }, grid: [[big, -big]], amounts: [0n, big],
+    root: { id: big, leaf: { branch: { id: -big } } },
+  },
   note: big * 2n,
 }
 
@@ -42,11 +46,11 @@ const run = async (name: string, Client: Client, serve: Serve) => {
   console.log(`    ${name}: OK`)
 }
 
-// The JavaScript client rejects a response whose bigint values are not decimal
+// Both clients reject a response whose bigint values are not decimal
 // strings, such as a JSON number that has already lost precision, and a null
 // body, as a WebrpcBadResponseError.
-const malformedSuite = async () => {
-  const respond = (body: string) => new JsClient('http://localhost', async () => new Response(body, { status: 200 })).echo(request)
+const malformedSuite = async (Client: Client, BadResponse: typeof TsBadResponseError) => {
+  const respond = (body: string) => new Client('http://localhost', async () => new Response(body, { status: 200 })).echo(request)
   const ledger = { balance: '1', entries: [{ amount: '2', memo: 'a' }] }
   const cases: [string, string][] = [
     [JSON.stringify({ id: '1', ids: [], ledger }).replace('"id":"1"', '"id":18446744073709551617'), 'invalid bigint value: 18446744073709552000'],
@@ -54,12 +58,15 @@ const malformedSuite = async () => {
     [JSON.stringify({ id: '1', ids: [], ledger: { ...ledger, balance: null } }), 'invalid bigint value: null'],
     [JSON.stringify({ id: '1', ids: [], ledger: { ...ledger, entries: [{ amount: true, memo: 'a' }] } }), 'invalid bigint value: true'],
     ['null', 'expected a JSON object: response text: null'],
+    ...[{ byKey: { x: null } }, { grid: [[null]] }, { amounts: [null] }, { root: { id: '0', leaf: { branch: { id: null } } } }].map(
+      patch => [JSON.stringify({ id: '1', ids: [], ledger: { ...ledger, ...patch } }), 'invalid bigint value: null'] as [string, string],
+    ),
     // A required bigint output that is null is a bad response.
     [JSON.stringify({ id: null, ids: [], ledger }), 'invalid bigint value: null'],
   ]
   for (const [body, cause] of cases) {
     await assert.rejects(respond(body), (err: any) => {
-      assert.ok(err instanceof JsBadResponseError, `${body}: ${err}`)
+      assert.ok(err instanceof BadResponse, `${body}: ${err}`)
       assert.equal(err.cause, cause)
       return true
     })
@@ -67,7 +74,6 @@ const malformedSuite = async () => {
   // An optional bigint output may be null.
   const withNullNote = await respond(JSON.stringify({ id: '1', ids: [], ledger, note: null }))
   assert.equal(withNullNote.note, null)
-  console.log('    JavaScript client: malformed bigint responses rejected')
 }
 
 // Exercise the wire input directly so client-side conversion cannot mask a server bug.
@@ -112,13 +118,44 @@ const serverShapes = async () => {
   }
 }
 
+const otherResponsePaths = async () => {
+  const respond = (body: string) => new LedgerClientTest('http://localhost', async () => new Response(body))
+  const client = respond(JSON.stringify({ total: String(big) }))
+  assert.deepEqual(await client.total(), { total: big })
+  assert.deepEqual(await client.upload({ data: new File(['one'], 'a') }), { total: big })
+  assert.deepEqual(JsonDecode('{"balance":"42","entries":[]}', 'Ledger'), { balance: 42n, entries: [] })
+  assert.deepEqual(JsonDecode('["42"]', 'Amounts'), [42n])
+  assert.deepEqual(JsonDecode('{"id":"42"}', 'EchoResponse'), { id: 42n })
+
+  const ledger = { balance: '2', entries: [], amounts: [String(big)] }
+  const lines = [
+    { id: '42', ledger }, { id: String(big), ledger: { ...ledger, amounts: [null] } }, { id: '77', ledger },
+  ].map(v => JSON.stringify(v) + '\n').join('')
+  const messages: unknown[] = []
+  const errors: unknown[] = []
+  await respond(lines).watch({ onMessage: m => messages.push(m), onError: err => errors.push(err) }).closed
+  assert.deepEqual(messages, [{ id: 42n, ledger: { balance: 2n, entries: [], amounts: [big] } }])
+  assert.equal(errors.length, 1)
+  const err = errors[0]
+  assert.ok(err instanceof TsBadResponseError)
+  assert.equal(err.cause, 'invalid bigint value: null')
+
+  const followed: unknown[] = []
+  await respond(JSON.stringify(ledger) + '\n').follow(request.ledger, {
+    onMessage: m => followed.push(m), onError: e => { throw e },
+  }).closed
+  assert.deepEqual(followed, [{ balance: 2n, entries: [], amounts: [big] }])
+}
+
 const main = async () => {
   await serverShapes()
   await run('TypeScript client -> TypeScript server', TsClient, serveBigIntApiRpc)
   await run('JavaScript client -> TypeScript server', JsClient, serveBigIntApiRpc)
   await run('TypeScript client -> JavaScript server', TsClient, serveBigIntApiRpcJs)
   await run('JavaScript client -> JavaScript server', JsClient, serveBigIntApiRpcJs)
-  await malformedSuite()
+  await malformedSuite(TsClient, TsBadResponseError)
+  await malformedSuite(JsClient, JsBadResponseError)
+  await otherResponsePaths()
   console.log('All bigint interop tests passed.')
 }
 

@@ -112,6 +112,7 @@
 
 {{- template "checkNames" (dict "Schema" . "Opts" $opts) -}}
 {{- $usesBigInts := SchemaUsesBigInts .WebRPCSchema -}}
+{{- $jsonKeys := and $opts.client (or $usesBigInts (SchemaUsesAny .WebRPCSchema)) -}}
 
 /* eslint-disable */
 // {{ regexReplaceAll "[\r\n\u2028\u2029]" .SchemaName " " }} {{ regexReplaceAll "[\r\n\u2028\u2029]" .SchemaVersion " " }}{{if $opts.schemaHash}} {{.SchemaHash}}{{end}}
@@ -150,15 +151,17 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 {{- "\n" -}}
 
 {{- if $opts.client -}}
-{{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts}}
+{{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "JsonKeys" $jsonKeys}}
 {{template "clientHelpers" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts }}
 {{- end -}}
 
 {{- "\n" -}}
 
 {{- if $opts.server -}}
-{{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts}}
-{{template "serverHelpers" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
+{{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts}}
+{{- end -}}
+{{- if or $opts.server $usesBigInts -}}
+{{template "typeTable" dict "Types" .Types "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts}}
 {{- end -}}
 
 {{- "\n" -}}
@@ -167,7 +170,7 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 {{template "fileHelpers" dict "Opts" $opts}}
 {{- end -}}
 
-{{ template "bigintHelpers" dict "Schema" .WebRPCSchema "Services" .Services "Opts" $opts "UsesBigInts" $usesBigInts }}
+{{ template "bigintHelpers" dict "Schema" .WebRPCSchema "Services" .Services "Opts" $opts "UsesBigInts" $usesBigInts "JsonKeys" $jsonKeys }}
 
 {{- "\n\n" -}}
 

@@ -118,14 +118,14 @@ export class Todos implements TodosClient {
       queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<ListTodosResponse> => this.listTodos(headers, signal),
     }),
     addTodo: (req: AddTodoRequest, headers?: object) => {
-      const snapshot = JsonDecode<AddTodoRequest>(JsonEncode(req), 'AddTodoRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as AddTodoRequest
       return {
         queryKey: this.queryKey.addTodo(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<AddTodoResponse> => this.addTodo(snapshot, headers, signal),
       }
     },
     setDone: (req: SetDoneRequest, headers?: object) => {
-      const snapshot = JsonDecode<SetDoneRequest>(JsonEncode(req), 'SetDoneRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as SetDoneRequest
       return {
         queryKey: this.queryKey.setDone(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<SetDoneResponse> => this.setDone(snapshot, headers, signal),
@@ -154,9 +154,7 @@ export class Todos implements TodosClient {
     return this.fetch(
       this.url('ListTodos'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<ListTodosResponse>(_data, 'ListTodosResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -168,9 +166,7 @@ export class Todos implements TodosClient {
     return this.fetch(
       this.url('AddTodo'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<AddTodoResponse>(_data, 'AddTodoResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -182,9 +178,7 @@ export class Todos implements TodosClient {
     return this.fetch(
       this.url('SetDone'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<SetDoneResponse>(_data, 'SetDoneResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -288,12 +282,16 @@ export type Fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestIni
 
 
 
+// Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
-  return globalThis.JSON.stringify(obj)
+  return globalThis.JSON.stringify(obj, (_key, value) =>
+    typeof value === 'bigint' ? value.toString() : value
+  )
 }
 
-export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
-  let parsed: any = data
+// Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
+export const JsonDecode = <T = any>(data: unknown, _typ: string = ''): T => {
+  let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })

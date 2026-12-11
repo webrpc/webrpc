@@ -32,6 +32,33 @@ func isStructType(v interface{}) bool {
 	}
 }
 
+// tsMethodShapes describes the synthetic interfaces also accepted by JsonDecode.
+// Methods sharing an interface name across services contribute fields to it,
+// as they do in TypeScript declaration merging.
+func tsMethodShapes(services []*schema.Service, compat bool) map[string][]*schema.MethodArgument {
+	request, response := "Request", "Response"
+	if compat {
+		request, response = "Args", "Return"
+	}
+	shapes := map[string][]*schema.MethodArgument{}
+	add := func(name string, args []*schema.MethodArgument) {
+		if len(args) != 0 {
+			shapes[name] = append(shapes[name], args...)
+		}
+	}
+	for _, service := range services {
+		for _, method := range service.Methods {
+			if !method.Succinct {
+				add(method.Name+request, method.Inputs)
+				if !schema.MethodHasFileDownload(method) {
+					add(method.Name+response, method.Outputs)
+				}
+			}
+		}
+	}
+	return shapes
+}
+
 // methodHasBareInput reports whether the JSON body is a succinct value other
 // than a struct or map. Named arguments, structs and maps use the object-body
 // decoder. Validation has already resolved aliases and rejected cycles.

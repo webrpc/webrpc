@@ -78,6 +78,70 @@
               "type": "file"
             }
           ]
+        },
+        {
+          "name": "Text",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "v",
+              "type": "string"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "v",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "Bytes",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "v",
+              "type": "[]byte"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "v",
+              "type": "[]byte"
+            }
+          ]
+        },
+        {
+          "name": "Wide",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "v",
+              "type": "uint64"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "v",
+              "type": "uint64"
+            }
+          ]
+        },
+        {
+          "name": "AnyValue",
+          "succinct": true,
+          "inputs": [
+            {
+              "name": "v",
+              "type": "any"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "v",
+              "type": "any"
+            }
+          ]
         }
       ]
     }

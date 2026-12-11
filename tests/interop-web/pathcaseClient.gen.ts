@@ -83,7 +83,7 @@ export class PathCase implements PathCaseClient {
   // The copy is req encoded as JSON and decoded again.
   queryOptions = {
     getUser: (req: GetUserRequest, headers?: object) => {
-      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')
+      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as GetUserRequest
       return {
         queryKey: this.queryKey.getUser(snapshot),
         queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),
@@ -112,9 +112,7 @@ export class PathCase implements PathCaseClient {
     return this.fetch(
       this.url('getUser'),
       createHttpRequest(JsonEncode(req), headers, signal)).then((res) => {
-      return buildResponse(res, false, signal).then(_data => {
-        return JsonDecode<GetUserResponse>(_data, 'GetUserResponse')
-      })
+      return buildResponse(res, false, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -126,9 +124,7 @@ export class PathCase implements PathCaseClient {
     return this.fetch(
       this.url('ping'),
       createHttpRequest('{}', headers, signal)).then((res) => {
-      return buildResponse(res, true, signal).then(_data => {
-        return JsonDecode<PingResponse>(_data, 'PingResponse')
-      })
+      return buildResponse(res, true, signal)
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error
@@ -232,12 +228,16 @@ export type Fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestIni
 
 
 
+// Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
-  return globalThis.JSON.stringify(obj)
+  return globalThis.JSON.stringify(obj, (_key, value) =>
+    typeof value === 'bigint' ? value.toString() : value
+  )
 }
 
-export const JsonDecode = <T = any>(data: string | any, _typ: string = ''): T => {
-  let parsed: any = data
+// Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
+export const JsonDecode = <T = any>(data: unknown, _typ: string = ''): T => {
+  let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })

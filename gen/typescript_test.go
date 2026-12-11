@@ -270,7 +270,7 @@ service Users
 	for _, want := range []string{
 		"    ping: (headers?: object) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<PingResponse> => this.ping(headers, signal),",
 		// The key and the request share one copy of req.
-		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = JsonDecode<GetUserRequest>(JsonEncode(req), 'GetUserRequest')\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),",
+		"    getUser: (req: GetUserRequest, headers?: object) => {\n      const snapshot = globalThis.JSON.parse(JsonEncode(req)) as GetUserRequest\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetUserResponse> => this.getUser(snapshot, headers, signal),",
 		"    getUser: (headers?: object) => ({\n      mutationKey: ['Users', 'getUser'] as const,\n      mutationFn: (req: GetUserRequest): globalThis.Promise<GetUserResponse> => this.getUser(req, headers),",
 		"mutationFn: (): globalThis.Promise<PingResponse> => this.ping(headers),",
 		// A file method is a mutation, not a query: a downloaded body can be read once.
@@ -331,8 +331,8 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	assert.NotContains(t, onlyUpload.Code, "queryKeyReq")
 	assert.Contains(t, out.Code, "const queryKeyReq = <T>(req: T): WebrpcQueryKeyReq<T> => globalThis.JSON.parse(JsonEncode(req))")
 	// The request itself keeps its BigInt values.
-	// The request copy keeps its BigInt values: JsonDecode restores them by type.
-	assert.Contains(t, out.Code, "const snapshot = JsonDecode<GetBalanceRequest>(JsonEncode(req), 'GetBalanceRequest')")
+	// The request copy keeps its BigInt values: the snapshot restores them by type.
+	assert.Contains(t, out.Code, "const snapshot = webrpcDecode('GetBalanceRequest', globalThis.JSON.parse(JsonEncode(req)), 'snapshot') as GetBalanceRequest")
 	assert.Contains(t, out.Code, "queryFn: ({ signal }: { signal: globalThis.AbortSignal }): globalThis.Promise<GetBalanceResponse> => this.getBalance(snapshot, headers, signal),")
 
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
@@ -343,7 +343,7 @@ func TestTypeScriptQueryKeyBigInt(t *testing.T) {
 	outputOnly := parseTypeScriptTestSchema(t, "webrpc = v1\nname = totals\nversion = v1\nbasepath = /rpc\nservice Totals\n  - GetTotal() => (total: bigint)\n")
 	out, err = Generate(outputOnly, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	require.NoError(t, err)
-	assert.Contains(t, out.Code, "webrpcBigIntFields")
+	assert.Contains(t, out.Code, "webrpcDecode('GetTotalResponse', data, 'response')")
 	assert.NotContains(t, out.Code, "queryKeyReq")
 	assert.NotContains(t, out.Code, "WebrpcQueryKeyReq")
 
@@ -533,7 +533,7 @@ func TestTypeScriptSuccinctWithoutInputOrOutput(t *testing.T) {
 	}
 	assert.NotContains(t, client.Code, "JsonDecode<>")
 	// Only a method with a succinct output passes its body through as it is.
-	assert.Contains(t, client.Code, "      return buildResponse(res, false, signal, true).then(_data => {\n        return JsonDecode<Out>(_data, 'Out')")
+	assert.Contains(t, client.Code, "      return buildResponse(res, false, signal, true)\n")
 	assert.Equal(t, 1, strings.Count(client.Code, "signal, true)"))
 
 	server, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
@@ -575,9 +575,9 @@ service Users
 	for _, want := range []string{
 		"cause: `expected a JSON object: response text: ${text}`},",
 		// Only a succinct method with an output passes its body through as is.
-		"      return buildResponse(res, true, signal).then(_data => {\n        return JsonDecode<PingResponse>",
-		"      return buildResponse(res, false, signal).then(_data => {\n        return JsonDecode<GetUserResponse>",
-		"      return buildResponse(res, false, signal, true).then(_data => {\n        return JsonDecode<User>",
+		"      return buildResponse(res, true, signal)\n",
+		"      return buildResponse(res, false, signal)\n",
+		"      return buildResponse(res, false, signal, true)\n",
 		// Every request's headers go through webrpcHeaders.
 		"const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })",
 		"const reqHeaders = webrpcHeaders(headers, { [WebrpcHeader]: WebrpcHeaderValue })",
@@ -651,7 +651,7 @@ func TestTypeScriptSuccinctNonStructTypes(t *testing.T) {
 	for _, want := range []string{
 		"  count(headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<number>\n",
 		"  count = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<number> => {",
-		"        return JsonDecode<number>(_data, 'uint32')",
+		"      return buildResponse(res, false, signal, true)\n",
 		"  tags = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<globalThis.Array<string>> => {",
 		"  double = (req: number, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<{[key: string]: boolean}> => {",
 		"    double: ((req?: number) => req === undefined ? ['Svc', 'double'] as const : ['Svc', 'double', req] as const) as {",
@@ -788,7 +788,9 @@ func TestTypeScriptGeneratedNames(t *testing.T) {
 		{"type WebrpcServerOptions: string" + service, "client", ""},
 		{"type WebrpcField: string" + service, "server", "schema alias WebrpcField collides with a generated helper"},
 		{"struct WebrpcShape" + service, "server", "schema struct WebrpcShape collides with a generated helper"},
-		{"type WebrpcField: string\nstruct WebrpcShape" + service, "client", ""},
+		{"type WebrpcField: bigint\nstruct WebrpcShape" + service, "client", ""},
+		{"type WebrpcField: bigint\nstruct WebrpcShape" + service, "", ""},
+		{"type WebrpcQueryKeyReq: string\nservice Echo\n  - Read(v: any)", "client", ""},
 		{"type WebrpcHeader: string" + service, "client", ""},
 		{"struct VersionFromHeader" + service, "server", ""},
 		{"enum WebrpcHeader: string\n  - First" + service, "client", "schema enum WebrpcHeader collides with a generated helper"},
