@@ -495,6 +495,8 @@ service Users
 		assert.Contains(t, out.Code, want)
 	}
 	assert.NotContains(t, out.Code, "...headers")
+	// The object guard is there once.
+	assert.Equal(t, 1, strings.Count(out.Code, "expected a JSON object: response text"))
 
 	out, err = Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": "", "webrpcHeader": "false"}})
 	require.NoError(t, err)

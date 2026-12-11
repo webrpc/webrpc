@@ -103,13 +103,6 @@ const buildResponse = (res: Response, emptyOk: boolean = false, signal?: AbortSi
         cause: `expected a JSON object: response text: ${text}`},
       )
     }
-    // A method with named outputs responds with a JSON object of them.
-    if (!succinct && (data === null || typeof data !== 'object' || Array.isArray(data))) {
-      throw WebrpcBadResponseError.new({
-        status: res.status,
-        cause: `expected a JSON object: response text: ${text}`},
-      )
-    }
     return data
   }, (error) => {
     // An abort is the caller's own doing: it passes through unchanged. Another error
