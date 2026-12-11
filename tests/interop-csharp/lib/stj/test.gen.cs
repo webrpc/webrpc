@@ -1377,7 +1377,9 @@ namespace Interop.Test
                 }
                 catch (global::System.Exception ex)
                 {
-                    throw new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal JSON response body: " + ex.Message, ex);
+                    // The serializer's message can quote the response, and so can its
+                    // ToString(): the cause holds an excerpt, and there is no inner exception.
+                    throw new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal JSON response body: " + WebrpcJson.Excerpt(ex.Message));
                 }
             }
         }
@@ -1479,18 +1481,18 @@ namespace Interop.Test
         internal static WebrpcException DecodeError(int status, string body)
         {
             WebrpcErrorEnvelope? envelope = null;
-            global::System.Exception? error = null;
             try
             {
                 envelope = WebrpcJson.Deserialize<WebrpcErrorEnvelope?>(body);
             }
-            catch (global::System.Exception ex)
+            catch (global::System.Exception)
             {
-                error = ex;
+                // No webrpc error. The serializer's exception can quote the body
+                // whole, so it is not kept: the cause holds an excerpt of the body.
             }
             if (envelope == null)
             {
-                return new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal server error (HTTP " + status + "): " + WebrpcJson.Excerpt(body), error);
+                return new WebrpcBadResponseException("WebrpcBadResponse", "bad response", status, "failed to unmarshal server error (HTTP " + status + "): " + WebrpcJson.Excerpt(body));
             }
             return WebrpcException.FromEnvelope(envelope, status);
         }

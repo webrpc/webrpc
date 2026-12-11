@@ -474,11 +474,41 @@ namespace Interop.Tests
                 Assert.True(!ex.ToString().Contains("TAIL"), "the whole body is in: " + ex);
             });
 
+            // A serializer's own message can quote the response whole, as Newtonsoft.Json
+            // does for a string where an object belongs. The cause is cut too, and the
+            // serializer's exception is not kept, since its ToString() prints the message.
+            await check.Run("CSharp.BadResponse(serializer message)", async () =>
+            {
+                var bad = new CSharpClient(url + "/long-json", http);
+                var ex = await Assert.Throws<WebrpcBadResponseException>(() => bad.GetTypesAsync());
+                AssertBounded(ex, "failed to unmarshal JSON response body: ");
+
+                ex = await Assert.Throws<WebrpcBadResponseException>(async () =>
+                {
+                    await foreach (var _ in bad.CountdownAsync(1)) { }
+                });
+                AssertBounded(ex, "failed to unmarshal JSON stream message: ");
+
+                ex = await Assert.Throws<WebrpcBadResponseException>(() => new CSharpClient(url + "/long-json-error", http).GetTypesAsync());
+                AssertBounded(ex, "failed to unmarshal server error (HTTP 500): ");
+                Assert.Equal("failed to unmarshal server error (HTTP 500): \"" + new string('x', 199) + "\u2026 (606 chars)", ex.Cause, "cause");
+            });
+
             await check.Run("CSharp.BadRoute", async () =>
             {
                 var ex = await Assert.Throws<WebrpcException>(() => new CSharpClient(url + "/nope", http).GetTypesAsync());
                 Assert.Equal(404, ex.HttpStatus, "status");
             });
+        }
+
+        // The error holds an excerpt of the response at most: in its cause, and in
+        // what ToString() prints.
+        private static void AssertBounded(WebrpcBadResponseException ex, string prefix)
+        {
+            Assert.True(ex.Cause != null && ex.Cause.StartsWith(prefix, StringComparison.Ordinal), "cause: " + ex.Cause);
+            Assert.True(ex.Cause!.Length <= prefix.Length + 220, "cause of " + ex.Cause.Length + " characters: " + ex.Cause);
+            Assert.True(ex.InnerException == null, "inner: " + ex.InnerException);
+            Assert.True(!ex.ToString().Contains("TAIL"), "the whole response is in: " + ex);
         }
 
         private sealed class HeaderHandler : DelegatingHandler

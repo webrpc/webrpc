@@ -603,7 +603,8 @@ private {{$static}}func webRPCBadResponseError(
         error: "WebrpcBadResponse",
         code: WebRPCErrorKind.webrpcBadResponse.code,
         message: "bad response",
-        cause: "\(cause): \(webRPCExcerpt(bodyText))",
+        // The decoder's own text can quote the body, such as a bad enum value.
+        cause: "\(webRPCExcerpt(cause)): \(webRPCExcerpt(bodyText))",
         status: statusCode,
         kind: .webrpcBadResponse
     )

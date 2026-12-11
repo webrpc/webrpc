@@ -71,9 +71,13 @@ func TestResponseExcerpt(t *testing.T) {
 				"internal static string Excerpt(string text)":                                               1,
 				"text.Substring(0, end) + \"\\u2026 (\" + count + \" chars)\"":                              1,
 				"\"failed to unmarshal server error (HTTP \" + status + \"): \" + WebrpcJson.Excerpt(body)": 1,
+				"\"failed to unmarshal JSON response body: \" + WebrpcJson.Excerpt(ex.Message));":           1,
+				"\"failed to unmarshal JSON stream message: \" + WebrpcJson.Excerpt(ex.Message));":          1,
 				"JsonException(\"invalid bigint: \" + WebrpcJson.Excerpt(text));":                           1,
 			},
-			unwanted: []string{"Substring(0, 512)", "+ text)", "+ text,", "+ body)", "+ body,"},
+			// A serializer's message can quote the response, so it is cut, and its
+			// exception is not the inner one.
+			unwanted: []string{"Substring(0, 512)", "+ text)", "+ text,", "+ body)", "+ body,", "unmarshal JSON response body: \" + ex.Message", "stream message: \" + ex.Message", ", error);"},
 		},
 		{
 			name: "csharp client with newtonsoft", target: "csharp", schema: ridl, opts: opts{"client": "", "json": "newtonsoft"},
@@ -81,7 +85,9 @@ func TestResponseExcerpt(t *testing.T) {
 				"internal static string Excerpt(string text)":                                  1,
 				"JsonSerializationException(\"invalid bigint: \" + WebrpcJson.Excerpt(text));": 1,
 			},
-			unwanted: []string{"Substring(0, 512)", "+ text)", "+ text,", "+ body)", "+ body,"},
+			// A serializer's message can quote the response, so it is cut, and its
+			// exception is not the inner one.
+			unwanted: []string{"Substring(0, 512)", "+ text)", "+ text,", "+ body)", "+ body,", "unmarshal JSON response body: \" + ex.Message", "stream message: \" + ex.Message", ", error);"},
 		},
 		{
 			name: "kotlin client", target: "kotlin", schema: ridl, opts: opts{"client": ""},
@@ -97,9 +103,9 @@ func TestResponseExcerpt(t *testing.T) {
 			want: map[string]int{
 				"private func webRPCExcerpt(_ text: String) -> String {":                                  1,
 				"String(String.UnicodeScalarView(scalars.prefix(200))) + \"\\u{2026} (\\(count) chars)\"": 1,
-				"cause: \"\\(cause): \\(webRPCExcerpt(bodyText))\",":                                      1,
+				"cause: \"\\(webRPCExcerpt(cause)): \\(webRPCExcerpt(bodyText))\",":                       1,
 			},
-			unwanted: []string{"\\(bodyText)\""},
+			unwanted: []string{"\\(bodyText)\"", "\\(cause): "},
 		},
 		{
 			name: "swift client in a namespace", target: "swift", schema: unary, opts: opts{"client": "", "namespace": "Feeds"},

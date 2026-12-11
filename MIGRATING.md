@@ -78,6 +78,9 @@ Before, the TypeScript, JavaScript, Kotlin and Swift clients put the whole text 
 - The rule covers a body that isn't JSON, a body that isn't a JSON object, a stream line that isn't JSON, and a value that is no bigint (`invalid bigint value: …`, and `invalid bigint: …` in C#).
 - The `cause` of an error that the server sent is not cut.
 - If your code reads the response text out of `cause`, it gets the excerpt now.
+- In the TypeScript and JavaScript clients, the cause of a body that isn't JSON starts with the engine's own `JSON.parse` message, which is left as it is. That message can quote a little of the text: about 10 characters in V8, and up to about 200 in JavaScriptCore.
+- C#: the serializer's own message is cut by the same rule, since it can quote a value whole. A `WebrpcBadResponseException` for a response that fails to deserialize has no `InnerException` now: the serializer's exception prints that message in `ToString()`.
+- Swift: the decoder's own text in the cause is cut by the same rule, since it can quote a bad enum value or a map key whole.
 - The Go, Rust, Python and Dart clients never quoted the response text. The Go, Rust and Python decoders can still quote one bad value whole ([#743](https://github.com/webrpc/webrpc/issues/743)).
 
 ### TypeScript client bigint values

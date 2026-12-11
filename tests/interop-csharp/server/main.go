@@ -38,6 +38,18 @@ func main() {
 		w.WriteHeader(http.StatusBadGateway)
 		w.Write([]byte(strings.Repeat("a", 199) + "\U0001F600" + strings.Repeat("b", 300) + "TAIL"))
 	})
+	// A JSON string where an object belongs: as a result, as a stream line and
+	// as an error. A serializer's own message can quote such a value whole.
+	longJSON := "\"" + strings.Repeat("x", 600) + "TAIL\""
+	mux.HandleFunc("/long-json/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(longJSON + "\n"))
+	})
+	mux.HandleFunc("/long-json-error/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(longJSON))
+	})
 	// An error response whose body stalls until the client gives up.
 	mux.HandleFunc("/stall-error/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
