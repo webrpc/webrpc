@@ -51,6 +51,23 @@ async function main() {
     const typed = await unknownLength(['{}'])
     assert.equal(typed?.status, 400, `${rpc}: a non-empty body still needs application/json`)
     assert.match((await typed!.json()).cause, /unsupported Content-Type/)
+    // A client that goes away while that body is probed settles the call as
+    // aborted (499), also when the body stream never ends; the body is cancelled.
+    {
+      const ac = new AbortController()
+      let cancelled = false
+      const stalled = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => {}), cancel: () => { cancelled = true } })
+      const pending = serve(new Request(`http://localhost/rpc/${rpc}/${method}`, { method: 'POST', body: stalled, signal: ac.signal, duplex: 'half' } as RequestInit))
+      await new Promise((r) => setTimeout(r, 10))
+      ac.abort()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const hang = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${rpc}: an aborted empty-body probe hangs`)), 2000)))
+      const res = (await Promise.race([pending, hang])) as Response
+      clearTimeout(timer)
+      assert.equal(res.status, 499, `${rpc}: aborted probe`)
+      assert.equal((await res.json()).cause, 'request aborted while reading the body')
+      assert.equal(cancelled, true, `${rpc}: aborted probe cancels the body`)
+    }
 
     const interrupted = (reason: Error) => serve(new Request(`http://localhost/rpc/${rpc}/Upload`, {
       method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=test' },

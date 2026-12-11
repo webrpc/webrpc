@@ -163,21 +163,19 @@ const webrpcReadBody = async (request, limit) => {
   }
   const reader = request.body.getReader()
   // A client that goes away mid-body aborts request.signal, but not every host
-  // ends the body stream then: each read races the abort, so the call settles.
+  // ends the body stream then: the abort cancels the reader, which ends a
+  // pending read. The abort wins over any chunk, even one already buffered.
   const signal = request.signal
-  let onAbort = () => {}
-  const aborted = new globalThis.Promise((_, reject) => {
-    onAbort = () => reject(new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' }))
-  })
-  aborted.catch(() => {})
-  if (signal?.aborted) onAbort()
-  else signal?.addEventListener('abort', onAbort)
+  const onAbort = () => { reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort)
+  const clientAborted = () => new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
   const chunks = []
   let size = 0
   try {
+    if (signal?.aborted) throw clientAborted()
     for (;;) {
-      // The abort comes first: it wins over a chunk that was already buffered.
-      const { done, value } = await globalThis.Promise.race([aborted, reader.read()])
+      const { done, value } = await reader.read()
+      if (signal?.aborted) throw clientAborted()
       if (done) break
       size += value.byteLength
       if (size > limit) throw tooLarge()

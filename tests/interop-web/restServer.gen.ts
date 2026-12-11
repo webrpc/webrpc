@@ -632,14 +632,35 @@ const webrpcReadBody = async (request: Request, limit: number) => {
 }
 
 // webrpcEmptyBody reads a body of unknown length up to its first byte, and
-// reports whether it ended without one.
+// reports whether it ended without one. A client that goes away aborts
+// request.signal, but not every host ends the body stream then: the abort
+// cancels the reader, which ends a pending read, and wins over any chunk.
 const webrpcEmptyBody = async (request: Request): Promise<boolean> => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
+  if (request.body === null) return true
+  const reader = request.body.getReader()
+  const signal = request.signal
+  const onAbort = () => { void reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort)
+  const clientAborted = () => new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
   try {
-    await webrpcReadBody(request, 0)
-    return true
+    if (signal?.aborted) throw clientAborted()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (signal?.aborted) throw clientAborted()
+      if (done) return true
+      if (value.byteLength) {
+        // Not awaited: a cloned request's cancel promise can wait for its other branch.
+        void reader.cancel().catch(() => {})
+        return false
+      }
+    }
   } catch (err) {
-    if (err instanceof WebrpcError && err.status === 413) return false
+    void reader.cancel().catch(() => {})
     throw err
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
+    reader.releaseLock()
   }
 }
 
