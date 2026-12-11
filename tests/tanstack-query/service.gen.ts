@@ -792,6 +792,7 @@ export interface WebrpcServerOptions {
 
 // Count bytes as they arrive, including when Content-Length is absent.
 const webrpcReadBody = async (request: Request, limit: number) => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
   const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
   if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
   if (request.body === null) return new Uint8Array(0)
@@ -823,7 +824,7 @@ const webrpcReadBody = async (request: Request, limit: number) => {
 }
 
 const webrpcRequestBodyText = async (request: Request, options: WebrpcServerOptions, skipContentTypeCheck = false): Promise<string> => {
-  if (request.body === null || request.headers.get('Content-Length') === '0') return ''
+  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) return ''
   const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
   if (!skipContentTypeCheck && contentType !== 'application/json') {
     throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
@@ -1032,10 +1033,11 @@ const webrpcUploadFormData = async (request: Request, options: WebrpcServerOptio
   if (contentType !== 'multipart/form-data') {
     throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only multipart/form-data is allowed)` })
   }
-  const bytes = await webrpcReadBody(request, options.maxUploadSize ?? (32 << 20))
   try {
+    const bytes = await webrpcReadBody(request, options.maxUploadSize ?? (32 << 20))
     return await new Response(bytes, { headers: { 'Content-Type': request.headers.get('Content-Type')! } }).formData()
   } catch (err) {
+    if (err instanceof WebrpcBadRequestError) throw err
     throw new WebrpcBadRequestError({ cause: `failed to parse multipart form: ${err instanceof Error ? err.message : String(err)}` })
   }
 }

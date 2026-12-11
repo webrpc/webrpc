@@ -3,6 +3,8 @@ import { IncomingMessage } from 'node:http'
 import { Socket } from 'node:net'
 import { toWebRequest } from '../../_examples/node-ts/server/helpers'
 import { serveHttpApiRpc, withStatus, type HttpApiServer } from './http.gen'
+// @ts-expect-error generated JS server has no declaration file
+import { serveAlphaRpc } from './jsserver.gen.mjs'
 
 const service: HttpApiServer = {
   async ping() { return {} },
@@ -20,6 +22,35 @@ const call = async (path: string, init: RequestInit & { duplex?: 'half' }, opts?
 }
 
 async function main() {
+  for (const [rpc, method, serve] of [
+    ['HttpApi', 'Ping', (req: Request) => serveHttpApiRpc(service, null, req)],
+    ['Alpha', 'Respond', (req: Request): Promise<Response | null> => serveAlphaRpc({ respond: async () => ({}) }, null, req)],
+  ] as const) {
+    for (const body of ['{}', '']) {
+      const headers = new Headers(json)
+      if (body === '') headers.set('Content-Length', '0')
+      const req = new Request(`http://localhost/rpc/${rpc}/${method}`, { method: 'POST', headers, body })
+      // Middleware read the entire stream, then released its lock.
+      const reader = req.body!.getReader()
+      while (!(await reader.read()).done) { /* drain */ }
+      reader.releaseLock()
+      const res = await serve(req)
+      assert.equal(res?.status, 400, `${rpc}: consumed body`)
+      assert.equal((await res.json()).error, 'WebrpcBadRequest')
+    }
+
+    const interrupted = new Request(`http://localhost/rpc/${rpc}/Upload`, {
+      method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=test' },
+      body: new ReadableStream({ pull(controller) { controller.error(new Error('upload interrupted')) } }),
+      duplex: 'half',
+    } as RequestInit)
+    const res = await serve(interrupted)
+    assert.equal(res?.status, 400, `${rpc}: interrupted upload`)
+    const error = await res.json()
+    assert.equal(error.error, 'WebrpcBadRequest')
+    assert.match(error.cause, /upload interrupted/)
+  }
+
   const payload = '{"code":201}'
   const chunks = (body: string) => new ReadableStream<Uint8Array>({
     start(controller) {
