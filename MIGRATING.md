@@ -4,6 +4,12 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### TypeScript server request size and file validation
+
+Generated servers now return HTTP 413 for JSON requests over 100 KiB and multipart requests over 32 MiB. Pass `{ maxBodySize, maxUploadSize }` to `serve<Service>Rpc` to set limits in bytes. Requests with JSON arguments must declare `Content-Type: application/json` before sending the body. For a bodyless POST, pass a `Request` with no body or send `Content-Length: 0`.
+
+If a multipart request now returns HTTP 400, send `json` once as a text field and send files as file parts. Only list fields accept repeated file parts.
+
 ### JavaScript server: `serve<Service>Rpc` replaces the Express app
 
 **Error**
@@ -37,7 +43,7 @@ const service = {
 
 // A client that disconnects mid-response rejects the response pipeline with a
 // premature close or a socket error: nothing to report.
-const disconnectCodes = new Set(['ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_UNABLE_TO_PIPE', 'ECONNRESET', 'EPIPE'])
+const disconnectCodes = new Set(['ERR_STREAM_PREMATURE_CLOSE', 'ECONNRESET', 'EPIPE'])
 
 // The Request constructor throws on CONNECT, TRACE and TRACK: answer them first.
 const forbiddenMethods = new Set(['CONNECT', 'TRACE', 'TRACK'])
@@ -71,7 +77,7 @@ const handle = async (req, res, ctx) => {
   if (response === null) return false
   res.writeHead(response.status, Object.fromEntries(response.headers))
   // Stream the body, such as a file download, without buffering it.
-  if (response.body && res.destroyed) {
+  if (response.body && (res.destroyed || res.closed)) {
     // The client is gone already: release the body, such as an open file.
     await response.body.cancel().catch(() => {})
   } else if (response.body) {

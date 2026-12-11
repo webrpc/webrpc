@@ -87,6 +87,7 @@ const webrpcUnsupportedContentType = (request, expected) =>
 // webrpcReadBody reads the request body up to limit bytes, counting while it
 // streams, so a body without Content-Length (chunked) is capped too.
 const webrpcReadBody = async (request, limit) => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
   const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
   const contentLength = request.headers.get('Content-Length')
   if (contentLength !== null && globalThis.Number(contentLength) > limit) {
@@ -123,7 +124,7 @@ const webrpcReadBody = async (request, limit) => {
 // CORS preflight). Only a body known to be empty without reading it (no body,
 // or Content-Length: 0) may omit the header.
 const webrpcRequestBodyText = async (request, options) => {
-  if (request.body === null || request.headers.get('Content-Length') === '0') {
+  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) {
     return ''
   }
   if (webrpcContentType(request) !== 'application/json') {

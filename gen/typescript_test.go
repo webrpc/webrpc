@@ -172,7 +172,7 @@ service Events
 		})
 		require.NoError(t, err)
 		assert.Contains(t, out.Code, "export interface WebrpcStreamWriter<T>")
-		assert.Contains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.Contains(t, out.Code, "options: WebrpcServerOptions = {}")
 		assert.NotContains(t, out.Code, "const webrpcJsonResponse")
 		assert.NotContains(t, out.Code, "const webrpcSuccessResponse")
 		assert.NotContains(t, out.Code, "const webrpcTaggedStatus")
@@ -195,13 +195,13 @@ service Events
 		})
 		require.NoError(t, err)
 		assert.Contains(t, out.Code, "export interface WebrpcStreamWriter<T>")
-		assert.Contains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.Contains(t, out.Code, "options: WebrpcServerOptions = {}")
 		assert.Contains(t, out.Code, "const webrpcJsonResponse")
 		assert.Contains(t, out.Code, "const webrpcSuccessResponse")
 		assert.Contains(t, out.Code, "const webrpcTaggedStatus")
 	})
 
-	t.Run("unary-only schema omits streaming helpers and options", func(t *testing.T) {
+	t.Run("unary-only schema omits streaming helpers and keep-alive option", func(t *testing.T) {
 		s := parseTypeScriptTestSchema(t, `
 webrpc = v1
 name = unary-only
@@ -216,7 +216,8 @@ service Events
 		})
 		require.NoError(t, err)
 		assert.NotContains(t, out.Code, "WebrpcStreamWriter")
-		assert.NotContains(t, out.Code, "options?: WebrpcServerOptions")
+		assert.NotContains(t, out.Code, "streamKeepAliveInterval")
+		assert.Contains(t, out.Code, "options: WebrpcServerOptions = {}")
 		assert.Contains(t, out.Code, "const webrpcJsonResponse")
 		assert.Contains(t, out.Code, "const webrpcSuccessResponse")
 		assert.Contains(t, out.Code, "const webrpcTaggedStatus")
