@@ -20,8 +20,8 @@ export const freePort = async (): Promise<number> => {
 export const waitForUrl = async (url: string, child: ChildProcess, getStderr: () => string, timeoutMs = 20_000) => {
   const deadline = Date.now() + timeoutMs
   for (;;) {
-    if (child.exitCode !== null) {
-      throw new Error(`process exited early with code ${child.exitCode}:\n${getStderr()}`)
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`process exited early (code=${child.exitCode}, signal=${child.signalCode}):\n${getStderr()}`)
     }
     try {
       const res = await fetch(url)
@@ -55,27 +55,55 @@ export const startProcess = (
   child.stderr?.on('data', (chunk) => {
     errBuf += String(chunk)
   })
+  const exitedPromise = once(child, 'exit').then(
+    () => true,
+    () => true,
+  )
+  const isExited = () => child.exitCode !== null || child.signalCode !== null
   const stop = async () => {
-    if (child.exitCode !== null) return
+    if (isExited()) return
     try {
       process.kill(-child.pid!, 'SIGTERM')
     } catch {
       child.kill('SIGTERM')
     }
     const exited = await Promise.race([
-      once(child, 'exit').then(() => true),
+      exitedPromise,
       new Promise<boolean>((r) => setTimeout(() => r(false), 3_000)),
     ])
-    if (!exited && child.exitCode === null) {
+    if (!exited && !isExited()) {
       try {
         process.kill(-child.pid!, 'SIGKILL')
       } catch {
         child.kill('SIGKILL')
       }
-      await once(child, 'exit').catch(() => {})
+      await exitedPromise
     }
   }
   return { child, stderr: () => errBuf, stop }
+}
+
+const ADDR_IN_USE = /EADDRINUSE|address already in use|is already in use/i
+
+export const startServerOnFreePort = async (
+  spawnForPort: (port: number) => ReturnType<typeof startProcess>,
+): Promise<{ port: number; url: string; stop: () => Promise<void> }> => {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const port = await freePort()
+    const url = `http://127.0.0.1:${port}/`
+    const proc = spawnForPort(port)
+    try {
+      await waitForUrl(url, proc.child, proc.stderr)
+      return { port, url, stop: proc.stop }
+    } catch (err) {
+      await proc.stop()
+      if (attempt === 0 && ADDR_IN_USE.test(String(err))) {
+        continue
+      }
+      throw err
+    }
+  }
+  throw new Error('unreachable')
 }
 
 export const trackPageErrors = async (

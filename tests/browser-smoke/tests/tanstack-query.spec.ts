@@ -1,20 +1,18 @@
 import { expect, test } from '@playwright/test'
 import path from 'node:path'
-import { freePort, REPO_ROOT, startProcess, trackPageErrors, waitForUrl } from './helpers'
+import { REPO_ROOT, startProcess, startServerOnFreePort, trackPageErrors } from './helpers'
 
 test('tanstack-query: initial query, addTodo mutation, and setDone mutation', async ({ page }) => {
-  const port = await freePort()
   const webappDir = path.join(REPO_ROOT, '_examples/tanstack-query/webapp')
-  const vite = startProcess('pnpm', ['exec', 'vite', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
-    cwd: webappDir,
-  })
+  const vite = await startServerOnFreePort((port) =>
+    startProcess('pnpm', ['exec', 'vite', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+      cwd: webappDir,
+    }),
+  )
 
   try {
-    const url = `http://127.0.0.1:${port}/`
-    await waitForUrl(url, vite.child, vite.stderr)
-
     const errs = await trackPageErrors(page)
-    await page.goto(url)
+    await page.goto(vite.url)
 
     // Initial listTodos query renders the seeded todo.
     await expect(page.locator('ul li')).toContainText(['Try webrpc with TanStack Query'])

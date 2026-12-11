@@ -58,6 +58,7 @@ test-tanstack:
 	$(MAKE) -C tests/tanstack-query test
 
 # Run headless Chromium smoke tests against the webapp examples (not part of make test)
+.PHONY: test-smoke
 test-smoke:
 	$(MAKE) -C tests/browser-smoke test
 

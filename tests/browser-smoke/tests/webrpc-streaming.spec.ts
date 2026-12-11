@@ -1,29 +1,47 @@
 import { expect, test } from '@playwright/test'
+import { execFile } from 'node:child_process'
+import fs from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
-import { freePort, REPO_ROOT, startProcess, trackPageErrors, waitForUrl } from './helpers'
+import { promisify } from 'node:util'
+import { REPO_ROOT, startProcess, startServerOnFreePort, trackPageErrors } from './helpers'
+
+const execFileAsync = promisify(execFile)
 
 test('webrpc-streaming: stream connects, SendMessage renders as text (not HTML)', async ({ page }) => {
-  const apiPort = await freePort()
-  const webPort = await freePort()
+  test.setTimeout(120_000)
+
   const exampleDir = path.join(REPO_ROOT, '_examples/webrpc-streaming')
   const webappDir = path.join(exampleDir, 'webapp')
 
-  const backend = startProcess('go', ['run', '.'], {
-    cwd: exampleDir,
-    env: { PORT: String(apiPort) },
-  })
-  const vite = startProcess('pnpm', ['exec', 'vite', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], {
-    cwd: webappDir,
-    env: { VITE_API_URL: `http://127.0.0.1:${apiPort}` },
-  })
+  // Build the Go server separately with its own deadline so cold compilation
+  // does not eat into the server readiness wait.
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'webrpc-streaming-smoke-'))
+  const binPath = path.join(tmpDir, 'chat-server')
+  let backend: Awaited<ReturnType<typeof startServerOnFreePort>> | undefined
+  let vite: Awaited<ReturnType<typeof startServerOnFreePort>> | undefined
 
   try {
-    await waitForUrl(`http://127.0.0.1:${apiPort}/`, backend.child, backend.stderr)
-    const webUrl = `http://127.0.0.1:${webPort}/`
-    await waitForUrl(webUrl, vite.child, vite.stderr)
+    await execFileAsync('go', ['build', '-o', binPath, '.'], {
+      cwd: exampleDir,
+      timeout: 90_000,
+    })
+
+    backend = await startServerOnFreePort((port) =>
+      startProcess(binPath, [], {
+        cwd: exampleDir,
+        env: { PORT: String(port) },
+      }),
+    )
+    vite = await startServerOnFreePort((port) =>
+      startProcess('pnpm', ['exec', 'vite', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+        cwd: webappDir,
+        env: { VITE_API_URL: `http://127.0.0.1:${backend!.port}` },
+      }),
+    )
 
     const errs = await trackPageErrors(page)
-    await page.goto(webUrl)
+    await page.goto(vite.url)
 
     // SubscribeMessages stream opens and logs Connected.
     await expect(page.locator('#log')).toContainText('Connected')
@@ -38,7 +56,8 @@ test('webrpc-streaming: stream connects, SendMessage renders as text (not HTML)'
 
     errs.assertNone()
   } finally {
-    await vite.stop()
-    await backend.stop()
+    await vite?.stop()
+    await backend?.stop()
+    await fs.rm(tmpDir, { recursive: true, force: true })
   }
 })
