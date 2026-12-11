@@ -137,11 +137,6 @@ const webrpcHeaders = (headers: object | null | undefined, own: { [name: string]
   return { ...merged, ...own }
 }
 
-const createHttpRequest = (body: string = '{}', headers: object = {}, signal: globalThis.AbortSignal | null = null): object => {
-  const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
-  return { method: 'POST', headers: reqHeaders, body, signal }
-}
-
 // errorText is the text of a thrown value for an error's cause. Reading the
 // message can throw, and so can String().
 const errorText = (error: unknown): string => {

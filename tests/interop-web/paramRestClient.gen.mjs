@@ -419,11 +419,6 @@ const webrpcTyped = (snapshot, type) => {
   return webrpcIsObject(snapshot) && webrpcDecodeFields(snapshot, type, args) === undefined ? args : snapshot
 }
 
-const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
-  const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
-  return { method: 'POST', headers: reqHeaders, body, signal }
-}
-
 // isDotPathSegment checks the raw value: decoding would wrongly reject an
 // encoded "%2e%2e", which is sent safely.
 const isDotPathSegment = (segment) => segment === '' || segment === '.' || segment === '..'
