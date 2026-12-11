@@ -4,6 +4,12 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### TypeScript server request size and file validation
+
+Generated servers now return HTTP 413 for JSON requests over 100 KiB and multipart requests over 32 MiB. Pass `{ maxBodySize, maxUploadSize }` to `serve<Service>Rpc` to set limits in bytes. Requests with JSON arguments must declare `Content-Type: application/json` before sending the body. For a bodyless POST, pass a `Request` with no body or send `Content-Length: 0`.
+
+If a multipart request now returns HTTP 400, send `json` once as a text field and send files as file parts. Only list fields accept repeated file parts.
+
 ### JavaScript server: `serve<Service>Rpc` replaces the Express app
 
 **Error**

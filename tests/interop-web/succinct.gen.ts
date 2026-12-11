@@ -276,7 +276,7 @@ export type Fetch = (input: RequestInfo, init?: RequestInit) => Promise<Response
 // serveSuccinctRpc dispatches a web-standard Request to the Succinct service
 // and returns a web-standard Response, or null when the request path does not
 // belong to this service (so the caller can try other routes).
-export const serveSuccinctRpc = async <Context>(service: SuccinctServer<Context>, ctx: Context, request: Request): Promise<Response | null> => {
+export const serveSuccinctRpc = async <Context>(service: SuccinctServer<Context>, ctx: Context, request: Request, options: WebrpcServerOptions = {}): Promise<Response | null> => {
   const pathname = new URL(request.url).pathname
   if (!pathname.startsWith('/rpc/Succinct/')) return null
   const method = pathname.slice('/rpc/Succinct/'.length)
@@ -287,7 +287,7 @@ export const serveSuccinctRpc = async <Context>(service: SuccinctServer<Context>
   }
 
   try {
-    return await dispatchSuccinctRequest(service, ctx, method, request)
+    return await dispatchSuccinctRequest(service, ctx, method, request, options)
   } catch (err) {
     return webrpcErrorResponse(err)
   }
@@ -295,10 +295,10 @@ export const serveSuccinctRpc = async <Context>(service: SuccinctServer<Context>
 
 const succinctUnroutedMethods = new globalThis.Set<string>(['Fire', 'Poll', 'Ping', 'Count', 'Export', ])
 
-const dispatchSuccinctRequest = async <Context>(service: SuccinctServer<Context>, ctx: Context, method: string, request: Request, status = 200): Promise<Response> => {
+const dispatchSuccinctRequest = async <Context>(service: SuccinctServer<Context>, ctx: Context, method: string, request: Request, options: WebrpcServerOptions, status = 200): Promise<Response> => {
   switch (method) {
     case 'Fire': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), 'In')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), 'In')
       if (payload && !validateType(payload, "In")) {
         throw new WebrpcBadRequestError({ cause: "invalid argument: in" })
       }
@@ -308,31 +308,31 @@ const dispatchSuccinctRequest = async <Context>(service: SuccinctServer<Context>
     }
   
     case 'Poll': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), '')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), '')
       const result = await service.poll(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Ping': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), '')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), '')
       const result = await service.ping(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Count': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), '')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), '')
       const result = await service.count(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Export': {
-      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request), '')
+      const payload: any = webrpcParseRequestBody(await webrpcRequestBodyText(request, options), '')
       const result = await service.export(ctx, payload || {})
       const tagged = webrpcTaggedStatus(result)
-      return webrpcFileResponse(tagged ? tagged.result : result)
+      return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
     }
   
     default:
@@ -341,32 +341,53 @@ const dispatchSuccinctRequest = async <Context>(service: SuccinctServer<Context>
 }
 
 
-const webrpcRequestBodyText = async (request: Request, skipContentTypeCheck: boolean = false): Promise<string> => {
-  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
-  const checkContentType = () => {
-    if (contentType !== 'application/json' && !skipContentTypeCheck) {
-      throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
+export interface WebrpcServerOptions {
+  // Maximum JSON and multipart request sizes in bytes (defaults: 100 KiB and 32 MiB).
+  maxBodySize?: number
+  maxUploadSize?: number
+}
+
+// Count bytes as they arrive, including when Content-Length is absent.
+const webrpcReadBody = async (request: Request, limit: number) => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
+  const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
+  if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
+  if (request.body === null) return new Uint8Array(0)
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        // A cloned request's cancel promise can wait for its other branch.
+        void reader.cancel().catch(() => {})
+        throw tooLarge()
+      }
+      if (value.byteLength) chunks.push(value)
     }
+  } finally {
+    reader.releaseLock()
   }
-  // Reject a declared body before buffering it: a non-zero Content-Length must
-  // already declare 'application/json' (a CSRF guard forcing a CORS preflight
-  // for cross-site form posts).
-  let checked = false
-  const contentLength = parseInt(request.headers.get('Content-Length') || '0', 10)
-  if (!skipContentTypeCheck && contentLength > 0) {
-    checkContentType()
-    checked = true
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
   }
-  const text = await request.text()
-  // Only a zero-byte body is an empty request; whitespace-only counts as a
-  // payload and must still declare 'application/json'.
-  if (text === '') {
-    return ''
+  return bytes
+}
+
+const webrpcRequestBodyText = async (request: Request, options: WebrpcServerOptions, skipContentTypeCheck = false): Promise<string> => {
+  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) return ''
+  const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
+  if (!skipContentTypeCheck && contentType !== 'application/json') {
+    throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
   }
-  if (!checked) {
-    checkContentType()
-  }
-  return text
+  const bytes = await webrpcReadBody(request, options.maxBodySize ?? (100 << 10))
+  return new TextDecoder().decode(bytes)
 }
 
 const webrpcParseRequestBody = (body: unknown, typ: string): any => {
@@ -393,11 +414,10 @@ const webrpcJsonResponse = (data: any, status = 200): Response => {
   })
 }
 
-// A route's declared default status applies unless the method result was
-// tagged with withStatus; 204/205 carry no body, and the Response constructor
-// throws on one.
+const webrpcNullBodyStatus = (status: number) => status === 204 || status === 205 || status === 304
+
 const webrpcSuccessResponse = (data: any, status = 200): Response => {
-  if (status === 204 || status === 205) {
+  if (webrpcNullBodyStatus(status)) {
     // Bodyless: the Go server sends no Content-Type here either.
     return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
   }
@@ -440,9 +460,12 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 // raw response body, with the file's metadata carried in the headers. The
 // inline Content-Disposition lets browsers preview the file in place; its
 // filename still names the file on save-as.
-const webrpcFileResponse = (file: Blob | File): Response => {
+const webrpcFileResponse = (file: Blob | File, status: number): Response => {
   if (!(file instanceof Blob)) {
     return webrpcErrorResponse(new WebrpcBadResponseError({ cause: 'download method did not return a file' }))
+  }
+  if (webrpcNullBodyStatus(status)) {
+    return new Response(null, { status, headers: { [WebrpcHeader]: WebrpcHeaderValue } })
   }
   const headers = new Headers({
     [WebrpcHeader]: WebrpcHeaderValue,
@@ -453,7 +476,7 @@ const webrpcFileResponse = (file: Blob | File): Response => {
   if (file instanceof File && file.name !== '') {
     headers.set('Content-Disposition', webrpcContentDisposition(file.name))
   }
-  return new Response(file, { status: 200, headers })
+  return new Response(file, { status, headers })
 }
 
 // webrpcContentDisposition formats the inline Content-Disposition header,
