@@ -301,6 +301,9 @@ from __future__ import annotations
 import asyncio as _asyncio
 {{- end}}
 import base64 as _base64
+{{- if and $streams (or $client $server)}}
+import builtins as _builtins
+{{- end}}
 {{- if $server}}
 import inspect as _inspect
 {{- end}}

@@ -441,7 +441,7 @@ def _excerpt(text: str) -> str:
     return text if len(text) <= 200 else f"{text[:200]}\u2026 ({len(text)} chars)"
 
 
-def _chained(err: BaseException) -> BaseException | None:
+def _chained(err: Exception) -> Exception | None:
     """The __cause__ for a decoder's exception, whose message a cause quotes
     through _excerpt: the message can quote a bad bigint, timestamp or enum
     value whole. A cut one is not chained, since a traceback would print it

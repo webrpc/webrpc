@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio as _asyncio
 import base64 as _base64
+import builtins as _builtins
 import inspect as _inspect
 import json as _json
 import logging as _logging
@@ -473,7 +474,7 @@ def _excerpt(text: str) -> str:
     return text if len(text) <= 200 else f"{text[:200]}\u2026 ({len(text)} chars)"
 
 
-def _chained(err: BaseException) -> BaseException | None:
+def _chained(err: Exception) -> Exception | None:
     """The __cause__ for a decoder's exception, whose message a cause quotes
     through _excerpt: the message can quote a bad bigint, timestamp or enum
     value whole. A cut one is not chained, since a traceback would print it
@@ -1232,12 +1233,12 @@ class StreamReader[T]:
                 line = self._decoder.line()
                 if line is not None:
                     return self._decoder.item(line)
-            except BaseException:
+            except _builtins.BaseException:
                 self.close()
                 raise
             try:
                 chunk = next(self._chunks, None)
-            except BaseException as err:
+            except _builtins.BaseException as err:
                 self.close()
                 if not isinstance(err, Exception) or isinstance(err, WebrpcError):
                     raise
@@ -1313,7 +1314,7 @@ class AsyncStreamReader[T]:
                 self._chunks = response.stream
             else:
                 raise TypeError("an async client needs an async stream from its transport")
-        except BaseException:
+        except _builtins.BaseException:
             await self.aclose()
             raise
         return self._chunks
@@ -1335,12 +1336,12 @@ class AsyncStreamReader[T]:
                 line = self._decoder.line()
                 if line is not None:
                     return self._decoder.item(line)
-            except BaseException:
+            except _builtins.BaseException:
                 await self.aclose()
                 raise
             try:
                 chunk = await anext(chunks, None)
-            except BaseException as err:
+            except _builtins.BaseException as err:
                 await self.aclose()
                 if not isinstance(err, Exception) or isinstance(err, WebrpcError):
                     raise
@@ -1355,7 +1356,7 @@ class AsyncStreamReader[T]:
                     self._decoder.feed(chunk)
                     # A chunk that was ready at once is no suspension: let the loop run, so cancellation can land.
                     await _asyncio.sleep(0)
-                except BaseException:
+                except _builtins.BaseException:
                     await self.aclose()
                     raise
         raise StopAsyncIteration
@@ -2467,4 +2468,4 @@ async def _asgi_stream(
         if aclose is not None:
             await aclose()
     if not sending.cancelled() and sending.exception() is not None and (watching.cancelled() or watching.exception() is not None):
-        raise cast(BaseException, sending.exception())
+        raise cast(_builtins.BaseException, sending.exception())

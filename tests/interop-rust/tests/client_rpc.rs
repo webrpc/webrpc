@@ -652,7 +652,7 @@ async fn error_table_transport_body_server_and_decode_failures() {
 
 // Checks a cause cut by the 200-character rule (#743): the prefix, then the
 // first 200 characters of serde's message, then the length of the whole one.
-fn assert_excerpt(cause: Option<&str>, prefix: &str, start: &str) {
+fn assert_excerpt(cause: Option<&str>, prefix: &str, start: &str, total: usize) {
     let cause = cause.expect("a cause");
     let rest = cause
         .strip_prefix(prefix)
@@ -667,7 +667,8 @@ fn assert_excerpt(cause: Option<&str>, prefix: &str, start: &str) {
         .and_then(|m| m.strip_suffix(" chars)"))
         .and_then(|n| n.parse().ok())
         .unwrap_or_else(|| panic!("{cause}"));
-    assert!(count > 1000, "{cause}");
+    // The total counts characters: a byte count would be about twice as large.
+    assert_eq!(count, total, "{cause}");
 }
 
 #[tokio::test]
@@ -688,6 +689,7 @@ async fn decoder_message_in_the_cause_is_cut() {
         err.cause.as_deref(),
         "failed to unmarshal JSON response body: ",
         &format!("invalid type: string {quoted}"),
+        1059,
     );
 
     // An unknown enum value: serde quotes it whole too.
@@ -701,6 +703,7 @@ async fn decoder_message_in_the_cause_is_cut() {
         err.cause.as_deref(),
         "failed to unmarshal JSON response body: ",
         "unknown variant `\u{e9}\u{e9}",
+        1081,
     );
 
     // An error body.
@@ -715,6 +718,7 @@ async fn decoder_message_in_the_cause_is_cut() {
         err.cause.as_deref(),
         "failed to unmarshal server error: ",
         &format!("invalid type: string {quoted}"),
+        1059,
     );
 
     // A message of 200 characters or fewer stays whole.

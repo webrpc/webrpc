@@ -95,12 +95,12 @@ class StreamReader[T]:
                 line = self._decoder.line()
                 if line is not None:
                     return self._decoder.item(line)
-            except BaseException:
+            except _builtins.BaseException:
                 self.close()
                 raise
             try:
                 chunk = next(self._chunks, None)
-            except BaseException as err:
+            except _builtins.BaseException as err:
                 self.close()
                 if not isinstance(err, Exception) or isinstance(err, WebrpcError):
                     raise
@@ -176,7 +176,7 @@ class AsyncStreamReader[T]:
                 self._chunks = response.stream
             else:
                 raise TypeError("an async client needs an async stream from its transport")
-        except BaseException:
+        except _builtins.BaseException:
             await self.aclose()
             raise
         return self._chunks
@@ -198,12 +198,12 @@ class AsyncStreamReader[T]:
                 line = self._decoder.line()
                 if line is not None:
                     return self._decoder.item(line)
-            except BaseException:
+            except _builtins.BaseException:
                 await self.aclose()
                 raise
             try:
                 chunk = await anext(chunks, None)
-            except BaseException as err:
+            except _builtins.BaseException as err:
                 await self.aclose()
                 if not isinstance(err, Exception) or isinstance(err, WebrpcError):
                     raise
@@ -218,7 +218,7 @@ class AsyncStreamReader[T]:
                     self._decoder.feed(chunk)
                     # A chunk that was ready at once is no suspension: let the loop run, so cancellation can land.
                     await _asyncio.sleep(0)
-                except BaseException:
+                except _builtins.BaseException:
                     await self.aclose()
                     raise
         raise StopAsyncIteration

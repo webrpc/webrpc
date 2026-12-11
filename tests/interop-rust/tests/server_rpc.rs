@@ -330,10 +330,8 @@ async fn decoder_message_in_the_cause_is_cut() {
         .unwrap_or_else(|| panic!("{cause}"));
     let (excerpt, marker) = rest.split_once('\u{2026}').unwrap();
     assert_eq!(excerpt.chars().count(), 200 - 22, "{cause}");
-    assert!(
-        marker.starts_with(" (10") && marker.ends_with(" chars)"),
-        "{cause}"
-    );
+    // The total counts characters: a byte count would be about twice as large.
+    assert_eq!(marker, " (1059 chars)", "{cause}");
 }
 
 #[tokio::test]
