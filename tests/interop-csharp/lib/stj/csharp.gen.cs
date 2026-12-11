@@ -1611,7 +1611,13 @@ namespace Interop.CSharp
         // is "webrpcError" holding an object.
         internal static WebrpcErrorEnvelope? TryReadStreamError(string json)
         {
-            using (var doc = global::System.Text.Json.JsonDocument.Parse(json))
+            var docOptions = new global::System.Text.Json.JsonDocumentOptions
+            {
+                AllowTrailingCommas = Options.AllowTrailingCommas,
+                CommentHandling = Options.ReadCommentHandling,
+                MaxDepth = Options.MaxDepth,
+            };
+            using (var doc = global::System.Text.Json.JsonDocument.Parse(json, docOptions))
             {
                 if (doc.RootElement.ValueKind != global::System.Text.Json.JsonValueKind.Object)
                 {

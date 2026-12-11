@@ -343,6 +343,17 @@ namespace Interop.Tests
                 Assert.Equal("{\"webrpcError\":{\"error\":\"fake\"}}", structItems[1].Key, "struct embedded JSON");
                 Assert.Equal(3u, structItems[2].Seq, "struct multi-key with webrpcError");
                 Assert.Equal("struct", structEx.Cause, "struct stream error cause");
+#if !NEWTONSOFT
+                // Deeply nested item (> 64 levels) containing "webrpcError" must honor WebrpcJson.Options.MaxDepth (128).
+                var deepJson = string.Concat(Enumerable.Repeat("{\"a\":", 70)) + "\"webrpcError\"" + new string('}', 70);
+                var deepItems = new List<Dictionary<string, object?>>();
+                await foreach (var item in WebrpcHttp.ReadStreamAsync<Dictionary<string, object?>>(Ndjson(deepJson), CancellationToken.None))
+                {
+                    deepItems.Add(item);
+                }
+                Assert.Equal(1, deepItems.Count, "deep item count");
+                Assert.True(deepItems[0].ContainsKey("a"), "deep item root key");
+#endif
             });
 
             await check.Run("CSharp.GetByName(REST)", async () =>
