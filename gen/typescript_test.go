@@ -602,7 +602,7 @@ func TestTypeScriptClientAborts(t *testing.T) {
 		"        sseFetchError(error, options, _fetch, abortSignal)",
 		"        sseAbortError(error, options.onError)",
 		"                sseAbortError(error, onError, res.status)",
-		"            if (sseAborted(error, signal)) {\n                sseAbortError(error, onError)\n            } else {",
+		"                if (sseAborted(error, signal)) {\n                    sseAbortError(error, onError)\n                } else {",
 		"    if (!signal?.aborted) return false\n    if (Object.is(error, signal.reason)) return true\n    return !(error instanceof WebrpcError) && error?.name === 'AbortError'\n",
 	} {
 		assert.Contains(t, out.Code, want)
@@ -655,4 +655,25 @@ func TestTypeScriptSuccinctNonStructTypes(t *testing.T) {
 		assert.NotContains(t, code, ": uint32")
 		assert.NotContains(t, code, "<[]string>")
 	}
+}
+
+// The stream read loop (#712): a bad line ends the stream with one error, the
+// idle timer is always cleared, and a timeout cancels the reader.
+func TestTypeScriptClientStreamReadLoop(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, "webrpc = v1\nname = t\nversion = v1\nbasepath = /rpc\nservice Svc\n  - Watch() => stream (n: uint32)\n")
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	require.NoError(t, err)
+	for _, want := range []string{
+		// A bad line: one error, then the loop returns before onMessage.
+		"cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}`,\n                        }),\n                        retryFetch\n                    )\n                    return\n",
+		"throw new Error(\"expected a JSON object\")",
+		// The timer is cleared however the loop ends, and an early end cancels the body.
+		"    } finally {\n        clearInterval(intervalId)\n        // Reading stopped before the end: release the connection.\n        if (!done) reader.cancel().catch(() => {})\n    }",
+		// The timeout cancels the reader, so the pending read ends and the cause is the timeout.
+		"            timedOut = true\n            clearInterval(intervalId)\n            reader.cancel().catch(() => {})",
+		"if (timedOut) throw new Error(\"Timeout, no data or heartbeat received\")",
+	} {
+		assert.Contains(t, out.Code, want)
+	}
+	assert.NotContains(t, out.Code, "reader.releaseLock()")
 }

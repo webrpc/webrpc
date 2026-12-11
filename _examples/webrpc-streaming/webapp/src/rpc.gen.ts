@@ -200,6 +200,15 @@ const sseFetchError = (
     options.onError(WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` }), retryFetch)
 }
 
+// sseIdleTimeout is how long an open stream may go without a message or a
+// keep-alive line before it counts as lost: the server's keep-alive interval,
+// 10s, plus a second.
+const sseIdleTimeout = (10 + 1) * 1000
+
+// sseResponse reads a stream response, one JSON object per line, and reports it
+// to the options' callbacks. Every failure reaches onError as a WebrpcError,
+// with retryFetch to reconnect. A callback that throws rejects the stream's
+// closed promise.
 const sseResponse = async (
     res: Response,
     options: WebrpcStreamOptions<any>,
@@ -248,85 +257,83 @@ const sseResponse = async (
 
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
-    let buffer = "";
+    let buffer = ""
+    let done = false
     let lastReadTime = Date.now()
-    const timeout = (10 + 1) * 1000;
-    let timeoutError = false
+    let timedOut = false
+    // A stream that stays silent past the idle timeout is lost: cancelling the
+    // reader ends the pending read.
     const intervalId = setInterval(() => {
-        if (Date.now() - lastReadTime > timeout) {
-          timeoutError = true
-          clearInterval(intervalId)
-          reader.releaseLock()
+        if (Date.now() - lastReadTime > sseIdleTimeout) {
+            timedOut = true
+            clearInterval(intervalId)
+            reader.cancel().catch(() => {})
         }
-    }, timeout)
+    }, sseIdleTimeout)
 
-    while (true) {
-        let value;
-        let done;
-        try {
-            ({value, done} = await reader.read())
-            if (timeoutError) throw new Error("Timeout, no data or heartbeat received")
-            lastReadTime = Date.now()
-            buffer += decoder.decode(value, {stream: true})
-        } catch (error) {
-            if (sseAborted(error, signal)) {
-                sseAbortError(error, onError)
-            } else {
-                onError(
-                    WebrpcStreamLostError.new({
-                        cause: `reader.read(): ${errorText(error)}`,
-                    }),
-                    retryFetch
-                )
-            }
-            return;
-        }
-
-        let lines = buffer.split("\n")
-        for (let i = 0; i < lines.length - 1; i++) {
-            const line = lines[i];
-            if (!line || line.length === 0) {
-                continue;
-            }
-            let data: any;
+    try {
+        while (true) {
+            let value
             try {
-                data = JSON.parse(line)
-                if (data.hasOwnProperty("webrpcError")) {
-                    const error = data.webrpcError;
-                    const code: number =
-                        typeof error.code === "number" ? error.code : 0;
+                ;({value, done} = await reader.read())
+                if (timedOut) throw new Error("Timeout, no data or heartbeat received")
+                lastReadTime = Date.now()
+                buffer += decoder.decode(value, {stream: true})
+            } catch (error) {
+                if (sseAborted(error, signal)) {
+                    sseAbortError(error, onError)
+                } else {
                     onError(
-                        (webrpcErrorByCode[code] || WebrpcError).new(error),
+                        WebrpcStreamLostError.new({
+                            cause: `reader.read(): ${errorText(error)}`,
+                        }),
                         retryFetch
                     )
-                    return;
                 }
-            } catch (error) {
-                if (
-                    error instanceof Error &&
-                    error.message === "Abort signal cannot be used to reconnect"
-                ) {
-                    throw error;
-                }
-                onError(
-                    WebrpcBadResponseError.new({
-                        status: res.status,
-                        cause: `JSON.parse(): ${errorText(error)}`,
-                    }),
-                    retryFetch
-                )
+                return
             }
-            onMessage(data)
-        }
 
-        if (!done) {
-            const lastLine = lines[lines.length - 1];
-            buffer = lastLine || "";
-            continue;
-        }
+            const lines = buffer.split("\n")
+            buffer = lines.pop() ?? ""
+            for (const line of lines) {
+                // An empty line is the server's keep-alive.
+                if (line === "") continue
+                let data: any
+                try {
+                    data = JSON.parse(line)
+                    // A message, or an error that ends the stream, is a JSON object.
+                    if (data === null || typeof data !== "object" || Array.isArray(data)) {
+                        throw new Error("expected a JSON object")
+                    }
+                } catch (error) {
+                    // A bad line ends the stream: what follows it can't be trusted.
+                    onError(
+                        WebrpcBadResponseError.new({
+                            status: res.status,
+                            cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}`,
+                        }),
+                        retryFetch
+                    )
+                    return
+                }
+                if (Object.prototype.hasOwnProperty.call(data, "webrpcError")) {
+                    const error = data.webrpcError
+                    const code: number = typeof error?.code === "number" ? error.code : 0
+                    onError((webrpcErrorByCode[code] || WebrpcError).new(error ?? {}), retryFetch)
+                    return
+                }
+                onMessage(data)
+            }
 
-        onClose && onClose()
-        return;
+            if (done) {
+                onClose && onClose()
+                return
+            }
+        }
+    } finally {
+        clearInterval(intervalId)
+        // Reading stopped before the end: release the connection.
+        if (!done) reader.cancel().catch(() => {})
     }
 };
 

@@ -223,7 +223,7 @@ try {
 }
 ```
 
-A `fetch` that rejects for any other reason is still a `WebrpcRequestFailedError`, also when it happens while the signal is aborted. The other failures did not change: an error the server sent rejects with its `WebrpcError`, and a response body the client can't use with a `WebrpcBadResponseError`.
+A `fetch` that rejects for any other reason is still a `WebrpcRequestFailedError`, also when it happens while the signal is aborted. The other failures did not change: an error the server sent rejects with its `WebrpcError`, and a JSON body the client can't read, or rejects while decoding, with a `WebrpcBadResponseError`.
 
 ### TypeScript client: a stream's `onError` always gets a `WebrpcError`
 
@@ -239,7 +239,7 @@ No error. `onError` receives other errors than before in three cases.
 
 If your `onError` checked `error.name === 'AbortError'` or `error instanceof TypeError`, check `error instanceof WebrpcClientAbortedError` or `WebrpcRequestFailedError` instead.
 
-If your `onError` stops on a `WebrpcRequestFailedError`, as the `webrpc-streaming` example did, it now stops reconnecting when the server is down. Retry a `WebrpcRequestFailedError`, and leave the rest of the handler as it is: an error that ends the stream for good, such as `WebrpcClientAbortedError` (your abort) or `WebrpcStreamFinishedError` (the server closed the stream), should still not be retried.
+If your `onError` stops on a `WebrpcRequestFailedError`, as the `webrpc-streaming` example did, it now stops reconnecting when the server is down. Retry the failed fetches: a `WebrpcRequestFailedError` whose `cause` starts with `fetch():`. An error line the server sends with code -1 is a `WebrpcRequestFailedError` too, without that `cause`; handle it like any other error from the server, so that it can't make the handler reconnect forever. Leave the rest of the handler as it is: an error that ends the stream for good, such as `WebrpcClientAbortedError` (your abort) or `WebrpcStreamFinishedError` (the server closed the stream), should still not be retried.
 
 ### TypeScript server: REST params follow the Go server
 
@@ -253,6 +253,23 @@ No error. Four REST cases now behave as on the Go server.
 - An error response to a `HEAD` request has no body. The status and headers are unchanged.
 - A `float32` param rounds to `float32` first: `16777217` is read as `16777216`, and `3.4028235e38` is accepted where it returned 400.
 - A scalar param takes the first value of a repeated query key, and later values aren't checked: `?limit=4&limit=x` is `limit = 4`, where it returned 400. A list still checks every value.
+### TypeScript client: a bad stream line ends the stream
+
+**Error**
+
+No error. A stream that sends a line the client can't use now stops at that line.
+
+**Fix**
+
+A stream line that is not a JSON object now calls `onError` once with a `WebrpcBadResponseError` and ends the stream. `onMessage` only ever gets a message. Call `reconnect()` in `onError` to start again.
+
+Before, the client kept reading after such a line, and what it reported depended on the line:
+
+- A line that is not JSON called `onError`, then `onMessage(undefined)`.
+- A line of valid JSON that is not an object, such as `5` or an array, reached `onMessage` as it was, with no `onError`.
+- A `null` line called `onError`, then `onMessage(null)`.
+
+A stream that stays silent for 11 seconds still ends with a `WebrpcStreamLostError`. Its `cause` is now `reader.read(): Timeout, no data or heartbeat received`, where it was a `TypeError` about a released reader, and the connection is closed.
 
 ### TypeScript client: stricter success bodies, headers and fetch failures
 
