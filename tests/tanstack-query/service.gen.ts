@@ -428,10 +428,15 @@ export class Events implements EventsClient {
   
 // sseAborted reports whether a stream failed because the stream itself was
 // aborted: its signal is aborted, and the error is the abort reason or an
-// AbortError. An AbortError while the signal is live is a failure of that
+// AbortError. The reason is checked first, by identity. A WebrpcError that is
+// not the reason is never the abort, whatever its name: it is an error the
+// server sent. An AbortError while the signal is live is a failure of that
 // attempt, so the stream can reconnect.
-const sseAborted = (error: any, signal?: AbortSignal): boolean =>
-    !!signal?.aborted && (Object.is(error, signal.reason) || error?.name === 'AbortError')
+const sseAborted = (error: any, signal?: AbortSignal): boolean => {
+    if (!signal?.aborted) return false
+    if (Object.is(error, signal.reason)) return true
+    return !(error instanceof WebrpcError) && error?.name === 'AbortError'
+}
 
 // sseAbortError reports the stream's own abort to onError. An aborted stream can't reconnect.
 const sseAbortError = (error: unknown, onError: WebrpcStreamOptions<any>['onError'], status?: number) => {
@@ -483,8 +488,8 @@ const sseResponse = async (
             await buildResponse(res, false, signal)
         } catch (error) {
             // buildResponse passes an abort through as it is: an AbortError or the signal's
-            // own reason, which can be any value, even a WebrpcError. So the abort is
-            // checked before the error's type.
+            // own reason, which can be any value, even a WebrpcError. sseAborted tells that
+            // reason from an error the server sent, which goes to onError as it is.
             if (sseAborted(error, signal)) {
                 sseAbortError(error, onError, res.status)
             } else if (error instanceof WebrpcError) {
@@ -628,11 +633,15 @@ const errorText = (error: unknown): string => {
   }
 }
 
-// webrpcIsAbort reports whether a failed request was aborted: the error is an
-// AbortError, or the very reason the request's signal was aborted with. Any
-// other failure, also one that races an abort, is not an abort.
-const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean =>
-  error?.name === 'AbortError' || (!!signal?.aborted && Object.is(error, signal.reason))
+// webrpcIsAbort reports whether a failed request was aborted: the error is the
+// very reason the request's signal was aborted with, or an AbortError. The
+// reason is checked first, by identity, so nothing of it is read. A WebrpcError
+// that is not the reason is never an abort, whatever its name. Any other
+// failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error: any, signal?: AbortSignal | null): boolean => {
+  if (signal?.aborted && Object.is(error, signal.reason)) return true
+  return !(error instanceof WebrpcError) && error?.name === 'AbortError'
+}
 
 // buildResponse reads a webrpc response. A succinct method's body is its output
 // struct's value, passed through as is; a succinct method without an output is

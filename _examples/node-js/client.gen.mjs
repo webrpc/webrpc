@@ -171,11 +171,15 @@ const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
-// webrpcIsAbort reports whether a failed request was aborted: the error is an
-// AbortError, or the very reason the request's signal was aborted with. Any
-// other failure, also one that races an abort, is not an abort.
-const webrpcIsAbort = (error, signal) =>
-  error?.name === 'AbortError' || (!!signal?.aborted && globalThis.Object.is(error, signal.reason))
+// webrpcIsAbort reports whether a failed request was aborted: the error is the
+// very reason the request's signal was aborted with, or an AbortError. The
+// reason is checked first, by identity, so nothing of it is read. A WebrpcError
+// that is not the reason is never an abort, whatever its name. Any other
+// failure, also one that races an abort, is not an abort.
+const webrpcIsAbort = (error, signal) => {
+  if (signal?.aborted && globalThis.Object.is(error, signal.reason)) return true
+  return !(error instanceof WebrpcError) && error?.name === 'AbortError'
+}
 
 // buildResponse reads a webrpc response. signal is the request's AbortSignal:
 // an abort while reading the body rejects with the abort error or reason itself.

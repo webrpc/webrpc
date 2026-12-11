@@ -349,6 +349,25 @@ const clientGuardSuite = async (client: any) => {
     assert.ok(!(error instanceof client.WebrpcError))
     if (reason === undefined) assert.equal(error.name, 'AbortError')
   }
+  // The reason is matched by identity, before anything of it is read: one whose name
+  // can't be read still reaches the caller unchanged.
+  {
+    const unreadable = new Error('stop')
+    Object.defineProperty(unreadable, 'name', { get() { throw new Error('name getter') } })
+    const signal = AbortSignal.abort(unreadable)
+    assert.equal(await failing.ping(undefined, signal).catch((err: unknown) => err), unreadable)
+  }
+  // A WebrpcError that is not the reason is never the abort, whatever its name.
+  {
+    const named = new client.WebrpcError({ name: 'AbortError', message: 'not an abort' })
+    const throwsNamed = new client.Example('http://localhost', async () => { throw named })
+    for (const signal of [undefined, AbortSignal.abort()]) {
+      await assert.rejects(throwsNamed.ping(undefined, signal), (err: any) =>
+        err !== named && err instanceof client.WebrpcRequestFailedError && err.cause === 'fetch(): not an abort')
+    }
+    // As the reason itself, it is the abort.
+    assert.equal(await failing.ping(undefined, AbortSignal.abort(named)).catch((err: unknown) => err), named)
+  }
   // Any other failure is a failed request, also one that races an abort.
   const networkDown = (err: any) => err instanceof client.WebrpcRequestFailedError && err.cause === 'fetch(): network down'
   await assert.rejects(failing.ping(), networkDown)
