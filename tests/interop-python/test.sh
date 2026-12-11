@@ -81,7 +81,7 @@ gen -schema=wire.ridl -out="$STATIC/wire_types.py" >/dev/null
 gen -schema=../interop-rust/wire.ridl -out="$STATIC/go_wire_types.py" >/dev/null
 gen -schema=../schema/stream.ridl -out="$STATIC/stream_types.py" >/dev/null
 gen -schema=../interop-rust/files.ridl -out="$STATIC/files_types.py" >/dev/null
-for schema in example ../schema/test wire rest-empty ../interop-rust/client-rest ../interop-rust/server-rest ../schema/stream ../interop-rust/files ../interop-rust/server-files; do
+for schema in example ../schema/test wire rest-empty shadowing ../interop-rust/client-rest ../interop-rust/server-rest ../schema/stream ../interop-rust/files ../interop-rust/server-files; do
     name=$(basename $schema | tr - _)
     gen -schema=$schema.ridl -client -server -out="$STATIC/${name}_full.py" >/dev/null
     gen -schema=$schema.ridl -client -out="$STATIC/${name}_client.py" >/dev/null

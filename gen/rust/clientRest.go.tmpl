@@ -298,7 +298,7 @@ async fn webrpc_call_rest<T: Transport>(
         .to_bytes();
     if !status.is_success() {
         let mut err: WebrpcError = ::serde_json::from_slice(&bytes)
-            .map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {err}")))?;
+            .map_err(|err| WebrpcError::WEBRPC_BAD_RESPONSE.with_cause(::std::format!("failed to unmarshal server error: {}", webrpc_excerpt(err))))?;
         let err = match err.cause.take() {
             ::std::option::Option::Some(cause) if !cause.is_empty() => err.with_cause(cause),
             other => {

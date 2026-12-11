@@ -182,6 +182,6 @@ async def _asgi_stream(
         if aclose is not None:
             await aclose()
     if not sending.cancelled() and sending.exception() is not None and (watching.cancelled() or watching.exception() is not None):
-        raise cast(BaseException, sending.exception())
+        raise cast(_builtins.BaseException, sending.exception())
 {{- end}}
 {{- end -}}

@@ -1462,6 +1462,17 @@ impl ::std::error::Error for BodyError {
     }
 }
 
+/// The start of a decoder's message, for an error's cause: at most 200
+/// characters, and then the length of the whole message. serde's message can
+/// quote a bad string or enum value whole.
+fn webrpc_excerpt(message: impl ::std::fmt::Display) -> ::std::string::String {
+    let text = message.to_string();
+    match text.char_indices().nth(200) {
+        ::std::option::Option::Some((end, _)) => ::std::format!("{}\u{2026} ({} chars)", &text[..end], text.chars().count()),
+        ::std::option::Option::None => text,
+    }
+}
+
 //
 // Server
 //
@@ -2677,7 +2688,7 @@ where
 }
 
 fn webrpc_decode_json<T: ::serde::de::DeserializeOwned>(body: &[u8]) -> ::std::result::Result<T, WebrpcError> {
-    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))
+    ::serde_json::from_slice(body).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {}", webrpc_excerpt(err))))
 }
 
 fn webrpc_to_json<T: ::serde::Serialize>(value: &T) -> ::std::result::Result<::bytes::Bytes, WebrpcError> {
@@ -2848,7 +2859,7 @@ fn webrpc_file_counts(json: &[u8], paths: &[(&str, ::std::option::Option<&str>)]
     let mut counts = ::std::vec![::std::option::Option::None; paths.len()];
     let mut deserializer = ::serde_json::Deserializer::from_slice(json);
     let seed = WebrpcCountObject { paths, outer: ::std::option::Option::None, counts: &mut counts };
-    ::serde::de::DeserializeSeed::deserialize(seed, &mut deserializer).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {err}")))?;
+    ::serde::de::DeserializeSeed::deserialize(seed, &mut deserializer).map_err(|err| WebrpcError::WEBRPC_BAD_REQUEST.with_cause(::std::format!("failed to unmarshal request data: {}", webrpc_excerpt(err))))?;
     ::std::result::Result::Ok(counts)
 }
 

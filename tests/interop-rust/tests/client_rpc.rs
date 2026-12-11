@@ -650,6 +650,91 @@ async fn error_table_transport_body_server_and_decode_failures() {
     );
 }
 
+// Checks a cause cut by the 200-character rule (#743): the prefix, then the
+// first 200 characters of serde's message, then the length of the whole one.
+fn assert_excerpt(cause: Option<&str>, prefix: &str, start: &str, total: usize) {
+    let cause = cause.expect("a cause");
+    let rest = cause
+        .strip_prefix(prefix)
+        .unwrap_or_else(|| panic!("{cause}"));
+    let (excerpt, marker) = rest
+        .split_once('\u{2026}')
+        .unwrap_or_else(|| panic!("{cause}"));
+    assert_eq!(excerpt.chars().count(), 200, "{cause}");
+    assert!(excerpt.starts_with(start), "{cause}");
+    let count: usize = marker
+        .strip_prefix(" (")
+        .and_then(|m| m.strip_suffix(" chars)"))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("{cause}"));
+    // The total counts characters: a byte count would be about twice as large.
+    assert_eq!(count, total, "{cause}");
+}
+
+#[tokio::test]
+async fn decoder_message_in_the_cause_is_cut() {
+    // Two bytes a character: a cut by bytes would panic or split one.
+    let long = "\u{e9}".repeat(1000);
+    let quoted = "\"\u{e9}\u{e9}";
+
+    // A string where a number belongs: serde quotes the whole string.
+    let body = json!({"one": {"id": long, "name": "x"}}).to_string();
+    let client = api::TestApiClient::new(
+        "http://127.0.0.1:9996",
+        CaptureTransport::ok(StatusCode::OK, body),
+    );
+    let err = client.get_one().await.unwrap_err();
+    assert!(err.is(&api::WebrpcError::WEBRPC_BAD_RESPONSE));
+    assert_excerpt(
+        err.cause.as_deref(),
+        "failed to unmarshal JSON response body: ",
+        &format!("invalid type: string {quoted}"),
+        1059,
+    );
+
+    // An unknown enum value: serde quotes it whole too.
+    let body = json!({"list": [long]}).to_string();
+    let client = api::TestApiClient::new(
+        "http://127.0.0.1:9996",
+        CaptureTransport::ok(StatusCode::OK, body),
+    );
+    let err = client.get_enum_list().await.unwrap_err();
+    assert_excerpt(
+        err.cause.as_deref(),
+        "failed to unmarshal JSON response body: ",
+        "unknown variant `\u{e9}\u{e9}",
+        1081,
+    );
+
+    // An error body.
+    let body = json!({"error": long, "code": long, "msg": "m", "status": 500}).to_string();
+    let client = api::TestApiClient::new(
+        "http://127.0.0.1:9996",
+        CaptureTransport::ok(StatusCode::INTERNAL_SERVER_ERROR, body),
+    );
+    let err = client.get_one().await.unwrap_err();
+    assert!(err.is(&api::WebrpcError::WEBRPC_BAD_RESPONSE));
+    assert_excerpt(
+        err.cause.as_deref(),
+        "failed to unmarshal server error: ",
+        &format!("invalid type: string {quoted}"),
+        1059,
+    );
+
+    // A message of 200 characters or fewer stays whole.
+    let client = api::TestApiClient::new(
+        "http://127.0.0.1:9996",
+        CaptureTransport::ok(StatusCode::OK, r#"{"one":{"id":"x","name":"x"}}"#),
+    );
+    let err = client.get_one().await.unwrap_err();
+    assert_eq!(
+        err.cause.as_deref(),
+        Some(
+            "failed to unmarshal JSON response body: invalid type: string \"x\", expected i64 at line 1 column 16"
+        )
+    );
+}
+
 #[tokio::test]
 async fn transport_for_ref_and_arc_and_client_debug() {
     let t = CaptureTransport::ok(StatusCode::OK, "{}");
