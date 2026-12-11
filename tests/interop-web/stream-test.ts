@@ -702,6 +702,24 @@ const runInProcessTests = async (): Promise<void> => {
     assert.ok(e instanceof ClientWebrpcError, `expected a WebrpcError, got ${e}`)
     return [e.name, e.code]
   }
+  // A thrown value whose text can't be read still reaches onError as a WebrpcError,
+  // at each stage of a stream (#692).
+  {
+    const hostile = new Error('hidden')
+    Object.defineProperty(hostile, 'message', { get() { throw new Error('message getter') } })
+    const failedBody = (init?: ResponseInit) => new Response(new ReadableStream({ start(c) { c.error(hostile) } }), init)
+    for (const [stub, name, code, cause] of [
+      [async () => { throw hostile }, 'WebrpcRequestFailed', -1, 'fetch(): unknown error'],
+      [async () => failedBody({ status: 502 }), 'WebrpcBadResponse', -5, 'res.text(): unknown error'],
+      [async () => failedBody(), 'WebrpcStreamLost', -9, 'reader.read(): unknown error'],
+    ] as const) {
+      const { ctl, errs } = watchErrors(stub)
+      await ctl.closed
+      assert.equal(errs.length, 1, cause)
+      assert.deepEqual(webrpcError(errs[0]), [name, code])
+      assert.equal((errs[0] as ClientWebrpcError).cause, cause)
+    }
+  }
   // A failed fetch is a failed request, and reconnect fetches again.
   {
     let calls = 0
