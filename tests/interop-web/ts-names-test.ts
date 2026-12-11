@@ -13,6 +13,9 @@ const service: api.BigIntServer = {
 }
 
 async function main() {
+  const version: api.VersionFromHeader = { header: api.WebrpcHeader }
+  assert.equal(version.header, 'Webrpc')
+  assert.equal(api.VersionFromHeader(new Headers()).schemaName, '')
   const url = 'http://localhost'
   const client = new api.BigInt(url, async (input, init) => {
     const res = await api.serveBigIntRpc(service, null, new Request(input, init))

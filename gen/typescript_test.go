@@ -760,7 +760,11 @@ func TestTypeScriptGeneratedNames(t *testing.T) {
 		{"error 1000 Missing \"missing\" HTTP 404\nstruct MissingError" + service, "client", "schema struct MissingError collides with the class of schema error Missing"},
 		{"type WebrpcServerOptions: string" + service, "server", "schema alias WebrpcServerOptions collides with a generated helper"},
 		{"type WebrpcServerOptions: string" + service, "client", ""},
-		{"service Store\n  - Put(json: file)", "client", "file argument json of Store.Put collides with the multipart \"json\" part"},
+		{"type WebrpcHeader: string" + service, "client", ""},
+		{"struct VersionFromHeader" + service, "server", ""},
+		{"enum WebrpcHeader: string\n  - First" + service, "client", "schema enum WebrpcHeader collides with a generated helper"},
+		{"service VersionFromHeader\n  - Get()", "client", "schema service VersionFromHeader collides with a generated helper"},
+		{"service Store\n  - Put(json: file)", "client", ""},
 		{"service Store\n  - Put(json: file)", "server", "file argument json of Store.Put collides with the multipart \"json\" part"},
 		{"service Store\n  - Put(json: file)", "", ""},
 	} {

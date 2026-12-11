@@ -30,6 +30,11 @@ struct Context
 
 type Record: string
 
+# Each type shares its name with a generated value.
+type WebrpcHeader: string
+struct VersionFromHeader
+  - header: WebrpcHeader
+
 error 1000 Odd "it's a `tick` and ${x}" HTTP 418
 
 service BigInt

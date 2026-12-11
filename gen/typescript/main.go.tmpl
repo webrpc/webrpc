@@ -68,7 +68,7 @@
     {{ if MethodHasFileUpload $method -}}
       {{- set $opts "fileUpload" true -}}
       {{- range $_, $part := MethodFileParts $method -}}
-        {{- if and (or $opts.client $opts.server) (eq $part.PartName "json") -}}
+        {{- if and $opts.server (eq $part.PartName "json") -}}
           {{- fail (printf "typescript generator error: the file argument json of %s.%s collides with the multipart \"json\" part; rename it" $service.Name $method.Name) -}}
         {{- end -}}
         {{- if $part.Repeated -}}

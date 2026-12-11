@@ -3,40 +3,53 @@
        the bindings emitted in this mode before a schema type can merge into one. */ -}}
 {{- $s := .Schema -}}
 {{- $o := .Opts -}}
-{{- $names := array "WebrpcError" "WebrpcErrorParams" "WebrpcErrorCodes" "WebrpcGenVersions" "WebrpcHeader" "WebrpcHeaderValue" "VersionFromHeader" "JsonDecode" "JsonEncode" -}}
+{{- $typeNames := array "WebrpcError" "WebrpcErrorParams" "WebrpcErrorCodes" "WebrpcGenVersions" -}}
+{{- $valueNames := array "WebrpcHeader" "WebrpcHeaderValue" "VersionFromHeader" "JsonDecode" "JsonEncode" -}}
 {{- if $o.schemaHash -}}
-  {{- $names = concat $names (array "WebrpcVersion" "WebrpcSchemaVersion" "WebrpcSchemaHash") -}}
+  {{- $valueNames = concat $valueNames (array "WebrpcVersion" "WebrpcSchemaVersion" "WebrpcSchemaHash") -}}
 {{- end -}}
 {{- if $o.client -}}
-  {{- $names = append $names "Fetch" -}}
-  {{- if $o.streaming -}}{{- $names = concat $names (array "WebrpcOptions" "WebrpcStreamOptions" "WebrpcStreamController") -}}{{- end -}}
-  {{- if $o.fileUpload -}}{{- $names = append $names "JsonEncodeUploadArgs" -}}{{- end -}}
-  {{- if $o.fileDownload -}}{{- $names = append $names "WebrpcFile" -}}{{- end -}}
+  {{- $typeNames = append $typeNames "Fetch" -}}
+  {{- if $o.streaming -}}{{- $typeNames = concat $typeNames (array "WebrpcOptions" "WebrpcStreamOptions" "WebrpcStreamController") -}}{{- end -}}
+  {{- if $o.fileUpload -}}{{- $valueNames = append $valueNames "JsonEncodeUploadArgs" -}}{{- end -}}
+  {{- if $o.fileDownload -}}{{- $typeNames = append $typeNames "WebrpcFile" -}}{{- end -}}
 {{- end -}}
 {{- if and $o.server $s.Services -}}
-  {{- $names = append $names "WebrpcServerOptions" -}}
-  {{- if $o.streaming -}}{{- $names = concat $names (array "WebrpcStreamWriter" "DefaultStreamKeepAliveInterval") -}}{{- end -}}
-  {{- if $o.restRoutes -}}{{- $names = concat $names (array "WebrpcRestParam" "WebrpcRestRoute" "WebrpcRestMatch") -}}{{- end -}}
+  {{- $typeNames = append $typeNames "WebrpcServerOptions" -}}
+  {{- if $o.streaming -}}
+    {{- $typeNames = append $typeNames "WebrpcStreamWriter" -}}
+    {{- $valueNames = append $valueNames "DefaultStreamKeepAliveInterval" -}}
+  {{- end -}}
+  {{- if $o.restRoutes -}}{{- $typeNames = concat $typeNames (array "WebrpcRestParam" "WebrpcRestRoute" "WebrpcRestMatch") -}}{{- end -}}
 {{- end -}}
-{{- $declared := dict -}}
-{{- range $names -}}{{- set $declared . "a generated helper" -}}{{- end -}}
-{{- range $s.WebrpcErrors -}}{{- set $declared (printf "%sError" .Name) (printf "the class of webrpc error %s" .Name) -}}{{- end -}}
-{{- range $s.Errors -}}{{- set $declared (printf "%sError" .Name) (printf "the class of schema error %s" .Name) -}}{{- end -}}
+{{- $types := dict -}}
+{{- range $typeNames -}}{{- set $types . "a generated helper" -}}{{- end -}}
+{{- range $s.WebrpcErrors -}}{{- set $types (printf "%sError" .Name) (printf "the class of webrpc error %s" .Name) -}}{{- end -}}
+{{- range $s.Errors -}}{{- set $types (printf "%sError" .Name) (printf "the class of schema error %s" .Name) -}}{{- end -}}
 {{- range $s.Services -}}
-  {{- if $o.client -}}{{- set $declared (printf "%sClient" .Name) (printf "the client interface for %s" .Name) -}}{{- end -}}
-  {{- if $o.server -}}{{- set $declared (printf "%sServer" .Name) (printf "the server interface for %s" .Name) -}}{{- end -}}
+  {{- if $o.client -}}{{- set $types (printf "%sClient" .Name) (printf "the client interface for %s" .Name) -}}{{- end -}}
+  {{- if $o.server -}}{{- set $types (printf "%sServer" .Name) (printf "the server interface for %s" .Name) -}}{{- end -}}
 {{- end -}}
+{{- /* Every schema declaration below occupies the type namespace. Classes and
+       enums also occupy the value namespace, so only they can clash with a
+       value-only helper such as WebrpcHeader. */ -}}
 {{- if $o.client -}}
   {{- range $s.Services -}}
-    {{- if exists $declared .Name -}}
-      {{- fail (printf "typescript generator error: schema service %s collides with %s; rename the service" .Name (get $declared .Name)) -}}
+    {{- if has .Name $valueNames -}}
+      {{- fail (printf "typescript generator error: schema service %s collides with a generated helper; rename the service" .Name) -}}
     {{- end -}}
-    {{- set $declared .Name (printf "the client class for %s" .Name) -}}
+    {{- if exists $types .Name -}}
+      {{- fail (printf "typescript generator error: schema service %s collides with %s; rename the service" .Name (get $types .Name)) -}}
+    {{- end -}}
+    {{- set $types .Name (printf "the client class for %s" .Name) -}}
   {{- end -}}
 {{- end -}}
 {{- range $s.Types -}}
-  {{- if exists $declared .Name -}}
-    {{- fail (printf "typescript generator error: schema %s %s collides with %s; rename the type" .Kind .Name (get $declared .Name)) -}}
+  {{- if and (isEnumType .) (has .Name $valueNames) -}}
+    {{- fail (printf "typescript generator error: schema enum %s collides with a generated helper; rename the type" .Name) -}}
+  {{- end -}}
+  {{- if exists $types .Name -}}
+    {{- fail (printf "typescript generator error: schema %s %s collides with %s; rename the type" .Kind .Name (get $types .Name)) -}}
   {{- end -}}
 {{- end -}}
 {{- end -}}

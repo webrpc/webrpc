@@ -8,7 +8,7 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 If generation reports that a schema name collides with a generated helper or error class, rename the schema declaration. For example, an error named `UserNotFound` generates the class `UserNotFoundError`, so a struct needs a different name. Standard web and JavaScript names such as `Response` and `Array` are supported.
 
-If a file part collides with the multipart `json` part, rename the file part in the schema and regenerate both peers.
+If TypeScript server generation reports a file part colliding with the multipart `json` part, rename the file part in the schema and regenerate both peers.
 
 ### TypeScript server request size and file validation
 
