@@ -54,7 +54,7 @@
           "succinct": true,
           "inputs": [
             {
-              "name": "value",
+              "name": "user's text",
               "type": "string"
             }
           ],

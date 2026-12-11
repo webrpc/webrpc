@@ -118,7 +118,7 @@ const dispatch{{$service.Name}}Request = async <_Context>(service: {{$service.Na
       {{- $inputVar = "input" }}
       const input: any = webrpcDecode({{template "jsString" $input.Type}}, payload)
       if (input === webrpcInvalid) {
-        throw new WebrpcBadRequestError({ cause: 'invalid argument: {{ $input.Name }}' })
+        throw new WebrpcBadRequestError({ cause: {{template "jsString" (printf "invalid argument: %s" $input.Name)}} })
       }
       {{- else }}
       const problem = webrpcDecodeFields(payload, [{{range $i, $input := $method.Inputs}}{{if $i}}, {{end}}[{{template "jsString" $input.Name}}, {{template "jsString" $input.Type}}{{if $input.Optional}}, true{{end}}]{{end}}])

@@ -52,6 +52,9 @@ async function check(Client: typeof Inputs, serve: typeof serveInputsRpc) {
   for (const value of ['x', '', 'null']) {
     assert.deepEqual(await api.text(value), { values: [value] })
   }
+  const badText = await post('Text', false)
+  assert.equal(badText.status, 400)
+  assert.equal((await badText.json()).cause, "invalid argument: user's text")
   assert.deepEqual(await api.list(['a', 'b']), { values: ['a', 'b'] })
   for (const invalid of [false, null, [3]]) {
     const bad = await post('List', invalid)
