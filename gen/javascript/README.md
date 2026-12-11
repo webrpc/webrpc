@@ -233,9 +233,30 @@ const service = {
   `DefaultStreamKeepAliveInterval`, 10 s; a negative value disables them).
 * A method that throws ends the stream with a `{"webrpcError": {...}}` line, in the error JSON.
 
-The client doesn't call stream methods yet: generating it (`-client`) from a schema with one
-fails with a clear error, so generate the server alone (`-server`), or use the `typescript`
-target for the client. Stream inputs (`- stream Method(...)`) are not supported.
+On the client, a stream method takes the request and `{ onMessage, onError, onOpen, onClose,
+headers, signal }`, and returns `{ abort, closed }`, as the TypeScript client does:
+
+```js
+const { abort, closed } = api.watch({ key: 'pets' }, {
+  onMessage: ({ event }) => console.log(event),
+  onError: (error, reconnect) => {
+    if (!(error instanceof WebrpcClientAbortedError)) setTimeout(reconnect, 1000)
+  },
+})
+```
+
+`onError(error, reconnect)` always gets a `WebrpcError`:
+
+* `WebrpcClientAbortedError` when you aborted the stream, with `abort()` or your `signal`. Its
+  `reconnect` throws.
+* `WebrpcRequestFailedError` when `fetch` failed, `WebrpcStreamLostError` when an open stream
+  broke or stayed silent for more than 11 s (the server's 10 s keep-alive and a second),
+  `WebrpcBadResponseError` for a line that isn't a JSON object, or the error the server sent.
+  Each ends the stream; call `reconnect()` to send the request again.
+
+`closed` resolves when the stream has ended, and rejects when one of your callbacks throws. A
+message's `bigint` fields are `BigInt` values, as in a unary result. Stream methods have no
+TanStack Query helpers. Stream inputs (`- stream Method(...)`) are not supported.
 
 ## REST routes
 

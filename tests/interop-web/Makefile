@@ -45,6 +45,7 @@ generate: build
 	webrpc-gen -schema=./succinct.json -target=typescript -client -server -out=./succinct.gen.ts
 	webrpc-gen -schema=$(REST_RIDL) -target=javascript -client -service=TestApiRest -out=./restClient.gen.mjs
 	webrpc-gen -schema=./rest-params.ridl -target=javascript -client -service=ParamRest -out=./paramRestClient.gen.mjs
+	webrpc-gen -schema=../schema/stream.ridl -target=javascript -client -out=./streamClient.gen.mjs
 
 # End-to-end interoperability tests of the file upload/download wire contract
 # between the Go and TypeScript/JavaScript generators.

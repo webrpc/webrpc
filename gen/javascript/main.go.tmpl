@@ -34,8 +34,7 @@
 {{- end -}}
 
 {{- /* Stream input is not supported: fail instead of generating a call no
-       side can make. The server serves output streams; the client doesn't
-       read them yet, so a client fails on them. Types alone are fine. */ -}}
+       side can make. Types alone are fine. */ -}}
 {{- if or $opts.client $opts.server -}}
   {{- range $_, $service := .Services -}}
     {{- range $_, $method := $service.Methods -}}
@@ -44,10 +43,6 @@
         {{- exit 1 -}}
       {{- end -}}
       {{- if $method.StreamOutput -}}
-        {{- if $opts.client -}}
-          {{- stderrPrintf "%s generator error: the JavaScript client does not support stream methods yet (%s.%s); generate the server alone (-server), or use the typescript target\n" $.WebrpcTarget $service.Name $method.Name -}}
-          {{- exit 1 -}}
-        {{- end -}}
         {{- set $opts "streaming" true -}}
         {{- /* A stream message is one JSON object per line, and an error ends
                the stream as {"webrpcError": ...}: no output may use that name. */ -}}

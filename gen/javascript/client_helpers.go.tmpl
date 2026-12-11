@@ -146,4 +146,152 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
     throw WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${errorText(error)}` })
   })
 }
+{{- if $opts.streaming }}
+
+// webrpcStreamAborted reports whether a stream failed because the stream itself
+// was aborted: its signal is aborted, and the error is the abort reason or an
+// AbortError. An AbortError while the signal is live is a failure of that
+// attempt, so the stream can reconnect.
+const webrpcStreamAborted = (error, signal) =>
+  !!signal?.aborted && (globalThis.Object.is(error, signal.reason) || error?.name === 'AbortError')
+
+// webrpcStreamAbortError reports the stream's own abort to onError. An aborted
+// stream can't reconnect.
+const webrpcStreamAbortError = (error, onError, status) => {
+  onError(
+    WebrpcClientAbortedError.new({ message: 'AbortError', status, cause: `AbortError: ${errorText(error)}` }),
+    () => {
+      throw new globalThis.Error('Abort signal cannot be used to reconnect')
+    },
+  )
+}
+
+// webrpcStreamFetchError reports a stream's failed fetch to onError.
+const webrpcStreamFetchError = (error, options, retryFetch, signal) => {
+  if (webrpcStreamAborted(error, signal)) {
+    webrpcStreamAbortError(error, options.onError)
+    return
+  }
+  options.onError(WebrpcRequestFailedError.new({ cause: `fetch(): ${errorText(error)}` }), retryFetch)
+}
+
+// webrpcStreamIdleTimeout is how long an open stream may go without a message
+// or a keep-alive line before it counts as lost: the server's keep-alive
+// interval, 10s, plus a second.
+const webrpcStreamIdleTimeout = (10 + 1) * 1000
+
+// webrpcReadStream reads a stream response, one JSON object per line, and
+// reports it to the options' callbacks. decode, when given, converts a
+// message's bigint values. Every failure reaches onError as a WebrpcError,
+// with retryFetch to reconnect; a callback that throws rejects the stream's
+// closed promise.
+const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
+  const { onMessage, onOpen, onClose, onError } = options
+
+  if (!res.ok) {
+    try {
+      await buildResponse(res, false, signal)
+    } catch (error) {
+      // buildResponse passes an abort through as it is: an AbortError or the
+      // signal's own reason, which can be any value, even a WebrpcError. So the
+      // abort is checked before the error's type.
+      if (webrpcStreamAborted(error, signal)) {
+        webrpcStreamAbortError(error, onError, res.status)
+      } else if (error instanceof WebrpcError) {
+        onError(error, retryFetch)
+      } else {
+        // An AbortError that is not this stream's abort: the read failed, so retry works.
+        onError(WebrpcBadResponseError.new({ status: res.status, cause: `res.text(): ${errorText(error)}` }), retryFetch)
+      }
+    }
+    return
+  }
+
+  if (!res.body) {
+    onError(WebrpcBadResponseError.new({ status: res.status, cause: 'Invalid response, missing body' }), retryFetch)
+    return
+  }
+
+  onOpen && onOpen()
+
+  const reader = res.body.getReader()
+  const decoder = new globalThis.TextDecoder()
+  let buffer = ''
+  let done = false
+  let lastReadTime = globalThis.Date.now()
+  let timedOut = false
+  // A stream that stays silent past the idle timeout is lost: cancelling the
+  // reader ends the pending read.
+  const intervalId = globalThis.setInterval(() => {
+    if (globalThis.Date.now() - lastReadTime > webrpcStreamIdleTimeout) {
+      timedOut = true
+      globalThis.clearInterval(intervalId)
+      reader.cancel().catch(() => {})
+    }
+  }, webrpcStreamIdleTimeout)
+
+  try {
+    for (;;) {
+      let value
+      try {
+        ;({ value, done } = await reader.read())
+        if (timedOut) throw new globalThis.Error('Timeout, no data or heartbeat received')
+        lastReadTime = globalThis.Date.now()
+        buffer += decoder.decode(value, { stream: true })
+      } catch (error) {
+        if (webrpcStreamAborted(error, signal)) {
+          webrpcStreamAbortError(error, onError)
+        } else {
+          onError(WebrpcStreamLostError.new({ cause: `reader.read(): ${errorText(error)}` }), retryFetch)
+        }
+        return
+      }
+
+      const lines = buffer.split('\n')
+      buffer = lines.pop()
+      for (const line of lines) {
+        // An empty line is the server's keep-alive.
+        if (line === '') continue
+        let message
+        try {
+          const data = globalThis.JSON.parse(line)
+          // A message, or an error that ends the stream, is a JSON object.
+          if (data === null || typeof data !== 'object' || globalThis.Array.isArray(data)) {
+            throw new globalThis.Error('expected a JSON object')
+          }
+          if (globalThis.Object.hasOwn(data, 'webrpcError')) {
+            const error = data.webrpcError
+            const code = typeof error?.code === 'number' ? error.code : 0
+            message = (webrpcErrorByCode[code] || WebrpcError).new(error ?? {})
+          } else {
+            message = decode ? decode(data) : data
+          }
+        } catch (error) {
+          onError(
+            error instanceof WebrpcError
+              ? error
+              : WebrpcBadResponseError.new({ status: res.status, cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}` }),
+            retryFetch,
+          )
+          return
+        }
+        if (message instanceof WebrpcError) {
+          onError(message, retryFetch)
+          return
+        }
+        onMessage(message)
+      }
+
+      if (done) {
+        onClose && onClose()
+        return
+      }
+    }
+  } finally {
+    globalThis.clearInterval(intervalId)
+    // Reading stopped before the end: release the connection.
+    if (!done) reader.cancel().catch(() => {})
+  }
+}
+{{- end }}
 {{end}}
