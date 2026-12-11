@@ -783,7 +783,8 @@ const webrpcDecode = (type: string, value: unknown): unknown => {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcByteElements.has(elem)) {
       // Go's standard base64 encoding requires padding and ignores CR and LF.
-      return /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value.replace(/[\r\n]/g, '')) ? value : webrpcInvalid
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : webrpcInvalid
     }
     if (elem === 'byte') return webrpcInvalid
     if (!globalThis.Array.isArray(value)) {

@@ -149,9 +149,24 @@ const tableSuite = async () => {
 
 }
 
+const largeByteList = async () => {
+  // Choose a length that encodes to exactly eight MiB of base64 with one trailing =.
+  const raw = Buffer.alloc(6 * 1024 * 1024 - 1, 0xff).toString('base64')
+  const body = JSON.stringify({ raw, octets: '', one: 0 })
+  const request = new Request('http://localhost/rpc/Validate/WithBytes', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+  })
+  const handle: (req: Request, options: { maxBodySize: number }) => Promise<Response | null> =
+    serveValidateRpc.bind(null, { ...service, withBytes: async (_ctx, args) => ({ ok: args.raw === raw }) }, null)
+  const response = await handle(request, { maxBodySize: Buffer.byteLength(body) })
+  assert.equal(response?.status, 200)
+  assert.deepEqual(await response.json(), { ok: true })
+}
+
 const main = async () => {
   await tableSuite()
-  for (const value of ['!!==', ['bad'], {}, 7]) {
+  await largeByteList()
+  for (const value of ['!!==', 'AAA', 'A=AA', 'A===', ['bad'], {}, 7]) {
     const res = await post('NestedBytes', { byName: { one: value }, batches: [] })
     assert.equal(res.status, 400)
     assert.equal((await res.json()).error, 'WebrpcBadRequest')
