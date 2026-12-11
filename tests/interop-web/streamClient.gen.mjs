@@ -113,8 +113,8 @@ export class Stream {
    * Multiple outputs (from tests/interop-csharp/csharp.ridl).
    *
    * @param {{ from: number }} req
-   * @param {{ onMessage: (message: { n: number, at: string }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number, at: string }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   countdown = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -152,8 +152,8 @@ export class Stream {
    * Succinct output (from tests/interop-csharp/csharp.ridl).
    *
    * @param {WatchRequest} req
-   * @param {{ onMessage: (message: WatchResponse) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: WatchResponse) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   watch = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -191,8 +191,8 @@ export class Stream {
    * Error mid-stream (from tests/interop-csharp/csharp.ridl).
    *
    * @param {{ from: number }} req
-   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   countdownFail = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -230,8 +230,8 @@ export class Stream {
    * Stream with no outputs.
    *
    * @param {{ count: number }} req
-   * @param {{ onMessage: (message: {}) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: {}) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   pulse = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -268,8 +268,8 @@ export class Stream {
   /**
    * Stream that fails before its first item.
    *
-   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   failImmediately = (options) => {
     const abortController = new globalThis.AbortController()
@@ -306,8 +306,8 @@ export class Stream {
   /**
    * Stream whose item has a required list that the Go server sends as null.
    *
-   * @param {{ onMessage: (message: { items: string[] }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { items: string[] }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   nullList = (options) => {
     const abortController = new globalThis.AbortController()
@@ -345,8 +345,8 @@ export class Stream {
    * Multi-output stream shapes: optional, recursive, bytes, enum.
    *
    * @param {{ count: number }} req
-   * @param {{ onMessage: (message: { kind: StreamKind, state?: StreamState, data: (string | number[]), optData?: (string | number[]), node: StreamNode, optNode?: StreamNode, note?: string }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { kind: StreamKind, state?: StreamState, data: (string | number[]), optData?: (string | number[]), node: StreamNode, optNode?: StreamNode, note?: string }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   streamShapes = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -384,8 +384,8 @@ export class Stream {
    * Succinct stream shapes: optional, recursive, bytes, enum, required list.
    *
    * @param {StreamShapeQuery} req
-   * @param {{ onMessage: (message: StreamShapeItem) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: StreamShapeItem) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   streamShapesSuccinct = (req, options) => {
     const abortController = new globalThis.AbortController()

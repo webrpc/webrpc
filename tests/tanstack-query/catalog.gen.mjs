@@ -76,7 +76,7 @@ export class Catalog {
   queryOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Catalog', 'count'], queryFn: (context: { signal: AbortSignal }) => Promise<{ count: number }> }}
+     * @returns {{ queryKey: readonly ['Catalog', 'count'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ count: number }> }}
      */
     count: (headers) => ({
       queryKey: this.queryKey.count(),
@@ -85,7 +85,7 @@ export class Catalog {
     /**
      * @param {{ filter: Filter }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Catalog', 'lookup', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ id: bigint }> }}
+     * @returns {{ queryKey: readonly ['Catalog', 'lookup', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ id: bigint }> }}
      */
     lookup: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -97,7 +97,7 @@ export class Catalog {
     /**
      * @param {{ name: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Catalog', 'save', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ name: string }> }}
+     * @returns {{ queryKey: readonly ['Catalog', 'save', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ name: string }> }}
      */
     save: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -108,7 +108,7 @@ export class Catalog {
     },
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Catalog', 'intents'], queryFn: (context: { signal: AbortSignal }) => Promise<{ intents: Intent[] }> }}
+     * @returns {{ queryKey: readonly ['Catalog', 'intents'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ intents: Intent[] }> }}
      */
     intents: (headers) => ({
       queryKey: this.queryKey.intents(),
@@ -121,7 +121,7 @@ export class Catalog {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'count'], mutationFn: () => Promise<{ count: number }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'count'], mutationFn: () => globalThis.Promise<{ count: number }> }}
      */
     count: (headers) => ({
       mutationKey: ['Catalog', 'count'],
@@ -129,7 +129,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'lookup'], mutationFn: (req: { filter: Filter }) => Promise<{ id: bigint }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'lookup'], mutationFn: (req: { filter: Filter }) => globalThis.Promise<{ id: bigint }> }}
      */
     lookup: (headers) => ({
       mutationKey: ['Catalog', 'lookup'],
@@ -137,7 +137,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'save'], mutationFn: (req: { name: string }) => Promise<{ name: string }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'save'], mutationFn: (req: { name: string }) => globalThis.Promise<{ name: string }> }}
      */
     save: (headers) => ({
       mutationKey: ['Catalog', 'save'],
@@ -145,7 +145,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'upload'], mutationFn: (req: { data: Blob }) => Promise<{ size: number }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'upload'], mutationFn: (req: { data: globalThis.Blob }) => globalThis.Promise<{ size: number }> }}
      */
     upload: (headers) => ({
       mutationKey: ['Catalog', 'upload'],
@@ -153,7 +153,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'download'], mutationFn: () => Promise<{ name?: string, contentType: string, size?: number, body: ReadableStream<Uint8Array> | null, blob: () => Promise<Blob> }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'download'], mutationFn: () => globalThis.Promise<{ name?: string, contentType: string, size?: number, body: globalThis.ReadableStream<globalThis.Uint8Array> | null, blob: () => globalThis.Promise<globalThis.Blob> }> }}
      */
     download: (headers) => ({
       mutationKey: ['Catalog', 'download'],
@@ -161,7 +161,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'intents'], mutationFn: () => Promise<{ intents: Intent[] }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'intents'], mutationFn: () => globalThis.Promise<{ intents: Intent[] }> }}
      */
     intents: (headers) => ({
       mutationKey: ['Catalog', 'intents'],
@@ -245,8 +245,8 @@ export class Catalog {
   }
 
   /**
-   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   watch = (options) => {
     const abortController = new globalThis.AbortController()
@@ -305,8 +305,8 @@ export class Events {
   }
 
   /**
-   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   queryOptions = (options) => {
     const abortController = new globalThis.AbortController()
@@ -774,7 +774,10 @@ const webrpcDecode = (type, value, lenient = false) => {
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
-      return value
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      // The pattern has no repeated group, so a long string needs no deep stack.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
     }
     if (!globalThis.Array.isArray(value)) {
       return invalid

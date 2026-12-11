@@ -55,7 +55,7 @@ export class PathCase {
     /**
      * @param {{ id: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['PathCase', 'getUser', { id: number }], queryFn: (context: { signal: AbortSignal }) => Promise<{ name: string }> }}
+     * @returns {{ queryKey: readonly ['PathCase', 'getUser', { id: number }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ name: string }> }}
      */
     getUser: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -66,7 +66,7 @@ export class PathCase {
     },
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['PathCase', 'ping'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['PathCase', 'ping'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       queryKey: this.queryKey.ping(),
@@ -79,7 +79,7 @@ export class PathCase {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['PathCase', 'getUser'], mutationFn: (req: { id: number }) => Promise<{ name: string }> }}
+     * @returns {{ mutationKey: readonly ['PathCase', 'getUser'], mutationFn: (req: { id: number }) => globalThis.Promise<{ name: string }> }}
      */
     getUser: (headers) => ({
       mutationKey: ['PathCase', 'getUser'],
@@ -87,7 +87,7 @@ export class PathCase {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['PathCase', 'ping'], mutationFn: () => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['PathCase', 'ping'], mutationFn: () => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       mutationKey: ['PathCase', 'ping'],

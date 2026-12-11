@@ -229,8 +229,9 @@ const createParamService = (): ParamRestServer => ({
   async both(_ctx, args) {
     return { echo: JSON.stringify(args) }
   },
-  async wild(_ctx, { x }) {
-    return { echo: `wild:${x}` }
+  async wild(_ctx, args) {
+    // Any key other than x is echoed too: none should reach the method.
+    return { echo: ['wild', args.x, ...Object.keys(args).filter((k) => k !== 'x')].join(':') }
   },
   async rename(_ctx, args) {
     return { echo: JSON.stringify(args) }
@@ -893,6 +894,12 @@ const aliasSuite = async (addr: string) => {
   const wild = await fetch(`${addr}/rpc/ParamRest/zzz`, { method: 'POST', headers: json, body: '{}' })
   assert.equal(wild.status, 200, 'a POST /ParamRest/{x} route must match')
   assert.deepEqual(await wild.json(), { echo: 'wild:zzz' })
+  // The route has no body fields: an undeclared body key doesn't reach the method,
+  // as Go's decoder drops it, while a malformed body is still a 400.
+  const undeclared = await fetch(`${addr}/rpc/ParamRest/zzz`, { method: 'POST', headers: json, body: '{"unexpected":true}' })
+  assert.deepEqual(await undeclared.json(), { echo: 'wild:zzz' }, 'an undeclared body key must not reach the method')
+  const malformed = await fetch(`${addr}/rpc/ParamRest/zzz`, { method: 'POST', headers: json, body: '{' })
+  assert.equal(malformed.status, 400, 'a malformed body is still a 400')
 
   const queryNoBody = await fetch(`${addr}/rpc/params/both?q=a&n=2`, { method: 'QUERY', headers: json, body: '{}' })
   assert.equal(queryNoBody.status, 400, 'QUERY must not read query params')

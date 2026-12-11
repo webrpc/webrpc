@@ -92,6 +92,8 @@ try {
   `VersionFromHeader(response.headers)` reads a server's header.
 * Each helper of the client carries JSDoc types, so editors and `tsc` with `allowJs` see the
   request and response types; see [TanStack Query](#tanstack-query-queryoptions-and-mutationoptions).
+  A struct or alias named like a class of the client (a service, `WebrpcError` or an error
+  class) is a duplicate identifier under `checkJs`, though the code runs; rename it to type-check.
 
 ### TanStack Query: `queryOptions` and `mutationOptions`
 
@@ -193,14 +195,19 @@ The handler matches the TypeScript server:
 
 * It accepts only `POST` (other methods get 405 with `Allow: POST`). A request with a body must
   declare `Content-Type: application/json`, checked before the body is read (a CSRF guard). Only
-  a request known to have no body, with `Content-Length: 0` or no body at all, may omit it, and is
-  read as `{}`; so is an empty or `null` JSON body. A body that is not a JSON object is a 400.
+  an empty body may omit it: no body at all, `Content-Length: 0`, or a body of unknown length
+  that ends before its first byte (read only that far). It is read as `{}`; so is an empty or
+  `null` JSON body. A body that is not a JSON object is a 400.
 * Bodies are read up to a cap, also without `Content-Length`: `options.maxBodySize` for JSON
   (default 100 KiB) and `options.maxUploadSize` for upload methods (default 32 MiB), passed as
   `serveExampleRpc(service, ctx, request, { maxBodySize: 1 << 20 })`. A larger body is a 413.
+  When `request.signal` aborts while the body is read (the client went away), the read stops
+  and the call settles with a `WebrpcClientAborted` error (499), even if the host never ends
+  the body stream.
 * It validates every argument against its schema type, including nested structs, lists, map
-  values, enums and aliases, and reads `bigint` values as `BigInt` at any depth. Explicit `null`
-  for an optional argument or field is read as absent.
+  values, enums and aliases, and reads `bigint` values as `BigInt` at any depth. A byte list sent
+  as a string must be base64 as Go's standard encoding reads it: padded, with CR and LF ignored.
+  Explicit `null` for an optional argument or field is read as absent.
 * Errors are written as the webrpc error JSON, `{"error", "code", "msg", "cause", "status"}`.
   Throw the generated error classes for schema errors; any other exception is a
   `WebrpcEndpoint` error whose `cause` is its message.
@@ -226,7 +233,9 @@ const service = {
 * `await stream.write(message)` resolves once the response body has taken the line, so a slow
   client slows the method down. Await each write: a write made while another is waiting rejects.
   After the method has settled or the client has gone away, `write` rejects with
-  `WebrpcStreamFinishedError`.
+  `WebrpcStreamFinishedError`. A message that doesn't encode to a JSON object (a `toJSON()` that
+  returns `undefined`, say) is not written: the write rejects with `TypeError`; if the method
+  catches the rejection it may continue, otherwise the stream ends with an error line.
 * `stream.signal` aborts when the client goes away, and when the method settles.
 * The first line is an empty ping, so the client sees the stream open. While the method waits,
   more pings follow every `options.streamKeepAliveInterval` milliseconds (default
@@ -275,7 +284,8 @@ do. A routed method answers on its routes alone, not on its RPC path.
 * A param's key is its field's Go JSON name (`+ go.tag.json`), as the Go server reads it; the
   value binds to the field's JSON name.
 * Request data is the JSON body, then the path params, then the query params; a later source
-  wins. Body checks and caps are those of an RPC request.
+  wins. Body checks and caps are those of an RPC request. A route whose fields all come from the
+  path or query still has its body parsed, but none of its keys reach the method, as in Go.
 * A static segment beats a param (`/items/search` over `/items/{id}`). `HEAD` is served by
   every `GET` route, without the body; an error answers `HEAD` without its body too. A path
   that matches only routes of other methods is a 405, with an `Allow` header listing them.
