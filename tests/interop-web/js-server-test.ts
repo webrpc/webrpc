@@ -96,6 +96,32 @@ const bodySuite = async () => {
   clearTimeout(timer)
   assert.equal(clonedRes.status, 413)
 
+  // A client that goes away while the body is read aborts request.signal: the
+  // call settles as aborted (499), also when the body stream itself never ends,
+  // and the stalled body is cancelled.
+  for (const [method, headers] of [['Get', json], ['Upload', { 'Content-Type': 'multipart/form-data; boundary=x' }]] as const) {
+    const ac = new AbortController()
+    let cancelled = false
+    const stalled = new ReadableStream<Uint8Array>({
+      start: (c) => c.enqueue(new TextEncoder().encode('{"n":')),
+      pull: () => new Promise(() => {}),
+      cancel: () => { cancelled = true },
+    })
+    const pending = serveAlphaRpc(alpha, null, new Request(`http://localhost/rpc/Alpha/${method}`, { method: 'POST', headers, body: stalled, signal: ac.signal, duplex: 'half' } as RequestInit))
+    await new Promise((r) => setTimeout(r, 10))
+    ac.abort()
+    let abortTimer: ReturnType<typeof setTimeout> | undefined
+    const hang = new Promise((_, reject) => (abortTimer = setTimeout(() => reject(new Error(`${method}: an aborted body read hangs`)), 2000)))
+    const res = (await Promise.race([pending, hang])) as Response
+    clearTimeout(abortTimer)
+    assert.equal(res.status, 499, method)
+    assert.deepEqual(await errorJson(res), { error: 'WebrpcClientAborted', code: -8, msg: 'request aborted by client', status: 499, cause: 'request aborted while reading the body' }, method)
+    assert.equal(cancelled, true, method)
+  }
+  // Already aborted before the read.
+  const gone = await serveAlphaRpc(alpha, null, new Request('http://localhost/rpc/Alpha/Get', { method: 'POST', headers: json, body: stream(['{"n":"1"}']), signal: AbortSignal.abort(), duplex: 'half' } as RequestInit))
+  assert.equal(gone.status, 499)
+
   // Upload bodies are capped by options.maxUploadSize.
   const form = () => {
     const f = new FormData()

@@ -327,15 +327,11 @@ const runInProcessTests = async (): Promise<void> => {
     const svc: StreamServer<null> = { ...baseService, async pulse() { started = true } }
     const req = post('Pulse', { count: 1 })
     Object.defineProperty(req, 'signal', { value: AbortSignal.abort(new DOMException('gone', 'AbortError')) })
+    // The request body isn't read once the request has aborted: a 499, and the method never starts.
     const r = (await serveStreamRpc(svc, null, req))!
-    let bodyErr = ''
-    try {
-      await r.text()
-    } catch (e) {
-      bodyErr = (e as Error).name
-    }
+    assert.equal(r.status, 499)
+    assert.equal((await r.json()).cause, 'request aborted while reading the body')
     assert.equal(started, false)
-    assert.equal(bodyErr, 'AbortError')
   }
   {
     let started = false
@@ -359,8 +355,9 @@ const runInProcessTests = async (): Promise<void> => {
     await flush()
     ac.abort()
     bodyCtl.error(ac.signal.reason)
+    // The abort settles the body read: the client went away (499).
     const r = (await p)!
-    assert.equal(r.status, 400)
+    assert.equal(r.status, 499)
     assert.equal(started, false)
   }
   {

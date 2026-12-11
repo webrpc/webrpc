@@ -200,6 +200,9 @@ The handler matches the TypeScript server:
 * Bodies are read up to a cap, also without `Content-Length`: `options.maxBodySize` for JSON
   (default 100 KiB) and `options.maxUploadSize` for upload methods (default 32 MiB), passed as
   `serveExampleRpc(service, ctx, request, { maxBodySize: 1 << 20 })`. A larger body is a 413.
+  When `request.signal` aborts while the body is read (the client went away), the read stops
+  and the call settles with a `WebrpcClientAborted` error (499), even if the host never ends
+  the body stream.
 * It validates every argument against its schema type, including nested structs, lists, map
   values, enums and aliases, and reads `bigint` values as `BigInt` at any depth. A byte list sent
   as a string must be base64 as Go's standard encoding reads it: padded, with CR and LF ignored.

@@ -157,18 +157,32 @@ const webrpcReadBody = async (request, limit) => {
     return new globalThis.Uint8Array(0)
   }
   const reader = request.body.getReader()
+  // A client that goes away mid-body aborts request.signal, but not every host
+  // ends the body stream then: each read races the abort, so the call settles.
+  const signal = request.signal
+  let onAbort = () => {}
+  const aborted = new globalThis.Promise((_, reject) => {
+    onAbort = () => reject(new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' }))
+  })
+  aborted.catch(() => {})
+  if (signal?.aborted) onAbort()
+  else signal?.addEventListener('abort', onAbort)
   const chunks = []
   let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > limit) {
-      // Not awaited: cancelling a tee'd (cloned) body waits for its other branch.
-      reader.cancel().catch(() => {})
-      throw tooLarge()
+  try {
+    for (;;) {
+      const { done, value } = await globalThis.Promise.race([reader.read(), aborted])
+      if (done) break
+      size += value.byteLength
+      if (size > limit) throw tooLarge()
+      chunks.push(value)
     }
-    chunks.push(value)
+  } catch (err) {
+    // Not awaited: cancelling a tee'd (cloned) body waits for its other branch.
+    reader.cancel().catch(() => {})
+    throw err
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
   }
   const body = new globalThis.Uint8Array(size)
   let offset = 0
