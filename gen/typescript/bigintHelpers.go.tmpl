@@ -39,14 +39,16 @@ export type WebrpcQueryKeyReq<T> = T extends bigint ? string : T extends object 
 const queryKeyReq = <T>(req: T): {{if $usesBigInts}}WebrpcQueryKeyReq<T>{{else}}T{{end}} => globalThis.JSON.parse(JsonEncode(req))
 
 {{ end -}}
-// Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
-export const JsonDecode = <T = any>(data: unknown, {{if $usesBigInts}}typ{{else}}_typ{{end}}: string = ''): T => {
+// Decode data (JSON string or already-parsed object){{if .Decode}} as the webrpc type typ, such as
+// 'User' or '[]User': undeclared struct keys are dropped and declared BigInt string
+// fields become BigInt{{end}}.
+export const JsonDecode = <T = any>(data: unknown, {{if .Decode}}typ{{else}}_typ{{end}}: string = ''): T => {
   let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
-  return {{if $usesBigInts}}webrpcDecode(typ, parsed, 'response'){{else}}parsed{{end}} as T
+  return {{if .Decode}}webrpcDecode(typ, parsed, 'response'){{else}}parsed{{end}} as T
 }
 {{end -}}

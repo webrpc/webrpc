@@ -1,0 +1,25 @@
+webrpc = v1
+
+name = keys
+version = v1.0.0
+basepath = /rpc
+
+# Undeclared keys are dropped when a struct is decoded; map and any values keep theirs.
+struct Item
+  - id: uint32
+  - secret: string
+    + json = -
+
+struct Doc
+  - item: Item
+  - items: []Item
+  - byName: map<string,Item>
+  - meta: map<string,any>
+  - extra: any
+  - note?: string
+
+service Keys
+  - Echo(doc: Doc) => (doc: Doc)
+  - Find(Doc) => (Doc)
+  - Put(id: uint32, doc: Doc) => (doc: Doc)
+    + PUT /docs/{id}

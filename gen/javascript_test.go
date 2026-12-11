@@ -174,14 +174,14 @@ service Users
 		t.Error("-webrpcHeader=false: generated JS client still sends the Webrpc header")
 	}
 
-	// Without bigint, the client carries no type table and returns the data as is.
+	// Also without bigint, the client decodes every response: undeclared keys are dropped.
 	out, err = Generate(parseCSharpTestSchema(t, strings.Replace(ridl, "  - balance: bigint\n", "", 1)), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, absent := range []string{"webrpcTypes", "webrpcDecode", ".then((_data)"} {
-		if strings.Contains(out.Code, absent) {
-			t.Errorf("generated JS client without bigint contains %q", absent)
+	for _, want := range []string{"const webrpcTypes = {", "const webrpcDecodeFields = ", ".then((_data) => webrpcDecode"} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated JS client without bigint lacks %q", want)
 		}
 	}
 }

@@ -221,6 +221,10 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - `bigint` params are an optional `-` and decimal digits, of any size. `0x1f`, `1e3`, `+5`, `1_000` and whitespace return 400.
 - The JavaScript, Kotlin, Dart, Swift and OpenAPI targets exit with an error on routed methods.
 
+## Undeclared keys
+
+A decoded struct holds only its declared fields, as in Go: the server drops undeclared keys from the arguments, REST body fields included, and the client drops them from responses and stream messages, at any depth. Map keys and `any` values are kept. Decoding never writes to its input.
+
 ## Server request limits
 
 The generated server reads at most 100 KiB of JSON or 32 MiB of multipart data per request, including requests without a `Content-Length`. An oversized body gets HTTP 413 with a `WebrpcBadRequest` error. When `request.signal` aborts while the body is read (the client went away), the read stops and the call settles with a `WebrpcClientAborted` error (499), even if the host never ends the body stream. To change a limit, pass a byte count as the fourth argument to the handler:

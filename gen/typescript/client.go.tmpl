@@ -144,7 +144,7 @@
         throw error
       }
       return reqPromise.then(async (res) => {
-        await sseResponse(res, options, _fetch, abortSignal{{if and $usesBigInts $method.Outputs}}, data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}{{end}})
+        await sseResponse(res, options, _fetch, abortSignal{{if $method.Outputs}}, data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}{{end}})
       }, (error) => {
         sseFetchError(error, options, _fetch, abortSignal)
       }).finally(() => options.signal?.removeEventListener("abort", forward))
@@ -171,7 +171,7 @@
       {{- if MethodHasFileDownload $method }}
       return buildFileResponse(res, signal)
       {{- else }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if and $usesBigInts $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
       {{- end }}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
@@ -222,7 +222,7 @@
       createHttpRequest('{}', headers, signal)).then((res) => {
       {{- end }}
       {{- end }}
-      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if and $usesBigInts $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
+      return buildResponse(res, {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}, signal{{if and $method.Succinct $method.Outputs}}, true{{end}}){{if $method.Outputs}}.then(data => {{template "decodeOutput" (dict "Method" $method "Name" $methodRespName "Opts" $opts "TypeMap" $typeMap)}}){{end}}
     }, (error) => {
       // An abort reaches the caller unchanged, as it does while the body is read.
       if (webrpcIsAbort(error, signal)) throw error

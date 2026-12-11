@@ -119,19 +119,23 @@ const serverShapes = async () => {
 }
 
 const frozenInputs = () => {
+  // Decoding never writes to its input: a struct decodes into a new object, and a
+  // list or map is copied when one of its elements changes.
   const upload = Object.freeze({ data: new File(['test'], 'test.txt') })
-  assert.equal(JsonDecode(upload, 'UploadRequest'), upload)
+  const decodedUpload = JsonDecode(upload, 'UploadRequest')
+  assert.notEqual(decodedUpload, upload)
+  assert.equal(decodedUpload.data, upload.data)
 
   const entry = Object.freeze({ amount: big, memo: 'unchanged' })
   const ledger = Object.freeze({
     balance: big, entries: Object.freeze([entry]), byKey: Object.freeze({ first: big }),
   })
-  assert.equal(JsonDecode(ledger, 'Ledger'), ledger)
+  assert.deepEqual(JsonDecode(ledger, 'Ledger'), ledger)
 
   const wireEntry = { amount: String(big), memo: 'unchanged' }
   Object.defineProperty(wireEntry, 'memo', { writable: false })
-  assert.equal(JsonDecode(wireEntry, 'Entry'), wireEntry)
-  assert.deepEqual(wireEntry, entry)
+  assert.deepEqual(JsonDecode(wireEntry, 'Entry'), entry)
+  assert.equal(wireEntry.amount, String(big))
 }
 
 const otherResponsePaths = async () => {

@@ -120,18 +120,20 @@ const dispatchHttpApiRequest = async <_Context>(service: HttpApiServer<_Context>
   switch (method) {
     case 'Ping': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
-      const problem = webrpcDecodeFields(payload, [])
+      const input: any = {}
+      const problem = webrpcDecodeFields(payload, [], input)
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
-      const result = await service.ping(ctx, payload)
+      const result = await service.ping(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Status': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
-      const problem = webrpcDecodeFields(payload, [['code', 'uint32']])
+      const input: any = {}
+      const problem = webrpcDecodeFields(payload, [['code', 'uint32']], input)
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
-      const result = await service.status(ctx, payload)
+      const result = await service.status(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -141,9 +143,10 @@ const dispatchHttpApiRequest = async <_Context>(service: HttpApiServer<_Context>
       const payload: any = webrpcJsonBody(webrpcFormJson(form))
       webrpcFormFile(form, 'data', payload)
       webrpcFormFiles(form, 'files', payload)
-      const problem = webrpcDecodeFields(payload, [['data', 'file'], ['files', '[]file', true]])
+      const input: any = {}
+      const problem = webrpcDecodeFields(payload, [['data', 'file'], ['files', '[]file', true]], input)
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
-      const result = await service.upload(ctx, payload)
+      const result = await service.upload(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
@@ -161,18 +164,20 @@ const dispatchHttpApiRequest = async <_Context>(service: HttpApiServer<_Context>
           webrpcFormFile(form, 'data', fields)
         }
       }
-      const problem = webrpcDecodeFields(payload, [['doc', 'Attachment', true]])
+      const input: any = {}
+      const problem = webrpcDecodeFields(payload, [['doc', 'Attachment', true]], input)
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
-      const result = await service.uploadNested(ctx, payload)
+      const result = await service.uploadNested(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcSuccessResponse((tagged ? tagged.result : result) ?? {}, tagged ? tagged.status : status)
     }
   
     case 'Download': {
       const payload: any = data ?? webrpcJsonBody(await webrpcRequestBodyText(request, options))
-      const problem = webrpcDecodeFields(payload, [['code', 'uint32']])
+      const input: any = {}
+      const problem = webrpcDecodeFields(payload, [['code', 'uint32']], input)
       if (problem) throw new WebrpcBadRequestError({ cause: problem })
-      const result = await service.download(ctx, payload)
+      const result = await service.download(ctx, input)
       const tagged = webrpcTaggedStatus(result)
       return webrpcFileResponse(tagged ? tagged.result : result, tagged ? tagged.status : status)
     }
@@ -644,7 +649,8 @@ const webrpcByteElements = new globalThis.Set(['byte', 'uint8'])
 
 // webrpcDecode checks value against the webrpc type expression type, such as
 // "uint64", "[]Item" or "map<string,[]bigint>", and returns it with bigint
-// values as BigInt and null optional struct fields removed; or webrpcInvalid.
+// values as BigInt, each struct as a new object of its declared fields only,
+// and null optional struct fields removed; or webrpcInvalid.
 // Responses convert declared bigints and reject malformed ones. A request snapshot
 // restores valid bigints too, but leaves validation to the server when the request is sent.
 const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot'): unknown => {
@@ -661,13 +667,18 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
     if (!globalThis.Array.isArray(value)) {
       return invalid
     }
+    // A changed element, such as any struct, goes into a copy: the input is never written.
+    let out = value
     for (let i = 0; i < value.length; i++) {
       const current = value[i]
       const decoded = webrpcDecode(elem, current, use)
       if (decoded === webrpcInvalid) return webrpcInvalid
-      if (!globalThis.Object.is(decoded, current)) value[i] = decoded
+      if (!globalThis.Object.is(decoded, current)) {
+        if (out === value) out = value.slice()
+        out[i] = decoded
+      }
     }
-    return value
+    return out
   }
   if (type.startsWith('map<')) {
     if (!webrpcIsObject(value)) {
@@ -675,13 +686,18 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
     }
     // Map keys are core types, so the first comma ends the key type.
     const valueType = type.slice(type.indexOf(',') + 1, -1)
+    // A map keeps all its keys; a changed value goes into a copy, as in a list.
+    let out = value
     for (const key of globalThis.Object.keys(value)) {
       const current = value[key]
       const decoded = webrpcDecode(valueType, current, use)
       if (decoded === webrpcInvalid) return webrpcInvalid
-      if (!globalThis.Object.is(decoded, current)) value[key] = decoded
+      if (!globalThis.Object.is(decoded, current)) {
+        if (out === value) out = { ...value }
+        out[key] = decoded
+      }
     }
-    return value
+    return out
   }
   switch (type) {
     case 'any':
@@ -713,11 +729,15 @@ const webrpcDecode = (type: string, value: unknown, use?: 'response' | 'snapshot
   if (!webrpcIsObject(value)) {
     return invalid
   }
-  return webrpcDecodeFields(value, schemaType.struct, use) ? webrpcInvalid : value
+  const decoded: { [key: string]: unknown } = {}
+  return webrpcDecodeFields(value, schemaType.struct, decoded, use) ? webrpcInvalid : decoded
 }
 
-// Both named RPC arguments and struct fields use their declared RIDL type.
-const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], use?: 'response' | 'snapshot'): string | undefined => {
+// webrpcDecodeFields decodes the declared fields of value, given as [wire name,
+// type, optional], into out, and returns the problem with the first bad one.
+// Undeclared keys never reach out, as Go's decoder fills only declared fields.
+// Struct fields and a method's arguments and results all decode here.
+const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcField[], out: { [key: string]: unknown }, use?: 'response' | 'snapshot'): string | undefined => {
   for (const [name, type, optional] of fields) {
     if (!globalThis.Object.hasOwn(value, name)) {
       if (optional || use) continue
@@ -725,12 +745,13 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcFie
     }
     const current = value[name]
     if (optional && current == null) {
-      if (!use) delete value[name]
+      // A request drops a null optional field; a response keeps it as sent.
+      if (use) out[name] = current
       continue
     }
     const decoded = webrpcDecode(type, current, use)
     if (decoded === webrpcInvalid) return `invalid argument: ${name}`
-    if (!globalThis.Object.is(decoded, current)) value[name] = decoded
+    out[name] = decoded
   }
 }
 //
@@ -745,15 +766,17 @@ export const JsonEncode = <T = any>(obj: T): string => {
   )
 }
 
-// Decode data (JSON string or already-parsed object) and convert declared BigInt string fields back to BigInt.
-export const JsonDecode = <T = any>(data: unknown, _typ: string = ''): T => {
+// Decode data (JSON string or already-parsed object) as the webrpc type typ, such as
+// 'User' or '[]User': undeclared struct keys are dropped and declared BigInt string
+// fields become BigInt.
+export const JsonDecode = <T = any>(data: unknown, typ: string = ''): T => {
   let parsed: unknown = data
   if (typeof data === 'string') {
     try { parsed = globalThis.JSON.parse(data) } catch (err) {
       throw WebrpcBadResponseError.new({ cause: `JsonDecode: JSON.parse failed: ${(err as globalThis.Error).message}` })
     }
   }
-  return parsed as T
+  return webrpcDecode(typ, parsed, 'response') as T
 }
 
 

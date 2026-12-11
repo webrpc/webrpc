@@ -313,11 +313,9 @@
 {{- if $opts.server}}
 {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap}}
 {{- end}}
-{{- if or $opts.server (and $opts.client $usesBigInt)}}
-{{template "typeTable" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
-{{- end}}
 {{- if or $opts.client $opts.server}}
-{{template "jsonHelpers" dict "Opts" $opts "Decode" (or $opts.server $usesBigInt) "DecodeResult" (and $opts.client $usesBigInt)}}
+{{template "typeTable" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
+{{template "jsonHelpers" dict "Opts" $opts "DecodeResult" $opts.client}}
 {{template "errors" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts}}
 //
 // Webrpc

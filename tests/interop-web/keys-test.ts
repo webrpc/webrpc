@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import { Keys as TsClient, serveKeysRpc as serveTs, type KeysServer } from './keys.gen'
+// @ts-expect-error generated JS module has no declaration file
+import { Keys as JsClient, serveKeysRpc as serveJs } from './keys.gen.mjs'
+
+// Decoding a struct keeps only its declared fields, as Go's decoder does, on the
+// server and the client alike. Map and any values keep all their keys. Raw JSON
+// keeps an own __proto__ key, as JSON.parse makes one.
+const doc = `{
+  "item": { "id": 1, "secret": "s", "rogue": 1, "__proto__": { "polluted": true } },
+  "items": [{ "id": 2, "rogue": 1 }],
+  "byName": { "a": { "id": 3, "rogue": 1 }, "__proto__": { "id": 4, "rogue": 1 } },
+  "meta": { "k": { "deep": 1 }, "__proto__": { "x": 1 } },
+  "extra": { "free": 1, "__proto__": { "y": 1 } },
+  "note": null,
+  "rogue": 1,
+  "__proto__": { "polluted": true }
+}`
+// A field with "+ json = -" (secret) has no wire name: its key is undeclared too.
+const kept = '{"item":{"id":1},"items":[{"id":2}],"byName":{"a":{"id":3},"__proto__":{"id":4}},' +
+  '"meta":{"k":{"deep":1},"__proto__":{"x":1}},"extra":{"free":1,"__proto__":{"y":1}}'
+// A server drops a null optional field; a client keeps the response as sent.
+const serverDoc = kept + '}'
+const clientDoc = kept + ',"note":null}'
+
+const checkDoc = (label: string, value: any, want: string) => {
+  assert.equal(JSON.stringify(value), want, label)
+  for (const struct of [value, value.item, value.items[0], value.byName.a]) {
+    assert.equal(Object.getPrototypeOf(struct), Object.prototype, `${label}: a struct keeps Object.prototype`)
+  }
+  assert.ok(Object.hasOwn(value.byName, '__proto__'), `${label}: a map keeps its __proto__ key`)
+  assert.equal(Object.getPrototypeOf(value.byName), Object.prototype, `${label}: as an own key`)
+  assert.equal(({} as any).polluted, undefined, `${label}: no prototype pollution`)
+}
+
+const servers = async () => {
+  for (const [label, serve] of [['TypeScript server', serveTs], ['JavaScript server', serveJs]] as const) {
+    const seen: { [method: string]: any } = {}
+    const service: KeysServer<null> = {
+      async echo(_ctx, req) { seen.echo = req; return req },
+      async find(_ctx, req) { seen.find = req; return req },
+      async put(_ctx, req) { seen.put = req; return { doc: req.doc } },
+    }
+    const call = async (method: string, path: string, body: string) => {
+      const res = await serve(service, null, new Request('http://localhost' + path, {
+        method, headers: { 'Content-Type': 'application/json' }, body,
+      }))
+      assert.equal(res?.status, 200, `${label}: ${path}: ${await res?.clone().text()}`)
+    }
+    await call('POST', '/rpc/Keys/Echo', `{ "doc": ${doc}, "rogue": 1 }`)
+    assert.deepEqual(Object.keys(seen.echo), ['doc'], `${label}: named arguments`)
+    checkDoc(`${label}: Echo`, seen.echo.doc, serverDoc)
+    await call('POST', '/rpc/Keys/Find', doc)
+    checkDoc(`${label}: succinct Find`, seen.find, serverDoc)
+    // A REST route's body fields, next to a path param.
+    await call('PUT', '/rpc/docs/7', `{ "doc": ${doc}, "rogue": 1 }`)
+    assert.deepEqual(Object.keys(seen.put), ['id', 'doc'], `${label}: REST body fields`)
+    assert.equal(seen.put.id, 7)
+    checkDoc(`${label}: REST Put`, seen.put.doc, serverDoc)
+  }
+}
+
+const clients = async () => {
+  for (const [label, Client] of [['TypeScript client', TsClient], ['JavaScript client', JsClient]] as const) {
+    const respond = (body: string) => new Client('http://localhost', async () => new Response(body, { status: 200 }))
+    const echoed = await respond(`{ "doc": ${doc}, "rogue": 1 }`).echo({ doc: JSON.parse(serverDoc) })
+    assert.deepEqual(Object.keys(echoed), ['doc'], `${label}: named outputs`)
+    checkDoc(`${label}: Echo`, echoed.doc, clientDoc)
+    checkDoc(`${label}: succinct Find`, await respond(doc).find(JSON.parse(serverDoc)), clientDoc)
+    const put = await respond(`{ "doc": ${doc}, "rogue": 1 }`).put({ id: 7, doc: JSON.parse(serverDoc) })
+    checkDoc(`${label}: REST Put`, put.doc, clientDoc)
+  }
+}
+
+const main = async () => {
+  await servers()
+  await clients()
+  console.log('All undeclared-key tests passed.')
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1 })

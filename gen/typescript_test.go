@@ -533,7 +533,7 @@ func TestTypeScriptSuccinctWithoutInputOrOutput(t *testing.T) {
 	}
 	assert.NotContains(t, client.Code, "JsonDecode<>")
 	// Only a method with a succinct output passes its body through as it is.
-	assert.Contains(t, client.Code, "      return buildResponse(res, false, signal, true)\n")
+	assert.Contains(t, client.Code, "      return buildResponse(res, false, signal, true).then(data => webrpcDecode(")
 	assert.Equal(t, 1, strings.Count(client.Code, "signal, true)"))
 
 	server, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
@@ -576,8 +576,8 @@ service Users
 		"cause: `expected a JSON object: response text: ${text}`},",
 		// Only a succinct method with an output passes its body through as is.
 		"      return buildResponse(res, true, signal)\n",
-		"      return buildResponse(res, false, signal)\n",
-		"      return buildResponse(res, false, signal, true)\n",
+		"      return buildResponse(res, false, signal).then(data => webrpcDecode(",
+		"      return buildResponse(res, false, signal, true).then(data => webrpcDecode(",
 		// Every request's headers go through webrpcHeaders.
 		"const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })",
 		"const reqHeaders = webrpcHeaders(headers, { [WebrpcHeader]: WebrpcHeaderValue })",
@@ -651,7 +651,7 @@ func TestTypeScriptSuccinctNonStructTypes(t *testing.T) {
 	for _, want := range []string{
 		"  count(headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<number>\n",
 		"  count = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<number> => {",
-		"      return buildResponse(res, false, signal, true)\n",
+		"      return buildResponse(res, false, signal, true).then(data => webrpcDecode('uint32', data, 'response') as number)\n",
 		"  tags = (headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<globalThis.Array<string>> => {",
 		"  double = (req: number, headers?: object, signal?: globalThis.AbortSignal): globalThis.Promise<{[key: string]: boolean}> => {",
 		"    double: ((req?: number) => req === undefined ? ['Svc', 'double'] as const : ['Svc', 'double', req] as const) as {",
