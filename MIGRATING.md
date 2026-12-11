@@ -227,6 +227,8 @@ No error. `onError` receives other errors than before in three cases.
 
 If your `onError` checked `error.name === 'AbortError'` or `error instanceof TypeError`, check `error instanceof WebrpcClientAbortedError` or `WebrpcRequestFailedError` instead.
 
+If your `onError` stops on a `WebrpcRequestFailedError`, as the `webrpc-streaming` example did, it now stops reconnecting when the server is down. Stop on `WebrpcClientAbortedError` only, and retry the rest.
+
 ### TypeScript server: REST params follow the Go server
 
 **Error**
