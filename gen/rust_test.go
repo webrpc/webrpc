@@ -780,7 +780,7 @@ struct Item
   - id: uint64
 
 struct Upload
-  - f: file
+  - doc: file
   - note: string
 
 service S

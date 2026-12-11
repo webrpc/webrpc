@@ -37,7 +37,9 @@ export class {{$service.Name}} implements {{$service.Name}}Client {
     let hostnameEnd = hostname.length
     while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
-    this.fetch = (input: RequestInfo, init?: RequestInit) => fetch(input, init)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))
   }
 
   private url(name: string): string {

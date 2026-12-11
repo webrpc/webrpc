@@ -129,7 +129,9 @@ export class ParamRest implements ParamRestClient {
     let hostnameEnd = hostname.length
     while (hostnameEnd > 0 && hostname.charCodeAt(hostnameEnd - 1) === 47) hostnameEnd--
     this.hostname = hostnameEnd === hostname.length ? hostname : hostname.slice(0, hostnameEnd)
-    this.fetch = (input: RequestInfo, init?: RequestInit) => fetch(input, init)
+    // A fetch that throws synchronously rejects instead, so the call wraps it
+    // as a WebrpcRequestFailedError like any other failed request.
+    this.fetch = (input: RequestInfo, init?: RequestInit) => new Promise((resolve) => resolve(fetch(input, init)))
   }
 
   private url(name: string): string {
@@ -364,8 +366,21 @@ export class ParamRest implements ParamRestClient {
 
 }
 
+// webrpcHeaders merges the caller's headers with the ones the client sets. A
+// caller's entry for one of those, in any letter case, is dropped rather than
+// sent alongside it. merged has no prototype, so a header named __proto__ is
+// kept as an entry like any other.
+const webrpcHeaders = (headers: object | null | undefined, own: { [name: string]: string }): { [name: string]: string } => {
+  const ownNames = Object.keys(own).map((name) => name.toLowerCase())
+  const merged: { [name: string]: string } = Object.create(null)
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    if (!ownNames.includes(name.toLowerCase())) merged[name] = value
+  }
+  return { ...merged, ...own }
+}
+
 const createHttpRequest = (body: string = '{}', headers: object = {}, signal: AbortSignal | null = null): object => {
-  const reqHeaders: { [key: string]: string } = { ...headers, 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue }
+  const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
@@ -394,11 +409,11 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
     }
   }
   const qs = query.toString()
-  const reqHeaders: { [key: string]: string } = { ...headers, [WebrpcHeader]: WebrpcHeaderValue }
+  const own: { [name: string]: string } = { [WebrpcHeader]: WebrpcHeaderValue }
   if (hasBody) {
-    reqHeaders['Content-Type'] = 'application/json'
+    own['Content-Type'] = 'application/json'
   }
-  return [hostname + path + (qs ? '?' + qs : ''), { method, headers: reqHeaders, body: hasBody ? JsonEncode(req) : undefined, signal }]
+  return [hostname + path + (qs ? '?' + qs : ''), { method, headers: webrpcHeaders(headers, own), body: hasBody ? JsonEncode(req) : undefined, signal }]
 }
 
 // errorText is the text of a thrown value for an error's cause. String() can throw too.

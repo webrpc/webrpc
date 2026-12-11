@@ -165,6 +165,38 @@ try {
 
 Requests now carry the `Webrpc` header, as the TypeScript client's do. If your server or proxy answers CORS preflights with an allowlist of request headers, add `Webrpc` to it, or generate the client with `-webrpcHeader=false`.
 
+### TypeScript client: stricter success bodies, headers and fetch failures
+
+**Error**
+
+```
+WebrpcBadResponse: bad response
+```
+
+with the `cause` `expected a JSON object: response text: null`.
+
+**Fix**
+
+The TypeScript client (`-target=typescript -client`) now has the same guards as the JavaScript client.
+
+A successful response must be a JSON object, unless the method is succinct and has an output. A body such as `null`, `[1]` or `5` used to resolve as it was; it is now a `WebrpcBadResponseError`. A webrpc server never sends such a body, so this error means that something else answered the request, for example a proxy. Fix that answer.
+
+A header you pass can no longer double a header the client sets. The client sets `Webrpc`, and `Content-Type` on a request with a JSON body. Your entry with one of those names, in any letter case, used to be sent alongside the client's, and `fetch` joined the two into one value such as `custom, webrpc@v0.58.1;...`. It is now dropped. To send your own `Webrpc` value, generate the client with `-webrpcHeader=false`.
+
+A `fetch` that throws synchronously no longer makes the method throw. A unary method rejects with `WebrpcRequestFailedError`, as for any other failed request, so a `try` around the call without `await` no longer catches it. A stream method reports the error to `onError` instead of throwing:
+
+```ts
+// Before: caught a fetch that threw synchronously
+try {
+  const stream = api.watch(req, { onMessage, onError })
+} catch (err) {
+  report(err)
+}
+
+// After: every failed request reaches onError
+const stream = api.watch(req, { onMessage, onError: (err) => report(err) })
+```
+
 ## v0.58.0
 
 ### TypeScript method interfaces and schema types must have distinct names

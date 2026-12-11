@@ -301,12 +301,6 @@ service Chat
 			opts:   map[string]interface{}{"server": "", "exports": "false"},
 			err:    "javascript generator error: schema enum Intl would replace the platform global Intl in a classic script (-exports=false); rename the type",
 		},
-		{
-			name:   "two file parts with one name",
-			method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n",
-			opts:   map[string]interface{}{"server": ""},
-			err:    "javascript generator error: Chat.Upload has two multipart file parts named data (from arguments a and b); rename one of the file fields",
-		},
 	}
 
 	// Structs are JSDoc typedefs, and platform globals are reached through
@@ -327,7 +321,6 @@ service Chat
 		{name: "client enum FormData with exports", method: "  - Upload(data: file) => ()\n\nenum FormData: uint32\n  - A\n", opts: map[string]interface{}{"client": ""}},
 		{name: "struct JSON without exports", method: "\nstruct JSON\n  - id: uint64\n", opts: map[string]interface{}{"client": "", "server": "", "exports": "false"}},
 		{name: "types only: file argument named json", method: "  - Upload(json: file) => ()\n", opts: map[string]interface{}{}},
-		{name: "types only: two file parts with one name", method: "  - Upload(a: A, b: B) => ()\n\nstruct A\n  - data: file\n\nstruct B\n  - data: file\n", opts: map[string]interface{}{}},
 		{name: "struct Math", method: "\nstruct Math\n  - id: uint64\n", opts: both},
 		{name: "struct Blob", method: "\nstruct Blob\n  - id: uint64\n", opts: both},
 		{name: "struct JSON", method: "\nstruct JSON\n  - id: uint64\n", opts: both},
@@ -368,6 +361,83 @@ service Chat
 			}
 			if !strings.Contains(string(out), tc.err) {
 				t.Errorf("expected error %q, got:\n%s", tc.err, out)
+			}
+		})
+	}
+}
+
+// TestJavaScriptDuplicateFilePartGuard verifies that the JS template's
+// duplicate-part guard catches colliding multipart file parts even when a
+// caller passes an unvalidated schema AST directly to Generate.
+func TestJavaScriptDuplicateFilePartGuard(t *testing.T) {
+	fileType := &schema.VarType{Expr: "file", Type: schema.T_File}
+	structA := &schema.Type{
+		Kind:   schema.TypeKind_Struct,
+		Name:   "A",
+		Fields: []*schema.TypeField{{Name: "data", Type: fileType}},
+	}
+	structB := &schema.Type{
+		Kind:   schema.TypeKind_Struct,
+		Name:   "B",
+		Fields: []*schema.TypeField{{Name: "data", Type: fileType}},
+	}
+	s := &schema.WebRPCSchema{
+		WebrpcVersion: "v1",
+		SchemaName:    "chat",
+		SchemaVersion: "v1.0.0",
+		BasePath:      "/rpc",
+		Types:         []*schema.Type{structA, structB},
+		Services: []*schema.Service{{
+			Name: "Chat",
+			Methods: []*schema.Method{{
+				Name: "Upload",
+				Inputs: []*schema.MethodArgument{
+					{Name: "a", Type: &schema.VarType{Expr: "A", Type: schema.T_Struct, Struct: &schema.VarStructType{Name: "A", Type: structA}}},
+					{Name: "b", Type: &schema.VarType{Expr: "B", Type: schema.T_Struct, Struct: &schema.VarStructType{Name: "B", Type: structB}}},
+				},
+			}},
+		}},
+	}
+
+	if opts := os.Getenv("WEBRPC_TEST_JS_DUP_PART_OPTS"); opts != "" {
+		var templateOptions map[string]interface{}
+		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Generate(s, "javascript", &Config{TemplateOptions: templateOptions}); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		os.Exit(0)
+	}
+
+	// Types-only output has no multipart code and succeeds.
+	if _, err := Generate(s, "javascript", &Config{}); err != nil {
+		t.Fatalf("types-only generation failed: %v", err)
+	}
+
+	wantErr := "javascript generator error: Chat.Upload has two multipart file parts named data (from arguments a and b); rename one of the file fields"
+	for _, tc := range []struct {
+		name string
+		opts map[string]interface{}
+	}{
+		{name: "server", opts: map[string]interface{}{"server": ""}},
+		{name: "client", opts: map[string]interface{}{"client": ""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts, err := json.Marshal(tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestJavaScriptDuplicateFilePartGuard$")
+			cmd.Env = append(os.Environ(), "WEBRPC_TEST_JS_DUP_PART_OPTS="+string(opts))
+			out, err := cmd.CombinedOutput()
+
+			exitErr, ok := err.(*exec.ExitError)
+			if !ok || exitErr.ExitCode() != 1 {
+				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
+			}
+			if !strings.Contains(string(out), wantErr) {
+				t.Errorf("expected error %q, got:\n%s", wantErr, out)
 			}
 		})
 	}

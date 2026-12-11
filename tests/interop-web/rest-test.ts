@@ -20,7 +20,7 @@ import http from 'node:http'
 import { once } from 'node:events'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { TestApiRest, Status, UnexpectedValueError as ClientUnexpectedValueError, WebrpcBadRequestError, WebrpcBadResponseError, WebrpcEndpointError, WebrpcError } from './restClient.gen'
+import { TestApiRest, Status, UnexpectedValueError as ClientUnexpectedValueError, WebrpcBadRequestError, WebrpcBadResponseError, WebrpcEndpointError, WebrpcError, WebrpcHeaderValue } from './restClient.gen'
 import { TestApiRestServer, Item, UnexpectedValueError, serveTestApiRestRpc, withStatus } from './restServer.gen'
 import { ParamRest, WebrpcBadRequestError as ParamBadRequestError } from './paramRestClient.gen'
 import { ParamRestServer, serveParamRestRpc } from './paramRestServer.gen'
@@ -658,6 +658,28 @@ const errorEnvelopeSuite = async () => {
   })
 }
 
+// headerSuite checks the headers of REST requests, with a stub fetch: a caller's
+// header named like one the client sets, in any letter case, is dropped rather
+// than sent alongside it. The client sets Content-Type only on a request with a body.
+const headerSuite = async () => {
+  const sent: { method: string; headers: Headers }[] = []
+  const api = new TestApiRest('http://127.0.0.1:1', async (_input, init) => {
+    sent.push({ method: init!.method!, headers: new Headers(init!.headers) })
+    return new Response('{"item":{"id":7,"name":"a"}}', { status: 200 })
+  })
+  const callerHeaders = { WEBRPC: 'custom', 'content-type': 'text/plain', 'X-Trace': 'abc' }
+  await api.getItem({ id: 7 }, callerHeaders)
+  await api.createItem({ item: { id: 7, name: 'a' } }, callerHeaders)
+  assert.deepEqual(sent.map((s) => s.method), ['GET', 'POST'])
+  for (const { headers } of sent) {
+    assert.equal(headers.get('webrpc'), WebrpcHeaderValue)
+    assert.equal(headers.get('x-trace'), 'abc')
+  }
+  // Without a body the client sets no Content-Type, so the caller's stays.
+  assert.equal(sent[0]!.headers.get('content-type'), 'text/plain')
+  assert.equal(sent[1]!.headers.get('content-type'), 'application/json')
+}
+
 // paramSuite covers the param parsing rules of the Go server: bool spellings,
 // sized integer bounds, and field names that shadow Object.prototype members.
 const paramSuite = async (addr: string) => {
@@ -874,6 +896,10 @@ const main = async () => {
 
     console.log('==> TypeScript client -> TypeScript server (error JSON fields)')
     await errorEnvelopeSuite()
+    console.log('    OK')
+
+    console.log('==> TypeScript client (REST request headers)')
+    await headerSuite()
     console.log('    OK')
 
     console.log('==> TypeScript client -> TypeScript server (REST aliases)')

@@ -690,8 +690,15 @@ const runInProcessTests = async (): Promise<void> => {
   // Synchronous throw in fetch or JsonEncode must not leak the caller's abort listener.
   {
     const ext = new AbortController()
+    // A fetch that throws synchronously is a failed request: it reaches onError, like a rejected fetch.
     const throwingFetch: typeof fetch = () => { throw new Error('sync fetch throw') }
-    assert.throws(() => new StreamClient('http://x', throwingFetch).watch({ key: 'k', count: 1 }, { ...noopCbs, signal: ext.signal }), /sync fetch throw/)
+    const errs: unknown[] = []
+    await new StreamClient('http://x', throwingFetch).watch(
+      { key: 'k', count: 1 },
+      { onMessage: () => {}, onError: (e) => { errs.push(e) }, signal: ext.signal },
+    ).closed
+    assert.equal(errs.length, 1)
+    assert.match(String(errs[0]), /sync fetch throw/)
     assert.equal(listeners(ext.signal), 0)
 
     const cyclic: any = { key: 'k', count: 1 }
