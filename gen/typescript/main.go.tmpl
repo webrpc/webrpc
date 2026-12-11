@@ -125,6 +125,18 @@
     {{- end -}}
   {{- end -}}
 {{- end -}}
+{{- /* Whether a client method builds its request with createHttpRequest: a stream, or a
+       method that uploads no file and has no REST route or downloads a file. */ -}}
+{{- $httpRequest := false -}}
+{{- if $opts.client -}}
+  {{- range $_, $service := .Services -}}
+    {{- range $_, $method := $service.Methods -}}
+      {{- if or $method.StreamOutput (and (not (MethodHasFileUpload $method)) (or (MethodHasFileDownload $method) (not (MethodHasRoute $method)))) -}}
+        {{- $httpRequest = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- /* Whether a queryOptions helper copies a request with webrpcSnapshot. */ -}}
 {{- $snapshot := false -}}
 {{- if $opts.client -}}
@@ -175,7 +187,7 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 
 {{- if $opts.client -}}
 {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "JsonKeys" $jsonKeys}}
-{{template "clientHelpers" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts }}
+{{template "clientHelpers" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts "HttpRequest" $httpRequest }}
 {{- end -}}
 
 {{- "\n" -}}

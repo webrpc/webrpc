@@ -57,11 +57,13 @@ const webrpcTyped = (snapshot, type) => {
 // type is fixed per method, so a converted BigInt can't collide with a string in its place.
 const queryKeyReq = (req) => webrpcSnapshot(req)
 {{- end }}
+{{- if .HttpRequest }}
 
 const createHttpRequest = (body = '{}', headers = {}, signal = null) => {
   const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json' {{- if $opts.webrpcHeader }}, [WebrpcHeader]: WebrpcHeaderValue{{ end }} })
   return { method: 'POST', headers: reqHeaders, body, signal }
 }
+{{- end }}
 {{- if $opts.restRoutes }}
 
 // isDotPathSegment checks the raw value: decoding would wrongly reject an

@@ -145,10 +145,6 @@ export class ParamRest implements ParamRestClient {
     this.fetch = (input: globalThis.RequestInfo, init?: globalThis.RequestInit) => new globalThis.Promise((resolve) => resolve(fetch(input, init)))
   }
 
-  private url(name: string): string {
-    return this.hostname + this.path + name
-  }
-
   // queryKey.<method>(req) is the key of one query. Without req, it is the prefix of
   // every query of the method, to invalidate them together. A method that uploads a
   // file has only the prefix: a file can't be part of a key.
@@ -424,11 +420,6 @@ const webrpcHeaders = (headers: object | null | undefined, own: { [name: string]
     if (!ownNames.includes(name.toLowerCase())) merged[name] = value
   }
   return { ...merged, ...own }
-}
-
-const createHttpRequest = (body: string = '{}', headers: object = {}, signal: globalThis.AbortSignal | null = null): object => {
-  const reqHeaders = webrpcHeaders(headers, { 'Content-Type': 'application/json', [WebrpcHeader]: WebrpcHeaderValue })
-  return { method: 'POST', headers: reqHeaders, body, signal }
 }
 
 // Checks the raw value: decoding would wrongly reject an encoded "%2e%2e", which is sent safely.

@@ -1,9 +1,8 @@
 {
-  // Generated code must also compile for users with noUnusedLocals: a client
-  // with only succinct methods has no webrpcDecodeResult.
+  // Generated code must also compile for users with noUnusedLocals.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noUnusedLocals": true
   },
-  "include": ["succinctOnly.gen.ts", "keys.gen.ts"]
+  "include": ["*.gen.ts"]
 }
