@@ -22,7 +22,7 @@ export const WebRPCSchemaHash = "34acbda930263bc185f5cc6ffa82972057008a02"
  * @property {string} username
  */
 
-  
+
 //
 // Client
 //
@@ -60,7 +60,7 @@ export class Example {
   queryOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'ping'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['Example', 'ping'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       queryKey: this.queryKey.ping(),
@@ -69,7 +69,7 @@ export class Example {
     /**
      * @param {{ userId: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Example', 'getUser', { userId: number }], queryFn: (context: { signal: AbortSignal }) => Promise<{ user: User }> }}
+     * @returns {{ queryKey: readonly ['Example', 'getUser', { userId: number }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ user: User }> }}
      */
     getUser: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -85,7 +85,7 @@ export class Example {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'ping'], mutationFn: () => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['Example', 'ping'], mutationFn: () => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       mutationKey: ['Example', 'ping'],
@@ -93,7 +93,7 @@ export class Example {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Example', 'getUser'], mutationFn: (req: { userId: number }) => Promise<{ user: User }> }}
+     * @returns {{ mutationKey: readonly ['Example', 'getUser'], mutationFn: (req: { userId: number }) => globalThis.Promise<{ user: User }> }}
      */
     getUser: (headers) => ({
       mutationKey: ['Example', 'getUser'],
@@ -129,7 +129,7 @@ export class Example {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -229,7 +229,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
   })
 }
 
-  
+
 //
 // JSON helpers
 //

@@ -66,7 +66,7 @@ export var Tier;
 /**
  * @typedef {object} Doc
  * @property {string} [title]
- * @property {Blob} [data]
+ * @property {globalThis.Blob} [data]
  */
 
 /**
@@ -85,7 +85,7 @@ export var Tier;
  * @property {number} id
  */
 
-  
+
 //
 // Client
 //
@@ -144,7 +144,7 @@ export class Alpha {
     /**
      * @param {{ n: bigint }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Alpha', 'get', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ n: bigint }> }}
+     * @returns {{ queryKey: readonly ['Alpha', 'get', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ n: bigint }> }}
      */
     get: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -156,7 +156,7 @@ export class Alpha {
     /**
      * @param {{ shapes: Shapes }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Alpha', 'shapes', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ shapes: Shapes }> }}
+     * @returns {{ queryKey: readonly ['Alpha', 'shapes', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ shapes: Shapes }> }}
      */
     shapes: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -168,7 +168,7 @@ export class Alpha {
     /**
      * @param {{ c: C }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Alpha', 'cycle', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ c: C }> }}
+     * @returns {{ queryKey: readonly ['Alpha', 'cycle', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ c: C }> }}
      */
     cycle: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -180,7 +180,7 @@ export class Alpha {
     /**
      * @param {{ tier: Tier }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Alpha', 'tier', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ tier: Tier }> }}
+     * @returns {{ queryKey: readonly ['Alpha', 'tier', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ tier: Tier }> }}
      */
     tier: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -192,7 +192,7 @@ export class Alpha {
     /**
      * @param {{ code: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Alpha', 'status', object], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['Alpha', 'status', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     status: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -203,7 +203,7 @@ export class Alpha {
     },
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Alpha', 'respond'], queryFn: (context: { signal: AbortSignal }) => Promise<{ response: Response }> }}
+     * @returns {{ queryKey: readonly ['Alpha', 'respond'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ response: Response }> }}
      */
     respond: (headers) => ({
       queryKey: this.queryKey.respond(),
@@ -211,7 +211,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Alpha', 'fail'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['Alpha', 'fail'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     fail: (headers) => ({
       queryKey: this.queryKey.fail(),
@@ -220,7 +220,7 @@ export class Alpha {
     /**
      * @param {Note} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Alpha', 'echoNote', object], queryFn: (context: { signal: AbortSignal }) => Promise<Note> }}
+     * @returns {{ queryKey: readonly ['Alpha', 'echoNote', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<Note> }}
      */
     echoNote: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -236,7 +236,7 @@ export class Alpha {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'get'], mutationFn: (req: { n: bigint }) => Promise<{ n: bigint }> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'get'], mutationFn: (req: { n: bigint }) => globalThis.Promise<{ n: bigint }> }}
      */
     get: (headers) => ({
       mutationKey: ['Alpha', 'get'],
@@ -244,7 +244,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'shapes'], mutationFn: (req: { shapes: Shapes }) => Promise<{ shapes: Shapes }> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'shapes'], mutationFn: (req: { shapes: Shapes }) => globalThis.Promise<{ shapes: Shapes }> }}
      */
     shapes: (headers) => ({
       mutationKey: ['Alpha', 'shapes'],
@@ -252,7 +252,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'cycle'], mutationFn: (req: { c: C }) => Promise<{ c: C }> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'cycle'], mutationFn: (req: { c: C }) => globalThis.Promise<{ c: C }> }}
      */
     cycle: (headers) => ({
       mutationKey: ['Alpha', 'cycle'],
@@ -260,7 +260,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'tier'], mutationFn: (req: { tier: Tier }) => Promise<{ tier: Tier }> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'tier'], mutationFn: (req: { tier: Tier }) => globalThis.Promise<{ tier: Tier }> }}
      */
     tier: (headers) => ({
       mutationKey: ['Alpha', 'tier'],
@@ -268,7 +268,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'status'], mutationFn: (req: { code: number }) => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'status'], mutationFn: (req: { code: number }) => globalThis.Promise<{}> }}
      */
     status: (headers) => ({
       mutationKey: ['Alpha', 'status'],
@@ -276,7 +276,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'respond'], mutationFn: () => Promise<{ response: Response }> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'respond'], mutationFn: () => globalThis.Promise<{ response: Response }> }}
      */
     respond: (headers) => ({
       mutationKey: ['Alpha', 'respond'],
@@ -284,7 +284,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'fail'], mutationFn: () => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'fail'], mutationFn: () => globalThis.Promise<{}> }}
      */
     fail: (headers) => ({
       mutationKey: ['Alpha', 'fail'],
@@ -292,7 +292,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'upload'], mutationFn: (req: { data: Blob, files: Blob[] }) => Promise<{ size: number }> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'upload'], mutationFn: (req: { data: globalThis.Blob, files: globalThis.Blob[] }) => globalThis.Promise<{ size: number }> }}
      */
     upload: (headers) => ({
       mutationKey: ['Alpha', 'upload'],
@@ -300,7 +300,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'download'], mutationFn: (req: { status: number }) => Promise<{ name?: string, contentType: string, size?: number, body: ReadableStream<Uint8Array> | null, blob: () => Promise<Blob> }> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'download'], mutationFn: (req: { status: number }) => globalThis.Promise<{ name?: string, contentType: string, size?: number, body: globalThis.ReadableStream<globalThis.Uint8Array> | null, blob: () => globalThis.Promise<globalThis.Blob> }> }}
      */
     download: (headers) => ({
       mutationKey: ['Alpha', 'download'],
@@ -308,7 +308,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'attach'], mutationFn: (req: { doc?: Doc }) => Promise<{ size: number }> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'attach'], mutationFn: (req: { doc?: Doc }) => globalThis.Promise<{ size: number }> }}
      */
     attach: (headers) => ({
       mutationKey: ['Alpha', 'attach'],
@@ -316,7 +316,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'attachCtor'], mutationFn: (req: { constructor?: Doc }) => Promise<{ size: number }> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'attachCtor'], mutationFn: (req: { constructor?: Doc }) => globalThis.Promise<{ size: number }> }}
      */
     attachCtor: (headers) => ({
       mutationKey: ['Alpha', 'attachCtor'],
@@ -324,7 +324,7 @@ export class Alpha {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Alpha', 'echoNote'], mutationFn: (req: Note) => Promise<Note> }}
+     * @returns {{ mutationKey: readonly ['Alpha', 'echoNote'], mutationFn: (req: Note) => globalThis.Promise<Note> }}
      */
     echoNote: (headers) => ({
       mutationKey: ['Alpha', 'echoNote'],
@@ -519,7 +519,7 @@ export class Beta {
     /**
      * @param {{ n: bigint[] }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Beta', 'get', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ n: bigint[] }> }}
+     * @returns {{ queryKey: readonly ['Beta', 'get', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ n: bigint[] }> }}
      */
     get: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -535,7 +535,7 @@ export class Beta {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Beta', 'get'], mutationFn: (req: { n: bigint[] }) => Promise<{ n: bigint[] }> }}
+     * @returns {{ mutationKey: readonly ['Beta', 'get'], mutationFn: (req: { n: bigint[] }) => globalThis.Promise<{ n: bigint[] }> }}
      */
     get: (headers) => ({
       mutationKey: ['Beta', 'get'],
@@ -556,7 +556,7 @@ export class Beta {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -753,7 +753,7 @@ const fileNameFromContentDisposition = (header) => {
   return undefined
 }
 
-  
+
 //
 // Server handler
 //
@@ -942,21 +942,40 @@ const webrpcReadBody = async (request, limit) => {
     throw tooLarge()
   }
   if (request.body === null) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
     return new globalThis.Uint8Array(0)
   }
   const reader = request.body.getReader()
+  // A client that goes away mid-body aborts request.signal, but not every host
+  // ends the body stream then: the abort cancels the reader, which ends a
+  // pending read. The abort wins over any chunk, even one already buffered.
+  const signal = request.signal
+  const onAbort = () => { reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort)
+  const clientAborted = () => new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
   const chunks = []
   let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > limit) {
-      // Not awaited: cancelling a tee'd (cloned) body waits for its other branch.
-      reader.cancel().catch(() => {})
-      throw tooLarge()
+  try {
+    if (signal?.aborted) throw clientAborted()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (signal?.aborted) throw clientAborted()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) throw tooLarge()
+      chunks.push(value)
     }
-    chunks.push(value)
+  } catch (err) {
+    // Whether the client went away first: on some hosts cancelling the body
+    // aborts the request, and the server's own error (a 413) must survive that.
+    const abortedFirst = signal?.aborted
+    // Not awaited: cancelling a tee'd (cloned) body waits for its other branch.
+    reader.cancel().catch(() => {})
+    // A host that errors the body on abort doesn't win: the client went away.
+    throw abortedFirst ? clientAborted() : err
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
   }
   const body = new globalThis.Uint8Array(size)
   let offset = 0
@@ -967,15 +986,34 @@ const webrpcReadBody = async (request, limit) => {
   return body
 }
 
-// webrpcRequestBodyText checks the Content-Type before reading any body (a
+// webrpcEmptyBody reads a body of unknown length up to its first byte, and
+// reports whether it ended without one.
+const webrpcEmptyBody = async (request) => {
+  try {
+    await webrpcReadBody(request, 0)
+    return true
+  } catch (err) {
+    if (err instanceof WebrpcError && err.status === 413) return false
+    throw err
+  }
+}
+
+// webrpcRequestBodyText checks the Content-Type before parsing any body (a
 // CSRF guard: a cross-site form post cannot send application/json without a
-// CORS preflight). Only a body known to be empty without reading it (no body,
-// or Content-Length: 0) may omit the header.
+// CORS preflight). Only an empty body may omit the header: no body,
+// Content-Length: 0, or a body of unknown length that ends before its first byte.
 const webrpcRequestBodyText = async (request, options) => {
   if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
     return ''
   }
   if (webrpcContentType(request) !== 'application/json') {
+    // A body of unknown length may still be empty, as when a host passes a
+    // stream for every POST: it is read up to its first byte, never parsed.
+    if (request.headers.get('Content-Length') === null && await webrpcEmptyBody(request)) {
+      return ''
+    }
     throw webrpcUnsupportedContentType(request, 'application/json')
   }
   const body = await webrpcReadBody(request, options.maxBodySize ?? webrpcDefaultMaxBodySize)
@@ -1181,7 +1219,7 @@ const webrpcContentDisposition = (filename) => {
   return `inline; filename*=utf-8''${encodeURIComponent(filename)}`
 }
 
-  
+
 
 //
 // Schema type table
@@ -1251,7 +1289,10 @@ const webrpcDecode = (type, value, lenient = false) => {
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
-      return value
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      // The pattern has no repeated group, so a long string needs no deep stack.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
     }
     if (!globalThis.Array.isArray(value)) {
       return invalid
@@ -1325,7 +1366,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

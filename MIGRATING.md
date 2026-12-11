@@ -286,6 +286,30 @@ No error. A routed call sends some path and query params under another name.
 **Fix**
 
 A field with `+ go.tag.json` is now sent under that name in a route's path and query string, the key the Go server reads. For a field `page` with `go.tag.json = page_no`, the client sends `?page_no=3`, where it sent `?page=3`. As a path param, the value now fills the path, where the client sent the text `undefined`. The JSON body is unchanged. A server that read the old query key must read the new one; the generated Go server already does, and the generated TypeScript server does from this release.
+### TypeScript client: stream and path param edge cases
+
+**Error**
+
+No error. The TypeScript client now handles these cases as the JavaScript client does.
+
+**Fix**
+
+- A stream body that ends in the middle of a line calls `onError` with a `WebrpcStreamLostError`, and `reconnect()` works. Before, the partial line was dropped and `onClose` ran.
+- Once a stream is aborted, also from `onOpen` or `onMessage`, no further message reaches `onMessage` and `onClose` does not run. `onError` gets one `WebrpcClientAbortedError`. Before, the lines already read were still delivered, and `onClose` could run.
+- A stream that stays silent ends after 11 seconds. Before, it could take up to 22. The time starts when `onOpen` returns.
+- An `onOpen` that throws still rejects `closed` with its error, and the response body is now cancelled.
+- A response whose body is already locked calls `onError` with a `WebrpcBadResponseError`. Before, `closed` rejected with a `TypeError`.
+- A routed call with a missing or `null` path field rejects with a `WebrpcBadRequestError` before anything is sent. Before, the path was sent with `undefined` or `null` in it.
+
+### Go client: a stream cut off in the middle of a line is lost, not finished
+
+**Error**
+
+No error. `Read()` returns another error for a stream that was cut off.
+
+**Fix**
+
+When a stream's body ends in the middle of a line, `Read()` returns `ErrWebrpcStreamLost`. It returned `ErrWebrpcStreamFinished` and dropped the partial line. Code that treats `ErrWebrpcStreamFinished` as a clean end needs no change; code that reconnects on `ErrWebrpcStreamLost` now also reconnects here.
 
 ### TypeScript client: stricter success bodies, headers and fetch failures
 

@@ -668,14 +668,20 @@ func TestTypeScriptClientStreamReadLoop(t *testing.T) {
 		"cause: `JSON.parse(): ${errorText(error)}: stream line: ${line}`,\n                        }),\n                        retryFetch\n                    )\n                    return\n",
 		"throw new globalThis.Error(\"expected a JSON object\")",
 		// The timer is cleared however the loop ends, and an early end cancels the body.
-		"    } finally {\n        globalThis.clearInterval(intervalId)\n        // Reading stopped before the end: release the connection.\n        if (!done) reader.cancel().catch(() => {})\n    }",
+		"    } finally {\n        globalThis.clearTimeout(idleTimer)\n        // Reading stopped before the end: release the connection.\n        if (!done) reader.cancel().catch(() => {})\n    }",
 		// The timeout cancels the reader, so the pending read ends and the cause is the timeout.
-		"            timedOut = true\n            globalThis.clearInterval(intervalId)\n            reader.cancel().catch(() => {})",
+		"            timedOut = true\n            reader.cancel().catch(() => {})\n        }, sseIdleTimeout)",
+		// Every read starts the idle timer again; no clock is read.
+		"                restartIdle()\n                // At the end, flush the decoder too",
 		"if (timedOut) throw new globalThis.Error(\"Timeout, no data or heartbeat received\")",
 	} {
 		assert.Contains(t, out.Code, want)
 	}
 	assert.NotContains(t, out.Code, "reader.releaseLock()")
+	assert.NotContains(t, out.Code, "setInterval")
+	assert.NotContains(t, out.Code, "Date.now()")
+	// A stream cut off mid-line reports the size of the partial line, not its text.
+	assert.NotContains(t, out.Code, "mid-line: ${buffer}")
 }
 
 // A routed call sends a go.tag.json field under that name in the path and the

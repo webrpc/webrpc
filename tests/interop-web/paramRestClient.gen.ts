@@ -453,8 +453,13 @@ const createHttpRestRequest = (hostname: string, method: string, path: string, h
   const query = new globalThis.URLSearchParams()
   // One replace pass over the template, so a substituted value is never re-expanded.
   path = path.replace(/\{(\w+)\}/g, (_, name) => {
-    const value = globalThis.String(fields[name])
+    const field = fields[name]
     delete fields[name]
+    // A missing or null field has no segment: String() would send "undefined" or "null".
+    if (field == null) {
+      throw WebrpcBadRequestError.new({ cause: `missing path param '${name}'` })
+    }
+    const value = globalThis.String(field)
     // A dot segment is normalized away by URL parsers, and encoding cannot fix it.
     if (isDotPathSegment(value)) {
       throw WebrpcBadRequestError.new({ cause: `invalid path param '${name}': "${value}" is not a valid path segment` })

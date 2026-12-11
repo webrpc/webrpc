@@ -14,23 +14,19 @@
   {{- exit 0 -}}
 {{- end -}}
 
-{{- /* Print help on unsupported option. */ -}}
+{{- /* Fail on unsupported option. */ -}}
 {{- range $k, $v := .Opts }}
   {{- if not (exists $opts $k) -}}
-    {{- stderrPrintf "-%v=%q is not supported target option\n\nUsage:\n" $k $v -}}
-    {{- template "help" $opts -}}
-    {{- exit 1 -}}
+    {{- fail (printf "-%v=%q is not supported target option (supported: -%s; run webrpc-gen -target=%s -help for details)" $k $v (join (keys $opts | sortAlpha) ", -") $.WebrpcTarget) -}}
   {{- end -}}
 {{- end -}}
 
 {{- if ne .WebrpcVersion "v1" -}}
-  {{- stderrPrintf "%s generator error: unsupported webrpc version %s\n" .WebrpcTarget .WebrpcVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported webrpc version %s" .WebrpcTarget .WebrpcVersion) -}}
 {{- end -}}
 
 {{- if not (minVersion .WebrpcGenVersion "v0.9.0") -}}
-  {{- stderrPrintf "%s generator error: unsupported webrpc-gen version %s, please update\n" .WebrpcTarget .WebrpcGenVersion -}}
-  {{- exit 1 -}}
+  {{- fail (printf "%s generator error: unsupported webrpc-gen version %s, please update" .WebrpcTarget .WebrpcGenVersion) -}}
 {{- end -}}
 
 {{- /* Stream input is not supported: fail instead of generating a call no
@@ -39,8 +35,7 @@
   {{- range $_, $service := .Services -}}
     {{- range $_, $method := $service.Methods -}}
       {{- if $method.StreamInput -}}
-        {{- stderrPrintf "%s generator error: stream input methods are not supported (%s.%s)\n" $.WebrpcTarget $service.Name $method.Name -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: stream input methods are not supported (%s.%s)" $.WebrpcTarget $service.Name $method.Name) -}}
       {{- end -}}
       {{- if $method.StreamOutput -}}
         {{- set $opts "streaming" true -}}
@@ -48,8 +43,7 @@
                the stream as {"webrpcError": ...}: no output may use that name. */ -}}
         {{- if $method.Succinct -}}
           {{- if or (ne (len $method.Inputs) 1) (ne (len $method.Outputs) 1) (not (isStructType (index $method.Inputs 0).Type)) (not (isStructType (index $method.Outputs 0).Type)) -}}
-            {{- stderrPrintf "%s generator error: the succinct stream method %s.%s must have one struct input and one struct output\n" $.WebrpcTarget $service.Name $method.Name -}}
-            {{- exit 1 -}}
+            {{- fail (printf "%s generator error: the succinct stream method %s.%s must have one struct input and one struct output" $.WebrpcTarget $service.Name $method.Name) -}}
           {{- end -}}
           {{- $outStruct := (index $method.Outputs 0).Type.Struct -}}
           {{- range $_, $field := $outStruct.Type.Fields -}}
@@ -58,15 +52,13 @@
               {{- if exists $meta "json" -}}{{- $wireName = get $meta "json" | split "," | first -}}{{- end -}}
             {{- end -}}
             {{- if eq $wireName "webrpcError" -}}
-              {{- stderrPrintf "%s generator error: the field %s.%s of the stream output of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $.WebrpcTarget $outStruct.Name $field.Name $service.Name $method.Name -}}
-              {{- exit 1 -}}
+              {{- fail (printf "%s generator error: the field %s.%s of the stream output of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors" $.WebrpcTarget $outStruct.Name $field.Name $service.Name $method.Name) -}}
             {{- end -}}
           {{- end -}}
         {{- else -}}
           {{- range $_, $arg := $method.Outputs -}}
             {{- if eq $arg.Name "webrpcError" -}}
-              {{- stderrPrintf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors\n" $.WebrpcTarget $arg.Name $service.Name $method.Name -}}
-              {{- exit 1 -}}
+              {{- fail (printf "%s generator error: the stream output %s of %s.%s uses the wire name \"webrpcError\", which is reserved for stream errors" $.WebrpcTarget $arg.Name $service.Name $method.Name) -}}
             {{- end -}}
           {{- end -}}
         {{- end -}}
@@ -103,8 +95,7 @@
     {{- range $_, $method := $service.Methods -}}
       {{- $member := firstLetterToLower $method.Name -}}
       {{- if or (eq $member "queryKey") (and $hasQuery (eq $member "queryOptions")) (and $hasMutation (eq $member "mutationOptions")) -}}
-        {{- stderrPrintf "%s generator error: the method %s.%s collides with the %s helper of the generated client; rename the method\n" $.WebrpcTarget $service.Name $method.Name $member -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: the method %s.%s collides with the %s helper of the generated client; rename the method" $.WebrpcTarget $service.Name $method.Name $member) -}}
       {{- end -}}
       {{- /* The class's own members: a method named like one would replace it, or be replaced by it.
              fail returns the error from gen.Generate; exit would end a program that embeds it. */ -}}
@@ -171,8 +162,7 @@
 {{- if $opts.client -}}
   {{- range $_, $service := .Services -}}
     {{- if exists $declared $service.Name -}}
-      {{- stderrPrintf "%s generator error: schema service %s collides with %s; rename the service\n" $.WebrpcTarget $service.Name (get $declared $service.Name) -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: schema service %s collides with %s; rename the service" $.WebrpcTarget $service.Name (get $declared $service.Name)) -}}
     {{- end -}}
     {{- set $declared $service.Name (printf "the client class of service %s" $service.Name) -}}
   {{- end -}}
@@ -208,15 +198,13 @@
     "performance" "queueMicrotask" "self" "setInterval" "setTimeout" "structuredClone" "window") -}}
   {{- range $_, $type := .Types -}}
     {{- if and (isEnumType $type) (has $type.Name $platformGlobals) -}}
-      {{- stderrPrintf "%s generator error: schema enum %s would replace the platform global %s in a classic script (-exports=false); rename the type\n" $.WebrpcTarget $type.Name $type.Name -}}
-      {{- exit 1 -}}
+      {{- fail (printf "%s generator error: schema enum %s would replace the platform global %s in a classic script (-exports=false); rename the type" $.WebrpcTarget $type.Name $type.Name) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
 {{- range $_, $type := .Types -}}
   {{- if and (isEnumType $type) (exists $declared $type.Name) -}}
-    {{- stderrPrintf "%s generator error: schema enum %s collides with %s; rename the type\n" $.WebrpcTarget $type.Name (get $declared $type.Name) -}}
-    {{- exit 1 -}}
+    {{- fail (printf "%s generator error: schema enum %s collides with %s; rename the type" $.WebrpcTarget $type.Name (get $declared $type.Name)) -}}
   {{- end -}}
 {{- end -}}
 
@@ -230,12 +218,10 @@
     {{- $parts := dict -}}
     {{- range $_, $part := MethodFileParts $method -}}
       {{- if eq $part.PartName "json" -}}
-        {{- stderrPrintf "%s generator error: the file argument json of %s.%s collides with the multipart \"json\" part; rename it\n" $.WebrpcTarget $service.Name $method.Name -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: the file argument json of %s.%s collides with the multipart \"json\" part; rename it" $.WebrpcTarget $service.Name $method.Name) -}}
       {{- end -}}
       {{- if exists $parts $part.PartName -}}
-        {{- stderrPrintf "%s generator error: %s.%s has two multipart file parts named %s (from arguments %s and %s); rename one of the file fields\n" $.WebrpcTarget $service.Name $method.Name $part.PartName (get $parts $part.PartName) $part.ArgName -}}
-        {{- exit 1 -}}
+        {{- fail (printf "%s generator error: %s.%s has two multipart file parts named %s (from arguments %s and %s); rename one of the file fields" $.WebrpcTarget $service.Name $method.Name $part.PartName (get $parts $part.PartName) $part.ArgName) -}}
       {{- end -}}
       {{- set $parts $part.PartName $part.ArgName -}}
     {{- end -}}
@@ -295,7 +281,9 @@
 {{- set $typeMap "float64" "number" -}}
 {{- set $typeMap "string" "string" -}}
 {{- set $typeMap "timestamp" "string" -}}
-{{- set $typeMap "file" "Blob" -}}
+{{- /* Platform types in JSDoc go through globalThis, so a schema type of the
+       same name (a Blob struct, say) doesn't shadow them. */ -}}
+{{- set $typeMap "file" "globalThis.Blob" -}}
 
 // {{.SchemaName}} {{.SchemaVersion}}{{if $opts.schemaHash}} {{.SchemaHash}}{{end}}
 // --
@@ -316,20 +304,20 @@
 
 {{template "types" dict "Services" .Services "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
 {{- if $opts.client}}
-  {{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "UsesBigInt" $usesBigInt "TypeMap" $typeMap "Helpers" $helpers}}
-  {{template "client_helpers" dict "Opts" $opts "KeyReq" $keyReq "Snapshot" $snapshot}}
+{{template "client" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "UsesBigInt" $usesBigInt "TypeMap" $typeMap "Helpers" $helpers}}
+{{template "client_helpers" dict "Opts" $opts "KeyReq" $keyReq "Snapshot" $snapshot}}
   {{- if or $opts.fileUpload $opts.fileDownload}}
 {{template "fileHelpers" dict "Opts" $opts}}
   {{- end}}
 {{- end}}
 {{- if $opts.server}}
-  {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap}}
+{{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "TypeMap" $typeMap}}
 {{- end}}
 {{- if or $opts.server (and $opts.client $usesBigInt)}}
-  {{template "typeTable" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
+{{template "typeTable" dict "Types" .Types "Opts" $opts "TypeMap" $typeMap}}
 {{- end}}
 {{- if or $opts.client $opts.server}}
-  {{template "jsonHelpers" dict "Opts" $opts "Decode" (or $opts.server $usesBigInt) "DecodeResult" (and $opts.client $usesBigInt)}}
+{{template "jsonHelpers" dict "Opts" $opts "Decode" (or $opts.server $usesBigInt) "DecodeResult" (and $opts.client $usesBigInt)}}
 {{template "errors" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts}}
 //
 // Webrpc

@@ -229,8 +229,9 @@ const createParamService = (): ParamRestServer => ({
   async both(_ctx, args) {
     return { echo: JSON.stringify(args) }
   },
-  async wild(_ctx, { x }) {
-    return { echo: `wild:${x}` }
+  async wild(_ctx, args) {
+    // Any key other than x is echoed too: none should reach the method.
+    return { echo: ['wild', args.x, ...Object.keys(args).filter((k) => k !== 'x')].join(':') }
   },
   async rename(_ctx, args) {
     return { echo: JSON.stringify(args) }
@@ -805,8 +806,15 @@ const paramSuite = async (addr: string) => {
   // the path of Rename. The JSON body keeps the JSON names.
   const paged = await api.search({ term: 't', page: 3 })
   assert.deepEqual(JSON.parse(paged.echo), { term: 't', page: 3 }, 'the client must send page as page_no')
-  const renamed = await api.rename({ id: 7, label: 'x' })
+  // The server binds id from the path, so the echo alone doesn't show what the body held.
+  const sent: string[] = []
+  const recorded = new ParamRest(addr, (input: RequestInfo, init?: RequestInit) => {
+    sent.push(`${init?.method} ${input} ${init?.body ?? ''}`.trim())
+    return fetch(input, init)
+  })
+  const renamed = await recorded.rename({ id: 7, label: 'x' })
   assert.deepEqual(JSON.parse(renamed.echo), { id: 7, label: 'x' }, 'the client must send id in the path')
+  assert.deepEqual(sent, [`PUT ${addr}/rpc/params/items/7 {"id":7,"label":"x"}`], 'the body must keep the JSON names')
   const renameWire = await fetch(`${addr}/rpc/params/items/7`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"label":"x"}' })
   assert.deepEqual(JSON.parse((await renameWire.json()).echo), { id: 7, label: 'x' }, 'item_id in the path must bind to id')
 
@@ -886,6 +894,12 @@ const aliasSuite = async (addr: string) => {
   const wild = await fetch(`${addr}/rpc/ParamRest/zzz`, { method: 'POST', headers: json, body: '{}' })
   assert.equal(wild.status, 200, 'a POST /ParamRest/{x} route must match')
   assert.deepEqual(await wild.json(), { echo: 'wild:zzz' })
+  // The route has no body fields: an undeclared body key doesn't reach the method,
+  // as Go's decoder drops it, while a malformed body is still a 400.
+  const undeclared = await fetch(`${addr}/rpc/ParamRest/zzz`, { method: 'POST', headers: json, body: '{"unexpected":true}' })
+  assert.deepEqual(await undeclared.json(), { echo: 'wild:zzz' }, 'an undeclared body key must not reach the method')
+  const malformed = await fetch(`${addr}/rpc/ParamRest/zzz`, { method: 'POST', headers: json, body: '{' })
+  assert.equal(malformed.status, 400, 'a malformed body is still a 400')
 
   const queryNoBody = await fetch(`${addr}/rpc/params/both?q=a&n=2`, { method: 'QUERY', headers: json, body: '{}' })
   assert.equal(queryNoBody.status, 400, 'QUERY must not read query params')

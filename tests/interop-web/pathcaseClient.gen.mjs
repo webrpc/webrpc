@@ -16,7 +16,7 @@ export const WebRPCSchemaHash = "480d19a10efe1bf3bde35df4d12c0445704d1205"
 // Types
 //
 
-  
+
 //
 // Client
 //
@@ -55,7 +55,7 @@ export class PathCase {
     /**
      * @param {{ id: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['PathCase', 'getUser', { id: number }], queryFn: (context: { signal: AbortSignal }) => Promise<{ name: string }> }}
+     * @returns {{ queryKey: readonly ['PathCase', 'getUser', { id: number }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ name: string }> }}
      */
     getUser: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -66,7 +66,7 @@ export class PathCase {
     },
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['PathCase', 'ping'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['PathCase', 'ping'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       queryKey: this.queryKey.ping(),
@@ -79,7 +79,7 @@ export class PathCase {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['PathCase', 'getUser'], mutationFn: (req: { id: number }) => Promise<{ name: string }> }}
+     * @returns {{ mutationKey: readonly ['PathCase', 'getUser'], mutationFn: (req: { id: number }) => globalThis.Promise<{ name: string }> }}
      */
     getUser: (headers) => ({
       mutationKey: ['PathCase', 'getUser'],
@@ -87,7 +87,7 @@ export class PathCase {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['PathCase', 'ping'], mutationFn: () => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['PathCase', 'ping'], mutationFn: () => globalThis.Promise<{}> }}
      */
     ping: (headers) => ({
       mutationKey: ['PathCase', 'ping'],
@@ -120,7 +120,7 @@ export class PathCase {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -220,7 +220,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
   })
 }
 
-  
+
 //
 // JSON helpers
 //

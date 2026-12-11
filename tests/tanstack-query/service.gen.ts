@@ -474,7 +474,8 @@ const sseIdleTimeout = (10 + 1) * 1000
 // sseResponse reads a stream response, one JSON object per line, and reports it
 // to the options' callbacks. Every failure reaches onError as a WebrpcError,
 // with retryFetch to reconnect. A callback that throws rejects the stream's
-// closed promise.
+// closed promise. Once the stream is aborted, no message is delivered and it
+// does not close: the abort is reported once.
 const sseResponse = async (
     res: globalThis.Response,
     options: WebrpcStreamOptions<any>,
@@ -519,32 +520,57 @@ const sseResponse = async (
         return;
     }
 
-    onOpen && onOpen()
-
-    const reader = res.body.getReader()
+    let reader: ReadableStreamDefaultReader<Uint8Array>
+    try {
+        reader = res.body.getReader()
+    } catch (error) {
+        // The body is locked: something else reads it, so this stream can't.
+        onError(
+            WebrpcBadResponseError.new({
+                status: res.status,
+                cause: `res.body.getReader(): ${errorText(error)}`,
+            }),
+            retryFetch
+        )
+        return
+    }
     const decoder = new globalThis.TextDecoder()
     let buffer = ""
     let done = false
-    let lastReadTime = globalThis.Date.now()
     let timedOut = false
-    // A stream that stays silent past the idle timeout is lost: cancelling the
-    // reader ends the pending read.
-    const intervalId = globalThis.setInterval(() => {
-        if (globalThis.Date.now() - lastReadTime > sseIdleTimeout) {
+    let idleTimer: ReturnType<typeof globalThis.setTimeout> | undefined
+    // A stream that stays silent for the idle timeout is lost: cancelling the
+    // reader ends the pending read. Every read starts the timer again, so no
+    // clock is read, and a clock that is set back can't delay the timeout.
+    const restartIdle = () => {
+        globalThis.clearTimeout(idleTimer)
+        idleTimer = globalThis.setTimeout(() => {
             timedOut = true
-            globalThis.clearInterval(intervalId)
             reader.cancel().catch(() => {})
-        }
-    }, sseIdleTimeout)
+        }, sseIdleTimeout)
+    }
+    // aborted reports the stream's own abort to onError, and whether there was one.
+    const aborted = (): boolean => {
+        if (!signal?.aborted) return false
+        sseAbortError(signal.reason, onError)
+        return true
+    }
 
     try {
+        // Inside the try, so a throwing onOpen still cancels the body below.
+        onOpen && onOpen()
+        // onOpen may abort the stream: nothing is read then.
+        if (aborted()) return
+        // A slow onOpen is not the server's silence: the idle timer starts when it returns.
+        restartIdle()
         while (true) {
             let value
             try {
                 ;({value, done} = await reader.read())
                 if (timedOut) throw new globalThis.Error("Timeout, no data or heartbeat received")
-                lastReadTime = globalThis.Date.now()
-                buffer += decoder.decode(value, {stream: true})
+                restartIdle()
+                // At the end, flush the decoder too, so a cut-off character stays in the buffer.
+                buffer += done ? decoder.decode() : decoder.decode(value, {stream: true})
             } catch (error) {
                 if (sseAborted(error, signal)) {
                     sseAbortError(error, onError)
@@ -558,6 +584,9 @@ const sseResponse = async (
                 }
                 return
             }
+            // An abort does not always fail the read. What was read is not
+            // delivered then, and the end of the body is not a close.
+            if (aborted()) return
 
             const lines = buffer.split("\n")
             buffer = lines.pop() ?? ""
@@ -589,15 +618,29 @@ const sseResponse = async (
                     return
                 }
                 onMessage(data)
+                // onMessage may abort the stream: the lines after it are not delivered.
+                if (aborted()) return
             }
 
             if (done) {
+                // Every frame ends with a newline: a body that ends mid-line was cut off,
+                // so the stream is lost and reconnect works. The cause has the size of
+                // the partial line, not its text, which may hold what the message would.
+                if (buffer !== "") {
+                    onError(
+                        WebrpcStreamLostError.new({
+                            cause: `reader.read(): stream ended mid-line, after ${new TextEncoder().encode(buffer).length} bytes of a line`,
+                        }),
+                        retryFetch
+                    )
+                    return
+                }
                 onClose && onClose()
                 return
             }
         }
     } finally {
-        globalThis.clearInterval(intervalId)
+        globalThis.clearTimeout(idleTimer)
         // Reading stopped before the end: release the connection.
         if (!done) reader.cancel().catch(() => {})
     }
@@ -877,23 +920,41 @@ const webrpcReadBody = async (request: globalThis.Request, limit: number) => {
   if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
   const tooLarge = () => new WebrpcBadRequestError({ status: 413, cause: `request body exceeds ${limit} bytes` })
   if (globalThis.Number(request.headers.get('Content-Length')) > limit) throw tooLarge()
-  if (request.body === null) return new globalThis.Uint8Array(0)
+  if (request.body === null) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
+    return new globalThis.Uint8Array(0)
+  }
   const reader = request.body.getReader()
+  // A client that goes away mid-body aborts request.signal, but not every host
+  // ends the body stream then: the abort cancels the reader, which ends a
+  // pending read. The abort wins over any chunk, even one already buffered.
+  const signal = request.signal
+  const onAbort = () => { void reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort)
+  const clientAborted = () => new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
   const chunks: globalThis.Uint8Array[] = []
   let size = 0
   try {
+    if (signal?.aborted) throw clientAborted()
     for (;;) {
       const { done, value } = await reader.read()
+      if (signal?.aborted) throw clientAborted()
       if (done) break
       size += value.byteLength
-      if (size > limit) {
-        // A cloned request's cancel promise can wait for its other branch.
-        void reader.cancel().catch(() => {})
-        throw tooLarge()
-      }
+      if (size > limit) throw tooLarge()
       if (value.byteLength) chunks.push(value)
     }
+  } catch (err) {
+    // Whether the client went away first: on some hosts cancelling the body
+    // aborts the request, and the server's own error (a 413) must survive that.
+    const abortedFirst = signal?.aborted
+    // Not awaited: a cloned request's cancel promise can wait for its other branch.
+    void reader.cancel().catch(() => {})
+    // A host that errors the body on abort doesn't win: the client went away.
+    throw abortedFirst ? clientAborted() : err
   } finally {
+    signal?.removeEventListener('abort', onAbort)
     reader.releaseLock()
   }
   const bytes = new globalThis.Uint8Array(size)
@@ -905,10 +966,54 @@ const webrpcReadBody = async (request: globalThis.Request, limit: number) => {
   return bytes
 }
 
+// webrpcEmptyBody reads a body of unknown length up to its first byte, and
+// reports whether it ended without one. A client that goes away aborts
+// request.signal, but not every host ends the body stream then: the abort
+// cancels the reader, which ends a pending read, and wins over any chunk.
+const webrpcEmptyBody = async (request: globalThis.Request): globalThis.Promise<boolean> => {
+  if (request.bodyUsed) throw new WebrpcBadRequestError({ cause: 'request body has already been read' })
+  if (request.body === null) return true
+  const reader = request.body.getReader()
+  const signal = request.signal
+  const onAbort = () => { void reader.cancel().catch(() => {}) }
+  signal?.addEventListener('abort', onAbort)
+  const clientAborted = () => new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
+  try {
+    if (signal?.aborted) throw clientAborted()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (signal?.aborted) throw clientAborted()
+      if (done) return true
+      if (value.byteLength) {
+        // Not awaited: a cloned request's cancel promise can wait for its other branch.
+        void reader.cancel().catch(() => {})
+        return false
+      }
+    }
+  } catch (err) {
+    // Whether the client went away first: on some hosts cancelling the body
+    // aborts the request, and the server's own error must survive that.
+    const abortedFirst = signal?.aborted
+    void reader.cancel().catch(() => {})
+    // A host that errors the body on abort doesn't win: the client went away.
+    throw abortedFirst ? clientAborted() : err
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
+    reader.releaseLock()
+  }
+}
+
 const webrpcRequestBodyText = async (request: globalThis.Request, options: WebrpcServerOptions, skipContentTypeCheck = false): globalThis.Promise<string> => {
-  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) return ''
+  if (!request.bodyUsed && (request.body === null || request.headers.get('Content-Length') === '0')) {
+    // An aborted request settles as aborted, also without a body to read.
+    if (request.signal?.aborted) throw new WebrpcClientAbortedError({ cause: 'request aborted while reading the body' })
+    return ''
+  }
   const contentType = (request.headers.get('Content-Type') || '').split(';')[0]!.trim().toLowerCase()
   if (!skipContentTypeCheck && contentType !== 'application/json') {
+    // A body of unknown length may still be empty, as when a host passes a
+    // stream for every POST: it is read up to its first byte, never parsed.
+    if (request.headers.get('Content-Length') === null && await webrpcEmptyBody(request)) return ''
     throw new WebrpcBadRequestError({ cause: `unsupported Content-Type '${request.headers.get('Content-Type') || ''}' (only application/json is allowed)` })
   }
   const bytes = await webrpcReadBody(request, options.maxBodySize ?? (100 << 10))

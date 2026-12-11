@@ -35,7 +35,7 @@ export const WebRPCSchemaHash = "f28f20288b7a7cf0bb6f92f9d8bf62ec64792e0f"
  * @property {string} [label]
  */
 
-  
+
 //
 // Client
 //
@@ -88,7 +88,7 @@ export class ParamRest {
     /**
      * @param {{ constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['ParamRest', 'probe', { constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }], queryFn: (context: { signal: AbortSignal }) => Promise<{ echo: string }> }}
+     * @returns {{ queryKey: readonly ['ParamRest', 'probe', { constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ echo: string }> }}
      */
     probe: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -100,7 +100,7 @@ export class ParamRest {
     /**
      * @param {{ constructor: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['ParamRest', 'make', { constructor: string }], queryFn: (context: { signal: AbortSignal }) => Promise<{ echo: string }> }}
+     * @returns {{ queryKey: readonly ['ParamRest', 'make', { constructor: string }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ echo: string }> }}
      */
     make: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -112,7 +112,7 @@ export class ParamRest {
     /**
      * @param {{ name: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['ParamRest', 'tag', { name: string }], queryFn: (context: { signal: AbortSignal }) => Promise<{ echo: string }> }}
+     * @returns {{ queryKey: readonly ['ParamRest', 'tag', { name: string }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ echo: string }> }}
      */
     tag: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -124,7 +124,7 @@ export class ParamRest {
     /**
      * @param {{ f32: number, f64: number, ts: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['ParamRest', 'numbers', { f32: number, f64: number, ts: string }], queryFn: (context: { signal: AbortSignal }) => Promise<{ echo: string }> }}
+     * @returns {{ queryKey: readonly ['ParamRest', 'numbers', { f32: number, f64: number, ts: string }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ echo: string }> }}
      */
     numbers: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -136,7 +136,7 @@ export class ParamRest {
     /**
      * @param {SearchRequest} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['ParamRest', 'search', SearchRequest], queryFn: (context: { signal: AbortSignal }) => Promise<SearchResponse> }}
+     * @returns {{ queryKey: readonly ['ParamRest', 'search', SearchRequest], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<SearchResponse> }}
      */
     search: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -148,7 +148,7 @@ export class ParamRest {
     /**
      * @param {{ name: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['ParamRest', 'legacy', { name: string }], queryFn: (context: { signal: AbortSignal }) => Promise<{ echo: string }> }}
+     * @returns {{ queryKey: readonly ['ParamRest', 'legacy', { name: string }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ echo: string }> }}
      */
     legacy: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -160,7 +160,7 @@ export class ParamRest {
     /**
      * @param {{ q: string, n: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['ParamRest', 'both', { q: string, n: number }], queryFn: (context: { signal: AbortSignal }) => Promise<{ echo: string }> }}
+     * @returns {{ queryKey: readonly ['ParamRest', 'both', { q: string, n: number }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ echo: string }> }}
      */
     both: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -172,7 +172,7 @@ export class ParamRest {
     /**
      * @param {{ x: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['ParamRest', 'wild', { x: string }], queryFn: (context: { signal: AbortSignal }) => Promise<{ echo: string }> }}
+     * @returns {{ queryKey: readonly ['ParamRest', 'wild', { x: string }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ echo: string }> }}
      */
     wild: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -184,7 +184,7 @@ export class ParamRest {
     /**
      * @param {RenameRequest} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['ParamRest', 'rename', RenameRequest], queryFn: (context: { signal: AbortSignal }) => Promise<SearchResponse> }}
+     * @returns {{ queryKey: readonly ['ParamRest', 'rename', RenameRequest], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<SearchResponse> }}
      */
     rename: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -200,7 +200,7 @@ export class ParamRest {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['ParamRest', 'probe'], mutationFn: (req: { constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }) => Promise<{ echo: string }> }}
+     * @returns {{ mutationKey: readonly ['ParamRest', 'probe'], mutationFn: (req: { constructor: string, toString?: string, i8: number, u8: number, i32: number, flag: boolean }) => globalThis.Promise<{ echo: string }> }}
      */
     probe: (headers) => ({
       mutationKey: ['ParamRest', 'probe'],
@@ -208,7 +208,7 @@ export class ParamRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['ParamRest', 'make'], mutationFn: (req: { constructor: string }) => Promise<{ echo: string }> }}
+     * @returns {{ mutationKey: readonly ['ParamRest', 'make'], mutationFn: (req: { constructor: string }) => globalThis.Promise<{ echo: string }> }}
      */
     make: (headers) => ({
       mutationKey: ['ParamRest', 'make'],
@@ -216,7 +216,7 @@ export class ParamRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['ParamRest', 'tag'], mutationFn: (req: { name: string }) => Promise<{ echo: string }> }}
+     * @returns {{ mutationKey: readonly ['ParamRest', 'tag'], mutationFn: (req: { name: string }) => globalThis.Promise<{ echo: string }> }}
      */
     tag: (headers) => ({
       mutationKey: ['ParamRest', 'tag'],
@@ -224,7 +224,7 @@ export class ParamRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['ParamRest', 'numbers'], mutationFn: (req: { f32: number, f64: number, ts: string }) => Promise<{ echo: string }> }}
+     * @returns {{ mutationKey: readonly ['ParamRest', 'numbers'], mutationFn: (req: { f32: number, f64: number, ts: string }) => globalThis.Promise<{ echo: string }> }}
      */
     numbers: (headers) => ({
       mutationKey: ['ParamRest', 'numbers'],
@@ -232,7 +232,7 @@ export class ParamRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['ParamRest', 'search'], mutationFn: (req: SearchRequest) => Promise<SearchResponse> }}
+     * @returns {{ mutationKey: readonly ['ParamRest', 'search'], mutationFn: (req: SearchRequest) => globalThis.Promise<SearchResponse> }}
      */
     search: (headers) => ({
       mutationKey: ['ParamRest', 'search'],
@@ -240,7 +240,7 @@ export class ParamRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['ParamRest', 'legacy'], mutationFn: (req: { name: string }) => Promise<{ echo: string }> }}
+     * @returns {{ mutationKey: readonly ['ParamRest', 'legacy'], mutationFn: (req: { name: string }) => globalThis.Promise<{ echo: string }> }}
      */
     legacy: (headers) => ({
       mutationKey: ['ParamRest', 'legacy'],
@@ -248,7 +248,7 @@ export class ParamRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['ParamRest', 'both'], mutationFn: (req: { q: string, n: number }) => Promise<{ echo: string }> }}
+     * @returns {{ mutationKey: readonly ['ParamRest', 'both'], mutationFn: (req: { q: string, n: number }) => globalThis.Promise<{ echo: string }> }}
      */
     both: (headers) => ({
       mutationKey: ['ParamRest', 'both'],
@@ -256,7 +256,7 @@ export class ParamRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['ParamRest', 'wild'], mutationFn: (req: { x: string }) => Promise<{ echo: string }> }}
+     * @returns {{ mutationKey: readonly ['ParamRest', 'wild'], mutationFn: (req: { x: string }) => globalThis.Promise<{ echo: string }> }}
      */
     wild: (headers) => ({
       mutationKey: ['ParamRest', 'wild'],
@@ -264,7 +264,7 @@ export class ParamRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['ParamRest', 'rename'], mutationFn: (req: RenameRequest) => Promise<SearchResponse> }}
+     * @returns {{ mutationKey: readonly ['ParamRest', 'rename'], mutationFn: (req: RenameRequest) => globalThis.Promise<SearchResponse> }}
      */
     rename: (headers) => ({
       mutationKey: ['ParamRest', 'rename'],
@@ -372,7 +372,7 @@ export class ParamRest {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -517,7 +517,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
   })
 }
 
-  
+
 //
 // JSON helpers
 //

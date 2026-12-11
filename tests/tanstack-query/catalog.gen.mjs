@@ -28,7 +28,7 @@ export var Intent;
  * @property {bigint[]} ids
  */
 
-  
+
 //
 // Client
 //
@@ -76,7 +76,7 @@ export class Catalog {
   queryOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Catalog', 'count'], queryFn: (context: { signal: AbortSignal }) => Promise<{ count: number }> }}
+     * @returns {{ queryKey: readonly ['Catalog', 'count'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ count: number }> }}
      */
     count: (headers) => ({
       queryKey: this.queryKey.count(),
@@ -85,7 +85,7 @@ export class Catalog {
     /**
      * @param {{ filter: Filter }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Catalog', 'lookup', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ id: bigint }> }}
+     * @returns {{ queryKey: readonly ['Catalog', 'lookup', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ id: bigint }> }}
      */
     lookup: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -97,7 +97,7 @@ export class Catalog {
     /**
      * @param {{ name: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Catalog', 'save', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ name: string }> }}
+     * @returns {{ queryKey: readonly ['Catalog', 'save', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ name: string }> }}
      */
     save: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -108,7 +108,7 @@ export class Catalog {
     },
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['Catalog', 'intents'], queryFn: (context: { signal: AbortSignal }) => Promise<{ intents: Intent[] }> }}
+     * @returns {{ queryKey: readonly ['Catalog', 'intents'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ intents: Intent[] }> }}
      */
     intents: (headers) => ({
       queryKey: this.queryKey.intents(),
@@ -121,7 +121,7 @@ export class Catalog {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'count'], mutationFn: () => Promise<{ count: number }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'count'], mutationFn: () => globalThis.Promise<{ count: number }> }}
      */
     count: (headers) => ({
       mutationKey: ['Catalog', 'count'],
@@ -129,7 +129,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'lookup'], mutationFn: (req: { filter: Filter }) => Promise<{ id: bigint }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'lookup'], mutationFn: (req: { filter: Filter }) => globalThis.Promise<{ id: bigint }> }}
      */
     lookup: (headers) => ({
       mutationKey: ['Catalog', 'lookup'],
@@ -137,7 +137,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'save'], mutationFn: (req: { name: string }) => Promise<{ name: string }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'save'], mutationFn: (req: { name: string }) => globalThis.Promise<{ name: string }> }}
      */
     save: (headers) => ({
       mutationKey: ['Catalog', 'save'],
@@ -145,7 +145,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'upload'], mutationFn: (req: { data: Blob }) => Promise<{ size: number }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'upload'], mutationFn: (req: { data: globalThis.Blob }) => globalThis.Promise<{ size: number }> }}
      */
     upload: (headers) => ({
       mutationKey: ['Catalog', 'upload'],
@@ -153,7 +153,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'download'], mutationFn: () => Promise<{ name?: string, contentType: string, size?: number, body: ReadableStream<Uint8Array> | null, blob: () => Promise<Blob> }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'download'], mutationFn: () => globalThis.Promise<{ name?: string, contentType: string, size?: number, body: globalThis.ReadableStream<globalThis.Uint8Array> | null, blob: () => globalThis.Promise<globalThis.Blob> }> }}
      */
     download: (headers) => ({
       mutationKey: ['Catalog', 'download'],
@@ -161,7 +161,7 @@ export class Catalog {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['Catalog', 'intents'], mutationFn: () => Promise<{ intents: Intent[] }> }}
+     * @returns {{ mutationKey: readonly ['Catalog', 'intents'], mutationFn: () => globalThis.Promise<{ intents: Intent[] }> }}
      */
     intents: (headers) => ({
       mutationKey: ['Catalog', 'intents'],
@@ -245,8 +245,8 @@ export class Catalog {
   }
 
   /**
-   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   watch = (options) => {
     const abortController = new globalThis.AbortController()
@@ -305,8 +305,8 @@ export class Events {
   }
 
   /**
-   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   queryOptions = (options) => {
     const abortController = new globalThis.AbortController()
@@ -341,7 +341,7 @@ export class Events {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -487,7 +487,8 @@ const webrpcStreamIdleTimeout = (10 + 1) * 1000
 // reports it to the options' callbacks. decode, when given, converts a
 // message's bigint values. Every failure reaches onError as a WebrpcError,
 // with retryFetch to reconnect; a callback that throws rejects the stream's
-// closed promise.
+// closed promise. Once the stream is aborted, no message is delivered and it
+// does not close: the abort is reported once.
 const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
   const { onMessage, onOpen, onClose, onError } = options
 
@@ -516,33 +517,49 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
     return
   }
 
-  const reader = res.body.getReader()
+  let reader
+  try {
+    reader = res.body.getReader()
+  } catch (error) {
+    // The body is locked: something else reads it, so this stream can't.
+    onError(WebrpcBadResponseError.new({ status: res.status, cause: `res.body.getReader(): ${errorText(error)}` }), retryFetch)
+    return
+  }
   const decoder = new globalThis.TextDecoder()
   let buffer = ''
   let done = false
-  let lastReadTime = globalThis.Date.now()
   let timedOut = false
-  // A stream that stays silent past the idle timeout is lost: cancelling the
-  // reader ends the pending read.
-  const intervalId = globalThis.setInterval(() => {
-    if (globalThis.Date.now() - lastReadTime > webrpcStreamIdleTimeout) {
+  let idleTimer
+  // A stream that stays silent for the idle timeout is lost: cancelling the
+  // reader ends the pending read. Every read starts the timer again, so no
+  // clock is read, and a clock that is set back can't delay the timeout.
+  const restartIdle = () => {
+    globalThis.clearTimeout(idleTimer)
+    idleTimer = globalThis.setTimeout(() => {
       timedOut = true
-      globalThis.clearInterval(intervalId)
       reader.cancel().catch(() => {})
-    }
-  }, webrpcStreamIdleTimeout)
+    }, webrpcStreamIdleTimeout)
+  }
+  // aborted reports the stream's own abort to onError, and whether there was one.
+  const aborted = () => {
+    if (!signal?.aborted) return false
+    webrpcStreamAbortError(signal.reason, onError)
+    return true
+  }
 
   try {
     // Inside the try, so a throwing onOpen still cancels the body below.
     onOpen && onOpen()
-    // A slow onOpen is not the server's silence: the idle clock starts when it returns.
-    lastReadTime = globalThis.Date.now()
+    // onOpen may abort the stream: nothing is read then.
+    if (aborted()) return
+    // A slow onOpen is not the server's silence: the idle timer starts when it returns.
+    restartIdle()
     for (;;) {
       let value
       try {
         ;({ value, done } = await reader.read())
         if (timedOut) throw new globalThis.Error('Timeout, no data or heartbeat received')
-        lastReadTime = globalThis.Date.now()
+        restartIdle()
         // At the end, flush the decoder too, so a cut-off character stays in the buffer.
         buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
       } catch (error) {
@@ -553,6 +570,9 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
         }
         return
       }
+      // An abort does not always fail the read. What was read is not
+      // delivered then, and the end of the body is not a close.
+      if (aborted()) return
 
       const lines = buffer.split('\n')
       buffer = lines.pop()
@@ -587,19 +607,16 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
           return
         }
         onMessage(message)
-        // onMessage may abort the stream: the lines after it are not delivered,
-        // and the abort is reported once, never as a close.
-        if (signal?.aborted) {
-          webrpcStreamAbortError(signal.reason, onError)
-          return
-        }
+        // onMessage may abort the stream: the lines after it are not delivered.
+        if (aborted()) return
       }
 
       if (done) {
         // Every frame ends with a newline: a body that ends mid-line was cut off,
-        // so the stream is lost and reconnect works.
+        // so the stream is lost and reconnect works. The cause has the size of
+        // the partial line, not its text, which may hold what the message would.
         if (buffer !== '') {
-          onError(WebrpcStreamLostError.new({ cause: `reader.read(): stream ended mid-line: ${buffer}` }), retryFetch)
+          onError(WebrpcStreamLostError.new({ cause: `reader.read(): stream ended mid-line, after ${new globalThis.TextEncoder().encode(buffer).length} bytes of a line` }), retryFetch)
           return
         }
         onClose && onClose()
@@ -607,7 +624,7 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
       }
     }
   } finally {
-    globalThis.clearInterval(intervalId)
+    globalThis.clearTimeout(idleTimer)
     // Reading stopped before the end: release the connection.
     if (!done) reader.cancel().catch(() => {})
   }
@@ -699,7 +716,7 @@ const fileNameFromContentDisposition = (header) => {
   return undefined
 }
 
-  
+
 
 //
 // Schema type table
@@ -757,7 +774,10 @@ const webrpcDecode = (type, value, lenient = false) => {
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
-      return value
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      // The pattern has no repeated group, so a long string needs no deep stack.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
     }
     if (!globalThis.Array.isArray(value)) {
       return invalid
@@ -831,7 +851,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

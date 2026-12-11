@@ -9,18 +9,7 @@
 
 {{- else if isListType $type -}}
 
-    {{- /* A byte list travels as a base64 string; a number array is accepted too.
-           An alias of byte is a byte too, so the element's aliases are resolved. */ -}}
-    {{- $resolved := listElemType $type -}}
-    {{- range $_ := array 1 2 3 4 5 6 7 8 -}}
-      {{- if isAliasType $resolved -}}{{- $resolved = $resolved.Alias.Type.Type -}}{{- end -}}
-    {{- end -}}
-    {{- $elem := printf "%v" $resolved -}}
-    {{- if or (eq $elem "byte") (eq $elem "uint8") -}}
-    (string | number[])
-    {{- else -}}
-    {{template "type" dict "Type" (listElemType $type) "TypeMap" $typeMap}}[]
-    {{- end -}}
+    {{- template "listType" dict "List" $type "Elem" (listElemType $type) "TypeMap" $typeMap -}}
 
 {{- else if isCoreType $type -}}
 
@@ -30,5 +19,18 @@
 
     {{ $type }}
 
+{{- end -}}
+{{- end -}}
+
+{{- define "listType" -}}
+{{- /* A byte list travels as a base64 string; a number array is accepted too.
+       An alias of byte is a byte too: .Elem follows the element's alias chain,
+       one link per call, so a chain of any length resolves. */ -}}
+{{- if isAliasType .Elem -}}
+  {{- template "listType" dict "List" .List "Elem" .Elem.Alias.Type.Type "TypeMap" .TypeMap -}}
+{{- else if or (eq (printf "%v" .Elem) "byte") (eq (printf "%v" .Elem) "uint8") -}}
+(string | number[])
+{{- else -}}
+{{template "type" dict "Type" (listElemType .List) "TypeMap" .TypeMap}}[]
 {{- end -}}
 {{- end -}}

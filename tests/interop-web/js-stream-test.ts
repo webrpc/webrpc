@@ -320,6 +320,22 @@ const runInProcessTests = async (): Promise<void> => {
     assert.equal(await r.text(), '\n{"key":"k","seq":2}\n')
     assert.equal(errSeen?.name, 'TypeError')
   }
+  // A message whose toJSON() returns undefined, or anything but an object, is not
+  // a JSON object line either: write rejects, and the stream stays valid NDJSON.
+  for (const bad of [undefined, 5, 'x', [1]]) {
+    let errSeen: any
+    const svc: StreamServer<null> = {
+      ...baseService,
+      async watch(_c, _q, stream) {
+        await stream.write({ toJSON: () => bad } as any).catch((err) => { errSeen = err })
+        await stream.write({ key: 'k', seq: 2 })
+      },
+    }
+    const r = (await serveStreamRpc(svc, null, post('Watch', { key: 'k', count: 1 })))!
+    assert.equal(await r.text(), '\n{"key":"k","seq":2}\n', String(bad))
+    assert.equal(errSeen?.name, 'TypeError', String(bad))
+    assert.equal(errSeen?.message, 'webrpc: a stream message must encode to a JSON object')
+  }
 
   // 15. Abort paths: already-aborted request, signal already aborted at helper, abort during decoding, mid-stream abort.
   {
@@ -327,15 +343,11 @@ const runInProcessTests = async (): Promise<void> => {
     const svc: StreamServer<null> = { ...baseService, async pulse() { started = true } }
     const req = post('Pulse', { count: 1 })
     Object.defineProperty(req, 'signal', { value: AbortSignal.abort(new DOMException('gone', 'AbortError')) })
+    // The request body isn't read once the request has aborted: a 499, and the method never starts.
     const r = (await serveStreamRpc(svc, null, req))!
-    let bodyErr = ''
-    try {
-      await r.text()
-    } catch (e) {
-      bodyErr = (e as Error).name
-    }
+    assert.equal(r.status, 499)
+    assert.equal((await r.json()).cause, 'request aborted while reading the body')
     assert.equal(started, false)
-    assert.equal(bodyErr, 'AbortError')
   }
   {
     let started = false
@@ -359,8 +371,9 @@ const runInProcessTests = async (): Promise<void> => {
     await flush()
     ac.abort()
     bodyCtl.error(ac.signal.reason)
+    // The abort settles the body read: the client went away (499).
     const r = (await p)!
-    assert.equal(r.status, 400)
+    assert.equal(r.status, 499)
     assert.equal(started, false)
   }
   {
@@ -1029,10 +1042,10 @@ const waitForPort = async (url: string, child: ChildProcess, timeoutMs = 5000): 
   throw new Error(`server at ${url} did not become ready within ${timeoutMs}ms`)
 }
 
-// Cases where the JavaScript client deliberately differs from the TypeScript
-// one: a line that is not a JSON object ends the stream with one error, and a
-// stream that stops early or goes silent releases its connection.
-const runJsClientTests = async (): Promise<void> => {
+// Edge cases of a client's read loop: bad lines, aborts from a callback, a body
+// that is cut off, locked or silent. Both clients run them.
+const runClientEdgeTests = async (): Promise<void> => {
+  const realSetTimeout = globalThis.setTimeout
   const watchStub = (stub: typeof fetch) => {
     const errs: tsStreamClient.WebrpcError[] = []
     const got: unknown[] = []
@@ -1092,6 +1105,75 @@ const runJsClientTests = async (): Promise<void> => {
     assert.deepEqual([errs[0]!.name, errs[0]!.code], ['WebrpcClientAborted', -8])
     assert.equal(closed, false)
   }
+  // onOpen that aborts the stream: a message already in the body is not delivered, and
+  // the abort is reported once, never as a close. The same with an empty, finished body.
+  for (const body of ['{"key":"k","seq":1}\n', '']) {
+    const got: unknown[] = []
+    const errs: tsStreamClient.WebrpcError[] = []
+    let closed = false
+    const ctl = new StreamClient('http://x', async () => new Response(body)).watch(
+      { key: 'k', count: 1 },
+      { onOpen: () => { ctl.abort() }, onMessage: (m) => { got.push(m) }, onError: (e) => { errs.push(e) }, onClose: () => { closed = true } },
+    )
+    await ctl.closed
+    assert.deepEqual(got, [], JSON.stringify(body))
+    assert.equal(errs.length, 1, JSON.stringify(body))
+    assert.deepEqual([errs[0]!.name, errs[0]!.code], ['WebrpcClientAborted', -8])
+    assert.equal(closed, false, JSON.stringify(body))
+  }
+  // An abort while a read is pending does not always fail the read. What the read
+  // returns is not delivered then, and the end of the body is not a close.
+  for (const line of ['{"key":"k","seq":1}\n', '']) {
+    const got: unknown[] = []
+    const errs: tsStreamClient.WebrpcError[] = []
+    let closed = false
+    // With highWaterMark 0, pull runs only once the client reads.
+    const stub: typeof fetch = async () => new Response(new ReadableStream({
+      pull(c) {
+        ctl.abort()
+        if (line) c.enqueue(new TextEncoder().encode(line))
+        c.close()
+      },
+    }, { highWaterMark: 0 }))
+    const ctl = new StreamClient('http://x', stub).watch(
+      { key: 'k', count: 1 },
+      { onMessage: (m) => { got.push(m) }, onError: (e) => { errs.push(e) }, onClose: () => { closed = true } },
+    )
+    await ctl.closed
+    assert.deepEqual(got, [], JSON.stringify(line))
+    assert.equal(errs.length, 1, JSON.stringify(line))
+    assert.deepEqual([errs[0]!.name, errs[0]!.code], ['WebrpcClientAborted', -8])
+    assert.equal(closed, false, JSON.stringify(line))
+  }
+  // A response whose body is locked can't be read: a bad response, before onOpen, and
+  // reconnect fetches again.
+  {
+    let calls = 0
+    let opened = 0
+    const errs: tsStreamClient.WebrpcError[] = []
+    let closed = false
+    let retried: Promise<void> | undefined
+    await new StreamClient('http://x', async () => {
+      calls++
+      const res = new Response('\n')
+      if (calls === 1) res.body!.getReader()
+      return res
+    }).watch(
+      { key: 'k', count: 1 },
+      {
+        onOpen: () => { opened++ },
+        onMessage: () => {},
+        onError: (e, retry) => { errs.push(e); retried ??= (retry as unknown as () => Promise<void>)() },
+        onClose: () => { closed = true },
+      },
+    ).closed
+    await retried
+    assert.equal(errs.length, 1)
+    assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.status], ['WebrpcBadResponse', -5, 200])
+    assert.match(String(errs[0]!.cause), /^res\.body\.getReader\(\): /)
+    // The reconnected stream opens and ends cleanly.
+    assert.deepEqual([calls, opened, closed], [2, 1, true])
+  }
   // A body that ends mid-line was cut off: the stream is lost, not closed, and
   // reconnect fetches again.
   for (const tail of ['{"key":"k","se', '{"key":"k","seq":2}']) {
@@ -1114,7 +1196,8 @@ const runJsClientTests = async (): Promise<void> => {
     await retried
     assert.deepEqual(got, [{ key: 'k', seq: 1 }], tail)
     assert.equal(errs.length, 1, tail)
-    assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.cause], ['WebrpcStreamLost', -9, `reader.read(): stream ended mid-line: ${tail}`])
+    // The cause has the size of the partial line, never its text.
+    assert.deepEqual([errs[0]!.name, errs[0]!.code, errs[0]!.cause], ['WebrpcStreamLost', -9, `reader.read(): stream ended mid-line, after ${tail.length} bytes of a line`])
     assert.equal(calls, 2, tail)
     // The reconnected stream ends cleanly.
     assert.equal(closed, true, tail)
@@ -1133,9 +1216,9 @@ const runJsClientTests = async (): Promise<void> => {
     await flush()
     assert.equal(cancelled, true, callback)
   }
-  // A stream silent for longer than the keep-alive interval plus a second is lost:
-  // the body is cancelled, and reconnect fetches again.
-  mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 })
+  // A stream silent for the keep-alive interval plus a second is lost: the body is
+  // cancelled, and reconnect fetches again.
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 })
   try {
     let cancelled = false
     let calls = 0
@@ -1147,13 +1230,13 @@ const runJsClientTests = async (): Promise<void> => {
       }))
     })
     await flush()
-    mock.timers.tick(11_000)
+    mock.timers.tick(10_999)
     await flush()
-    assert.equal(errs.length, 0, 'a stream silent for the idle timeout itself is still open')
-    mock.timers.tick(11_000)
+    assert.equal(errs.length, 0, 'a stream silent for less than the idle timeout is still open')
+    mock.timers.tick(1)
     await Promise.race([
       ctl.closed,
-      new Promise((_, rej) => setTimeout(() => rej(new Error('the idle timeout did not end the stream')), 2000)),
+      new Promise((_, rej) => realSetTimeout(() => rej(new Error('the idle timeout did not end the stream')), 2000)),
     ])
     assert.equal(cancelled, true)
     assert.equal(errs.length, 1)
@@ -1162,8 +1245,52 @@ const runJsClientTests = async (): Promise<void> => {
   } finally {
     mock.timers.reset()
   }
+  // The timeout does not depend on the wall clock: a clock set back an hour while the
+  // stream is open, as a time sync can do, does not delay it.
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const realNow = Date.now
+  try {
+    let wall = 3_600_000
+    Date.now = () => wall
+    const { ctl, errs } = watchStub(async () => new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode('\n')) } })))
+    await flush()
+    wall = 0
+    mock.timers.tick(11_000)
+    await Promise.race([
+      ctl.closed,
+      new Promise((_, rej) => realSetTimeout(() => rej(new Error('a clock set back delayed the idle timeout')), 2000)),
+    ])
+    assert.equal(errs.length, 1)
+    assert.deepEqual([errs[0]!.name, errs[0]!.cause], ['WebrpcStreamLost', 'reader.read(): Timeout, no data or heartbeat received'])
+  } finally {
+    Date.now = realNow
+    mock.timers.reset()
+  }
+  // The timeout counts from the last read, whenever that was: a keep-alive after 6s
+  // of an open stream, then silence, is a lost stream 11s later, at 17s.
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 })
+  try {
+    let body!: ReadableStreamDefaultController<Uint8Array>
+    const { ctl, errs } = watchStub(async () => new Response(new ReadableStream<Uint8Array>({ start(c) { body = c } })))
+    await flush()
+    mock.timers.tick(6_000)
+    body.enqueue(new TextEncoder().encode('\n'))
+    await flush()
+    mock.timers.tick(10_999)
+    await flush()
+    assert.equal(errs.length, 0, 'the stream is silent for less than the idle timeout')
+    mock.timers.tick(1)
+    await Promise.race([
+      ctl.closed,
+      new Promise((_, rej) => realSetTimeout(() => rej(new Error('the idle timeout did not end the stream on time')), 2000)),
+    ])
+    assert.equal(errs.length, 1)
+    assert.deepEqual([errs[0]!.name, errs[0]!.cause], ['WebrpcStreamLost', 'reader.read(): Timeout, no data or heartbeat received'])
+  } finally {
+    mock.timers.reset()
+  }
   // The idle clock starts after onOpen returns: a slow onOpen doesn't count as silence.
-  mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 })
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 })
   try {
     let cancelled = false
     const errs: tsStreamClient.WebrpcError[] = []
@@ -1176,7 +1303,7 @@ const runJsClientTests = async (): Promise<void> => {
       { onMessage: () => {}, onError: (e) => { errs.push(e) }, onOpen: () => { mock.timers.setTime(12_000) } },
     )
     await flush()
-    mock.timers.tick(11_000)
+    mock.timers.tick(10_999)
     await flush()
     assert.equal(errs.length, 0, 'a slow onOpen must not trip the idle timeout')
     assert.equal(cancelled, false)
@@ -1191,6 +1318,7 @@ const main = async (): Promise<void> => {
   await runInProcessTests()
   console.log('==> TypeScript client streaming (in-process)')
   await runClientStubTests()
+  await runClientEdgeTests()
   console.log('    OK')
 
   const webrpcTestBin = path.resolve(__dirname, '../../bin/webrpc-test')
@@ -1227,7 +1355,7 @@ const main = async (): Promise<void> => {
   useClient(jsStreamClient)
   console.log('==> JavaScript client streaming (in-process)')
   await runClientStubTests()
-  await runJsClientTests()
+  await runClientEdgeTests()
   console.log('    OK')
 
   console.log('==> JavaScript client -> Go server (stream)')

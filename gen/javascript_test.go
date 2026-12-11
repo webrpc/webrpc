@@ -1,8 +1,6 @@
 package gen
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -188,19 +186,7 @@ service Users
 	}
 }
 
-// The templates exit the process on unsupported input, so the error cases run
-// in a subprocess of the test binary.
 func TestJavaScriptGenerationErrors(t *testing.T) {
-	if opts := os.Getenv("WEBRPC_TEST_JS_OPTS"); opts != "" {
-		var templateOptions map[string]interface{}
-		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Generate(parseCSharpTestSchema(t, os.Getenv("WEBRPC_TEST_JS_SCHEMA")), "javascript", &Config{TemplateOptions: templateOptions}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(0)
-	}
 
 	const ridl = `
 webrpc = v1
@@ -215,7 +201,7 @@ service Chat
 	const output = "  - Watch(key: string) => stream (seq: uint32)\n"
 	const input = "  - stream Watch(seq: uint32)\n"
 	const route = "  - GetItem(id: uint64) => (name: string)\n    + GET /items/{id}\n"
-	const inputErr = "javascript generator error: stream input methods are not supported (Chat.Watch)\n"
+	const inputErr = "javascript generator error: stream input methods are not supported (Chat.Watch)"
 	tt := []struct {
 		name   string
 		method string
@@ -357,23 +343,26 @@ service Chat
 	})
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
-			opts, err := json.Marshal(tc.opts)
-			if err != nil {
-				t.Fatal(err)
+			_, err := Generate(parseCSharpTestSchema(t, ridl+tc.method), "javascript", &Config{TemplateOptions: tc.opts})
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.err)
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestJavaScriptGenerationErrors$")
-			cmd.Env = append(os.Environ(), "WEBRPC_TEST_JS_OPTS="+string(opts), "WEBRPC_TEST_JS_SCHEMA="+ridl+tc.method)
-			out, err := cmd.CombinedOutput()
-
-			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 1 {
-				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
-			}
-			if !strings.Contains(string(out), tc.err) {
-				t.Errorf("expected error %q, got:\n%s", tc.err, out)
+			if !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("expected error %q, got:\n%v", tc.err, err)
 			}
 		})
 	}
+	t.Run("succinct stream non-struct output", func(t *testing.T) {
+		s, err := schema.ParseSchemaJSON([]byte(`{"webrpc":"v1","name":"s","version":"v1.0.0","basepath":"/rpc","types":[{"kind":"struct","name":"In","fields":[{"name":"id","type":"uint64"}]}],"services":[{"name":"S","methods":[{"name":"Watch","succinct":true,"streamOutput":true,"inputs":[{"name":"req","type":"In"}],"outputs":[{"name":"v","type":"string"}]}]}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "javascript generator error: the succinct stream method S.Watch must have one struct input and one struct output"
+		_, err = Generate(s, "javascript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("expected error %q, got %v", want, err)
+		}
+	})
 }
 
 // TestJavaScriptDuplicateFilePartGuard verifies that the JS template's
@@ -409,17 +398,6 @@ func TestJavaScriptDuplicateFilePartGuard(t *testing.T) {
 		}},
 	}
 
-	if opts := os.Getenv("WEBRPC_TEST_JS_DUP_PART_OPTS"); opts != "" {
-		var templateOptions map[string]interface{}
-		if err := json.Unmarshal([]byte(opts), &templateOptions); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Generate(s, "javascript", &Config{TemplateOptions: templateOptions}); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(0)
-	}
-
 	// Types-only output has no multipart code and succeeds.
 	if _, err := Generate(s, "javascript", &Config{}); err != nil {
 		t.Fatalf("types-only generation failed: %v", err)
@@ -434,20 +412,12 @@ func TestJavaScriptDuplicateFilePartGuard(t *testing.T) {
 		{name: "client", opts: map[string]interface{}{"client": ""}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			opts, err := json.Marshal(tc.opts)
-			if err != nil {
-				t.Fatal(err)
+			_, err := Generate(s, "javascript", &Config{TemplateOptions: tc.opts})
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", wantErr)
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestJavaScriptDuplicateFilePartGuard$")
-			cmd.Env = append(os.Environ(), "WEBRPC_TEST_JS_DUP_PART_OPTS="+string(opts))
-			out, err := cmd.CombinedOutput()
-
-			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 1 {
-				t.Fatalf("expected exit code 1, got %v:\n%s", err, out)
-			}
-			if !strings.Contains(string(out), wantErr) {
-				t.Errorf("expected error %q, got:\n%s", wantErr, out)
+			if !strings.Contains(err.Error(), wantErr) {
+				t.Errorf("expected error %q, got:\n%v", wantErr, err)
 			}
 		})
 	}
@@ -501,7 +471,8 @@ service Evil
 func TestJavaScriptClientTypedefs(t *testing.T) {
 	const ridl = "webrpc = v1\nname = docs\nversion = v1\nbasepath = /rpc\n\n" +
 		"type Amount: bigint\ntype Bytes: []byte\ntype Byte: byte\ntype Octet: Byte\ntype ByteList: []Octet\n\n" +
-		"struct Doc\n  - data: []byte\n  - parts: [][]uint8\n  - amount: Amount\n  - raw: Bytes\n  - more: []Byte\n\n" +
+		"type B1: byte\ntype B2: B1\ntype B3: B2\ntype B4: B3\ntype B5: B4\ntype B6: B5\ntype B7: B6\ntype B8: B7\ntype B9: B8\ntype B10: B9\n\n" +
+		"struct Doc\n  - data: []byte\n  - parts: [][]uint8\n  - amount: Amount\n  - raw: Bytes\n  - more: []Byte\n  - deep: []B10\n\n" +
 		"service Docs\n  - Get(id: uint64) => (doc: Doc, total: bigint, extra?: bigint)\n"
 	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
 	if err != nil {
@@ -515,6 +486,8 @@ func TestJavaScriptClientTypedefs(t *testing.T) {
 		" * @property {Amount} amount\n",
 		// An alias of byte, also through another alias, is a byte.
 		" * @property {(string | number[])} more\n",
+		// However long the alias chain.
+		" * @property {(string | number[])} deep\n",
 		"/** @typedef {(string | number[])} ByteList */",
 		"/** @typedef {number} Byte */",
 		// A required output is decoded also when null; an optional one may be null.
@@ -530,6 +503,32 @@ func TestJavaScriptClientTypedefs(t *testing.T) {
 	}
 	if strings.Contains(out.Code, "// type Amount") {
 		t.Errorf("an alias is a comment instead of a @typedef")
+	}
+}
+
+// Platform types in JSDoc go through globalThis, so a schema type named like
+// one (Promise, AbortSignal, Blob) doesn't shadow them; a schema type still
+// refers to the schema's own.
+func TestJavaScriptClientPlatformTypeNames(t *testing.T) {
+	const ridl = "webrpc = v1\nname = t\nversion = v1\nbasepath = /rpc\n\n" +
+		"struct Promise\n  - id: uint64\n\nstruct AbortSignal\n  - id: uint64\n\ntype Blob: string\n\n" +
+		"service Svc\n  - Get(p: Promise) => (b: Blob)\n  - Up(data: file) => ()\n  - Down() => (data: file)\n  - Watch() => stream (s: AbortSignal)\n"
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: map[string]interface{}{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ b: Blob }> }}",
+		"     * @param {{ p: Promise }} req\n",
+		"mutationFn: (req: { data: globalThis.Blob }) => globalThis.Promise<{}> }}",
+		"body: globalThis.ReadableStream<globalThis.Uint8Array> | null, blob: () => globalThis.Promise<globalThis.Blob> }>",
+		"onMessage: (message: { s: AbortSignal }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void",
+		"headers?: object, signal?: globalThis.AbortSignal }} options\n",
+		"closed: globalThis.Promise<void> }}",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("expected generated JS client to contain %q", want)
+		}
 	}
 }
 
@@ -582,12 +581,12 @@ service Users
 		"    ping: (headers) => ({\n      queryKey: this.queryKey.ping(),\n      queryFn: ({ signal }) => this.ping(headers, signal),",
 		// The key and the request share one copy of req.
 		"    getUser: (req, headers) => {\n      const snapshot = webrpcSnapshot(req)\n      return {\n        queryKey: this.queryKey.getUser(snapshot),\n        queryFn: ({ signal }) => this.getUser(snapshot, headers, signal),",
-		"     * @param {{ id: number, name?: string }} req\n     * @param {object} [headers]\n     * @returns {{ queryKey: readonly ['Users', 'getUser', { id: number, name?: string }], queryFn: (context: { signal: AbortSignal }) => Promise<{ user: User }> }}",
+		"     * @param {{ id: number, name?: string }} req\n     * @param {object} [headers]\n     * @returns {{ queryKey: readonly ['Users', 'getUser', { id: number, name?: string }], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ user: User }> }}",
 		"    getUser: (headers) => ({\n      mutationKey: ['Users', 'getUser'],\n      mutationFn: (req) => this.getUser(req, headers),",
 		"mutationFn: () => this.ping(headers),",
 		// A file method is a mutation, not a query: a downloaded body can be read once.
 		"mutationFn: (req) => this.upload(req, headers),",
-		"mutationFn: (req: { name: string, data: Blob }) => Promise<{ id: number }> }}",
+		"mutationFn: (req: { name: string, data: globalThis.Blob }) => globalThis.Promise<{ id: number }> }}",
 		"mutationFn: (req) => this.download(req, headers),",
 		// Without req, the key is the prefix of every query of the method. Without a
 		// bigint in the schema, the key holds the request itself.
@@ -680,8 +679,8 @@ func TestJavaScriptClientJSONSchema(t *testing.T) {
 		"/** @typedef {'A' | 'B'} Kind */\nexport var Kind;",
 		`/** @typedef {'it\'s *\/'} Mark */`,
 		"fire = (req, headers, signal) => {",
-		"queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}",
-		"mutationFn: (req: { 'user-id': string, ok_$1: Kind }) => Promise<{ 'x*\\/y': Mark }> }}",
+		"queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}",
+		"mutationFn: (req: { 'user-id': string, ok_$1: Kind }) => globalThis.Promise<{ 'x*\\/y': Mark }> }}",
 		"const snapshot = webrpcSnapshot(req)",
 		// Without an output, the body is checked like a method's with named outputs.
 		"return buildResponse(res, true, signal)\n",
@@ -944,7 +943,7 @@ struct Item
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"   * @param {{ from: bigint }} req\n   * @param {{ onMessage: (message: { n: bigint, label?: string }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options\n   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}\n   */\n  ticks = (req, options) => {",
+		"   * @param {{ from: bigint }} req\n   * @param {{ onMessage: (message: { n: bigint, label?: string }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options\n   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}\n   */\n  ticks = (req, options) => {",
 		"(res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecodeResult(_data, [['n', 'bigint'], ['label', 'string', true]])),",
 		"(res) => webrpcReadStream(res, options, _fetch, abortSignal, (_data) => webrpcDecode('Item', _data, true)),",
 	} {
@@ -1102,5 +1101,36 @@ assert.deepEqual(sent, [['http://localhost/rpc/search?it%27s=x&a%5Cb=y', undefin
 	}
 	if msg, err := exec.Command(node, dir+"/check.mjs").CombinedOutput(); err != nil {
 		t.Errorf("node check.mjs: %v\n%s", err, msg)
+	}
+}
+
+// Generated JavaScript has no trailing whitespace: `git diff --check` flags it.
+func TestJavaScriptNoTrailingWhitespace(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = feed
+version = v1.0.0
+basepath = /rpc
+
+service Feed
+  - Ticks(from: bigint) => stream (n: bigint, label?: string)
+  - Get(id: uint32) => (item: Item)
+      + GET /items/{id}
+  - Put(file: file) => (item: Item)
+
+struct Item
+  - id: bigint
+`
+	for _, opts := range []map[string]interface{}{{"client": ""}, {"server": ""}, {"client": "", "server": ""}} {
+		out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(out.Code, "\n") {
+			if strings.TrimRight(line, " \t") != line {
+				t.Errorf("%v: line %d ends with whitespace: %q", opts, i+1, line)
+			}
+		}
 	}
 }

@@ -119,7 +119,7 @@ export var Access;
  * @property {Status[]} list
  */
 
-  
+
 //
 // Client
 //
@@ -188,7 +188,7 @@ export class TestApiRest {
     /**
      * @param {GetItemRequest} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'getItem', object], queryFn: (context: { signal: AbortSignal }) => Promise<GetItemResponse> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'getItem', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<GetItemResponse> }}
      */
     getItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -200,7 +200,7 @@ export class TestApiRest {
     /**
      * @param {ListItemsRequest} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'listItems', object], queryFn: (context: { signal: AbortSignal }) => Promise<ListItemsResponse> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'listItems', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<ListItemsResponse> }}
      */
     listItems: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -212,7 +212,7 @@ export class TestApiRest {
     /**
      * @param {CreateItemRequest} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'createItem', object], queryFn: (context: { signal: AbortSignal }) => Promise<CreateItemResponse> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'createItem', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<CreateItemResponse> }}
      */
     createItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -224,7 +224,7 @@ export class TestApiRest {
     /**
      * @param {{ id: number, name: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'updateItem', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ item: Item }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'updateItem', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ item: Item }> }}
      */
     updateItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -236,7 +236,7 @@ export class TestApiRest {
     /**
      * @param {{ id: number, name?: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'patchItem', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ item: Item }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'patchItem', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ item: Item }> }}
      */
     patchItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -248,7 +248,7 @@ export class TestApiRest {
     /**
      * @param {{ item: Item }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'upsertItem', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ item: Item }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'upsertItem', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ item: Item }> }}
      */
     upsertItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -260,7 +260,7 @@ export class TestApiRest {
     /**
      * @param {{ id: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'deleteItem', object], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'deleteItem', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     deleteItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -271,7 +271,7 @@ export class TestApiRest {
     },
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'purgeItems'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'purgeItems'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     purgeItems: (headers) => ({
       queryKey: this.queryKey.purgeItems(),
@@ -280,7 +280,7 @@ export class TestApiRest {
     /**
      * @param {{ q: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'queryItems', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ items: Item[] }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'queryItems', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ items: Item[] }> }}
      */
     queryItems: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -292,7 +292,7 @@ export class TestApiRest {
     /**
      * @param {{ str: string, num: number, flag: boolean, fl: number, ts: string, status: Status, tags: string[], opt?: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'echoParams', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ echo: string }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'echoParams', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ echo: string }> }}
      */
     echoParams: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -304,7 +304,7 @@ export class TestApiRest {
     /**
      * @param {{ id: number, childId: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'getChild', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ path: string }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'getChild', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ path: string }> }}
      */
     getChild: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -316,7 +316,7 @@ export class TestApiRest {
     /**
      * @param {{ id: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'getItemStatus', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ status: string }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'getItemStatus', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ status: string }> }}
      */
     getItemStatus: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -327,7 +327,7 @@ export class TestApiRest {
     },
     /**
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'resetItems'], queryFn: (context: { signal: AbortSignal }) => Promise<{}> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'resetItems'], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{}> }}
      */
     resetItems: (headers) => ({
       queryKey: this.queryKey.resetItems(),
@@ -336,7 +336,7 @@ export class TestApiRest {
     /**
      * @param {{ id: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'lookupItem', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ item: Item }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'lookupItem', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ item: Item }> }}
      */
     lookupItem: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -348,7 +348,7 @@ export class TestApiRest {
     /**
      * @param {{ q: string }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'findItems', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ items: Item[] }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'findItems', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ items: Item[] }> }}
      */
     findItems: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -360,7 +360,7 @@ export class TestApiRest {
     /**
      * @param {{ id: bigint, n: bigint }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'echoBigInt', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ id: bigint, n: bigint }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'echoBigInt', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ id: bigint, n: bigint }> }}
      */
     echoBigInt: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -372,7 +372,7 @@ export class TestApiRest {
     /**
      * @param {{ id: number }} req
      * @param {object} [headers]
-     * @returns {{ queryKey: readonly ['TestApiRest', 'rpcMethod', object], queryFn: (context: { signal: AbortSignal }) => Promise<{ item: Item }> }}
+     * @returns {{ queryKey: readonly ['TestApiRest', 'rpcMethod', object], queryFn: (context: { signal: globalThis.AbortSignal }) => globalThis.Promise<{ item: Item }> }}
      */
     rpcMethod: (req, headers) => {
       const snapshot = webrpcSnapshot(req)
@@ -388,7 +388,7 @@ export class TestApiRest {
   mutationOptions = {
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'getItem'], mutationFn: (req: GetItemRequest) => Promise<GetItemResponse> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'getItem'], mutationFn: (req: GetItemRequest) => globalThis.Promise<GetItemResponse> }}
      */
     getItem: (headers) => ({
       mutationKey: ['TestApiRest', 'getItem'],
@@ -396,7 +396,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'listItems'], mutationFn: (req: ListItemsRequest) => Promise<ListItemsResponse> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'listItems'], mutationFn: (req: ListItemsRequest) => globalThis.Promise<ListItemsResponse> }}
      */
     listItems: (headers) => ({
       mutationKey: ['TestApiRest', 'listItems'],
@@ -404,7 +404,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'createItem'], mutationFn: (req: CreateItemRequest) => Promise<CreateItemResponse> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'createItem'], mutationFn: (req: CreateItemRequest) => globalThis.Promise<CreateItemResponse> }}
      */
     createItem: (headers) => ({
       mutationKey: ['TestApiRest', 'createItem'],
@@ -412,7 +412,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'updateItem'], mutationFn: (req: { id: number, name: string }) => Promise<{ item: Item }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'updateItem'], mutationFn: (req: { id: number, name: string }) => globalThis.Promise<{ item: Item }> }}
      */
     updateItem: (headers) => ({
       mutationKey: ['TestApiRest', 'updateItem'],
@@ -420,7 +420,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'patchItem'], mutationFn: (req: { id: number, name?: string }) => Promise<{ item: Item }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'patchItem'], mutationFn: (req: { id: number, name?: string }) => globalThis.Promise<{ item: Item }> }}
      */
     patchItem: (headers) => ({
       mutationKey: ['TestApiRest', 'patchItem'],
@@ -428,7 +428,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'upsertItem'], mutationFn: (req: { item: Item }) => Promise<{ item: Item }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'upsertItem'], mutationFn: (req: { item: Item }) => globalThis.Promise<{ item: Item }> }}
      */
     upsertItem: (headers) => ({
       mutationKey: ['TestApiRest', 'upsertItem'],
@@ -436,7 +436,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'deleteItem'], mutationFn: (req: { id: number }) => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'deleteItem'], mutationFn: (req: { id: number }) => globalThis.Promise<{}> }}
      */
     deleteItem: (headers) => ({
       mutationKey: ['TestApiRest', 'deleteItem'],
@@ -444,7 +444,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'purgeItems'], mutationFn: () => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'purgeItems'], mutationFn: () => globalThis.Promise<{}> }}
      */
     purgeItems: (headers) => ({
       mutationKey: ['TestApiRest', 'purgeItems'],
@@ -452,7 +452,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'queryItems'], mutationFn: (req: { q: string }) => Promise<{ items: Item[] }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'queryItems'], mutationFn: (req: { q: string }) => globalThis.Promise<{ items: Item[] }> }}
      */
     queryItems: (headers) => ({
       mutationKey: ['TestApiRest', 'queryItems'],
@@ -460,7 +460,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'echoParams'], mutationFn: (req: { str: string, num: number, flag: boolean, fl: number, ts: string, status: Status, tags: string[], opt?: string }) => Promise<{ echo: string }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'echoParams'], mutationFn: (req: { str: string, num: number, flag: boolean, fl: number, ts: string, status: Status, tags: string[], opt?: string }) => globalThis.Promise<{ echo: string }> }}
      */
     echoParams: (headers) => ({
       mutationKey: ['TestApiRest', 'echoParams'],
@@ -468,7 +468,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'getChild'], mutationFn: (req: { id: number, childId: number }) => Promise<{ path: string }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'getChild'], mutationFn: (req: { id: number, childId: number }) => globalThis.Promise<{ path: string }> }}
      */
     getChild: (headers) => ({
       mutationKey: ['TestApiRest', 'getChild'],
@@ -476,7 +476,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'getItemStatus'], mutationFn: (req: { id: number }) => Promise<{ status: string }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'getItemStatus'], mutationFn: (req: { id: number }) => globalThis.Promise<{ status: string }> }}
      */
     getItemStatus: (headers) => ({
       mutationKey: ['TestApiRest', 'getItemStatus'],
@@ -484,7 +484,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'resetItems'], mutationFn: () => Promise<{}> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'resetItems'], mutationFn: () => globalThis.Promise<{}> }}
      */
     resetItems: (headers) => ({
       mutationKey: ['TestApiRest', 'resetItems'],
@@ -492,7 +492,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'lookupItem'], mutationFn: (req: { id: number }) => Promise<{ item: Item }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'lookupItem'], mutationFn: (req: { id: number }) => globalThis.Promise<{ item: Item }> }}
      */
     lookupItem: (headers) => ({
       mutationKey: ['TestApiRest', 'lookupItem'],
@@ -500,7 +500,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'findItems'], mutationFn: (req: { q: string }) => Promise<{ items: Item[] }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'findItems'], mutationFn: (req: { q: string }) => globalThis.Promise<{ items: Item[] }> }}
      */
     findItems: (headers) => ({
       mutationKey: ['TestApiRest', 'findItems'],
@@ -508,7 +508,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'echoBigInt'], mutationFn: (req: { id: bigint, n: bigint }) => Promise<{ id: bigint, n: bigint }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'echoBigInt'], mutationFn: (req: { id: bigint, n: bigint }) => globalThis.Promise<{ id: bigint, n: bigint }> }}
      */
     echoBigInt: (headers) => ({
       mutationKey: ['TestApiRest', 'echoBigInt'],
@@ -516,7 +516,7 @@ export class TestApiRest {
     }),
     /**
      * @param {object} [headers]
-     * @returns {{ mutationKey: readonly ['TestApiRest', 'rpcMethod'], mutationFn: (req: { id: number }) => Promise<{ item: Item }> }}
+     * @returns {{ mutationKey: readonly ['TestApiRest', 'rpcMethod'], mutationFn: (req: { id: number }) => globalThis.Promise<{ item: Item }> }}
      */
     rpcMethod: (headers) => ({
       mutationKey: ['TestApiRest', 'rpcMethod'],
@@ -713,7 +713,7 @@ export class TestApiRest {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -863,7 +863,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
   })
 }
 
-  
+
 
 //
 // Schema type table
@@ -933,7 +933,10 @@ const webrpcDecode = (type, value, lenient = false) => {
   if (type.startsWith('[]')) {
     const elem = type.slice(2)
     if (typeof value === 'string' && webrpcIsBytes(elem)) {
-      return value
+      // Go's standard base64 encoding requires padding and ignores CR and LF.
+      // The pattern has no repeated group, so a long string needs no deep stack.
+      const base64 = value.replace(/[\r\n]/g, '')
+      return base64.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? value : invalid
     }
     if (!globalThis.Array.isArray(value)) {
       return invalid
@@ -1005,7 +1008,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

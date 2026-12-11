@@ -205,7 +205,7 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - Precedence: body, then path, then query. A path param wins over a same-named body field.
 - A required list missing from the query binds to `[]`.
 - An optional list missing from the query stays `undefined`.
-- Body verbs require `Content-Type: application/json`, even with an empty body.
+- Body verbs require `Content-Type: application/json` unless the body is empty: no body, `Content-Length: 0`, or a body of unknown length that ends before its first byte.
 - Other content types get 400. This blocks cross-site `text/plain` posts, which skip CORS preflight.
 - A body of `null` is read as `{}`, as in Go. Other non-object bodies return 400.
 - `HEAD` is served by `GET` routes, without a body. An error answers `HEAD` without its body too.
@@ -221,7 +221,7 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 
 ## Server request limits
 
-The generated server reads at most 100 KiB of JSON or 32 MiB of multipart data per request, including requests without a `Content-Length`. An oversized body gets HTTP 413 with a `WebrpcBadRequest` error. To change a limit, pass a byte count as the fourth argument to the handler:
+The generated server reads at most 100 KiB of JSON or 32 MiB of multipart data per request, including requests without a `Content-Length`. An oversized body gets HTTP 413 with a `WebrpcBadRequest` error. When `request.signal` aborts while the body is read (the client went away), the read stops and the call settles with a `WebrpcClientAborted` error (499), even if the host never ends the body stream. To change a limit, pass a byte count as the fourth argument to the handler:
 
 ```ts
 await servePetStoreRpc(service, ctx, request, { maxBodySize: 256 * 1024, maxUploadSize: 8 * 1024 * 1024 })
@@ -262,9 +262,17 @@ On the client, a stream method takes `{ onMessage, onError, onOpen, onClose, sig
 `{ abort, closed }`. `onError(error, reconnect)` always gets a `WebrpcError`:
 
 - `WebrpcClientAbortedError` when you aborted the stream, with `abort()` or your `signal`. Its
-  `reconnect` throws.
-- `WebrpcRequestFailedError` when `fetch` failed, `WebrpcStreamLostError` when an open stream
-  broke, or the error the server sent. Call `reconnect()` to send the request again.
+  `reconnect` throws. An abort from `onOpen` or `onMessage` stops delivery at once: no later
+  message reaches `onMessage`, and `onClose` is not called.
+- `WebrpcRequestFailedError` when `fetch` failed.
+- `WebrpcStreamLostError` when an open stream broke, ended in the middle of a line, or stayed
+  silent for 11 s (the server's 10 s keep-alive and a second).
+- `WebrpcBadResponseError` for a line that isn't a JSON object, or a response body that
+  something else is already reading.
+- The error the server sent.
+
+Each ends the stream; call `reconnect()` to send the request again. `closed` resolves when the
+stream has ended, and rejects when one of your callbacks throws.
 
 ## Usage
 

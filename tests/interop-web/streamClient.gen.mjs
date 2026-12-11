@@ -67,7 +67,7 @@ export var StreamState;
  * @property {string} [note]
  */
 
-  
+
 //
 // Client
 //
@@ -113,8 +113,8 @@ export class Stream {
    * Multiple outputs (from tests/interop-csharp/csharp.ridl).
    *
    * @param {{ from: number }} req
-   * @param {{ onMessage: (message: { n: number, at: string }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number, at: string }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   countdown = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -152,8 +152,8 @@ export class Stream {
    * Succinct output (from tests/interop-csharp/csharp.ridl).
    *
    * @param {WatchRequest} req
-   * @param {{ onMessage: (message: WatchResponse) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: WatchResponse) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   watch = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -191,8 +191,8 @@ export class Stream {
    * Error mid-stream (from tests/interop-csharp/csharp.ridl).
    *
    * @param {{ from: number }} req
-   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   countdownFail = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -230,8 +230,8 @@ export class Stream {
    * Stream with no outputs.
    *
    * @param {{ count: number }} req
-   * @param {{ onMessage: (message: {}) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: {}) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   pulse = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -268,8 +268,8 @@ export class Stream {
   /**
    * Stream that fails before its first item.
    *
-   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { n: number }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   failImmediately = (options) => {
     const abortController = new globalThis.AbortController()
@@ -306,8 +306,8 @@ export class Stream {
   /**
    * Stream whose item has a required list that the Go server sends as null.
    *
-   * @param {{ onMessage: (message: { items: string[] }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { items: string[] }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   nullList = (options) => {
     const abortController = new globalThis.AbortController()
@@ -345,8 +345,8 @@ export class Stream {
    * Multi-output stream shapes: optional, recursive, bytes, enum.
    *
    * @param {{ count: number }} req
-   * @param {{ onMessage: (message: { kind: StreamKind, state?: StreamState, data: (string | number[]), optData?: (string | number[]), node: StreamNode, optNode?: StreamNode, note?: string }) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: { kind: StreamKind, state?: StreamState, data: (string | number[]), optData?: (string | number[]), node: StreamNode, optNode?: StreamNode, note?: string }) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   streamShapes = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -384,8 +384,8 @@ export class Stream {
    * Succinct stream shapes: optional, recursive, bytes, enum, required list.
    *
    * @param {StreamShapeQuery} req
-   * @param {{ onMessage: (message: StreamShapeItem) => void, onError: (error: WebrpcError, reconnect: () => Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: AbortSignal }} options
-   * @returns {{ abort: (reason?: any) => void, closed: Promise<void> }}
+   * @param {{ onMessage: (message: StreamShapeItem) => void, onError: (error: WebrpcError, reconnect: () => globalThis.Promise<void>) => void, onOpen?: () => void, onClose?: () => void, headers?: object, signal?: globalThis.AbortSignal }} options
+   * @returns {{ abort: (reason?: any) => void, closed: globalThis.Promise<void> }}
    */
   streamShapesSuccinct = (req, options) => {
     const abortController = new globalThis.AbortController()
@@ -420,7 +420,7 @@ export class Stream {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -548,7 +548,8 @@ const webrpcStreamIdleTimeout = (10 + 1) * 1000
 // reports it to the options' callbacks. decode, when given, converts a
 // message's bigint values. Every failure reaches onError as a WebrpcError,
 // with retryFetch to reconnect; a callback that throws rejects the stream's
-// closed promise.
+// closed promise. Once the stream is aborted, no message is delivered and it
+// does not close: the abort is reported once.
 const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
   const { onMessage, onOpen, onClose, onError } = options
 
@@ -577,33 +578,49 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
     return
   }
 
-  const reader = res.body.getReader()
+  let reader
+  try {
+    reader = res.body.getReader()
+  } catch (error) {
+    // The body is locked: something else reads it, so this stream can't.
+    onError(WebrpcBadResponseError.new({ status: res.status, cause: `res.body.getReader(): ${errorText(error)}` }), retryFetch)
+    return
+  }
   const decoder = new globalThis.TextDecoder()
   let buffer = ''
   let done = false
-  let lastReadTime = globalThis.Date.now()
   let timedOut = false
-  // A stream that stays silent past the idle timeout is lost: cancelling the
-  // reader ends the pending read.
-  const intervalId = globalThis.setInterval(() => {
-    if (globalThis.Date.now() - lastReadTime > webrpcStreamIdleTimeout) {
+  let idleTimer
+  // A stream that stays silent for the idle timeout is lost: cancelling the
+  // reader ends the pending read. Every read starts the timer again, so no
+  // clock is read, and a clock that is set back can't delay the timeout.
+  const restartIdle = () => {
+    globalThis.clearTimeout(idleTimer)
+    idleTimer = globalThis.setTimeout(() => {
       timedOut = true
-      globalThis.clearInterval(intervalId)
       reader.cancel().catch(() => {})
-    }
-  }, webrpcStreamIdleTimeout)
+    }, webrpcStreamIdleTimeout)
+  }
+  // aborted reports the stream's own abort to onError, and whether there was one.
+  const aborted = () => {
+    if (!signal?.aborted) return false
+    webrpcStreamAbortError(signal.reason, onError)
+    return true
+  }
 
   try {
     // Inside the try, so a throwing onOpen still cancels the body below.
     onOpen && onOpen()
-    // A slow onOpen is not the server's silence: the idle clock starts when it returns.
-    lastReadTime = globalThis.Date.now()
+    // onOpen may abort the stream: nothing is read then.
+    if (aborted()) return
+    // A slow onOpen is not the server's silence: the idle timer starts when it returns.
+    restartIdle()
     for (;;) {
       let value
       try {
         ;({ value, done } = await reader.read())
         if (timedOut) throw new globalThis.Error('Timeout, no data or heartbeat received')
-        lastReadTime = globalThis.Date.now()
+        restartIdle()
         // At the end, flush the decoder too, so a cut-off character stays in the buffer.
         buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
       } catch (error) {
@@ -614,6 +631,9 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
         }
         return
       }
+      // An abort does not always fail the read. What was read is not
+      // delivered then, and the end of the body is not a close.
+      if (aborted()) return
 
       const lines = buffer.split('\n')
       buffer = lines.pop()
@@ -648,19 +668,16 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
           return
         }
         onMessage(message)
-        // onMessage may abort the stream: the lines after it are not delivered,
-        // and the abort is reported once, never as a close.
-        if (signal?.aborted) {
-          webrpcStreamAbortError(signal.reason, onError)
-          return
-        }
+        // onMessage may abort the stream: the lines after it are not delivered.
+        if (aborted()) return
       }
 
       if (done) {
         // Every frame ends with a newline: a body that ends mid-line was cut off,
-        // so the stream is lost and reconnect works.
+        // so the stream is lost and reconnect works. The cause has the size of
+        // the partial line, not its text, which may hold what the message would.
         if (buffer !== '') {
-          onError(WebrpcStreamLostError.new({ cause: `reader.read(): stream ended mid-line: ${buffer}` }), retryFetch)
+          onError(WebrpcStreamLostError.new({ cause: `reader.read(): stream ended mid-line, after ${new globalThis.TextEncoder().encode(buffer).length} bytes of a line` }), retryFetch)
           return
         }
         onClose && onClose()
@@ -668,13 +685,13 @@ const webrpcReadStream = async (res, options, retryFetch, signal, decode) => {
       }
     }
   } finally {
-    globalThis.clearInterval(intervalId)
+    globalThis.clearTimeout(idleTimer)
     // Reading stopped before the end: release the connection.
     if (!done) reader.cancel().catch(() => {})
   }
 }
 
-  
+
 //
 // JSON helpers
 //
