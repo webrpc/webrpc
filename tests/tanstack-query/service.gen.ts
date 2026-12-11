@@ -1064,7 +1064,7 @@ const webrpcUploadFormData = async (request: Request, options: WebrpcServerOptio
     const bytes = await webrpcReadBody(request, options.maxUploadSize ?? (32 << 20))
     return await new Response(bytes, { headers: { 'Content-Type': request.headers.get('Content-Type')! } }).formData()
   } catch (err) {
-    if (err instanceof WebrpcBadRequestError) throw err
+    if (err instanceof WebrpcError) throw err
     throw new WebrpcBadRequestError({ cause: `failed to parse multipart form: ${err instanceof Error ? err.message : String(err)}` })
   }
 }

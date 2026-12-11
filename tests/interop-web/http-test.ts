@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { IncomingMessage } from 'node:http'
 import { Socket } from 'node:net'
 import { toWebRequest } from '../../_examples/node-ts/server/helpers'
-import { serveHttpApiRpc, withStatus, type HttpApiServer } from './http.gen'
+import { serveHttpApiRpc, WebrpcClientAbortedError, withStatus, type HttpApiServer } from './http.gen'
 // @ts-expect-error generated JS server has no declaration file
-import { serveAlphaRpc } from './jsserver.gen.mjs'
+import { serveAlphaRpc, WebrpcClientAbortedError as JsClientAbortedError } from './jsserver.gen.mjs'
 
 const service: HttpApiServer = {
   async ping() { return {} },
@@ -22,9 +22,9 @@ const call = async (path: string, init: RequestInit & { duplex?: 'half' }, opts?
 }
 
 async function main() {
-  for (const [rpc, method, serve] of [
-    ['HttpApi', 'Ping', (req: Request) => serveHttpApiRpc(service, null, req)],
-    ['Alpha', 'Respond', (req: Request): Promise<Response | null> => serveAlphaRpc({ respond: async () => ({}) }, null, req)],
+  for (const [rpc, method, serve, AbortedError] of [
+    ['HttpApi', 'Ping', (req: Request) => serveHttpApiRpc(service, null, req), WebrpcClientAbortedError],
+    ['Alpha', 'Respond', (req: Request): Promise<Response | null> => serveAlphaRpc({ respond: async () => ({}) }, null, req), JsClientAbortedError],
   ] as const) {
     for (const body of ['{}', '']) {
       const headers = new Headers(json)
@@ -39,16 +39,22 @@ async function main() {
       assert.equal((await res.json()).error, 'WebrpcBadRequest')
     }
 
-    const interrupted = new Request(`http://localhost/rpc/${rpc}/Upload`, {
+    const interrupted = (reason: Error) => serve(new Request(`http://localhost/rpc/${rpc}/Upload`, {
       method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=test' },
-      body: new ReadableStream({ pull(controller) { controller.error(new Error('upload interrupted')) } }),
+      body: new ReadableStream({ pull(controller) { controller.error(reason) } }),
       duplex: 'half',
-    } as RequestInit)
-    const res = await serve(interrupted)
+    } as RequestInit))
+    const res = await interrupted(new Error('upload interrupted'))
     assert.equal(res?.status, 400, `${rpc}: interrupted upload`)
     const error = await res.json()
     assert.equal(error.error, 'WebrpcBadRequest')
     assert.match(error.cause, /upload interrupted/)
+
+    const aborted = await interrupted(new AbortedError({ cause: 'client disconnected' }))
+    assert.equal(aborted?.status, 499, `${rpc}: aborted upload`)
+    assert.deepEqual(await aborted.json(), {
+      error: 'WebrpcClientAborted', code: -8, msg: 'request aborted by client', status: 499, cause: 'client disconnected',
+    })
   }
 
   const payload = '{"code":201}'
