@@ -271,6 +271,15 @@ Before, the client kept reading after such a line, and what it reported depended
 
 A stream that stays silent for 11 seconds still ends with a `WebrpcStreamLostError`. Its `cause` is now `reader.read(): Timeout, no data or heartbeat received`, where it was a `TypeError` about a released reader, and the connection is closed.
 
+### TypeScript client: REST path and query keys honor `go.tag.json`
+
+**Error**
+
+No error. A routed call sends some path and query params under another name.
+
+**Fix**
+
+A field with `+ go.tag.json` is now sent under that name in a route's path and query string, the key the Go server reads. For a field `page` with `go.tag.json = page_no`, the client sends `?page_no=3`, where it sent `?page=3`. As a path param, the value now fills the path, where the client sent the text `undefined`. The JSON body is unchanged. A server that read the old query key must read the new one; the generated Go server already does, and the generated TypeScript server does from this release.
 ### TypeScript client: stream and path param edge cases
 
 **Error**
