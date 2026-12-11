@@ -795,7 +795,8 @@ const runClientStubTests = async (): Promise<void> => {
       { onMessage: () => {}, onError: (e) => { errs.push(e) }, signal: ext.signal },
     ).closed
     assert.equal(errs.length, 1)
-    assert.match(String(errs[0]), /sync fetch throw/)
+    assert.ok(errs[0] instanceof ClientWebrpcError, `expected a WebrpcError, got ${errs[0]}`)
+    assert.deepEqual([errs[0].name, errs[0].cause], ['WebrpcRequestFailed', 'fetch(): sync fetch throw'])
     assert.equal(listeners(ext.signal), 0)
 
     const cyclic: any = { key: 'k', count: 1 }
