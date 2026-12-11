@@ -67,7 +67,7 @@ export var StreamState;
  * @property {string} [note]
  */
 
-  
+
 //
 // Server handler
 //
@@ -477,7 +477,7 @@ const webrpcStreamResponse = (request, options, handler) => {
   })
 }
 
-  
+
 
 //
 // Schema type table
@@ -615,7 +615,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

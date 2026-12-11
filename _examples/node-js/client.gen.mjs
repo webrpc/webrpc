@@ -22,7 +22,7 @@ export const WebRPCSchemaHash = "34acbda930263bc185f5cc6ffa82972057008a02"
  * @property {string} username
  */
 
-  
+
 //
 // Client
 //
@@ -129,7 +129,7 @@ export class Example {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -229,7 +229,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
   })
 }
 
-  
+
 //
 // JSON helpers
 //

@@ -16,7 +16,7 @@ export const WebRPCSchemaHash = "480d19a10efe1bf3bde35df4d12c0445704d1205"
 // Types
 //
 
-  
+
 //
 // Client
 //
@@ -120,7 +120,7 @@ export class PathCase {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -220,7 +220,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
   })
 }
 
-  
+
 //
 // JSON helpers
 //

@@ -28,7 +28,7 @@ export const WebRPCSchemaHash = "ef68dab2b3516a5e38acdb6691392bf150745a4e"
  * @property {string} memo
  */
 
-  
+
 //
 // Server handler
 //
@@ -268,7 +268,7 @@ const webrpcErrorResponse = (err, headers) => {
   })
 }
 
-  
+
 
 //
 // Schema type table
@@ -401,7 +401,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

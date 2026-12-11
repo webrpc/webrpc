@@ -60,7 +60,7 @@ export var Tier;
  * @property {boolean} ok
  */
 
-  
+
 //
 // Server handler
 //
@@ -328,7 +328,7 @@ const webrpcErrorResponse = (err, headers) => {
   })
 }
 
-  
+
 
 //
 // Schema type table
@@ -467,7 +467,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

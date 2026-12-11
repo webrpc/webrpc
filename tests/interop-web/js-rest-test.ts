@@ -806,8 +806,15 @@ const paramSuite = async (addr: string) => {
   // the path of Rename. The JSON body keeps the JSON names.
   const paged = await api.search({ term: 't', page: 3 })
   assert.deepEqual(JSON.parse(paged.echo), { term: 't', page: 3 }, 'the client must send page as page_no')
-  const renamed = await api.rename({ id: 7, label: 'x' })
+  // The server binds id from the path, so the echo alone doesn't show what the body held.
+  const sent: string[] = []
+  const recorded = new ParamRest(addr, (input: RequestInfo, init?: RequestInit) => {
+    sent.push(`${init?.method} ${input} ${init?.body ?? ''}`.trim())
+    return fetch(input, init)
+  })
+  const renamed = await recorded.rename({ id: 7, label: 'x' })
   assert.deepEqual(JSON.parse(renamed.echo), { id: 7, label: 'x' }, 'the client must send id in the path')
+  assert.deepEqual(sent, [`PUT ${addr}/rpc/params/items/7 {"id":7,"label":"x"}`], 'the body must keep the JSON names')
   const renameWire = await fetch(`${addr}/rpc/params/items/7`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"label":"x"}' })
   assert.deepEqual(JSON.parse((await renameWire.json()).echo), { id: 7, label: 'x' }, 'item_id in the path must bind to id')
 

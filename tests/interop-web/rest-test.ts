@@ -454,7 +454,16 @@ const restSuite = async (addr: string, server: 'typescript' | 'go') => {
   for (const id of ['.', '..', '']) {
     await assert.rejects(recorded.getItem({ id: id as unknown as number }), WebrpcBadRequestError, `path value "${id}" must be rejected`)
   }
-  assert.equal(sent.length, before, 'dot and empty path values must not be sent')
+  // A missing or null path field is rejected too: it would be sent as "undefined" or "null".
+  for (const id of [undefined, null]) {
+    await assert.rejects(
+      recorded.getItem({ id: id as unknown as number }),
+      (e: unknown) => e instanceof WebrpcBadRequestError && e.cause === "missing path param 'id'",
+      `a path field that is ${id} must be rejected`,
+    )
+  }
+  await assert.rejects(recorded.getItem({} as { id: number }), WebrpcBadRequestError, 'a missing path field must be rejected')
+  assert.equal(sent.length, before, 'dot, empty and missing path values must not be sent')
 
   // PUT /rpc/items — upsert, declared `+ success 200|201`. Both handlers
   // pick the status at runtime (Go via WriteHeader, TypeScript via

@@ -119,7 +119,7 @@ export var Access;
  * @property {Status[]} list
  */
 
-  
+
 //
 // Server handler
 //
@@ -663,7 +663,7 @@ const webrpcRestParam = (value, type) => {
 // GET route's response, or of an error, without the body.
 const webrpcHeadResponse = (response) => new globalThis.Response(null, { status: response.status, headers: response.headers })
 
-  
+
 
 //
 // Schema type table
@@ -808,7 +808,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //

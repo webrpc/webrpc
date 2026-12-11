@@ -35,7 +35,7 @@ export const WebRPCSchemaHash = "f28f20288b7a7cf0bb6f92f9d8bf62ec64792e0f"
  * @property {string} [label]
  */
 
-  
+
 //
 // Client
 //
@@ -372,7 +372,7 @@ export class ParamRest {
   }
 }
 
-  
+
 // webrpcHeaders merges the caller's headers with the ones the client sets. A
 // caller's entry for one of those, in any letter case, is dropped rather than
 // sent alongside it. merged has no prototype, so a header named __proto__ is
@@ -517,7 +517,7 @@ const buildResponse = (res, emptyOk = false, signal = null, succinct = false) =>
   })
 }
 
-  
+
 //
 // JSON helpers
 //

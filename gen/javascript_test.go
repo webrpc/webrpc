@@ -1103,3 +1103,34 @@ assert.deepEqual(sent, [['http://localhost/rpc/search?it%27s=x&a%5Cb=y', undefin
 		t.Errorf("node check.mjs: %v\n%s", err, msg)
 	}
 }
+
+// Generated JavaScript has no trailing whitespace: `git diff --check` flags it.
+func TestJavaScriptNoTrailingWhitespace(t *testing.T) {
+	const ridl = `
+webrpc = v1
+
+name = feed
+version = v1.0.0
+basepath = /rpc
+
+service Feed
+  - Ticks(from: bigint) => stream (n: bigint, label?: string)
+  - Get(id: uint32) => (item: Item)
+      + GET /items/{id}
+  - Put(file: file) => (item: Item)
+
+struct Item
+  - id: bigint
+`
+	for _, opts := range []map[string]interface{}{{"client": ""}, {"server": ""}, {"client": "", "server": ""}} {
+		out, err := Generate(parseCSharpTestSchema(t, ridl), "javascript", &Config{TemplateOptions: opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(out.Code, "\n") {
+			if strings.TrimRight(line, " \t") != line {
+				t.Errorf("%v: line %d ends with whitespace: %q", opts, i+1, line)
+			}
+		}
+	}
+}

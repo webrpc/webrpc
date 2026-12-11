@@ -35,7 +35,7 @@ export const WebRPCSchemaHash = "f28f20288b7a7cf0bb6f92f9d8bf62ec64792e0f"
  * @property {string} [label]
  */
 
-  
+
 //
 // Server handler
 //
@@ -519,7 +519,7 @@ const webrpcRestParam = (value, type) => {
 // GET route's response, or of an error, without the body.
 const webrpcHeadResponse = (response) => new globalThis.Response(null, { status: response.status, headers: response.headers })
 
-  
+
 
 //
 // Schema type table
@@ -653,7 +653,7 @@ const webrpcDecode = (type, value, lenient = false) => {
   }
   return value
 }
-  
+
 //
 // JSON helpers
 //
