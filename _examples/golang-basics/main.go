@@ -35,7 +35,7 @@ func startServer() error {
 	})
 
 	webrpcHandler := NewExampleServer(&ExampleServiceRPC{})
-	webrpcHandler.OnError = func(r *http.Request, err *WebRPCError) {
+	webrpcHandler.OnError = func(r *http.Request, err *WebrpcError) {
 		m, ok := MethodCtx(r.Context())
 
 		if ok {
@@ -149,7 +149,7 @@ func (s *ExampleServiceRPC) GetUserV2(ctx context.Context, req GetUserRequest) (
 		return nil, ErrUserNotFound.WithCausef("unknown user id %d", req.UserID)
 	}
 	if req.UserID == 1234 {
-		// A WebRPCError joined with a second error. The transport must recover
+		// A WebrpcError joined with a second error. The transport must recover
 		// the typed status through the join, not degrade to a generic endpoint error.
 		return nil, errors.Join(ErrUserNotFound.WithCausef("unknown user id %d", req.UserID), errors.New("secondary failure"))
 	}

@@ -189,7 +189,7 @@ func testFiles(ctx context.Context, testApi TestApiClient) []error {
 func testSchemaErrors(ctx context.Context, testApi TestApiClient) []error {
 	tt := []struct {
 		code           int
-		err            WebRPCError
+		err            WebrpcError
 		name           string
 		msg            string
 		httpStatusCode int
@@ -224,7 +224,7 @@ func testSchemaErrors(ctx context.Context, testApi TestApiClient) []error {
 			errs = append(errs, fmt.Errorf("unexpected error for code=%v:\nexpected: %#v,\ngot:      %#v", tc.code, tc.err, err))
 		}
 
-		rpcErr, _ := err.(WebRPCError)
+		rpcErr, _ := err.(WebrpcError)
 		if rpcErr.Code != tc.code {
 			errs = append(errs, fmt.Errorf("unexpected error code: expected: %v, got: %v", tc.code, rpcErr.Code))
 		}

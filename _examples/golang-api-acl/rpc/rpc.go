@@ -57,7 +57,7 @@ func (s *RPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *RPC) onError(r *http.Request, w http.ResponseWriter, err error) {
-	var rpcErr proto.WebRPCError
+	var rpcErr proto.WebrpcError
 	if !errors.As(err, &rpcErr) || rpcErr.HTTPStatus >= http.StatusInternalServerError {
 		log.Printf("rpc error %s %s: %v", r.Method, r.URL.Path, err)
 	}

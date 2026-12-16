@@ -553,7 +553,7 @@ func (r *countdownStreamReader) Read() (uint32, time.Time, error) {
 	out := struct {
 		Ret0        uint32       `json:"n"`
 		Ret1        time.Time    `json:"at"`
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *WebrpcError `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -561,8 +561,8 @@ func (r *countdownStreamReader) Read() (uint32, time.Time, error) {
 		return out.Ret0, out.Ret1, err
 	}
 
-	if out.WebRPCError != nil {
-		return out.Ret0, out.Ret1, out.WebRPCError
+	if out.WebrpcError != nil {
+		return out.Ret0, out.Ret1, out.WebrpcError
 	}
 
 	return out.Ret0, out.Ret1, nil
@@ -588,7 +588,7 @@ type watchStreamReader struct {
 func (r *watchStreamReader) Read() (*WatchResponse, error) {
 	out := struct {
 		*WatchResponse
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *WebrpcError `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -596,8 +596,8 @@ func (r *watchStreamReader) Read() (*WatchResponse, error) {
 		return nil, err
 	}
 
-	if out.WebRPCError != nil {
-		return nil, out.WebRPCError
+	if out.WebrpcError != nil {
+		return nil, out.WebrpcError
 	}
 
 	return out.WatchResponse, nil
@@ -627,7 +627,7 @@ type countdownFailStreamReader struct {
 func (r *countdownFailStreamReader) Read() (uint32, error) {
 	out := struct {
 		Ret0        uint32       `json:"n"`
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *WebrpcError `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -635,8 +635,8 @@ func (r *countdownFailStreamReader) Read() (uint32, error) {
 		return out.Ret0, err
 	}
 
-	if out.WebRPCError != nil {
-		return out.Ret0, out.WebRPCError
+	if out.WebrpcError != nil {
+		return out.Ret0, out.WebrpcError
 	}
 
 	return out.Ret0, nil
@@ -665,7 +665,7 @@ type pulseStreamReader struct {
 
 func (r *pulseStreamReader) Read() error {
 	out := struct {
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *WebrpcError `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -673,8 +673,8 @@ func (r *pulseStreamReader) Read() error {
 		return err
 	}
 
-	if out.WebRPCError != nil {
-		return out.WebRPCError
+	if out.WebrpcError != nil {
+		return out.WebrpcError
 	}
 
 	return nil
@@ -700,7 +700,7 @@ type failImmediatelyStreamReader struct {
 func (r *failImmediatelyStreamReader) Read() (uint32, error) {
 	out := struct {
 		Ret0        uint32       `json:"n"`
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *WebrpcError `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -708,8 +708,8 @@ func (r *failImmediatelyStreamReader) Read() (uint32, error) {
 		return out.Ret0, err
 	}
 
-	if out.WebRPCError != nil {
-		return out.Ret0, out.WebRPCError
+	if out.WebrpcError != nil {
+		return out.Ret0, out.WebrpcError
 	}
 
 	return out.Ret0, nil
@@ -735,7 +735,7 @@ type nullListStreamReader struct {
 func (r *nullListStreamReader) Read() ([]string, error) {
 	out := struct {
 		Ret0        []string     `json:"items"`
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *WebrpcError `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -743,8 +743,8 @@ func (r *nullListStreamReader) Read() ([]string, error) {
 		return out.Ret0, err
 	}
 
-	if out.WebRPCError != nil {
-		return out.Ret0, out.WebRPCError
+	if out.WebrpcError != nil {
+		return out.Ret0, out.WebrpcError
 	}
 
 	return out.Ret0, nil
@@ -780,7 +780,7 @@ func (r *streamShapesStreamReader) Read() (StreamKind, *StreamState, []byte, []b
 		Ret4        *StreamNode  `json:"node"`
 		Ret5        *StreamNode  `json:"optNode,omitempty"`
 		Ret6        *string      `json:"note,omitempty"`
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *WebrpcError `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -788,8 +788,8 @@ func (r *streamShapesStreamReader) Read() (StreamKind, *StreamState, []byte, []b
 		return out.Ret0, out.Ret1, out.Ret2, out.Ret3, out.Ret4, out.Ret5, out.Ret6, err
 	}
 
-	if out.WebRPCError != nil {
-		return out.Ret0, out.Ret1, out.Ret2, out.Ret3, out.Ret4, out.Ret5, out.Ret6, out.WebRPCError
+	if out.WebrpcError != nil {
+		return out.Ret0, out.Ret1, out.Ret2, out.Ret3, out.Ret4, out.Ret5, out.Ret6, out.WebrpcError
 	}
 
 	return out.Ret0, out.Ret1, out.Ret2, out.Ret3, out.Ret4, out.Ret5, out.Ret6, nil
@@ -815,7 +815,7 @@ type streamShapesSuccinctStreamReader struct {
 func (r *streamShapesSuccinctStreamReader) Read() (*StreamShapeItem, error) {
 	out := struct {
 		*StreamShapeItem
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *WebrpcError `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -823,8 +823,8 @@ func (r *streamShapesSuccinctStreamReader) Read() (*StreamShapeItem, error) {
 		return nil, err
 	}
 
-	if out.WebRPCError != nil {
-		return nil, out.WebRPCError
+	if out.WebrpcError != nil {
+		return nil, out.WebrpcError
 	}
 
 	return out.StreamShapeItem, nil
@@ -903,7 +903,7 @@ type WebRPCServer interface {
 }
 
 type Options struct {
-	OnError   func(r *http.Request, rpcErr *WebRPCError)
+	OnError   func(r *http.Request, rpcErr *WebrpcError)
 	OnRequest func(w http.ResponseWriter, r *http.Request) error
 	// StreamKeepAliveInterval is the stream ping period. Defaults to
 	// DefaultStreamKeepAliveInterval when zero. Negative disables keepalive.
@@ -912,7 +912,7 @@ type Options struct {
 
 type streamService struct {
 	StreamServer
-	OnError                 func(r *http.Request, rpcErr *WebRPCError)
+	OnError                 func(r *http.Request, rpcErr *WebrpcError)
 	OnRequest               func(w http.ResponseWriter, r *http.Request) error
 	StreamKeepAliveInterval time.Duration
 }
@@ -985,7 +985,7 @@ func (s *streamService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
+				var rpcErr WebrpcError
 				if !errors.As(err, &rpcErr) {
 					rpcErr = ErrWebrpcEndpoint.WithCause(err)
 				}
@@ -1043,7 +1043,7 @@ func (s *streamService) serveCountdownJSONStream(ctx context.Context, w http.Res
 
 	// Call service method implementation.
 	if err := s.StreamServer.Countdown(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		switch {
 		case errors.As(err, &rpcErr):
 		case errors.Is(ctx.Err(), context.Canceled):
@@ -1097,7 +1097,7 @@ func (s *streamService) serveWatchJSONStream(ctx context.Context, w http.Respons
 
 	// Call service method implementation.
 	if err := s.StreamServer.Watch(ctx, reqPayload, streamWriter); err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		switch {
 		case errors.As(err, &rpcErr):
 		case errors.Is(ctx.Err(), context.Canceled):
@@ -1154,7 +1154,7 @@ func (s *streamService) serveCountdownFailJSONStream(ctx context.Context, w http
 
 	// Call service method implementation.
 	if err := s.StreamServer.CountdownFail(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		switch {
 		case errors.As(err, &rpcErr):
 		case errors.Is(ctx.Err(), context.Canceled):
@@ -1211,7 +1211,7 @@ func (s *streamService) servePulseJSONStream(ctx context.Context, w http.Respons
 
 	// Call service method implementation.
 	if err = s.StreamServer.Pulse(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		switch {
 		case errors.As(err, &rpcErr):
 		case errors.Is(ctx.Err(), context.Canceled):
@@ -1253,7 +1253,7 @@ func (s *streamService) serveFailImmediatelyJSONStream(ctx context.Context, w ht
 
 	// Call service method implementation.
 	if err := s.StreamServer.FailImmediately(ctx, streamWriter); err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		switch {
 		case errors.As(err, &rpcErr):
 		case errors.Is(ctx.Err(), context.Canceled):
@@ -1295,7 +1295,7 @@ func (s *streamService) serveNullListJSONStream(ctx context.Context, w http.Resp
 
 	// Call service method implementation.
 	if err := s.StreamServer.NullList(ctx, streamWriter); err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		switch {
 		case errors.As(err, &rpcErr):
 		case errors.Is(ctx.Err(), context.Canceled):
@@ -1352,7 +1352,7 @@ func (s *streamService) serveStreamShapesJSONStream(ctx context.Context, w http.
 
 	// Call service method implementation.
 	if err := s.StreamServer.StreamShapes(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		switch {
 		case errors.As(err, &rpcErr):
 		case errors.Is(ctx.Err(), context.Canceled):
@@ -1406,7 +1406,7 @@ func (s *streamService) serveStreamShapesSuccinctJSONStream(ctx context.Context,
 
 	// Call service method implementation.
 	if err := s.StreamServer.StreamShapesSuccinct(ctx, reqPayload, streamWriter); err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		switch {
 		case errors.As(err, &rpcErr):
 		case errors.Is(ctx.Err(), context.Canceled):
@@ -1421,15 +1421,15 @@ func (s *streamService) serveStreamShapesSuccinctJSONStream(ctx context.Context,
 	}
 }
 
-func (s *streamService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebRPCError) {
+func (s *streamService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
 
 	if w.Header().Get("Content-Type") == "application/x-ndjson" {
 		out := struct {
-			WebRPCError WebRPCError `json:"webrpcError"`
-		}{WebRPCError: rpcErr}
+			WebrpcError WebrpcError `json:"webrpcError"`
+		}{WebrpcError: rpcErr}
 		json.NewEncoder(w).Encode(out)
 		return
 	}
@@ -1459,7 +1459,7 @@ func (s Server) Methods(opts *Options) []Method {
 }
 
 func RespondWithError(w http.ResponseWriter, err error) {
-	var rpcErr WebRPCError
+	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
 	}
@@ -1652,7 +1652,7 @@ func doHTTPRequestRaw(ctx context.Context, client HTTPClient, url string, in, ou
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to read server error response body: %w", err)
 		}
 
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
@@ -1786,46 +1786,53 @@ func ResponseWriterFromContext(ctx context.Context) http.ResponseWriter {
 // Errors
 //
 
-type WebRPCError struct {
-	Name       string `json:"error"`
-	Code       int    `json:"code"`
-	Message    string `json:"msg"`
-	Cause      string `json:"cause,omitempty"`
-	HTTPStatus int    `json:"status"`
+type WebrpcError struct {
+	_          [0]func() // not comparable: use errors.Is / errors.As
+	Name       string    `json:"error"`
+	Code       int       `json:"code"`
+	Message    string    `json:"msg"`
+	Cause      string    `json:"cause,omitempty"`
+	HTTPStatus int       `json:"status"`
 	cause      error
 }
 
-var _ error = WebRPCError{}
+// Deprecated: use WebrpcError.
+//
+//go:fix inline
+type WebRPCError = WebrpcError
 
-func (e WebRPCError) Error() string {
+var _ error = WebrpcError{}
+
+func (e WebrpcError) Error() string {
 	if e.cause != nil {
 		return fmt.Sprintf("%s %d: %s: %v", e.Name, e.Code, e.Message, e.cause)
 	}
 	return fmt.Sprintf("%s %d: %s", e.Name, e.Code, e.Message)
 }
 
-func (e WebRPCError) Is(target error) bool {
+func (e WebrpcError) Is(target error) bool {
 	if target == nil {
 		return false
 	}
-	if rpcErr, ok := target.(WebRPCError); ok {
+	var rpcErr WebrpcError
+	if errors.As(target, &rpcErr) {
 		return rpcErr.Code == e.Code
 	}
 	return errors.Is(e.cause, target)
 }
 
-func (e WebRPCError) Unwrap() error {
+func (e WebrpcError) Unwrap() error {
 	return e.cause
 }
 
-func (e WebRPCError) WithCause(cause error) WebRPCError {
+func (e WebrpcError) WithCause(cause error) WebrpcError {
 	err := e
 	err.cause = cause
 	err.Cause = cause.Error()
 	return err
 }
 
-func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError {
+func (e WebrpcError) WithCausef(format string, args ...interface{}) WebrpcError {
 	cause := fmt.Errorf(format, args...)
 	err := e
 	err.cause = cause
@@ -1833,7 +1840,7 @@ func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError 
 	return err
 }
 
-// webrpcExcerptError is a decoder's error as the cause of a WebRPCError. A
+// webrpcExcerptError is a decoder's error as the cause of a WebrpcError. A
 // decoder can quote a bad value whole, so Error() returns an excerpt of its
 // message. errors.Is and errors.As still reach the decoder's error.
 type webrpcExcerptError struct {
@@ -1865,23 +1872,23 @@ func webrpcExcerpt(text string) string {
 
 // Webrpc errors
 var (
-	ErrWebrpcEndpoint       = WebRPCError{Code: 0, Name: "WebrpcEndpoint", Message: "endpoint error", HTTPStatus: 400}
-	ErrWebrpcRequestFailed  = WebRPCError{Code: -1, Name: "WebrpcRequestFailed", Message: "request failed", HTTPStatus: 400}
-	ErrWebrpcBadRoute       = WebRPCError{Code: -2, Name: "WebrpcBadRoute", Message: "bad route", HTTPStatus: 404}
-	ErrWebrpcBadMethod      = WebRPCError{Code: -3, Name: "WebrpcBadMethod", Message: "bad method", HTTPStatus: 405}
-	ErrWebrpcBadRequest     = WebRPCError{Code: -4, Name: "WebrpcBadRequest", Message: "bad request", HTTPStatus: 400}
-	ErrWebrpcBadResponse    = WebRPCError{Code: -5, Name: "WebrpcBadResponse", Message: "bad response", HTTPStatus: 500}
-	ErrWebrpcServerPanic    = WebRPCError{Code: -6, Name: "WebrpcServerPanic", Message: "server panic", HTTPStatus: 500}
-	ErrWebrpcInternalError  = WebRPCError{Code: -7, Name: "WebrpcInternalError", Message: "internal error", HTTPStatus: 500}
-	ErrWebrpcClientAborted  = WebRPCError{Code: -8, Name: "WebrpcClientAborted", Message: "request aborted by client", HTTPStatus: 499}
-	ErrWebrpcStreamLost     = WebRPCError{Code: -9, Name: "WebrpcStreamLost", Message: "stream lost", HTTPStatus: 400}
-	ErrWebrpcStreamFinished = WebRPCError{Code: -10, Name: "WebrpcStreamFinished", Message: "stream finished", HTTPStatus: 200}
+	ErrWebrpcEndpoint       = WebrpcError{Code: 0, Name: "WebrpcEndpoint", Message: "endpoint error", HTTPStatus: 400}
+	ErrWebrpcRequestFailed  = WebrpcError{Code: -1, Name: "WebrpcRequestFailed", Message: "request failed", HTTPStatus: 400}
+	ErrWebrpcBadRoute       = WebrpcError{Code: -2, Name: "WebrpcBadRoute", Message: "bad route", HTTPStatus: 404}
+	ErrWebrpcBadMethod      = WebrpcError{Code: -3, Name: "WebrpcBadMethod", Message: "bad method", HTTPStatus: 405}
+	ErrWebrpcBadRequest     = WebrpcError{Code: -4, Name: "WebrpcBadRequest", Message: "bad request", HTTPStatus: 400}
+	ErrWebrpcBadResponse    = WebrpcError{Code: -5, Name: "WebrpcBadResponse", Message: "bad response", HTTPStatus: 500}
+	ErrWebrpcServerPanic    = WebrpcError{Code: -6, Name: "WebrpcServerPanic", Message: "server panic", HTTPStatus: 500}
+	ErrWebrpcInternalError  = WebrpcError{Code: -7, Name: "WebrpcInternalError", Message: "internal error", HTTPStatus: 500}
+	ErrWebrpcClientAborted  = WebrpcError{Code: -8, Name: "WebrpcClientAborted", Message: "request aborted by client", HTTPStatus: 499}
+	ErrWebrpcStreamLost     = WebrpcError{Code: -9, Name: "WebrpcStreamLost", Message: "stream lost", HTTPStatus: 400}
+	ErrWebrpcStreamFinished = WebrpcError{Code: -10, Name: "WebrpcStreamFinished", Message: "stream finished", HTTPStatus: 200}
 )
 
 // Schema errors
 var (
-	ErrCountdownFailed = WebRPCError{Code: 1000, Name: "CountdownFailed", Message: "countdown failed", HTTPStatus: 500}
-	ErrImmediateFail   = WebRPCError{Code: 1001, Name: "ImmediateFail", Message: "immediate fail", HTTPStatus: 400}
+	ErrCountdownFailed = WebrpcError{Code: 1000, Name: "CountdownFailed", Message: "countdown failed", HTTPStatus: 500}
+	ErrImmediateFail   = WebrpcError{Code: 1001, Name: "ImmediateFail", Message: "immediate fail", HTTPStatus: 400}
 )
 
 const WebrpcHeader = "Webrpc"

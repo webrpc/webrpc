@@ -77,10 +77,10 @@ func TestGetUser(t *testing.T) {
 	}
 
 	{
-		// A joined WebRPCError must keep its typed status, not degrade to a generic endpoint error.
+		// A joined WebrpcError must keep its typed status, not degrade to a generic endpoint error.
 		resp, err := client.GetUserV2(context.Background(), GetUserRequest{UserID: 1234})
 		assert.Nil(t, resp)
-		var werr WebRPCError
+		var werr WebrpcError
 		assert.ErrorAs(t, err, &werr)
 		assert.Equal(t, ErrUserNotFound.Code, werr.Code)
 	}

@@ -36,7 +36,7 @@ func (o *AuthOptions) applyDefaults() {
 }
 
 func defaultErrHandler(_ *http.Request, w http.ResponseWriter, err error) {
-	var rpcErr proto.WebRPCError
+	var rpcErr proto.WebrpcError
 	if errors.As(err, &rpcErr) && rpcErr.HTTPStatus == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 	}

@@ -103,7 +103,7 @@ func (p *restParams) values() map[string][]string {
 // ResponseWriterFromContext(ctx) on multi-code routes. writeBody is false for
 // routes with an empty response whose declared set contains 204 or 205 — they
 // never write a body or Content-Type.
-func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, status int, writeBody bool, fn func(context.Context, I) (O, error), bind func(*restParams, *I) error, sendError func(http.ResponseWriter, *http.Request, WebRPCError), onRequest *func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
+func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, status int, writeBody bool, fn func(context.Context, I) (O, error), bind func(*restParams, *I) error, sendError func(http.ResponseWriter, *http.Request, WebrpcError), onRequest *func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Identify the route before user code can run: MethodCtx resolves the
 		// method from r.Pattern (the dispatcher already set the path values).
@@ -128,7 +128,7 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 
 		if onRequest != nil && *onRequest != nil {
 			if err := (*onRequest)(w, r); err != nil {
-				var rpcErr WebRPCError
+				var rpcErr WebrpcError
 				if !errors.As(err, &rpcErr) {
 					rpcErr = ErrWebrpcEndpoint.WithCause(err)
 				}
@@ -179,7 +179,7 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 
 		out, err := fn(ctx, req)
 		if err != nil {
-			var rpcErr WebRPCError
+			var rpcErr WebrpcError
 			if !errors.As(err, &rpcErr) {
 				rpcErr = ErrWebrpcEndpoint.WithCause(err)
 			}

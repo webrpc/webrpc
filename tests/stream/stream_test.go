@@ -68,7 +68,7 @@ func TestClientStreamDecoderMessageExcerpt(t *testing.T) {
 	require.ErrorAs(t, err, &typeErr)
 	assert.Contains(t, typeErr.Value, nines)
 
-	var rpcErr WebRPCError
+	var rpcErr WebrpcError
 	require.ErrorAs(t, err, &rpcErr)
 	message := []rune(typeErr.Error())
 	require.Greater(t, len(message), 1000)

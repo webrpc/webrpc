@@ -6,12 +6,13 @@
 // Errors
 //
 
-type WebRPCError struct {
-	Name       string `json:"error"`
-	Code       int    `json:"code"`
-	Message    string `json:"msg"`
-	Cause      string `json:"cause,omitempty"`
-	HTTPStatus int    `json:"status"`
+type WebrpcError struct {
+	_          [0]func() // not comparable: use errors.Is / errors.As
+	Name       string    `json:"error"`
+	Code       int       `json:"code"`
+	Message    string    `json:"msg"`
+	Cause      string    `json:"cause,omitempty"`
+	HTTPStatus int       `json:"status"`
 	cause      error
 
 	{{- if $opts.errorStackTrace }}
@@ -20,30 +21,36 @@ type WebRPCError struct {
 	{{- end}}
 }
 
-var _ error = WebRPCError{}
+// Deprecated: use WebrpcError.
+//
+//go:fix inline
+type WebRPCError = WebrpcError
 
-func (e WebRPCError) Error() string {
+var _ error = WebrpcError{}
+
+func (e WebrpcError) Error() string {
 	if e.cause != nil {
 		return fmt.Sprintf("%s %d: %s: %v", e.Name, e.Code, e.Message, e.cause)
 	}
 	return fmt.Sprintf("%s %d: %s", e.Name, e.Code, e.Message)
 }
 
-func (e WebRPCError) Is(target error) bool {
+func (e WebrpcError) Is(target error) bool {
 	if target == nil {
 		return false
 	}
-	if rpcErr, ok := target.(WebRPCError); ok {
+	var rpcErr WebrpcError
+	if errors.As(target, &rpcErr) {
 		return rpcErr.Code == e.Code
 	}
 	return errors.Is(e.cause, target)
 }
 
-func (e WebRPCError) Unwrap() error {
+func (e WebrpcError) Unwrap() error {
 	return e.cause
 }
 
-func (e WebRPCError) WithCause(cause error) WebRPCError {
+func (e WebrpcError) WithCause(cause error) WebrpcError {
 	err := e
 	err.cause = cause
 	err.Cause = cause.Error()
@@ -53,7 +60,7 @@ func (e WebRPCError) WithCause(cause error) WebRPCError {
 	return err
 }
 
-func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError {
+func (e WebrpcError) WithCausef(format string, args ...interface{}) WebrpcError {
 	cause := fmt.Errorf(format, args...)
 	err := e
 	err.cause = cause
@@ -66,12 +73,12 @@ func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError 
 
 {{- if $opts.errorStackTrace }}
 
-func (e WebRPCError) StackFrames() []uintptr {
+func (e WebrpcError) StackFrames() []uintptr {
 	return e.frame.frames[:]
 }
 {{- end }}
 
-// webrpcExcerptError is a decoder's error as the cause of a WebRPCError. A
+// webrpcExcerptError is a decoder's error as the cause of a WebrpcError. A
 // decoder can quote a bad value whole, so Error() returns an excerpt of its
 // message. errors.Is and errors.As still reach the decoder's error.
 type webrpcExcerptError struct {
@@ -104,7 +111,7 @@ func webrpcExcerpt(text string) string {
 // Webrpc errors
 var (
 {{- range $_, $error := $webrpcErrors}}
-	{{ printf "Err%s = WebRPCError{Code: %v, Name: %q, Message: %q, HTTPStatus: %v}" $error.Name $error.Code $error.Name $error.Message $error.HTTPStatus}}
+	{{ printf "Err%s = WebrpcError{Code: %v, Name: %q, Message: %q, HTTPStatus: %v}" $error.Name $error.Code $error.Name $error.Message $error.HTTPStatus}}
 {{- end}}
 )
 
@@ -113,7 +120,7 @@ var (
 // Schema errors
 var (
 {{- range $_, $error := $schemaErrors}}
-	{{ printf "Err%s = WebRPCError{Code: %v, Name: %q, Message: %q, HTTPStatus: %v}" $error.Name $error.Code $error.Name $error.Message $error.HTTPStatus}}
+	{{ printf "Err%s = WebrpcError{Code: %v, Name: %q, Message: %q, HTTPStatus: %v}" $error.Name $error.Code $error.Name $error.Message $error.HTTPStatus}}
 {{- end}}
 )
 {{ end -}}

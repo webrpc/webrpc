@@ -924,7 +924,7 @@ type WebRPCServer interface {
 }
 
 type Options struct {
-	OnError   func(r *http.Request, rpcErr *WebRPCError)
+	OnError   func(r *http.Request, rpcErr *WebrpcError)
 	OnRequest func(w http.ResponseWriter, r *http.Request) error
 	// MaxUploadSize caps multipart/form-data request bodies of file upload
 	// methods. Defaults to DefaultMaxUploadSize when zero.
@@ -933,7 +933,7 @@ type Options struct {
 
 type testApiService struct {
 	TestApiServer
-	OnError       func(r *http.Request, rpcErr *WebRPCError)
+	OnError       func(r *http.Request, rpcErr *WebrpcError)
 	OnRequest     func(w http.ResponseWriter, r *http.Request) error
 	MaxUploadSize int64
 }
@@ -1024,7 +1024,7 @@ func (s *testApiService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case expectedContentType:
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
+				var rpcErr WebrpcError
 				if !errors.As(err, &rpcErr) {
 					rpcErr = ErrWebrpcEndpoint.WithCause(err)
 				}
@@ -1045,7 +1045,7 @@ func (s *testApiService) serveGetEmptyJSON(ctx context.Context, w http.ResponseW
 	// Call service method implementation.
 	err := s.TestApiServer.GetEmpty(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1063,7 +1063,7 @@ func (s *testApiService) serveGetErrorJSON(ctx context.Context, w http.ResponseW
 	// Call service method implementation.
 	err := s.TestApiServer.GetError(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1081,7 +1081,7 @@ func (s *testApiService) serveGetOneJSON(ctx context.Context, w http.ResponseWri
 	// Call service method implementation.
 	ret0, err := s.TestApiServer.GetOne(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1122,7 +1122,7 @@ func (s *testApiService) serveSendOneJSON(ctx context.Context, w http.ResponseWr
 	// Call service method implementation.
 	err = s.TestApiServer.SendOne(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1140,7 +1140,7 @@ func (s *testApiService) serveGetMultiJSON(ctx context.Context, w http.ResponseW
 	// Call service method implementation.
 	ret0, ret1, ret2, err := s.TestApiServer.GetMulti(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1185,7 +1185,7 @@ func (s *testApiService) serveSendMultiJSON(ctx context.Context, w http.Response
 	// Call service method implementation.
 	err = s.TestApiServer.SendMulti(ctx, reqPayload.Arg0, reqPayload.Arg1, reqPayload.Arg2)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1203,7 +1203,7 @@ func (s *testApiService) serveGetComplexJSON(ctx context.Context, w http.Respons
 	// Call service method implementation.
 	ret0, err := s.TestApiServer.GetComplex(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1244,7 +1244,7 @@ func (s *testApiService) serveSendComplexJSON(ctx context.Context, w http.Respon
 	// Call service method implementation.
 	err = s.TestApiServer.SendComplex(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1262,7 +1262,7 @@ func (s *testApiService) serveGetEnumListJSON(ctx context.Context, w http.Respon
 	// Call service method implementation.
 	ret0, err := s.TestApiServer.GetEnumList(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1289,7 +1289,7 @@ func (s *testApiService) serveGetEnumMapJSON(ctx context.Context, w http.Respons
 	// Call service method implementation.
 	ret0, err := s.TestApiServer.GetEnumMap(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1330,7 +1330,7 @@ func (s *testApiService) serveGetSchemaErrorJSON(ctx context.Context, w http.Res
 	// Call service method implementation.
 	err = s.TestApiServer.GetSchemaError(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1377,7 +1377,7 @@ func (s *testApiService) serveUploadFileMultipart(ctx context.Context, w http.Re
 	// Call service method implementation.
 	ret0, err := s.TestApiServer.UploadFile(ctx, reqPayload.Arg0, reqPayload.Arg1)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1432,7 +1432,7 @@ func (s *testApiService) serveUploadFilesMultipart(ctx context.Context, w http.R
 	// Call service method implementation.
 	ret0, err := s.TestApiServer.UploadFiles(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1473,7 +1473,7 @@ func (s *testApiService) serveDownloadFileJSON(ctx context.Context, w http.Respo
 	// Call service method implementation.
 	ret0, err := s.TestApiServer.DownloadFile(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1521,7 +1521,7 @@ func (s *testApiService) serveEchoFileMultipart(ctx context.Context, w http.Resp
 	// Call service method implementation.
 	ret0, err := s.TestApiServer.EchoFile(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -1536,7 +1536,7 @@ func (s *testApiService) serveEchoFileMultipart(ctx context.Context, w http.Resp
 	serveFileResponse(w, ret0)
 }
 
-func (s *testApiService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebRPCError) {
+func (s *testApiService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
@@ -1550,7 +1550,7 @@ func (s *testApiService) sendErrorJSON(w http.ResponseWriter, r *http.Request, r
 
 type testApiRestService struct {
 	TestApiRestServer
-	OnError   func(r *http.Request, rpcErr *WebRPCError)
+	OnError   func(r *http.Request, rpcErr *WebrpcError)
 	OnRequest func(w http.ResponseWriter, r *http.Request) error
 
 	restGetItem        http.HandlerFunc
@@ -1953,7 +1953,7 @@ func (s *testApiRestService) handleRpcMethod(w http.ResponseWriter, r *http.Requ
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
+				var rpcErr WebrpcError
 				if !errors.As(err, &rpcErr) {
 					rpcErr = ErrWebrpcEndpoint.WithCause(err)
 				}
@@ -1988,7 +1988,7 @@ func (s *testApiRestService) serveRpcMethodJSON(ctx context.Context, w http.Resp
 	// Call service method implementation.
 	ret0, err := s.TestApiRestServer.RpcMethod(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if !errors.As(err, &rpcErr) {
 			rpcErr = ErrWebrpcEndpoint.WithCause(err)
 		}
@@ -2121,7 +2121,7 @@ type testApiRestServiceEchoBigIntResult struct {
 	Ret1 BigInt `json:"n"`
 }
 
-func (s *testApiRestService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebRPCError) {
+func (s *testApiRestService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
@@ -2153,7 +2153,7 @@ func (s Server) Methods(opts *Options) []Method {
 }
 
 func RespondWithError(w http.ResponseWriter, err error) {
-	var rpcErr WebRPCError
+	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
 	}
@@ -2506,7 +2506,7 @@ func doHTTPRequestRaw(ctx context.Context, client HTTPClient, url string, in, ou
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to read server error response body: %w", err)
 		}
 
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if err := jsonCfg.Unmarshal(respBody, &rpcErr); err != nil {
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
@@ -2705,7 +2705,7 @@ func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string
 		return ErrWebrpcBadResponse.WithCausef("failed to read response body: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 { // 2xx is success; routes may declare e.g. 201
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if err := jsonCfg.Unmarshal(respBody, &rpcErr); err != nil {
 			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
@@ -2808,7 +2808,7 @@ func (p *restParams) values() map[string][]string {
 // ResponseWriterFromContext(ctx) on multi-code routes. writeBody is false for
 // routes with an empty response whose declared set contains 204 or 205 — they
 // never write a body or Content-Type.
-func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, status int, writeBody bool, fn func(context.Context, I) (O, error), bind func(*restParams, *I) error, sendError func(http.ResponseWriter, *http.Request, WebRPCError), onRequest *func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
+func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, status int, writeBody bool, fn func(context.Context, I) (O, error), bind func(*restParams, *I) error, sendError func(http.ResponseWriter, *http.Request, WebrpcError), onRequest *func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Identify the route before user code can run: MethodCtx resolves the
 		// method from r.Pattern (the dispatcher already set the path values).
@@ -2833,7 +2833,7 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 
 		if onRequest != nil && *onRequest != nil {
 			if err := (*onRequest)(w, r); err != nil {
-				var rpcErr WebRPCError
+				var rpcErr WebrpcError
 				if !errors.As(err, &rpcErr) {
 					rpcErr = ErrWebrpcEndpoint.WithCause(err)
 				}
@@ -2870,7 +2870,7 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 
 		out, err := fn(ctx, req)
 		if err != nil {
-			var rpcErr WebRPCError
+			var rpcErr WebrpcError
 			if !errors.As(err, &rpcErr) {
 				rpcErr = ErrWebrpcEndpoint.WithCause(err)
 			}
@@ -3619,7 +3619,7 @@ func doHTTPUploadRequestRaw(ctx context.Context, client HTTPClient, url string, 
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to read server error response body: %w", err)
 		}
 
-		var rpcErr WebRPCError
+		var rpcErr WebrpcError
 		if err := jsonCfg.Unmarshal(respBody, &rpcErr); err != nil {
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
@@ -3720,46 +3720,53 @@ func fileFromResponse(resp *http.Response) *WebrpcFile {
 // Errors
 //
 
-type WebRPCError struct {
-	Name       string `json:"error"`
-	Code       int    `json:"code"`
-	Message    string `json:"msg"`
-	Cause      string `json:"cause,omitempty"`
-	HTTPStatus int    `json:"status"`
+type WebrpcError struct {
+	_          [0]func() // not comparable: use errors.Is / errors.As
+	Name       string    `json:"error"`
+	Code       int       `json:"code"`
+	Message    string    `json:"msg"`
+	Cause      string    `json:"cause,omitempty"`
+	HTTPStatus int       `json:"status"`
 	cause      error
 }
 
-var _ error = WebRPCError{}
+// Deprecated: use WebrpcError.
+//
+//go:fix inline
+type WebRPCError = WebrpcError
 
-func (e WebRPCError) Error() string {
+var _ error = WebrpcError{}
+
+func (e WebrpcError) Error() string {
 	if e.cause != nil {
 		return fmt.Sprintf("%s %d: %s: %v", e.Name, e.Code, e.Message, e.cause)
 	}
 	return fmt.Sprintf("%s %d: %s", e.Name, e.Code, e.Message)
 }
 
-func (e WebRPCError) Is(target error) bool {
+func (e WebrpcError) Is(target error) bool {
 	if target == nil {
 		return false
 	}
-	if rpcErr, ok := target.(WebRPCError); ok {
+	var rpcErr WebrpcError
+	if errors.As(target, &rpcErr) {
 		return rpcErr.Code == e.Code
 	}
 	return errors.Is(e.cause, target)
 }
 
-func (e WebRPCError) Unwrap() error {
+func (e WebrpcError) Unwrap() error {
 	return e.cause
 }
 
-func (e WebRPCError) WithCause(cause error) WebRPCError {
+func (e WebrpcError) WithCause(cause error) WebrpcError {
 	err := e
 	err.cause = cause
 	err.Cause = cause.Error()
 	return err
 }
 
-func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError {
+func (e WebrpcError) WithCausef(format string, args ...interface{}) WebrpcError {
 	cause := fmt.Errorf(format, args...)
 	err := e
 	err.cause = cause
@@ -3767,7 +3774,7 @@ func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError 
 	return err
 }
 
-// webrpcExcerptError is a decoder's error as the cause of a WebRPCError. A
+// webrpcExcerptError is a decoder's error as the cause of a WebrpcError. A
 // decoder can quote a bad value whole, so Error() returns an excerpt of its
 // message. errors.Is and errors.As still reach the decoder's error.
 type webrpcExcerptError struct {
@@ -3799,39 +3806,39 @@ func webrpcExcerpt(text string) string {
 
 // Webrpc errors
 var (
-	ErrWebrpcEndpoint       = WebRPCError{Code: 0, Name: "WebrpcEndpoint", Message: "endpoint error", HTTPStatus: 400}
-	ErrWebrpcRequestFailed  = WebRPCError{Code: -1, Name: "WebrpcRequestFailed", Message: "request failed", HTTPStatus: 400}
-	ErrWebrpcBadRoute       = WebRPCError{Code: -2, Name: "WebrpcBadRoute", Message: "bad route", HTTPStatus: 404}
-	ErrWebrpcBadMethod      = WebRPCError{Code: -3, Name: "WebrpcBadMethod", Message: "bad method", HTTPStatus: 405}
-	ErrWebrpcBadRequest     = WebRPCError{Code: -4, Name: "WebrpcBadRequest", Message: "bad request", HTTPStatus: 400}
-	ErrWebrpcBadResponse    = WebRPCError{Code: -5, Name: "WebrpcBadResponse", Message: "bad response", HTTPStatus: 500}
-	ErrWebrpcServerPanic    = WebRPCError{Code: -6, Name: "WebrpcServerPanic", Message: "server panic", HTTPStatus: 500}
-	ErrWebrpcInternalError  = WebRPCError{Code: -7, Name: "WebrpcInternalError", Message: "internal error", HTTPStatus: 500}
-	ErrWebrpcClientAborted  = WebRPCError{Code: -8, Name: "WebrpcClientAborted", Message: "request aborted by client", HTTPStatus: 499}
-	ErrWebrpcStreamLost     = WebRPCError{Code: -9, Name: "WebrpcStreamLost", Message: "stream lost", HTTPStatus: 400}
-	ErrWebrpcStreamFinished = WebRPCError{Code: -10, Name: "WebrpcStreamFinished", Message: "stream finished", HTTPStatus: 200}
+	ErrWebrpcEndpoint       = WebrpcError{Code: 0, Name: "WebrpcEndpoint", Message: "endpoint error", HTTPStatus: 400}
+	ErrWebrpcRequestFailed  = WebrpcError{Code: -1, Name: "WebrpcRequestFailed", Message: "request failed", HTTPStatus: 400}
+	ErrWebrpcBadRoute       = WebrpcError{Code: -2, Name: "WebrpcBadRoute", Message: "bad route", HTTPStatus: 404}
+	ErrWebrpcBadMethod      = WebrpcError{Code: -3, Name: "WebrpcBadMethod", Message: "bad method", HTTPStatus: 405}
+	ErrWebrpcBadRequest     = WebrpcError{Code: -4, Name: "WebrpcBadRequest", Message: "bad request", HTTPStatus: 400}
+	ErrWebrpcBadResponse    = WebrpcError{Code: -5, Name: "WebrpcBadResponse", Message: "bad response", HTTPStatus: 500}
+	ErrWebrpcServerPanic    = WebrpcError{Code: -6, Name: "WebrpcServerPanic", Message: "server panic", HTTPStatus: 500}
+	ErrWebrpcInternalError  = WebrpcError{Code: -7, Name: "WebrpcInternalError", Message: "internal error", HTTPStatus: 500}
+	ErrWebrpcClientAborted  = WebrpcError{Code: -8, Name: "WebrpcClientAborted", Message: "request aborted by client", HTTPStatus: 499}
+	ErrWebrpcStreamLost     = WebrpcError{Code: -9, Name: "WebrpcStreamLost", Message: "stream lost", HTTPStatus: 400}
+	ErrWebrpcStreamFinished = WebrpcError{Code: -10, Name: "WebrpcStreamFinished", Message: "stream finished", HTTPStatus: 200}
 )
 
 // Schema errors
 var (
-	ErrUnauthorized    = WebRPCError{Code: 1, Name: "Unauthorized", Message: "unauthorized", HTTPStatus: 401}
-	ErrExpiredToken    = WebRPCError{Code: 2, Name: "ExpiredToken", Message: "expired token", HTTPStatus: 401}
-	ErrInvalidToken    = WebRPCError{Code: 3, Name: "InvalidToken", Message: "invalid token", HTTPStatus: 401}
-	ErrDeactivated     = WebRPCError{Code: 4, Name: "Deactivated", Message: "account deactivated", HTTPStatus: 403}
-	ErrConfirmAccount  = WebRPCError{Code: 5, Name: "ConfirmAccount", Message: "confirm your email", HTTPStatus: 403}
-	ErrAccessDenied    = WebRPCError{Code: 6, Name: "AccessDenied", Message: "access denied", HTTPStatus: 403}
-	ErrMissingArgument = WebRPCError{Code: 7, Name: "MissingArgument", Message: "missing argument", HTTPStatus: 400}
-	ErrUnexpectedValue = WebRPCError{Code: 8, Name: "UnexpectedValue", Message: "unexpected value", HTTPStatus: 400}
-	ErrRateLimited     = WebRPCError{Code: 100, Name: "RateLimited", Message: "too many requests", HTTPStatus: 429}
-	ErrDatabaseDown    = WebRPCError{Code: 101, Name: "DatabaseDown", Message: "service outage", HTTPStatus: 503}
-	ErrElasticDown     = WebRPCError{Code: 102, Name: "ElasticDown", Message: "search is degraded", HTTPStatus: 503}
-	ErrNotImplemented  = WebRPCError{Code: 103, Name: "NotImplemented", Message: "not implemented", HTTPStatus: 501}
-	ErrUserNotFound    = WebRPCError{Code: 200, Name: "UserNotFound", Message: "user not found", HTTPStatus: 400}
-	ErrUserBusy        = WebRPCError{Code: 201, Name: "UserBusy", Message: "user busy", HTTPStatus: 400}
-	ErrInvalidUsername = WebRPCError{Code: 202, Name: "InvalidUsername", Message: "invalid username", HTTPStatus: 400}
-	ErrFileTooBig      = WebRPCError{Code: 300, Name: "FileTooBig", Message: "file is too big (max 1GB)", HTTPStatus: 400}
-	ErrFileInfected    = WebRPCError{Code: 301, Name: "FileInfected", Message: "file is infected", HTTPStatus: 400}
-	ErrFileType        = WebRPCError{Code: 302, Name: "FileType", Message: "unsupported file type", HTTPStatus: 400}
+	ErrUnauthorized    = WebrpcError{Code: 1, Name: "Unauthorized", Message: "unauthorized", HTTPStatus: 401}
+	ErrExpiredToken    = WebrpcError{Code: 2, Name: "ExpiredToken", Message: "expired token", HTTPStatus: 401}
+	ErrInvalidToken    = WebrpcError{Code: 3, Name: "InvalidToken", Message: "invalid token", HTTPStatus: 401}
+	ErrDeactivated     = WebrpcError{Code: 4, Name: "Deactivated", Message: "account deactivated", HTTPStatus: 403}
+	ErrConfirmAccount  = WebrpcError{Code: 5, Name: "ConfirmAccount", Message: "confirm your email", HTTPStatus: 403}
+	ErrAccessDenied    = WebrpcError{Code: 6, Name: "AccessDenied", Message: "access denied", HTTPStatus: 403}
+	ErrMissingArgument = WebrpcError{Code: 7, Name: "MissingArgument", Message: "missing argument", HTTPStatus: 400}
+	ErrUnexpectedValue = WebrpcError{Code: 8, Name: "UnexpectedValue", Message: "unexpected value", HTTPStatus: 400}
+	ErrRateLimited     = WebrpcError{Code: 100, Name: "RateLimited", Message: "too many requests", HTTPStatus: 429}
+	ErrDatabaseDown    = WebrpcError{Code: 101, Name: "DatabaseDown", Message: "service outage", HTTPStatus: 503}
+	ErrElasticDown     = WebrpcError{Code: 102, Name: "ElasticDown", Message: "search is degraded", HTTPStatus: 503}
+	ErrNotImplemented  = WebrpcError{Code: 103, Name: "NotImplemented", Message: "not implemented", HTTPStatus: 501}
+	ErrUserNotFound    = WebrpcError{Code: 200, Name: "UserNotFound", Message: "user not found", HTTPStatus: 400}
+	ErrUserBusy        = WebrpcError{Code: 201, Name: "UserBusy", Message: "user busy", HTTPStatus: 400}
+	ErrInvalidUsername = WebrpcError{Code: 202, Name: "InvalidUsername", Message: "invalid username", HTTPStatus: 400}
+	ErrFileTooBig      = WebrpcError{Code: 300, Name: "FileTooBig", Message: "file is too big (max 1GB)", HTTPStatus: 400}
+	ErrFileInfected    = WebrpcError{Code: 301, Name: "FileInfected", Message: "file is infected", HTTPStatus: 400}
+	ErrFileType        = WebrpcError{Code: 302, Name: "FileType", Message: "unsupported file type", HTTPStatus: 400}
 )
 
 const WebrpcHeader = "Webrpc"

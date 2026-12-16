@@ -196,7 +196,7 @@ func TestACLMatrix(t *testing.T) {
 				}
 
 				if wantStatus == http.StatusUnauthorized || wantStatus == http.StatusForbidden {
-					var rpcErr proto.WebRPCError
+					var rpcErr proto.WebrpcError
 					if err := json.NewDecoder(resp.Body).Decode(&rpcErr); err != nil {
 						t.Fatalf("decode error body: %v", err)
 					}
@@ -408,7 +408,7 @@ func TestUserStoreErrorDoesNotLeakCause(t *testing.T) {
 	if strings.Contains(string(body), "secret") || strings.Contains(string(body), "connection refused") {
 		t.Fatalf("response body leaked internal store error: %s", body)
 	}
-	var rpcErr proto.WebRPCError
+	var rpcErr proto.WebrpcError
 	if err := json.Unmarshal(body, &rpcErr); err != nil {
 		t.Fatalf("decode error body: %v", err)
 	}

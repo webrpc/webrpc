@@ -32,12 +32,12 @@ func waitForCancel(ctx context.Context, stream proto.SubscribeMessagesStreamWrit
 
 // serve runs a SubscribeMessages request against svc, pinging the client
 // every keepAlive, and returns the error the server reported, if any.
-func serve(t *testing.T, ctx context.Context, w http.ResponseWriter, keepAlive time.Duration, svc subscribeFunc) proto.WebRPCError {
+func serve(t *testing.T, ctx context.Context, w http.ResponseWriter, keepAlive time.Duration, svc subscribeFunc) proto.WebrpcError {
 	t.Helper()
 
-	var rpcErr proto.WebRPCError
+	var rpcErr proto.WebrpcError
 	srv := proto.NewChatServer(svc, &proto.Options{
-		OnError:                 func(r *http.Request, err *proto.WebRPCError) { rpcErr = *err },
+		OnError:                 func(r *http.Request, err *proto.WebrpcError) { rpcErr = *err },
 		StreamKeepAliveInterval: keepAlive,
 	})
 
