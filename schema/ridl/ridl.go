@@ -239,6 +239,7 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 	}
 
 	// imports
+	var errorFieldsFrom string
 	for _, line := range q.root.Imports() {
 		importPath := path.Join(path.Dir(p.path), line.Path().String())
 
@@ -270,6 +271,15 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		}
 
 		if imported := p.cache[importPath]; imported != nil {
+			// The global error fields apply to the whole schema, so a
+			// selective import still brings them.
+			if len(imported.ErrorFields) > 0 {
+				if s.ErrorFields != nil && &s.ErrorFields[0] != &imported.ErrorFields[0] {
+					return nil, fmt.Errorf("error block in %s conflicts with the bare error block in %s: a schema has one bare error block", importPath, errorFieldsFrom)
+				}
+				s.ErrorFields = imported.ErrorFields
+				errorFieldsFrom = importPath
+			}
 			for i := range imported.Types {
 				if !slices.Contains(s.Types, imported.Types[i]) && isImportAllowed(imported.Types[i].Name, members) {
 					s.Types = append(s.Types, imported.Types[i])
@@ -395,6 +405,24 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		}
 	}
 
+	// global error fields
+	for i, block := range q.root.ErrorFields() {
+		if i > 0 {
+			return nil, fmt.Errorf("%d:%d: a schema has one bare error block, this is a second one", block.tok.line, block.tok.col)
+		}
+		if s.ErrorFields != nil {
+			return nil, fmt.Errorf("%d:%d: error block conflicts with the bare error block in %s: a schema has one bare error block", block.tok.line, block.tok.col, errorFieldsFrom)
+		}
+		if err := checkErrorFieldNames(block.Fields(), nil, "error block"); err != nil {
+			return nil, err
+		}
+		fields, err := appendFields(nil, s, block.Fields(), "error block")
+		if err != nil {
+			return nil, err
+		}
+		s.ErrorFields = fields
+	}
+
 	// error types
 	for _, line := range q.root.Errors() {
 		var errorType schema.Error
@@ -411,6 +439,18 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		} else {
 			errorType.HTTPStatus = 400 // Default HTTP status code
 		}
+		if len(line.Details()) > 0 {
+			owner := fmt.Sprintf("error %q", errorType.Name)
+			if err := checkErrorFieldNames(line.Details(), s.ErrorFields, owner); err != nil {
+				return nil, err
+			}
+			details, err := appendFields(nil, s, line.Details(), owner)
+			if err != nil {
+				return nil, err
+			}
+			errorType.Details = details
+		}
+
 		s.Errors = append(s.Errors, &errorType)
 	}
 
@@ -423,30 +463,9 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 			return nil, fmt.Errorf("unexpected error, could not find definition for: %v", name)
 		}
 
-		for _, def := range line.Fields() {
-			fieldName, fieldType := def.Left().String(), def.Right().String()
-
-			var varType schema.VarType
-			err := schema.ParseVarTypeExpr(s, fieldType, &varType)
-			if err != nil {
-				return nil, fmt.Errorf("struct %q: field %q: %w", name, fieldName, err)
-			}
-
-			field := &schema.TypeField{
-				Name: fieldName,
-				Type: &varType,
-				TypeExtra: schema.TypeExtra{
-					Optional: def.Optional(),
-				},
-				Comments: parseComment(def.Comment()),
-			}
-			for _, meta := range def.Meta() {
-				key, val := meta.Left().String(), meta.Right().String()
-				field.Meta = append(field.Meta, schema.TypeFieldMeta{
-					key: val,
-				})
-			}
-			structDef.Fields = append(structDef.Fields, field)
+		structDef.Fields, err = appendFields(structDef.Fields, s, line.Fields(), fmt.Sprintf("struct %q", name))
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -644,4 +663,50 @@ func toLowerFirstChar(s string) string {
 	rs := []rune(s)
 	rs[0] = unicode.ToLower(rs[0])
 	return string(rs)
+}
+
+// appendFields appends the `- name: type` lines as fields; owner names them in errors.
+func appendFields(fields []*schema.TypeField, s *schema.WebRPCSchema, defs []*DefinitionNode, owner string) ([]*schema.TypeField, error) {
+	for _, def := range defs {
+		fieldName, fieldType := def.Left().String(), def.Right().String()
+
+		var varType schema.VarType
+		err := schema.ParseVarTypeExpr(s, fieldType, &varType)
+		if err != nil {
+			return nil, fmt.Errorf("%s: field %q: %w", owner, fieldName, err)
+		}
+
+		field := &schema.TypeField{
+			Name: fieldName,
+			Type: &varType,
+			TypeExtra: schema.TypeExtra{
+				Optional: def.Optional(),
+			},
+			Comments: parseComment(def.Comment()),
+		}
+		for _, meta := range def.Meta() {
+			key, val := meta.Left().String(), meta.Right().String()
+			field.Meta = append(field.Meta, schema.TypeFieldMeta{
+				key: val,
+			})
+		}
+		fields = append(fields, field)
+	}
+	return fields, nil
+}
+
+// checkErrorFieldNames rejects reserved names, and details that reuse a global field's name.
+func checkErrorFieldNames(defs []*DefinitionNode, global []*schema.TypeField, owner string) error {
+	for _, def := range defs {
+		name, tok := def.Left().String(), def.Left().tok
+		if schema.IsReservedErrorFieldName(name) {
+			return fmt.Errorf("%d:%d: field name '%s' in %s is reserved: error, code, msg, cause and status are taken", tok.line, tok.col, name, owner)
+		}
+		for _, g := range global {
+			if strings.EqualFold(g.Name, name) {
+				return fmt.Errorf("%d:%d: field '%s' in %s reuses the name of a global error field", tok.line, tok.col, name, owner)
+			}
+		}
+	}
+	return nil
 }

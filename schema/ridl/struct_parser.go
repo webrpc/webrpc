@@ -1,9 +1,9 @@
 package ridl
 
-func parserStateStructFieldMetaDefinition(mn *StructNode) parserState {
+func parserStateStructFieldMetaDefinition(mn fieldOwner) parserState {
 	return func(p *parser) parserState {
 		// add to latest field
-		field := mn.fields[len(mn.fields)-1]
+		field := mn.lastField()
 
 		// + <tag.name> = value
 		_, err := p.match(tokenPlusSign, tokenWhitespace)
@@ -38,7 +38,7 @@ func parserStateStructFieldMetaDefinition(mn *StructNode) parserState {
 	}
 }
 
-func parserStateStructFieldMeta(mn *StructNode) parserState {
+func parserStateStructFieldMeta(mn fieldOwner) parserState {
 	return func(p *parser) parserState {
 
 		tok := p.cursor()
@@ -63,7 +63,7 @@ func parserStateStructFieldMeta(mn *StructNode) parserState {
 	}
 }
 
-func parserStateStructFieldDefinition(mn *StructNode) parserState {
+func parserStateStructFieldDefinition(mn fieldOwner) parserState {
 	return func(p *parser) parserState {
 		// - <name>: <type> [<# comment>][EOL]
 		matches, err := p.match(tokenDash, tokenWhitespace, tokenWord)
@@ -95,13 +95,13 @@ func parserStateStructFieldDefinition(mn *StructNode) parserState {
 		}
 		field.rightNode = newTokenNode(typeToken)
 
-		mn.fields = append(mn.fields, field)
+		mn.addField(field)
 
 		return parserStateStructFieldMeta(mn)
 	}
 }
 
-func parserStateStructField(mn *StructNode) parserState {
+func parserStateStructField(mn fieldOwner) parserState {
 	return func(p *parser) parserState {
 		tok := p.cursor()
 
