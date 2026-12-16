@@ -3733,7 +3733,9 @@ type WebrpcError struct {
 	Message    string    `json:"msg"`
 	Cause      string    `json:"cause,omitempty"`
 	HTTPStatus int       `json:"status"`
+	RequestId  string    `json:"requestId"`
 	cause      error
+	details    ErrorDetails
 }
 
 // Deprecated: use WebrpcError.
@@ -3846,6 +3848,78 @@ var (
 	ErrFileInfected    = WebrpcError{Code: 301, Name: "FileInfected", Message: "file is infected", HTTPStatus: 400}
 	ErrFileType        = WebrpcError{Code: 302, Name: "FileType", Message: "unsupported file type", HTTPStatus: 400}
 )
+
+// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+func (e WebrpcError) As(target any) bool {
+	switch t := target.(type) {
+	case *WebrpcError:
+		*t = e
+		return true
+	case *UnexpectedValueDetails:
+		d, ok := e.details.(UnexpectedValueDetails)
+		if ok {
+			*t = d
+		}
+		return ok
+	}
+	return false
+}
+
+// ErrorDetails is implemented by every <Error>Details type.
+type ErrorDetails interface {
+	error
+	webrpcErrorCode() int
+}
+
+// WithDetails sets e's details. It panics if d belongs to another error code.
+func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError {
+	if d != nil && d.webrpcErrorCode() != e.Code {
+		panic(fmt.Sprintf("webrpc: %T is not a details of %s", d, e.Name))
+	}
+	e.details = d
+	return e
+}
+
+// Splice the details' keys in: embedding flattens differently in json v1 and v2.
+func (e WebrpcError) MarshalJSON() ([]byte, error) {
+	type plain WebrpcError
+	base, err := jsonCfg.Marshal(plain(e))
+	if err != nil || e.details == nil {
+		return base, err
+	}
+	details, err := jsonCfg.Marshal(e.details)
+	if err != nil {
+		return nil, err
+	}
+	return append(append(base[:len(base)-1], ','), details[1:]...), nil
+}
+
+func (e *WebrpcError) UnmarshalJSON(b []byte) error {
+	type plain WebrpcError
+	var base plain
+	if err := jsonCfg.Unmarshal(b, &base); err != nil {
+		return err
+	}
+	*e = WebrpcError(base)
+	e.details = nil
+	switch e.Code {
+	case 8:
+		var d UnexpectedValueDetails
+		if err := jsonCfg.Unmarshal(b, &d); err != nil {
+			return err
+		}
+		e.details = d
+	}
+	return nil
+}
+
+type UnexpectedValueDetails struct {
+	Issues []*ErrorIssue `json:"issues"`
+}
+
+func (UnexpectedValueDetails) Error() string { return ErrUnexpectedValue.Error() }
+
+func (UnexpectedValueDetails) webrpcErrorCode() int { return 8 }
 
 const WebrpcHeader = "Webrpc"
 
