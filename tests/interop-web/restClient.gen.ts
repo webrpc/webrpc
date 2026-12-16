@@ -1154,11 +1154,12 @@ export const JsonDecode = <T = any>(data: unknown, typ: string = ''): T => {
 // Errors
 //
 
-type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined }
+type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined, requestId?: string | undefined }
 
 export class WebrpcError extends globalThis.Error {
   code: number
   status: number
+  requestId: string
 
   constructor(error: WebrpcErrorParams = {}) {
     super(error.message)
@@ -1167,6 +1168,7 @@ export class WebrpcError extends globalThis.Error {
     this.message = error.message || `endpoint error`
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
+    this.requestId = error.requestId ?? ''
     globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
@@ -1175,7 +1177,8 @@ export class WebrpcError extends globalThis.Error {
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
     const name = str(payload.error) ?? str(payload.name)
     const message = str(payload.msg) ?? str(payload.message)
-    return new this({ name, message, code: payload.code, status: payload.status, cause: payload.cause })
+    // The constructor of each subclass picks its own fields from the payload.
+    return new this({ ...payload, name, message, code: payload.code, status: payload.status, cause: payload.cause })
   }
 }
 
@@ -1402,13 +1405,15 @@ export class MissingArgumentError extends WebrpcError {
 }
 
 export class UnexpectedValueError extends WebrpcError {
-  constructor(error: WebrpcErrorParams = {}) {
+  issues: globalThis.Array<ErrorIssue>
+  constructor(error: WebrpcErrorParams & { issues?: globalThis.Array<ErrorIssue> | undefined; } = {}) {
     super(error)
     this.name = error.name || 'UnexpectedValue'
     this.code = typeof error.code === 'number' ? error.code : 8
     this.message = error.message || 'unexpected value'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
+    this.issues = error.issues ?? []
     globalThis.Object.setPrototypeOf(this, UnexpectedValueError.prototype)
   }
 }
