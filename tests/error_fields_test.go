@@ -1,5 +1,7 @@
 package tests
 
+//go:generate webrpc-gen -schema=./schema/error_fields.ridl -target=golang -pkg=errorfields -client -out=./errorfields/errorfields.gen.go
+
 import (
 	"bytes"
 	"context"
@@ -12,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/webrpc/webrpc/tests/client"
+	"github.com/webrpc/webrpc/tests/errorfields"
 	"github.com/webrpc/webrpc/tests/server"
 )
 
@@ -92,9 +95,53 @@ func TestWebrpcErrorWithoutDetailsKeepsBaseJSON(t *testing.T) {
 	raw, err := json.Marshal(server.ErrUnexpectedValue)
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "issues")
+}
 
+// An unset details reads as its zero value, in process and after the wire.
+func TestErrorsAsUnsetDetailsMatchesWire(t *testing.T) {
 	var details server.UnexpectedValueDetails
-	assert.False(t, errors.As(server.ErrUnexpectedValue, &details))
+	require.True(t, errors.As(server.ErrUnexpectedValue, &details))
+	assert.Nil(t, details.Issues)
+
+	raw, err := json.Marshal(server.ErrUnexpectedValue)
+	require.NoError(t, err)
+	var got server.WebrpcError
+	require.NoError(t, json.Unmarshal(raw, &got))
+	require.True(t, errors.As(got, &details))
+
+	assert.False(t, errors.As(server.ErrRateLimited, &details))
+}
+
+// Pointer details must reach errors.As as values, the form the decoder yields.
+func TestWithDetailsAcceptsPointerAndValue(t *testing.T) {
+	issues := []*server.ErrorIssue{{Code: "required", Message: "is required"}}
+	for _, d := range []server.ErrorDetails{
+		server.UnexpectedValueDetails{Issues: issues},
+		&server.UnexpectedValueDetails{Issues: issues},
+	} {
+		err := server.ErrUnexpectedValue.WithDetails(d)
+
+		var details server.UnexpectedValueDetails
+		require.True(t, errors.As(err, &details))
+		assert.Equal(t, issues, details.Issues)
+	}
+}
+
+func TestWithDetailsPanicsOnNilPointer(t *testing.T) {
+	var d *server.UnexpectedValueDetails
+	assert.PanicsWithValue(t, "webrpc: WithDetails got a nil *UnexpectedValueDetails, pass a UnexpectedValueDetails value", func() {
+		server.ErrUnexpectedValue.WithDetails(d)
+	})
+}
+
+// Optional-only details that are all empty would leave a dangling comma.
+func TestWebrpcErrorOptionalOnlyDetailsMarshalValidJSON(t *testing.T) {
+	zero, empty := uint32(0), ""
+	for _, details := range []errorfields.ThrottledDetails{{}, {RetryAfter: &zero, Hint: &empty}} {
+		raw, err := json.Marshal(errorfields.ErrThrottled.WithDetails(details))
+		require.NoError(t, err)
+		require.True(t, json.Valid(raw), string(raw))
+	}
 }
 
 func TestWithDetailsPanicsOnOtherErrorCode(t *testing.T) {

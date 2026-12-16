@@ -822,3 +822,12 @@ service Items
 		}
 	}
 }
+
+// An unset optional error field is left out; a set zero (0, false, "", []) is sent.
+func TestTypeScriptErrorFieldOptionalSendsSetZero(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, "webrpc = v1\nname = t\nversion = v1\nbasepath = /rpc\nerror\n  - requestId?: string\nservice Svc\n  - Ping()\n")
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "const webrpcIsEmpty = (value: unknown): boolean =>\n  value === undefined || value === null\n")
+	assert.NotContains(t, out.Code, "value === 0")
+}

@@ -55,6 +55,50 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 			wantErrText: "clashes with the details of error 'InvalidPayload'",
 		},
 		{
+			name:        "reserved global name, which collides with WebrpcError.Name",
+			schema:      errorFieldsSchema(`{"name": "name", "type": "string"}`, "", ""),
+			wantErrText: "field name 'name' in error block is reserved",
+		},
+		{
+			name:        "reserved detail message, which collides with Error.message",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "Message", "type": "string"}]}`, ""),
+			wantErrText: "field name 'Message' in error 'InvalidPayload' is reserved",
+		},
+		{
+			name:        "detail Go name collides with a generated method",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "withCause", "type": "string"}]}`, ""),
+			wantErrText: "collides with the generated Go member WithCause",
+		},
+		{
+			name:        "global Go name collides with a generated method",
+			schema:      errorFieldsSchema(`{"name": "unwrap", "type": "string"}`, "", ""),
+			wantErrText: "collides with the generated Go member Unwrap",
+		},
+		{
+			name:        "detail json key is reserved",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "detail", "type": "string", "meta": [{"json": "status"}]}]}`, ""),
+			wantErrText: "json name 'status' of field 'detail' in error 'InvalidPayload' is reserved",
+		},
+		{
+			name:        "global json key is reserved",
+			schema:      errorFieldsSchema(`{"name": "trace", "type": "string", "meta": [{"json": "Cause"}]}`, "", ""),
+			wantErrText: "json name 'Cause' of field 'trace' in error block is reserved",
+		},
+		{
+			name:        "detail json key reuses a global json key",
+			schema:      errorFieldsSchema(`{"name": "requestId", "type": "string"}`, `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "trace", "type": "string", "meta": [{"json": "requestId"}]}]}`, ""),
+			wantErrText: "field 'trace' in error 'InvalidPayload' reuses the name of a global error field",
+		},
+		{
+			name:        "two details share a json key",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "a", "type": "string", "meta": [{"json": "wire"}]}, {"name": "b", "type": "string", "meta": [{"json": "WIRE"}]}]}`, ""),
+			wantErrText: "duplicate field name 'WIRE' in error 'InvalidPayload'",
+		},
+		{
+			name:   "detail json key renames a field to a free key",
+			schema: errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "label", "type": "string", "meta": [{"json": "reason"}]}]}`, ""),
+		},
+		{
 			name:        "detail names a type that does not exist",
 			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "issues", "type": "[]Missing"}]}`, ""),
 			wantErrText: "Missing",

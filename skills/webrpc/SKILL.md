@@ -379,7 +379,10 @@ error 1001 InvalidPayload "Invalid payload" HTTP 400
 ```
 - Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
 - At most one bare `error` block per schema, imports included.
-- Reserved field names: `error`, `code`, `msg`, `cause`, `status`.
+- Reserved field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`, and
+  the Go members `Error`, `Is`, `Unwrap`, `WithCause`, `WithCausef`, `StackFrames`, `As`,
+  `WithDetails`, `MarshalJSON`, `UnmarshalJSON`, `Name`, `Code`, `Message`, `Cause`, `HTTPStatus`.
+  A `+ json` key is checked the same way: `+ json = status` is reserved too.
 - A detail must not reuse a global field's name. Name no type `<Error>Details` for an error with fields.
 - Required fields are always sent; an unset required detail sends its zero value.
 - Go: `errors.As` reads `<Error>Details`; attach with `api.ErrXxx.WithDetails(...)`.

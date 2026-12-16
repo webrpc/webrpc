@@ -6,8 +6,17 @@ import (
 	"strings"
 )
 
-// reservedErrorFieldNames are the keys the error object already carries.
-var reservedErrorFieldNames = []string{"error", "code", "msg", "cause", "status"}
+// reservedErrorFieldNames are the keys and members the error already has in each target.
+var reservedErrorFieldNames = []string{"error", "code", "msg", "cause", "status", "name", "message"}
+
+// reservedErrorWireKeys are the JSON keys the error object already carries.
+var reservedErrorWireKeys = []string{"error", "code", "msg", "cause", "status"}
+
+// reservedGoErrorMembers are the exported Go members of WebrpcError and its generated methods.
+var reservedGoErrorMembers = []string{
+	"Error", "Is", "Unwrap", "WithCause", "WithCausef", "StackFrames", "As", "WithDetails",
+	"MarshalJSON", "UnmarshalJSON", "Name", "Code", "Message", "Cause", "HTTPStatus",
+}
 
 // IsReservedErrorFieldName reports whether a global field or error detail may not use name.
 func IsReservedErrorFieldName(name string) bool {
@@ -53,17 +62,29 @@ func validateErrorFieldSet(s *WebRPCSchema, owner string, global, fields []*Type
 			return fmt.Errorf("schema error: invalid field name '%s' in %s", f.Name, owner)
 		}
 		if IsReservedErrorFieldName(f.Name) {
-			return fmt.Errorf("schema error: field name '%s' in %s is reserved", f.Name, owner)
+			return fmt.Errorf("schema error: field name '%s' in %s is reserved (reserved: %s)", f.Name, owner, strings.Join(reservedErrorFieldNames, ", "))
+		}
+		if slices.Contains(reservedGoErrorMembers, fieldGoName(f)) {
+			return fmt.Errorf("schema error: field '%s' in %s collides with the generated Go member %s of WebrpcError", f.Name, owner, fieldGoName(f))
 		}
 
-		lower := strings.ToLower(f.Name)
+		// The wire key is what the field sends, so it is what must not collide.
+		wire := f.SchemaJSONName()
+		if !IsValidArgName(wire) {
+			return fmt.Errorf("schema error: invalid json name '%s' of field '%s' in %s", wire, f.Name, owner)
+		}
+		if slices.Contains(reservedErrorWireKeys, strings.ToLower(wire)) {
+			return fmt.Errorf("schema error: json name '%s' of field '%s' in %s is reserved", wire, f.Name, owner)
+		}
+
+		lower := strings.ToLower(wire)
 		if seen[lower] {
-			return fmt.Errorf("schema error: duplicate field name '%s' in %s", f.Name, owner)
+			return fmt.Errorf("schema error: duplicate field name '%s' in %s", wire, owner)
 		}
 		seen[lower] = true
 
 		for _, g := range global {
-			if strings.EqualFold(g.Name, f.Name) {
+			if strings.EqualFold(g.SchemaJSONName(), wire) {
 				return fmt.Errorf("schema error: field '%s' in %s reuses the name of a global error field", f.Name, owner)
 			}
 		}

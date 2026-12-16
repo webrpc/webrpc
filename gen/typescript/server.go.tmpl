@@ -323,9 +323,9 @@ const webrpcTaggedStatus = (result: any): { status: number, result: any } | null
 
 // webrpcErrorFields returns an error's global fields and its details, flat in the error body.
 {{- if $hasOptional }}
-// An optional field is left out when empty, as Go's omitempty does.
+// An optional field is left out only when unset: Go sends a set zero, as a pointer.
 const webrpcIsEmpty = (value: unknown): boolean =>
-  value === undefined || value === null || value === '' || value === 0 || value === false || (globalThis.Array.isArray(value) && value.length === 0)
+  value === undefined || value === null
 {{- end }}
 const webrpcErrorFields = (rpcErr: WebrpcError): { [key: string]: any } => {
   const fields: { [key: string]: any } = {}

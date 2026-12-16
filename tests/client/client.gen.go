@@ -1607,6 +1607,11 @@ func (e WebrpcError) As(target any) bool {
 		*t = e
 		return true
 	case *UnexpectedValueDetails:
+		// The wire decodes unset details as the zero value, so match that here.
+		if e.details == nil && e.Code == 8 {
+			*t = UnexpectedValueDetails{}
+			return true
+		}
 		d, ok := e.details.(UnexpectedValueDetails)
 		if ok {
 			*t = d
@@ -1624,6 +1629,14 @@ type ErrorDetails interface {
 
 // WithDetails sets e's details. It panics if d belongs to another error code.
 func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError {
+	// Store the value, so errors.As, which asserts the value, finds it.
+	switch v := d.(type) {
+	case *UnexpectedValueDetails:
+		if v == nil {
+			panic("webrpc: WithDetails got a nil *UnexpectedValueDetails, pass a UnexpectedValueDetails value")
+		}
+		d = *v
+	}
 	if d != nil && d.webrpcErrorCode() != e.Code {
 		panic(fmt.Sprintf("webrpc: %T is not a details of %s", d, e.Name))
 	}
@@ -1641,6 +1654,10 @@ func (e WebrpcError) MarshalJSON() ([]byte, error) {
 	details, err := json.Marshal(e.details)
 	if err != nil {
 		return nil, err
+	}
+	// "{}" or "null" has no key to splice in, and "{}" would leave a dangling comma.
+	if len(details) <= 2 || details[0] != '{' {
+		return base, nil
 	}
 	return append(append(base[:len(base)-1], ','), details[1:]...), nil
 }
