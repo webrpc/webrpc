@@ -18,7 +18,7 @@ over a copy of this file, which may be for a different version.
 - **webrpc**: one lowercase word, even at the start of a sentence (never `WebRPC`, `Webrpc`).
 - **RIDL**: uppercase for the format; `.ridl` for the file extension.
 - **CLI tools**: `webrpc-gen` and `ridlfmt`, lowercase.
-- These rules cover prose. Identifiers and wire names (`WebRPCError`, `WebrpcMethods()`,
+- These rules cover prose. Identifiers and wire names (`WebrpcError`, `WebrpcMethods()`,
   the `Webrpc` HTTP header) follow their language's conventions; never rename them.
 
 ## Install webrpc-gen
@@ -364,10 +364,26 @@ service Example
   the `- Method` line; the list merges in order across lines. The old `errors A|B` clause on
   the `- Method` line is a parse error. Names are case-sensitive and must match a schema
   `error` declaration; a repeated name is a parse error.
-- Go: a `WebRPCError` must reach the transport unwrapped (the server type-asserts it) —
+- Go: a `WebrpcError` must reach the transport unwrapped (the server type-asserts it) —
   use `proto.ErrXxx.WithCause(err)`, not `fmt.Errorf` chains.
 - Custom annotations (`@access`, `@perms`) are readable at runtime: middleware calls
   `proto.MethodCtx(ctx)` then `Annotation("access")` / `HasAnnotation(...)`.
+
+## Error fields and details
+```
+error                                  # bare block: global fields on every error
+  - requestId: string
+
+error 1001 InvalidPayload "Invalid payload" HTTP 400
+  - issues: []ErrorIssue               # details: only this error carries them
+```
+- Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
+- At most one bare `error` block per schema, imports included.
+- Reserved field names: `error`, `code`, `msg`, `cause`, `status`.
+- A detail must not reuse a global field's name. Name no type `<Error>Details` for an error with fields.
+- Required fields are always sent; an unset required detail sends its zero value.
+- Go: `errors.As` reads `<Error>Details`; attach with `api.ErrXxx.WithDetails(...)`.
+  Set global fields in `handler.OnError`. Compare errors with `errors.Is`, never `==`.
 
 ## REST routes
 ```

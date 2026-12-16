@@ -210,6 +210,55 @@ service PetStore
 
 Docs: [Errors](https://webrpc.io/docs/schema/errors)
 
+### Error fields and details
+
+Attach typed fields to errors. A bare `error` block adds fields to every error, including the built-in `Webrpc*` errors. Indented fields under one error are that error's details.
+
+```ridl
+# Global: on every error
+error
+  - requestId: string
+
+# Details: only InvalidPayload carries issues
+error 1001 InvalidPayload "Invalid payload" HTTP 400
+  - issues: []ErrorIssue
+
+struct ErrorIssue
+  - code: string
+  - field?: string
+  - message: string
+```
+
+Fields sit flat next to `error`, `code`, `msg` and `status` on the wire. Optional fields are omitted when empty:
+
+```json
+{
+  "error": "InvalidPayload",
+  "code": 1001,
+  "msg": "Invalid payload",
+  "status": 400,
+  "requestId": "req-123",
+  "issues": [{ "code": "required", "field": "email", "message": "is required" }]
+}
+```
+
+In Go, global fields are fields on `WebrpcError`, and each error with details gets an `<Error>Details` struct:
+
+```go
+handler.OnError = func(r *http.Request, rpcErr *api.WebrpcError) {
+	rpcErr.RequestId = middleware.GetReqID(r.Context())
+}
+
+return nil, api.ErrInvalidPayload.WithDetails(api.InvalidPayloadDetails{Issues: issues})
+
+var details api.InvalidPayloadDetails
+if errors.As(err, &details) { /* read details.Issues */ }
+```
+
+In TypeScript, global fields are properties on `WebrpcError`, and details are properties on the error subclass, such as `InvalidPayloadError.issues`.
+
+`WebrpcError` is not comparable. Use `errors.Is` instead of `==`. See [MIGRATING.md](./MIGRATING.md).
+
 ### Streaming
 
 Put `stream` after `=>` to stream a method's output. Clients read each message as it arrives, over a plain HTTP response.

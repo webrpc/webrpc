@@ -4,6 +4,19 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### Go: `WebRPCError` is now `WebrpcError`, and errors can't be compared with `==`
+
+`WebRPCError` is renamed to `WebrpcError`. The old name is a deprecated alias, so `go fix ./...` (Go 1.26+) rewrites it.
+
+`WebrpcError` is no longer comparable. `err == proto.ErrX` and `switch err { case proto.ErrX: }` stop compiling. Use `errors.Is`:
+
+```go
+- if err == proto.ErrUserNotFound {
++ if errors.Is(err, proto.ErrUserNotFound) {
+```
+
+A `WebrpcError` also can't be a map key. Key by `Code` instead. `errors.Is`, `errors.As`, `OnError` and returning sentinels work as before.
+
 ### TypeScript and JavaScript: undeclared keys are dropped when a struct is decoded
 
 If a method, or the result of a call, is missing a key that the schema doesn't declare, add the field to the schema. Decoding a struct now builds a new object holding only its declared fields, as Go's decoder does. This applies to the TypeScript and JavaScript servers (method arguments, succinct inputs and REST body fields) and clients (responses and stream messages), nested structs and lists of structs included. A field with `+ json = -` has no wire name, so its key is dropped too. Map keys and `any` values are kept as sent.

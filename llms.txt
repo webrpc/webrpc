@@ -7,10 +7,11 @@
 - **RIDL**: Always styled in all uppercase (`RIDL`), standing for RPC Interface Design Language. Files use the `.ridl` extension.
 - **webrpc-gen**: The CLI code generator tool (always lowercase).
 - **ridlfmt**: The official RIDL schema formatter (always lowercase).
-- **Code identifiers**: These rules cover prose. Identifiers and wire names (`WebRPCError`, `WebrpcMethods()`, the `Webrpc` HTTP header) follow their language's conventions and must not be renamed.
+- **Code identifiers**: These rules cover prose. Identifiers and wire names (`WebrpcError`, `WebrpcMethods()`, the `Webrpc` HTTP header) follow their language's conventions and must not be renamed.
 
 ## Core Concepts
 - **RIDL File Format (`.ridl`)**: A human-readable schema definition language introduced by webrpc to define services, RPC methods, structs, enums, and errors.
+- **Error fields**: A bare `error` block adds fields to every error. Indented fields under one error are its details. Both go flat in the error JSON.
 - **Code Generation**: `webrpc-gen` compiles `.ridl` or JSON schemas into strongly-typed code. Servers and clients: Go, TypeScript, JavaScript, Python. Clients only: Kotlin, Dart, Swift, C#. OpenAPI: spec output.
 
 ## Agent skill
