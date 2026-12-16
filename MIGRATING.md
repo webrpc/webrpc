@@ -4,6 +4,18 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### OpenAPI: schemas describe the JSON the servers send
+
+If a client or test generated from the spec now fails to match, regenerate it. The OpenAPI target described a wire format that no server used. After regenerating, the spec differs from the old output in these ways:
+
+- Property names follow `+ json`. A field `petId` with `+ json = pet_id` is `pet_id`, not `petId`.
+- A field with `+ json = -` is no longer a property, and no longer in `required`.
+- A struct's `required` list holds the wire names of its non-optional fields, and a method's `{Service}_{Method}_Request` schema now has a `required` list too. Before, every argument of a method with more than one input read as optional.
+- Integers are `type: integer` with `format: int32` or `int64`, where the old output said `number`. `int8`, `int16`, `uint8` and `uint16` carry `minimum` and `maximum`, and unsigned types carry `minimum: 0`. `float32` and `float64` keep `type: number` and add `format: float` or `double`.
+- `bigint` is `type: string` with a decimal `pattern`, because the servers send it as a JSON string. A client generated from the old spec expected a number.
+- `timestamp` is `type: string` with `format: date-time`.
+- The `code` and `status` of the generated error schemas are integers.
+
 ### TypeScript and JavaScript: undeclared keys are dropped when a struct is decoded
 
 If a method, or the result of a call, is missing a key that the schema doesn't declare, add the field to the schema. Decoding a struct now builds a new object holding only its declared fields, as Go's decoder does. This applies to the TypeScript and JavaScript servers (method arguments, succinct inputs and REST body fields) and clients (responses and stream messages), nested structs and lists of structs included. A field with `+ json = -` has no wire name, so its key is dropped too. Map keys and `any` values are kept as sent.

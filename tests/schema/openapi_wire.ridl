@@ -1,0 +1,47 @@
+webrpc = v1
+name = openapi-wire
+version = v0.1.0
+basepath = /rpc
+
+enum Status: uint8
+  - OPEN
+  - CLOSED
+
+struct Req
+  - petId: uint64
+    + json = pet_id
+  - secret?: string
+    + json = -
+  - hidden: string
+    + json = -
+  - note?: string
+  - n: bigint
+  - at: timestamp
+  - tags: []string
+
+struct Numbers
+  - i8: int8
+  - i16: int16
+  - i32: int32
+  - i64: int64
+  - int: int
+  - u8: uint8
+  - u16: uint16
+  - u32: uint32
+  - u64: uint64
+  - uint: uint
+  - f32: float32
+  - f64: float64
+  - big: bigint
+  - at: timestamp
+  - bigs: map<string,bigint>
+
+struct AllHidden
+  - secret: string
+    + json = -
+
+service Wire
+  - Create(req: Req) => (ok: bool)
+  - Update(id: uint64, name?: string, n: bigint, at: timestamp) => (at: timestamp)
+  - Numbers(numbers: Numbers) => (numbers: Numbers)
+  - Hidden(req: AllHidden)

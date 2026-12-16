@@ -2,6 +2,7 @@ package tests
 
 //go:generate webrpc-gen -schema=./schema/test.ridl -target=json -out=./schema/test.gen.json
 //go:generate webrpc-gen -schema=./schema/test.ridl -target=debug -out=./schema/test.debug.gen.txt
+//go:generate webrpc-gen -schema=./schema/openapi_wire.ridl -target=openapi -out=./openapi/wire.gen.yaml
 //go:generate webrpc-gen -schema=./schema/test.ridl -target=golang -pkg=client -client -out=./client/client.gen.go
 //go:generate webrpc-gen -schema=./schema/test.ridl -target=golang -pkg=server -server -out=./server/server.gen.go
 

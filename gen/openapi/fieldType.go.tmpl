@@ -25,7 +25,62 @@ type: string
 
 {{- else if isCoreType $type -}}
 
+{{- $name := printf "%v" $type -}}
+{{- if in $name "int8" "int16" -}}
+
+type: integer
+{{ $indent }}format: int32
+{{ $indent }}minimum: {{ if eq $name "int8" }}-128{{ else }}-32768{{ end }}
+{{ $indent }}maximum: {{ if eq $name "int8" }}127{{ else }}32767{{ end }}
+
+{{- else if eq $name "int32" -}}
+
+type: integer
+{{ $indent }}format: int32
+
+{{- else if in $name "int" "int64" -}}
+
+type: integer
+{{ $indent }}format: int64
+
+{{- else if in $name "uint8" "uint16" -}}
+
+type: integer
+{{ $indent }}format: int32
+{{ $indent }}minimum: 0
+{{ $indent }}maximum: {{ if eq $name "uint8" }}255{{ else }}65535{{ end }}
+
+{{- else if in $name "uint" "uint32" "uint64" -}}
+
+type: integer
+{{ $indent }}format: int64
+{{ $indent }}minimum: 0
+
+{{- else if eq $name "float32" -}}
+
+type: number
+{{ $indent }}format: float
+
+{{- else if eq $name "float64" -}}
+
+type: number
+{{ $indent }}format: double
+
+{{- else if eq $name "bigint" -}}
+
+type: string
+{{ $indent }}pattern: '^-?[0-9]+$'
+
+{{- else if eq $name "timestamp" -}}
+
+type: string
+{{ $indent }}format: date-time
+
+{{- else -}}
+
 type: {{ get $typeMap $type }}
+
+{{- end -}}
 
 {{- else -}}
 

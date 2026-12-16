@@ -56,21 +56,7 @@
 {{- set $typeMap "any" "object" -}}
 {{- set $typeMap "byte" "string" -}}
 {{- set $typeMap "bool" "boolean" -}}
-{{- set $typeMap "uint" "number" -}}
-{{- set $typeMap "uint8" "number" -}}
-{{- set $typeMap "uint16" "number" -}}
-{{- set $typeMap "uint32" "number" -}}
-{{- set $typeMap "uint64" "number" -}}
-{{- set $typeMap "int" "number" -}}
-{{- set $typeMap "int8" "number" -}}
-{{- set $typeMap "int16" "number" -}}
-{{- set $typeMap "int32" "number" -}}
-{{- set $typeMap "int64" "number" -}}
-{{- set $typeMap "float32" "number" -}}
-{{- set $typeMap "float64" "number" -}}
-{{- set $typeMap "bigint" "number" -}}
 {{- set $typeMap "string" "string" -}}
-{{- set $typeMap "timestamp" "string" -}}
 {{- set $typeMap "file" "string" -}}
 {{- set $typeMap "map" "object" -}}
 {{- set $typeMap "[]" "array" -}}
@@ -136,6 +122,18 @@ components:
     {{- if and (not $isSuccinctInput) (or (not (MethodHasFileUpload $method)) (gt (len $jsonInputs) 0)) }}
     {{$service.Name}}_{{$method.Name}}_Request:
       type: object
+      {{- $required := array -}}
+      {{- range $_, $input := $jsonInputs -}}
+        {{- if not $input.Optional -}}
+          {{- $required = append $required $input.Name -}}
+        {{- end -}}
+      {{- end -}}
+      {{- if gt (len $required) 0 }}
+      required:
+        {{- range $_, $name := $required }}
+        - {{$name}}
+        {{- end }}
+      {{- end }}
       {{- if gt (len $jsonInputs) 0 }}
       properties:
         {{- range $_, $input := $jsonInputs}}

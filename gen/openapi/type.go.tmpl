@@ -22,17 +22,27 @@
       {{ template "fieldType" dict "Type" $type.Type "TypeMap" $typeMap "Indent" "      " }}
     {{else}}
       type: object
-      {{- if gt (len $type.Fields) 0}}
-      {{- if gt (len $type.RequiredFields) 0}}
+      {{- $visible := array -}}
+      {{- $required := array -}}
+      {{- range $i, $field := $type.Fields -}}
+        {{- if ne $field.SchemaJSONName "-" -}}
+          {{- $visible = append $visible $field -}}
+          {{- if not $field.Optional -}}
+            {{- $required = append $required $field.SchemaJSONName -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+      {{- if gt (len $required) 0}}
       required:
-      {{- range $i, $field := $type.RequiredFields }}
-        - {{$field.Name}}
+      {{- range $i, $name := $required }}
+        - {{$name}}
       {{- end }}
       {{- end }}
+      {{- if gt (len $visible) 0}}
       properties:
       {{- end -}}
-      {{- range $i, $field := $type.Fields }}
-        {{$field.Name -}}:
+      {{- range $i, $field := $visible }}
+        {{$field.SchemaJSONName -}}:
           {{ template "fieldType" dict "Type" $field.Type "TypeMap" $typeMap "Indent" "          " }}
       {{- end -}}
     {{- end -}}
