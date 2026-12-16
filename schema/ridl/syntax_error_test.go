@@ -90,7 +90,7 @@ service S
   @public @
   - Ping()
 `,
-			want: "expecting annotation name after '@'",
+			want: "ridlfmt -w",
 		},
 		{
 			name: "at-sign followed by punctuation",

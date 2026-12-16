@@ -115,6 +115,13 @@ func parserStateServiceMethod(s *ServiceNode) parserState {
 			p.next()
 
 		case tokenAt:
+			switch p.peek().tt {
+			case tokenWord:
+			case tokenWhitespace:
+				return p.stateError(fmt.Errorf("expecting annotation name immediately after '@', e.g. '+ @internal' (routes start with '+', e.g. '+ GET /path')"))
+			default:
+				return p.stateError(fmt.Errorf("expecting annotation name after '@', e.g. '+ @internal'"))
+			}
 			return p.stateError(fmt.Errorf("annotations above a method are no longer supported: run 'ridlfmt -w <file>' to migrate, get ridlfmt at %s", ridlfmtReleasesURL))
 
 		case tokenHash:
