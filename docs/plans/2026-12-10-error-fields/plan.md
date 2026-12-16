@@ -114,7 +114,7 @@ type InvalidPayloadDetails struct {
 	Issues []ErrorIssue `json:"issues"`
 }
 
-func (e WebrpcError) With(d ErrorDetails) WebrpcError
+func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError
 func (e WebrpcError) As(target any) bool // fills *InvalidPayloadDetails etc.
 ```
 
@@ -128,7 +128,7 @@ rpc.OnError = func(r *http.Request, rpcErr *proto.WebrpcError) {
 
 // Error details: set in the handler.
 return nil, proto.ErrInvalidPayload.
-	With(proto.InvalidPayloadDetails{Issues: issues}).
+	WithDetails(proto.InvalidPayloadDetails{Issues: issues}).
 	WithCausef("decode body: %w", err)
 ```
 
@@ -201,7 +201,7 @@ The TypeScript server encodes them flat on the error response.
 4. **Schema model**: `errorFields` and per-error `details` in `schema/`, with type
    resolution and validation. Extend `tests/schema/test.ridl` with both kinds.
    - Verify: `make generate`. `tests/schema/test.gen.json` shows only the new keys.
-5. **Go generator**: global fields on the base, `<Error>Details` types, `With`, `As`,
+5. **Go generator**: global fields on the base, `<Error>Details` types, `WithDetails`, `As`,
    JSON marshal and unmarshal, streaming wrapper.
    - Verify: `tests/server` returns `requestId` + `issues`. `tests/client` reads them via
      `errors.As`, over plain JSON and over a stream.
@@ -223,8 +223,8 @@ The TypeScript server encodes them flat on the error response.
 
 ## Open questions
 
-1. `With` called with the details of another error, e.g.
-   `ErrUnavailable.With(InvalidPayloadDetails{})`. Default: panic. It is a
+1. `WithDetails` called with the details of another error, e.g.
+   `ErrUnavailable.WithDetails(InvalidPayloadDetails{})`. Default: panic. It is a
    programming error and fails the first test that hits it.
 2. Required details left unset, e.g. `return nil, proto.ErrInvalidPayload`.
    Default: send the zero value (`"issues": null`). No server-side validation.
