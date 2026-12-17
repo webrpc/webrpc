@@ -10,6 +10,14 @@ If a Go server or client sent `{}` or an integer for a field whose type is an al
 
 Aliases with `+ go.type` or `+ go.alias` are unchanged.
 
+If your own code declares `MarshalJSON`, `UnmarshalJSON`, `MarshalText` or `UnmarshalText` on a generated alias of `bigint` or `timestamp`, or `MarshalText` or `UnmarshalText` on an alias of an enum, the package no longer compiles:
+
+```
+./api.gen.go:42:14: method Big.MarshalJSON already declared at ./big.go:5:14
+```
+
+Delete your methods if they only restored the target's encoding: the generated ones now do that. To keep a custom encoding, define the type yourself and point the alias at it with `+ go.type`.
+
 ### Annotations above a method are a parse error
 
 **Error**
