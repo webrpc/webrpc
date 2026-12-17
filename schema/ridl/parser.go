@@ -48,8 +48,6 @@ type parser struct {
 	words    chan interface{}
 	comments map[int]string
 
-	warnings []string
-
 	root RootNode
 }
 
@@ -67,10 +65,6 @@ func newParser(file string, src []byte) (*parser, error) {
 		comments: comments,
 	}
 	return p, nil
-}
-
-func (p *parser) warn(msg string) {
-	p.warnings = append(p.warnings, msg)
 }
 
 func (p *parser) emit(message interface{}) {

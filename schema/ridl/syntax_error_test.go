@@ -80,7 +80,7 @@ service S
 			want: "expecting annotation name after '@'",
 		},
 		{
-			name: "valid annotation followed by bare at-sign",
+			name: "above-method annotation followed by bare at-sign",
 			src: `webrpc = v1
 name = x
 version = v1.0.0
@@ -90,7 +90,7 @@ service S
   @public @
   - Ping()
 `,
-			want: "expecting annotation name after '@'",
+			want: "ridlfmt -w",
 		},
 		{
 			name: "at-sign followed by punctuation",

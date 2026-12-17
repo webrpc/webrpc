@@ -58,8 +58,8 @@ Example with security annotation:
 ```
 // proto.ridl
 service ExampleService
-  @auth:"ApiKeyAuth,ServiceAuth"
   - GetUserV2(header: map<string,string>, userID: uint64) => (profilePicture: string)
+    + @auth = "ApiKeyAuth,ServiceAuth"
 
 // Makefile
 SECURITY_SCHEMES="{ \
