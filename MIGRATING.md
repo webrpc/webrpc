@@ -24,6 +24,21 @@ Move each `@name[:value]` line below its `- Method` line as `+ @name = value`. R
 
 The public `ridl.Parser.Warnings()` API was removed. Above-method annotations now fail with the error instead of a warning, so there is nothing left to report. Remove calls to `Warnings()`.
 
+### Go: map values that are aliases or enums are no longer pointers
+
+**Error**
+
+```
+cannot use b (variable of type *B8) as B8 value in assignment
+cannot use []*Color{…} (value of type []*Color) as []Color value in assignment
+```
+
+**Fix**
+
+A map value that is an alias or an enum, or a list of them, was generated with a pointer. `map<string,B8>` was `map[string]*B8` and `map<string,[]Color>` was `map[string][]*Color`. They are now `map[string]B8` and `map[string][]Color`, the same types these schema types have outside a map. Drop the pointer where your code builds or reads these maps, for example assign `*b` instead of `b`, or `[]Color{c}` instead of `[]*Color{&c}`.
+
+A list of a byte alias in a map, such as `map<string,[]B8>` with `type B8: byte`, now encodes as a base64 string like any `[]B8`. Before, it was a JSON array of numbers, so clients that sent or read that array must switch to the string.
+
 ### TypeScript and JavaScript: undeclared keys are dropped when a struct is decoded
 
 If a method, or the result of a call, is missing a key that the schema doesn't declare, add the field to the schema. Decoding a struct now builds a new object holding only its declared fields, as Go's decoder does. This applies to the TypeScript and JavaScript servers (method arguments, succinct inputs and REST body fields) and clients (responses and stream messages), nested structs and lists of structs included. A field with `+ json = -` has no wire name, so its key is dropped too. Map keys and `any` values are kept as sent.
