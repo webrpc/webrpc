@@ -25,7 +25,7 @@
 		// {{ replaceAll $comment "\"" "'" }}
 	{{- end }}
 {{- end }}
-{{template "alias" dict "Name" $type.Name "Type" $type.Type "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $type.Meta}}
+{{template "alias" dict "Name" $type.Name "Type" $type.Type "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $type.Meta "EncodingTarget" (goAliasEncodingTarget $type)}}
 {{ end -}}
 
 {{- if and (eq $type.Kind "struct") $opts.types }}

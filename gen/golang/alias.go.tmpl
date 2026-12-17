@@ -6,6 +6,7 @@
 {{- $keywordMap := .KeywordMap -}}
 {{- $typePrefix := .TypePrefix -}}
 {{- $typeMeta := .TypeMeta -}}
+{{- $target := .EncodingTarget -}}
 
 {{- $goType := "" -}}
 {{- $goAlias := "" -}}
@@ -35,4 +36,23 @@
 type {{$typePrefix}}{{$name}} {{if ne $goAlias ""}}= {{end}}{{if ne $goType ""}}{{$goType}}{{else -}}
 {{- template "field" dict "Type" $type "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $typeMeta -}}
 {{- end}}
+
+{{- /* A defined type does not inherit methods, so delegate the wire encoding to the target. */ -}}
+{{- if and $target (not $typePrefix) (eq $goType "") }}
+{{- $goName := "" -}}
+{{- if eq $target.Kind "bigint" }}{{ $goName = "BigInt" }}{{ end -}}
+{{- if eq $target.Kind "timestamp" }}{{ $goName = "time.Time" }}{{ end -}}
+{{- if eq $target.Kind "enum" }}{{ $goName = $target.Name }}{{ end }}
+
+{{- if ne $target.Kind "enum" }}
+
+func (x {{$name}}) MarshalJSON() ([]byte, error) { return {{$goName}}(x).MarshalJSON() }
+
+func (x *{{$name}}) UnmarshalJSON(b []byte) error { return (*{{$goName}})(x).UnmarshalJSON(b) }
+{{- end }}
+
+func (x {{$name}}) MarshalText() ([]byte, error) { return {{$goName}}(x).MarshalText() }
+
+func (x *{{$name}}) UnmarshalText(b []byte) error { return (*{{$goName}})(x).UnmarshalText(b) }
+{{- end }}
 {{- end -}}

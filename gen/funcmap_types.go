@@ -214,3 +214,51 @@ func listElemType(v interface{}) any {
 		return strings.TrimPrefix(str, "[]")
 	}
 }
+
+// aliasEncodingTarget is the type whose JSON and text encoding a Go alias must keep.
+type aliasEncodingTarget struct {
+	Kind string // "bigint", "timestamp" or "enum"
+	Name string // enum name, empty for the other kinds
+}
+
+// goAliasEncodingTarget resolves an alias, through aliases of aliases, to a
+// bigint, timestamp or enum. It returns nil for any other target, and when an
+// alias on the way overrides its Go type, since the Go type then has no
+// schema-defined encoding to delegate to.
+func goAliasEncodingTarget(t *schema.Type) *aliasEncodingTarget {
+	seen := map[*schema.Type]bool{}
+	for t != nil && t.Kind == schema.TypeKind_Alias && !seen[t] {
+		seen[t] = true
+		for _, meta := range t.Meta {
+			if _, ok := meta["go.type"]; ok {
+				return nil
+			}
+			if _, ok := meta["go.alias"]; ok {
+				return nil
+			}
+		}
+		vt := t.Type
+		if vt == nil {
+			return nil
+		}
+		switch vt.Type {
+		case schema.T_BigInt:
+			return &aliasEncodingTarget{Kind: "bigint"}
+		case schema.T_Timestamp:
+			return &aliasEncodingTarget{Kind: "timestamp"}
+		case schema.T_Enum:
+			if vt.Enum == nil {
+				return nil
+			}
+			return &aliasEncodingTarget{Kind: "enum", Name: vt.Enum.Name}
+		case schema.T_Alias:
+			if vt.Alias == nil {
+				return nil
+			}
+			t = vt.Alias.Type
+		default:
+			return nil
+		}
+	}
+	return nil
+}
