@@ -51,7 +51,7 @@ diff:
 	git diff --color --ignore-all-space --ignore-blank-lines --exit-code
 
 # Run all tests
-test: test-go test-sonic test-examples test-interoperability test-interop test-tanstack
+test: test-go test-sonic test-openapi test-examples test-interoperability test-interop test-tanstack
 
 # Test generated TypeScript client helpers against TanStack Query
 test-tanstack:
@@ -69,6 +69,10 @@ test-go: generate
 # Run sonic wire-format tests (separate Go module, keeps sonic out of the root go.mod)
 test-sonic:
 	cd tests/sonic && go test ./...
+
+# Validate the generated OpenAPI golden (separate Go module, keeps kin-openapi out of the root go.mod)
+test-openapi:
+	cd tests/openapi-validate && go test -count=1 ./...
 
 # Run example tests (separate Go modules, skipped by ./..., and the streaming webapp's tests; requires node and pnpm)
 test-examples:

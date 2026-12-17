@@ -6,6 +6,12 @@ basepath = /rpc
 enum Status: uint8
   - OPEN
   - CLOSED
+  - NULL
+  - TRUE
+
+enum Color: string
+  - RED = 123
+  - BLUE = null
 
 struct Req
   - petId: uint64
@@ -18,6 +24,40 @@ struct Req
   - n: bigint
   - at: timestamp
   - tags: []string
+
+type Big: bigint
+type Id: uint64
+type B8: byte
+
+struct Null
+  - v: string
+
+struct Extra
+  - nul: Null
+  - b: byte
+  - bs: []byte
+  - u8s: []uint8
+  - bsMap: map<string,[]byte>
+  - strsMap: map<string,[]string>
+  - b8s: []B8
+  - anything: any
+  - nothing: null
+  - anys: []any
+  - anyMap: map<string,any>
+  - big: Big
+  - id: Id
+  - count?: int
+  - ratio?: float64
+  - null: string
+    + json = null
+  - status: Status
+  - color: Color
+  - gohidden: string
+    + go.tag.json = -
+  - skipped: int
+    + go.tag.json = skipped,omitempty
+  - zeroed: int
+    + go.tag.json = zeroed,omitzero
 
 struct Numbers
   - i8: int8
@@ -44,4 +84,6 @@ service Wire
   - Create(req: Req) => (ok: bool)
   - Update(id: uint64, name?: string, n: bigint, at: timestamp) => (at: timestamp)
   - Numbers(numbers: Numbers) => (numbers: Numbers)
+    + @auth = "ApiKeyAuth, JWT"
   - Hidden(req: AllHidden)
+  - Extras(extra: Extra) => (extra: Extra, id: uint64, name?: string, note: string)

@@ -8,11 +8,12 @@ multi-ecosystem-groups:
       interval: "weekly"
 
 updates:
-  # Root module, tests/sonic, and every _examples/* module.
+  # Root module, tests/sonic, tests/openapi-validate, and every _examples/* module.
   - package-ecosystem: "gomod"
     directories:
       - "/"
       - "/tests/sonic"
+      - "/tests/openapi-validate"
       - "/_examples/**"
     patterns: ["*"]
     multi-ecosystem-group: "all-dependencies"

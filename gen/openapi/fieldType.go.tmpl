@@ -9,7 +9,12 @@
 type: object
 {{ $indent }}description: '{{$type}}'
 {{ $indent }}additionalProperties:
-{{ $indent }}  {{ template "fieldType" dict "Type" (mapValueType $type) "TypeMap" $typeMap "Indent" (print $indent "  ") }}
+{{ $indent }}  {{ template "fieldType" dict "Type" $type.Map.Value "TypeMap" $typeMap "Indent" (print $indent "  ") }}
+
+{{- else if and (isListType $type) (isByteType (listElemType $type)) -}}
+
+type: string
+{{ $indent }}format: byte
 
 {{- else if isListType $type -}}
 
@@ -43,18 +48,34 @@ type: integer
 type: integer
 {{ $indent }}format: int64
 
-{{- else if in $name "uint8" "uint16" -}}
+{{- else if in $name "uint8" "byte" "uint16" -}}
 
 type: integer
 {{ $indent }}format: int32
 {{ $indent }}minimum: 0
-{{ $indent }}maximum: {{ if eq $name "uint8" }}255{{ else }}65535{{ end }}
+{{ $indent }}maximum: {{ if eq $name "uint16" }}65535{{ else }}255{{ end }}
 
-{{- else if in $name "uint" "uint32" "uint64" -}}
+{{- else if eq $name "uint32" -}}
 
 type: integer
 {{ $indent }}format: int64
 {{ $indent }}minimum: 0
+{{ $indent }}maximum: 4294967295
+
+{{- else if in $name "uint" "uint64" -}}
+
+type: integer
+{{ $indent }}minimum: 0
+{{ $indent }}maximum: 18446744073709551615
+
+{{- else if eq $name "any" -}}
+
+nullable: true
+
+{{- else if eq $name "null" -}}
+
+type: object
+{{ $indent }}nullable: true
 
 {{- else if eq $name "float32" -}}
 

@@ -52,9 +52,6 @@
 {{- end -}}
 
 {{- $typeMap := dict }}
-{{- set $typeMap "null" "null" -}}
-{{- set $typeMap "any" "object" -}}
-{{- set $typeMap "byte" "string" -}}
 {{- set $typeMap "bool" "boolean" -}}
 {{- set $typeMap "string" "string" -}}
 {{- set $typeMap "file" "string" -}}
@@ -74,8 +71,8 @@
 # {{.WebrpcGenCommand}}
 openapi: 3.0.0
 info:
-  title: '{{ get $opts "title" }}'
-  version: '{{ get $opts "apiVersion" }}'
+  title: {{ printf "%q" (get $opts "title") }}
+  version: {{ printf "%q" (get $opts "apiVersion") }}
 {{ $serversInput := get $opts "servers" -}}
 {{ if or (ne (get $opts "serverUrl") "") (ne (get $opts "serverDescription") "") -}}
   {{ if eq $serversInput "" -}}
@@ -89,8 +86,8 @@ servers:
 {{- $servers := split "," $serversInput -}}
 {{- range $index, $server := $servers -}}
   {{- $pairs := split ";" $server }}
-  - url: '{{ index $pairs 0 }}'
-    description: '{{ index $pairs 1 }}'
+  - url: {{ printf "%q" (index $pairs 0) }}
+    description: {{ printf "%q" (index $pairs 1) }}
 {{- end }}
 {{- end }}
 components:
@@ -131,13 +128,13 @@ components:
       {{- if gt (len $required) 0 }}
       required:
         {{- range $_, $name := $required }}
-        - {{$name}}
+        - {{ printf "%q" (toString $name) }}
         {{- end }}
       {{- end }}
       {{- if gt (len $jsonInputs) 0 }}
       properties:
         {{- range $_, $input := $jsonInputs}}
-        {{$input.Name}}:
+        {{ printf "%q" (toString $input.Name) }}:
           {{ template "fieldType" dict "Type" $input.Type "TypeMap" $typeMap "Indent" "          " }}
         {{- end -}}
       {{- end -}}
@@ -148,10 +145,22 @@ components:
     {{- if and (not $isSuccinctOutput) (not (MethodHasFileDownload $method)) }}
     {{$service.Name}}_{{$method.Name}}_Response:
       type: object
+      {{- $required := array -}}
+      {{- range $_, $output := $method.Outputs -}}
+        {{- if not $output.Optional -}}
+          {{- $required = append $required $output.Name -}}
+        {{- end -}}
+      {{- end -}}
+      {{- if gt (len $required) 0 }}
+      required:
+        {{- range $_, $name := $required }}
+        - {{ printf "%q" (toString $name) }}
+        {{- end }}
+      {{- end }}
       {{- if gt (len $method.Outputs) 0 }}
       properties:
         {{- range $_, $output := .Outputs}}
-        {{$output.Name}}:
+        {{ printf "%q" (toString $output.Name) }}:
           {{ template "fieldType" dict "Type" $output.Type "TypeMap" $typeMap "Indent" "          " }}
         {{- end -}}
         {{- end -}}
@@ -187,7 +196,7 @@ paths:
         {{- $auth := index $method.Annotations $annotation -}}
         {{- $authParts := split "," $auth.Value -}}
         {{- range $authParts }}
-          - {{ . }}: []
+          - {{ printf "%q" (trim .) }}: []
         {{- end }}
       {{- end }}
       {{- end }}
@@ -212,7 +221,7 @@ paths:
                   $ref: '#/components/schemas/{{$service.Name}}_{{$method.Name}}_Request'
                 {{- end }}
                 {{- range $_, $part := MethodFileParts $method }}
-                {{$part.PartName}}:
+                {{ printf "%q" (toString $part.PartName) }}:
                   {{- if $part.Repeated }}
                   type: array
                   items:
@@ -235,7 +244,7 @@ paths:
               {{- if gt (len $required) 0 }}
               required:
                 {{- range $_, $name := $required }}
-                - {{$name}}
+                - {{ printf "%q" (toString $name) }}
                 {{- end }}
               {{- end }}
           {{- else }}
