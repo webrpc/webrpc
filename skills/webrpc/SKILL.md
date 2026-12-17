@@ -359,7 +359,7 @@ service Example
   freely below the `- Method` line. Anything else in the block is a parse error.
   One annotation per line: the value after `=` follows struct-tag rules — a bare value is a
   single word (backslashes stay literal), so quote anything with spaces, a literal `#`, or escapes. Above-method
-  annotations are deprecated, warn, and will be removed in a future release.
+  annotations are a parse error: migrate with `ridlfmt -w <file>` to `+ @name = value`.
 - A method lists the errors it can throw with one or more `+ error A|B` option lines below
   the `- Method` line; the list merges in order across lines. The old `errors A|B` clause on
   the `- Method` line is a parse error. Names are case-sensitive and must match a schema

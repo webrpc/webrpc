@@ -10,6 +10,20 @@ If a Go server or client sent `{}` or an integer for a field whose type is an al
 
 Aliases with `+ go.type` or `+ go.alias` are unchanged.
 
+### Annotations above a method are a parse error
+
+**Error**
+
+```
+annotations above a method are no longer supported: write it below the method as '+ @name = value', or run 'ridlfmt -w <file>' to migrate, get ridlfmt at https://github.com/webrpc/ridlfmt/releases
+```
+
+**Fix**
+
+Move each `@name[:value]` line below its `- Method` line as `+ @name = value`. Run `ridlfmt -w <file>` to do it for the whole file. Get ridlfmt from [its releases page](https://github.com/webrpc/ridlfmt/releases). `ridlfmt` does not move an annotation that sits after the last method, so move that one by hand.
+
+The public `ridl.Parser.Warnings()` API was removed. Above-method annotations now fail with the error instead of a warning, so there is nothing left to report. Remove calls to `Warnings()`.
+
 ### TypeScript and JavaScript: undeclared keys are dropped when a struct is decoded
 
 If a method, or the result of a call, is missing a key that the schema doesn't declare, add the field to the schema. Decoding a struct now builds a new object holding only its declared fields, as Go's decoder does. This applies to the TypeScript and JavaScript servers (method arguments, succinct inputs and REST body fields) and clients (responses and stream messages), nested structs and lists of structs included. A field with `+ json = -` has no wire name, so its key is dropped too. Map keys and `any` values are kept as sent.

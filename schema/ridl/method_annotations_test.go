@@ -363,6 +363,7 @@ func TestRIDLAboveMethodAnnotationsError(t *testing.T) {
 			_, err := parseString(annotationsRIDLHeader + "\nservice Example\n  " + line + "\n  - Ping(PingRequest) => (PingResponse)\n")
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "annotations above a method are no longer supported")
+			assert.Contains(t, err.Error(), "+ @name = value")
 			assert.Contains(t, err.Error(), "ridlfmt -w <file>")
 			assert.Contains(t, err.Error(), "https://github.com/webrpc/ridlfmt/releases")
 		})

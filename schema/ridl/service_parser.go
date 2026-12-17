@@ -122,7 +122,7 @@ func parserStateServiceMethod(s *ServiceNode) parserState {
 			default:
 				return p.stateError(fmt.Errorf("expecting annotation name after '@', e.g. '+ @internal'"))
 			}
-			return p.stateError(fmt.Errorf("annotations above a method are no longer supported: run 'ridlfmt -w <file>' to migrate, get ridlfmt at %s", ridlfmtReleasesURL))
+			return p.stateError(fmt.Errorf("annotations above a method are no longer supported: write it below the method as '+ @name = value', or run 'ridlfmt -w <file>' to migrate, get ridlfmt at %s", ridlfmtReleasesURL))
 
 		case tokenHash:
 			err := p.continueUntilEOL()
