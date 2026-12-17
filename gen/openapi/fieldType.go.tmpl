@@ -9,7 +9,12 @@
 type: object
 {{ $indent }}description: '{{$type}}'
 {{ $indent }}additionalProperties:
-{{ $indent }}  {{ template "fieldType" dict "Type" (mapValueType $type) "TypeMap" $typeMap "Indent" (print $indent "  ") }}
+{{ $indent }}  {{ template "fieldType" dict "Type" $type.Map.Value "TypeMap" $typeMap "Indent" (print $indent "  ") }}
+
+{{- else if and (isListType $type) (isByteType (listElemType $type)) -}}
+
+type: string
+{{ $indent }}format: byte
 
 {{- else if isListType $type -}}
 
@@ -25,7 +30,78 @@ type: string
 
 {{- else if isCoreType $type -}}
 
+{{- $name := printf "%v" $type -}}
+{{- if in $name "int8" "int16" -}}
+
+type: integer
+{{ $indent }}format: int32
+{{ $indent }}minimum: {{ if eq $name "int8" }}-128{{ else }}-32768{{ end }}
+{{ $indent }}maximum: {{ if eq $name "int8" }}127{{ else }}32767{{ end }}
+
+{{- else if eq $name "int32" -}}
+
+type: integer
+{{ $indent }}format: int32
+
+{{- else if in $name "int" "int64" -}}
+
+type: integer
+{{ $indent }}format: int64
+
+{{- else if in $name "uint8" "byte" "uint16" -}}
+
+type: integer
+{{ $indent }}format: int32
+{{ $indent }}minimum: 0
+{{ $indent }}maximum: {{ if eq $name "uint16" }}65535{{ else }}255{{ end }}
+
+{{- else if eq $name "uint32" -}}
+
+type: integer
+{{ $indent }}format: int64
+{{ $indent }}minimum: 0
+{{ $indent }}maximum: 4294967295
+
+{{- else if in $name "uint" "uint64" -}}
+
+type: integer
+{{ $indent }}minimum: 0
+{{ $indent }}maximum: 18446744073709551615
+
+{{- else if eq $name "any" -}}
+
+nullable: true
+
+{{- else if eq $name "null" -}}
+
+type: object
+{{ $indent }}nullable: true
+
+{{- else if eq $name "float32" -}}
+
+type: number
+{{ $indent }}format: float
+
+{{- else if eq $name "float64" -}}
+
+type: number
+{{ $indent }}format: double
+
+{{- else if eq $name "bigint" -}}
+
+type: string
+{{ $indent }}pattern: '^-?[0-9]+$'
+
+{{- else if eq $name "timestamp" -}}
+
+type: string
+{{ $indent }}format: date-time
+
+{{- else -}}
+
 type: {{ get $typeMap $type }}
+
+{{- end -}}
 
 {{- else -}}
 

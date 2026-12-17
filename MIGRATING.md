@@ -4,6 +4,21 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### OpenAPI: schemas describe the JSON the servers send
+
+A client or test generated from the OpenAPI spec fails to decode a response, for example `bigint` field: expected number, got string. The OpenAPI target described a wire format that no server used. Regenerate it. The spec now differs from the old output in these ways:
+
+- Property names follow `+ json`. A field `petId` with `+ json = pet_id` is `pet_id`, not `petId`.
+- A field with `+ json = -` is no longer a property, and no longer in `required`. A field with `+ go.tag.json = -`, or a `go.tag.json` with `omitempty` or `omitzero`, stays a property but leaves `required`, because the Go server can omit it.
+- A struct's `required` list holds the wire names of its non-optional fields, and a method's `{Service}_{Method}_Request` schema now has a `required` list too. Before, every argument of a non-succinct method read as optional. A `{Service}_{Method}_Response` schema has a `required` list of its non-optional outputs too.
+- Integers are `type: integer` with `format: int32` or `int64`, where the old output said `number`. `int8`, `int16`, `uint8`, `byte` and `uint16` carry `minimum` and `maximum`, `uint32` is bounded to 4294967295, and `uint` and `uint64` have no `format` and are bounded to 0..18446744073709551615. A list of `byte`, `uint8` or an alias of either is `type: string` with `format: byte`, as the Go server sends it base64 encoded, except that inside a map value a list of a byte alias is not base64 on the Go server yet. `float32` and `float64` keep `type: number` and add `format: float` or `double`.
+- `byte` was `type: string` and is now `type: integer` from 0 to 255, so a generated client field changes from a string to an integer.
+- Enum values are always strings. Members such as `123`, `null`, `NULL` and `TRUE` used to become a number, null or boolean in the spec.
+- `null` is `type: object` and `any` has no type, both with `nullable: true`, since `type: null` is not valid in OpenAPI 3.0 and either can be a JSON null.
+- `bigint` is `type: string` with a decimal `pattern`, because the servers send it as a JSON string. A client generated from the old spec expected a number.
+- `timestamp` is `type: string` with `format: date-time`.
+- The `code` and `status` of the generated error schemas are integers.
+
 ### TypeScript and JavaScript: undeclared keys are dropped when a struct is decoded
 
 If a method, or the result of a call, is missing a key that the schema doesn't declare, add the field to the schema. Decoding a struct now builds a new object holding only its declared fields, as Go's decoder does. This applies to the TypeScript and JavaScript servers (method arguments, succinct inputs and REST body fields) and clients (responses and stream messages), nested structs and lists of structs included. A field with `+ json = -` has no wire name, so its key is dropped too. Map keys and `any` values are kept as sent.

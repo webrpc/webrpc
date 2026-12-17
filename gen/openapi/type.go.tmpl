@@ -4,7 +4,7 @@
 {{- $typeMap := .TypeMap -}}
 {{- $type := .Type -}}
 
-{{$type.Name}}:
+{{ printf "%q" $type.Name }}:
     {{- if isEnumType $type}}
       type: string
       {{if gt (len $type.Fields) 0 -}}
@@ -13,26 +13,46 @@
       enum:
         {{- range $type.Fields}}
         {{- if eq $type.Type.Expr "string"}}
-        - {{.Value}}
+        - {{ printf "%q" (toString .Value) }}
         {{- else}}
-        - {{enumWireValue .}}
+        - {{ printf "%q" (toString (enumWireValue .)) }}
         {{- end}}
         {{- end -}}
     {{- else if isAliasType $type}}
       {{ template "fieldType" dict "Type" $type.Type "TypeMap" $typeMap "Indent" "      " }}
     {{else}}
       type: object
-      {{- if gt (len $type.Fields) 0}}
-      {{- if gt (len $type.RequiredFields) 0}}
+      {{- $visible := array -}}
+      {{- $required := array -}}
+      {{- range $i, $field := $type.Fields -}}
+        {{- if ne $field.SchemaJSONName "-" -}}
+          {{- $visible = append $visible $field -}}
+          {{- $omitted := false -}}
+          {{- range $meta := $field.Meta -}}
+            {{- if and (exists $meta "go.tag.json") (isString (get $meta "go.tag.json")) -}}
+              {{- $parts := split "," (get $meta "go.tag.json") -}}
+              {{- $omitted = eq (index $parts 0) "-" -}}
+              {{- range $opt := slice $parts 1 -}}
+                {{- if in $opt "omitempty" "omitzero" -}}{{- $omitted = true -}}{{- end -}}
+              {{- end -}}
+            {{- end -}}
+          {{- end -}}
+          {{- if and (not $field.Optional) (not $omitted) -}}
+            {{- $required = append $required $field.SchemaJSONName -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+      {{- if gt (len $required) 0}}
       required:
-      {{- range $i, $field := $type.RequiredFields }}
-        - {{$field.Name}}
+      {{- range $i, $name := $required }}
+        - {{ printf "%q" (toString $name) }}
       {{- end }}
       {{- end }}
+      {{- if gt (len $visible) 0}}
       properties:
       {{- end -}}
-      {{- range $i, $field := $type.Fields }}
-        {{$field.Name -}}:
+      {{- range $i, $field := $visible }}
+        {{ printf "%q" (toString $field.SchemaJSONName) }}:
           {{ template "fieldType" dict "Type" $field.Type "TypeMap" $typeMap "Indent" "          " }}
       {{- end -}}
     {{- end -}}
