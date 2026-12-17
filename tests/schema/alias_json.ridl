@@ -1,0 +1,37 @@
+webrpc = v1
+
+name = AliasJSON
+version = v1.0.0
+
+enum Status: uint32
+  - ACTIVE
+  - DISABLED
+
+enum Color: string
+  - red
+  - blue
+
+type Big: bigint
+
+type BigAgain: Big
+
+type Ts: timestamp
+
+type State: Status
+
+type Hue: Color
+
+type Plain: string
+
+type Overridden: bigint
+  + go.type = int64
+
+struct Values
+  - big: Big
+  - bigAgain: BigAgain
+  - ts: Ts
+  - state: State
+  - hue: Hue
+  - plain: Plain
+  - overridden: Overridden
+  - byState: map<State,string>
