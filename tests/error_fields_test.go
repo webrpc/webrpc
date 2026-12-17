@@ -165,18 +165,3 @@ func TestWebrpcErrorDetailsDecodeAsStreamLine(t *testing.T) {
 	require.True(t, errors.As(out.WebrpcError, &details))
 	assert.Equal(t, "required", details.Issues[0].Code)
 }
-
-func TestRespondWithErrorRunsOnError(t *testing.T) {
-	srv := server.NewTestApiServer(&server.TestServer{}, &server.Options{
-		OnError: func(r *http.Request, rpcErr *server.WebrpcError) {
-			rpcErr.RequestID = "req-m"
-		},
-	})
-	rec := httptest.NewRecorder()
-	srv.RespondWithError(rec, httptest.NewRequest(http.MethodPost, "/rpc/TestApi/SendOne", nil), server.ErrUnexpectedValue)
-
-	var body map[string]any
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, "UnexpectedValue", body["error"])
-	assert.Equal(t, "req-m", body["requestId"])
-}

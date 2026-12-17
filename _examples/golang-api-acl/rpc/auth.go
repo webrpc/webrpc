@@ -13,34 +13,16 @@ import (
 	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
 )
 
-// ErrHandler handles auth and ACL middleware errors.
-type ErrHandler func(r *http.Request, w http.ResponseWriter, err error)
-
 // UserStore verifies that a JWT's subject still exists and checks its current
 // role and ban status. Return (nil, nil) if the account does not exist.
 type UserStore interface {
 	GetUser(ctx context.Context, userID string) (*proto.User, error)
 }
 
-// AuthOptions configures the VerifyToken, Session, and AccessControl middlewares.
+// AuthOptions configures the VerifyToken and Session middlewares.
 type AuthOptions struct {
 	JWTSecret string
 	UserStore UserStore
-	OnError   ErrHandler
-}
-
-func (o *AuthOptions) applyDefaults() {
-	if o.OnError == nil {
-		o.OnError = defaultErrHandler
-	}
-}
-
-func defaultErrHandler(_ *http.Request, w http.ResponseWriter, err error) {
-	var rpcErr proto.WebrpcError
-	if errors.As(err, &rpcErr) && rpcErr.HTTPStatus == http.StatusUnauthorized {
-		w.Header().Set("WWW-Authenticate", "Bearer")
-	}
-	proto.RespondWithError(w, err)
 }
 
 // Config is a generic per-method configuration map: map[service]map[method]T.
@@ -128,14 +110,24 @@ func GetUser(ctx context.Context) (*proto.User, bool) {
 	return u, ok
 }
 
+// authErrCtxKey holds the rejection a middleware recorded for AccessControl.
+type authErrCtxKey struct{}
+
+// withAuthError records err on r; AccessControl returns it from OnRequest.
+func withAuthError(r *http.Request, err error) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), authErrCtxKey{}, err))
+}
+
+func authError(ctx context.Context) error {
+	err, _ := ctx.Value(authErrCtxKey{}).(error)
+	return err
+}
+
 // VerifyToken parses and verifies Authorization: Bearer <jwt>, if present.
 //
-// A missing Authorization header passes through as an unauthenticated request.
-// Any present Authorization header that does not yield a valid token (empty
-// Bearer, malformed, expired, bad signature) is rejected with 401 rather than
-// downgraded to public.
+// A missing header passes through as anonymous. A present but invalid header is
+// recorded as a rejection, never downgraded to public.
 func VerifyToken(opts AuthOptions) func(http.Handler) http.Handler {
-	opts.applyDefaults()
 	tokenAuth := jwtauth.New("HS256", []byte(opts.JWTSecret), nil)
 
 	return func(next http.Handler) http.Handler {
@@ -143,11 +135,11 @@ func VerifyToken(opts AuthOptions) func(http.Handler) http.Handler {
 			token, err := jwtauth.VerifyRequest(tokenAuth, r, jwtauth.TokenFromHeader)
 			if err != nil {
 				if errors.Is(err, jwtauth.ErrExpired) {
-					opts.OnError(r, w, proto.ErrSessionExpired)
+					next.ServeHTTP(w, withAuthError(r, proto.ErrSessionExpired))
 					return
 				}
 				if !errors.Is(err, jwtauth.ErrNoTokenFound) || r.Header.Get("Authorization") != "" {
-					opts.OnError(r, w, proto.ErrUnauthorized.WithCause(err))
+					next.ServeHTTP(w, withAuthError(r, proto.ErrUnauthorized.WithCause(err)))
 					return
 				}
 			}
@@ -170,14 +162,15 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 	if opts.UserStore == nil {
 		panic("rpc.Session: UserStore is required")
 	}
-	opts.applyDefaults()
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			reject := func(err error) { next.ServeHTTP(w, withAuthError(r, err)) }
+
 			ctx := r.Context()
 			token, claims, err := jwtauth.FromContext(ctx)
 			if err != nil && !errors.Is(err, jwtauth.ErrNoTokenFound) {
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCause(err))
+				reject(proto.ErrUnauthorized.WithCause(err))
 				return
 			}
 
@@ -188,7 +181,7 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 
 			sub, _ := claims["sub"].(string)
 			if sub == "" {
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("missing subject claim"))
+				reject(proto.ErrUnauthorized.WithCausef("missing subject claim"))
 				return
 			}
 
@@ -198,15 +191,15 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 			u, err := opts.UserStore.GetUser(ctx, sub)
 			if err != nil {
 				log.Printf("session user lookup failed for %q: %v", sub, err)
-				opts.OnError(r, w, proto.ErrWebrpcInternalError)
+				reject(proto.ErrWebrpcInternalError)
 				return
 			}
 			if u == nil {
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown account %q", sub))
+				reject(proto.ErrUnauthorized.WithCausef("unknown account %q", sub))
 				return
 			}
 			if u.Banned {
-				opts.OnError(r, w, proto.ErrPermissionDenied.WithCausef("account %q is banned", sub))
+				reject(proto.ErrPermissionDenied.WithCausef("account %q is banned", sub))
 				return
 			}
 			ctx = WithUser(ctx, u)
@@ -218,7 +211,7 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 			case "admin":
 				sessionType = SessionType_Admin
 			default:
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown role %q", u.Role))
+				reject(proto.ErrUnauthorized.WithCausef("unknown role %q", u.Role))
 				return
 			}
 
@@ -227,37 +220,21 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 	}
 }
 
-// AccessControl enforces per-method ACLs using proto.WebrpcMethods().
-//
-// Unlike a pass-through middleware, this middleware is deliberately
-// deny-by-default: any recognized webrpc method missing from the ACL table is
-// rejected (401 for public callers, 403 for authenticated callers). Unknown
-// paths pass through so the webrpc handler answers 404.
-func AccessControl(acl Config[ACL], opts AuthOptions) func(http.Handler) http.Handler {
-	opts.applyDefaults()
-	methods := proto.WebrpcMethods()
-
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, isMethod := methods[r.URL.Path]; !isMethod {
-				next.ServeHTTP(w, r)
-				return
-			}
-
-			session, _ := GetSessionType(r.Context())
-			allowed, ok := acl.Get(r.URL.Path)
-			if ok && allowed.Includes(session) {
-				next.ServeHTTP(w, r)
-				return
-			}
-
-			if session > SessionType_Public {
-				opts.OnError(r, w, proto.ErrPermissionDenied)
-			} else {
-				opts.OnError(r, w, proto.ErrUnauthorized)
-			}
-		})
+// AccessControl returns r's rejection, or nil. Methods missing from acl are denied.
+func AccessControl(acl Config[ACL], r *http.Request) error {
+	if err := authError(r.Context()); err != nil {
+		return err
 	}
+
+	session, _ := GetSessionType(r.Context())
+	if allowed, ok := acl.Get(r.URL.Path); ok && allowed.Includes(session) {
+		return nil
+	}
+
+	if session > SessionType_Public {
+		return proto.ErrPermissionDenied
+	}
+	return proto.ErrUnauthorized
 }
 
 // MintToken signs an HS256 JWT identifying the subject and lifetime.

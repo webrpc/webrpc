@@ -4,6 +4,16 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### Go: `OnError` and `OnRequest` on the server struct are deprecated
+
+Gopls and staticcheck flag `rpc.OnError` and `rpc.OnRequest` as deprecated. They still work. Pass the hooks in `Options` instead:
+
+```go
+- rpc := api.NewExampleServer(&ExampleRPC{})
+- rpc.OnError = onError
++ rpc := api.NewExampleServer(&ExampleRPC{}, &api.Options{OnError: onError})
+```
+
 ### Go: `WebRPCError` is now `WebrpcError`, and errors can't be compared with `==`
 
 `WebRPCError` is renamed to `WebrpcError`. The old name is a deprecated alias, so `go fix ./...` (Go 1.26+) rewrites it.

@@ -8,11 +8,11 @@ This example shows one pattern that we use in practice and that works well: JWT 
 
 ## How it works
 
-Because a generated Go webrpc server is a standard `http.Handler`, authentication and access control live in HTTP middleware in front of it rather than as `token: string` parameters on every RIDL method:
+Because a generated Go webrpc server is a standard `http.Handler`, authentication lives in HTTP middleware in front of it, and access control runs in the server's `OnRequest` hook, rather than as `token: string` parameters on every RIDL method:
 
 1. **`VerifyToken`** (`rpc/auth.go`): verifies `Authorization: Bearer <jwt>` when present. A missing header passes through as anonymous; any present header that is empty, malformed, expired (`401 SessionExpired`), or invalid (`401 Unauthorized`) is rejected with `WWW-Authenticate: Bearer` rather than downgraded to public.
 2. **`Session`** (`rpc/auth.go`): maps verified JWT claims to a `proto.SessionType` (`Public`, `User`, or `Admin`) and looks up the account in `UserStore` so banned or deleted accounts are rejected immediately instead of waiting for token expiry.
-3. **`AccessControl`** (`rpc/auth.go`, `rpc/acl.go`): looks up the target method via the generated `proto.WebrpcMethods()` table (no path splitting), checks the caller's session against the `rpcMethodACL` bitfield table, and denies by default (`401` for public callers, `403` for authenticated callers without permission). `rpcMethodACL.Verify(proto.WebRPCServices)` runs at startup and in tests so a new method cannot ship accidentally open.
+3. **`AccessControl`** (`rpc/auth.go`, `rpc/acl.go`), called from `OnRequest` (`rpc/rpc.go`): looks up the target method via the generated `proto.WebrpcMethods()` table (no path splitting), checks the caller's session against the `rpcMethodACL` bitfield table, and denies by default (`401` for public callers, `403` for authenticated callers without permission). `rpcMethodACL.Verify(proto.WebRPCServices)` runs at startup and in tests so a new method cannot ship accidentally open.
 4. **Fine-grained checks in handlers** (`rpc/store.go`): handlers read `GetSessionType(ctx)` and `GetUser(ctx)` for resource-level rules, such as `Store.ListOrders` restricting users to their own orders while allowing admins to read any user's orders.
 
 ## File tour
@@ -20,8 +20,8 @@ Because a generated Go webrpc server is a standard `http.Handler`, authenticatio
 - `proto/api.ridl` — `SessionType` enum, auth errors (`Unauthorized`, `PermissionDenied`, `SessionExpired`, `NotFound`), and `Store` / `Admin` services.
 - `proto/api.gen.go` — generated Go server and client (`make generate`).
 - `rpc/acl.go` — `SessionType` constants and the per-method `rpcMethodACL` table (one line per method).
-- `rpc/auth.go` — inline `Config[T]`, `ACL` bitfield (`NewACL`/`And`/`Includes`), context helpers, and `VerifyToken` / `Session` / `AccessControl` middlewares.
-- `rpc/rpc.go` — chi router wiring the middleware group, `OnError` hook, and generated webrpc handlers.
+- `rpc/auth.go` — inline `Config[T]`, `ACL` bitfield (`NewACL`/`And`/`Includes`), context helpers, and the `VerifyToken` / `Session` middlewares plus the `AccessControl` check.
+- `rpc/rpc.go` — chi router, the `OnError` and `OnRequest` hooks passed in `proto.Options`, and generated webrpc handlers.
 - `rpc/store.go`, `rpc/admin.go` — `Store` and `Admin` method implementations, including the fine-grained `ListOrders` ownership check.
 - `rpc/acl_test.go` — `TestACLVerify`, full session × method matrix, ban check, and fine-grained ownership tests.
 - `main.go` — CLI entrypoint (`-addr` defaults to `127.0.0.1:4242`, `-token=<user-id>` mints a dev JWT, `JWT_SECRET` env var).

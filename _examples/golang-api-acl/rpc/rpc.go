@@ -27,12 +27,13 @@ func New(jwtSecret string, state *State) (*RPC, error) {
 	}
 
 	s := &RPC{state: state}
+	s.handler = s.routes(AuthOptions{JWTSecret: jwtSecret, UserStore: state})
+	return s, nil
+}
 
-	authOpts := AuthOptions{
-		JWTSecret: jwtSecret,
-		UserStore: state,
-		OnError:   s.onError,
-	}
+// routes mounts the services; OnRequest enforces access so OnError sees rejections.
+func (s *RPC) routes(authOpts AuthOptions) http.Handler {
+	hooks := &proto.Options{OnError: s.onError, OnRequest: s.onRequest}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -42,24 +43,29 @@ func New(jwtSecret string, state *State) (*RPC, error) {
 	r.Group(func(r chi.Router) {
 		r.Use(VerifyToken(authOpts))
 		r.Use(Session(authOpts))
-		r.Use(AccessControl(rpcMethodACL, authOpts))
 
-		r.Handle("/v1/Store/*", proto.NewStoreServer(s))
-		r.Handle("/v1/Admin/*", proto.NewAdminServer(s))
+		r.Handle("/v1/Store/*", proto.NewStoreServer(s, hooks))
+		r.Handle("/v1/Admin/*", proto.NewAdminServer(s, hooks))
 	})
-
-	s.handler = r
-	return s, nil
+	return r
 }
 
 func (s *RPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
 
-func (s *RPC) onError(r *http.Request, w http.ResponseWriter, err error) {
-	var rpcErr proto.WebrpcError
-	if !errors.As(err, &rpcErr) || rpcErr.HTTPStatus >= http.StatusInternalServerError {
-		log.Printf("rpc error %s %s: %v", r.Method, r.URL.Path, err)
+func (s *RPC) onError(r *http.Request, rpcErr *proto.WebrpcError) {
+	if rpcErr.HTTPStatus >= http.StatusInternalServerError {
+		log.Printf("rpc error %s %s: %v", r.Method, r.URL.Path, rpcErr)
 	}
-	defaultErrHandler(r, w, err)
+}
+
+// OnError has no ResponseWriter, so the Bearer challenge is set here.
+func (s *RPC) onRequest(w http.ResponseWriter, r *http.Request) error {
+	err := AccessControl(rpcMethodACL, r)
+	var rpcErr proto.WebrpcError
+	if errors.As(err, &rpcErr) && rpcErr.HTTPStatus == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
+	return err
 }

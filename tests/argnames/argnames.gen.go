@@ -783,7 +783,9 @@ type Options struct {
 
 type argNamesService struct {
 	ArgNamesServer
-	OnError                 func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnError in Options.
+	OnError func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnRequest in Options.
 	OnRequest               func(w http.ResponseWriter, r *http.Request) error
 	MaxUploadSize           int64
 	StreamKeepAliveInterval time.Duration
@@ -1704,15 +1706,6 @@ func (s *argNamesService) sendErrorJSON(w http.ResponseWriter, r *http.Request, 
 	w.Write(respBody)
 }
 
-// Unlike the package-level RespondWithError, runs OnError so global fields are set.
-func (s *argNamesService) RespondWithError(w http.ResponseWriter, r *http.Request, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-	}
-	s.sendErrorJSON(w, r, rpcErr)
-}
-
 // Server bundles one handler impl per service; a nil field is not mounted.
 type Server struct {
 	ArgNames ArgNamesServer
@@ -1730,7 +1723,7 @@ func (s Server) Methods(opts *Options) []Method {
 	return out
 }
 
-// Deprecated: use the server's RespondWithError method, which runs OnError.
+// RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {

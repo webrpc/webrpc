@@ -480,7 +480,9 @@ type Options struct {
 
 type exampleService struct {
 	ExampleServer
-	OnError       func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnError in Options.
+	OnError func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnRequest in Options.
 	OnRequest     func(w http.ResponseWriter, r *http.Request) error
 	MaxUploadSize int64
 }
@@ -731,18 +733,11 @@ func (s *exampleService) sendErrorJSON(w http.ResponseWriter, r *http.Request, r
 	w.Write(respBody)
 }
 
-// Unlike the package-level RespondWithError, runs OnError so global fields are set.
-func (s *exampleService) RespondWithError(w http.ResponseWriter, r *http.Request, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-	}
-	s.sendErrorJSON(w, r, rpcErr)
-}
-
 type adminService struct {
 	AdminServer
-	OnError   func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnError in Options.
+	OnError func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnRequest in Options.
 	OnRequest func(w http.ResponseWriter, r *http.Request) error
 }
 
@@ -883,15 +878,6 @@ func (s *adminService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpc
 	w.Write(respBody)
 }
 
-// Unlike the package-level RespondWithError, runs OnError so global fields are set.
-func (s *adminService) RespondWithError(w http.ResponseWriter, r *http.Request, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-	}
-	s.sendErrorJSON(w, r, rpcErr)
-}
-
 // Server bundles one handler impl per service; a nil field is not mounted.
 type Server struct {
 	Example ExampleServer
@@ -911,7 +897,7 @@ func (s Server) Methods(opts *Options) []Method {
 	return out
 }
 
-// Deprecated: use the server's RespondWithError method, which runs OnError.
+// RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {

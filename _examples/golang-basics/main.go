@@ -34,34 +34,35 @@ func startServer() error {
 		w.Write([]byte("."))
 	})
 
-	webrpcHandler := NewExampleServer(&ExampleServiceRPC{})
-	webrpcHandler.OnError = func(r *http.Request, err *WebrpcError) {
-		m, ok := MethodCtx(r.Context())
+	webrpcHandler := NewExampleServer(&ExampleServiceRPC{}, &Options{
+		OnError: func(r *http.Request, err *WebrpcError) {
+			m, ok := MethodCtx(r.Context())
 
-		if ok {
-			_, ok = m.Annotations()["deprecated"]
 			if ok {
-				fmt.Println(r.URL.Path, "deprecated")
+				_, ok = m.Annotations()["deprecated"]
+				if ok {
+					fmt.Println(r.URL.Path, "deprecated")
+				}
 			}
-		}
-	}
-	webrpcHandler.OnRequest = func(w http.ResponseWriter, r *http.Request) error {
-		m, ok := MethodCtx(r.Context())
-		if !ok {
-			return fmt.Errorf("could not find method context for request method: %s", r.URL.Path)
-		}
+		},
+		OnRequest: func(w http.ResponseWriter, r *http.Request) error {
+			m, ok := MethodCtx(r.Context())
+			if !ok {
+				return fmt.Errorf("could not find method context for request method: %s", r.URL.Path)
+			}
 
-		newEndpoint, ok := m.Annotations()["deprecated"]
-		if ok {
-			return fmt.Errorf(
-				"endpoint %s has been deprecated in favor of endpoint %s",
-				r.URL.Path,
-				newEndpoint,
-			)
-		}
+			newEndpoint, ok := m.Annotations()["deprecated"]
+			if ok {
+				return fmt.Errorf(
+					"endpoint %s has been deprecated in favor of endpoint %s",
+					r.URL.Path,
+					newEndpoint,
+				)
+			}
 
-		return nil
-	}
+			return nil
+		},
+	})
 
 	r.Handle("/admin/*", admin.NewAdminServer(&AdminServiceRPC{}))
 	r.Handle("/*", webrpcHandler)

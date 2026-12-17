@@ -387,7 +387,7 @@ error 1001 InvalidPayload "Invalid payload" HTTP 400
 - A detail must not reuse a global field's name. Name no type `<Error>Details` for an error with fields.
 - Required fields are always sent; an unset required detail sends its zero value.
 - Go: `errors.As` reads `<Error>Details`; attach with `api.ErrXxx.WithDetails(...)`.
-  Set global fields in `handler.OnError`. Compare errors with `errors.Is`, never `==`.
+  Set global fields in `Options.OnError`, passed to `New...Server`. Compare errors with `errors.Is`, never `==`.
 
 ## REST routes
 ```

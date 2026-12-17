@@ -126,9 +126,11 @@ Server:
 
 ```go
 // Global fields: set once for every error.
-rpc.OnError = func(r *http.Request, rpcErr *proto.WebrpcError) {
-	rpcErr.RequestID = middleware.GetReqID(r.Context())
-}
+srv := proto.NewTestApiServer(impl, &proto.Options{
+	OnError: func(r *http.Request, rpcErr *proto.WebrpcError) {
+		rpcErr.RequestID = middleware.GetReqID(r.Context())
+	},
+})
 
 // Error details: set in the handler.
 return nil, proto.ErrInvalidPayload.
@@ -136,13 +138,7 @@ return nil, proto.ErrInvalidPayload.
 	WithCausef("decode body: %w", err)
 ```
 
-Hand-written code writes errors through the server's method, so `OnError` runs:
-
-```go
-srv.RespondWithError(w, r, err)
-```
-
-The package-level `RespondWithError(w, err)` stays as a deprecated alias that skips `OnError`.
+Errors sent before the handler runs belong in `OnRequest`, so `OnError` runs. The package-level `RespondWithError(w, err)` runs no hooks.
 
 A sentinel returned without `WithDetails` omits the detail keys. The decoder and `errors.As` give zero details.
 

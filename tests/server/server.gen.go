@@ -326,7 +326,9 @@ type Options struct {
 
 type testApiService struct {
 	TestApiServer
-	OnError       func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnError in Options.
+	OnError func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnRequest in Options.
 	OnRequest     func(w http.ResponseWriter, r *http.Request) error
 	MaxUploadSize int64
 }
@@ -941,18 +943,11 @@ func (s *testApiService) sendErrorJSON(w http.ResponseWriter, r *http.Request, r
 	w.Write(respBody)
 }
 
-// Unlike the package-level RespondWithError, runs OnError so global fields are set.
-func (s *testApiService) RespondWithError(w http.ResponseWriter, r *http.Request, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-	}
-	s.sendErrorJSON(w, r, rpcErr)
-}
-
 type testApiRestService struct {
 	TestApiRestServer
-	OnError   func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnError in Options.
+	OnError func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnRequest in Options.
 	OnRequest func(w http.ResponseWriter, r *http.Request) error
 
 	restGetItem        http.HandlerFunc
@@ -1535,15 +1530,6 @@ func (s *testApiRestService) sendErrorJSON(w http.ResponseWriter, r *http.Reques
 	w.Write(respBody)
 }
 
-// Unlike the package-level RespondWithError, runs OnError so global fields are set.
-func (s *testApiRestService) RespondWithError(w http.ResponseWriter, r *http.Request, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-	}
-	s.sendErrorJSON(w, r, rpcErr)
-}
-
 // Server bundles one handler impl per service; a nil field is not mounted.
 type Server struct {
 	TestApi     TestApiServer
@@ -1563,7 +1549,7 @@ func (s Server) Methods(opts *Options) []Method {
 	return out
 }
 
-// Deprecated: use the server's RespondWithError method, which runs OnError.
+// RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {

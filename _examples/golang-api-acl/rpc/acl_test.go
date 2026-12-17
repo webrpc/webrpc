@@ -379,10 +379,7 @@ func TestUserStoreErrorDoesNotLeakCause(t *testing.T) {
 		JWTSecret: testSecret,
 		UserStore: failingUserStore{err: errors.New("db password=secret connection refused")},
 	}
-	h := VerifyToken(opts)(Session(opts)(AccessControl(rpcMethodACL, opts)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		t.Error("handler should not be reached on UserStore error")
-	}))))
-	srv := httptest.NewServer(h)
+	srv := httptest.NewServer((&RPC{}).routes(opts))
 	defer srv.Close()
 
 	req, err := http.NewRequest(http.MethodPost, srv.URL+"/v1/Store/GetProfile", bytes.NewBufferString(`{}`))
