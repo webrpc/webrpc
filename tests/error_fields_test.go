@@ -32,7 +32,7 @@ func (unexpectedValueWithDetails) SendOne(ctx context.Context, one *server.Simpl
 func TestErrorFieldsOverJSON(t *testing.T) {
 	srv := httptest.NewServer(server.NewTestApiServer(unexpectedValueWithDetails{&server.TestServer{}}, &server.Options{
 		OnError: func(r *http.Request, rpcErr *server.WebrpcError) {
-			rpcErr.RequestId = "req-123"
+			rpcErr.RequestID = "req-123"
 		},
 	}))
 	defer srv.Close()
@@ -44,7 +44,7 @@ func TestErrorFieldsOverJSON(t *testing.T) {
 		require.True(t, errors.Is(err, client.ErrUnexpectedValue))
 		var rpcErr client.WebrpcError
 		require.True(t, errors.As(err, &rpcErr))
-		assert.Equal(t, "req-123", rpcErr.RequestId)
+		assert.Equal(t, "req-123", rpcErr.RequestID)
 
 		var details client.UnexpectedValueDetails
 		require.True(t, errors.As(err, &details))
@@ -69,14 +69,14 @@ func TestWebrpcErrorDetailsRoundTrip(t *testing.T) {
 	sent := server.ErrUnexpectedValue.WithDetails(server.UnexpectedValueDetails{
 		Issues: []*server.ErrorIssue{{Code: "required", Message: "is required"}},
 	})
-	sent.RequestId = "req-1"
+	sent.RequestID = "req-1"
 
 	raw, err := json.Marshal(sent)
 	require.NoError(t, err)
 
 	var got server.WebrpcError
 	require.NoError(t, json.Unmarshal(raw, &got))
-	assert.Equal(t, "req-1", got.RequestId)
+	assert.Equal(t, "req-1", got.RequestID)
 	assert.Equal(t, 8, got.Code)
 
 	var details server.UnexpectedValueDetails
@@ -159,9 +159,24 @@ func TestWebrpcErrorDetailsDecodeAsStreamLine(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(line, &out))
 	require.NotNil(t, out.WebrpcError)
-	assert.Equal(t, "req-9", out.WebrpcError.RequestId)
+	assert.Equal(t, "req-9", out.WebrpcError.RequestID)
 
 	var details server.UnexpectedValueDetails
 	require.True(t, errors.As(out.WebrpcError, &details))
 	assert.Equal(t, "required", details.Issues[0].Code)
+}
+
+func TestRespondWithErrorRunsOnError(t *testing.T) {
+	srv := server.NewTestApiServer(&server.TestServer{}, &server.Options{
+		OnError: func(r *http.Request, rpcErr *server.WebrpcError) {
+			rpcErr.RequestID = "req-m"
+		},
+	})
+	rec := httptest.NewRecorder()
+	srv.RespondWithError(rec, httptest.NewRequest(http.MethodPost, "/rpc/TestApi/SendOne", nil), server.ErrUnexpectedValue)
+
+	var body map[string]any
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
+	assert.Equal(t, "UnexpectedValue", body["error"])
+	assert.Equal(t, "req-m", body["requestId"])
 }

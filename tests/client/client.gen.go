@@ -1484,7 +1484,7 @@ type WebrpcError struct {
 	Message    string    `json:"msg"`
 	Cause      string    `json:"cause,omitempty"`
 	HTTPStatus int       `json:"status"`
-	RequestId  string    `json:"requestId"`
+	RequestID  string    `json:"requestId"`
 	cause      error
 	details    ErrorDetails
 }

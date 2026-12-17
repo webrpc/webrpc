@@ -21,7 +21,7 @@ type WebrpcError struct {
 	Cause      string    `json:"cause,omitempty"`
 	HTTPStatus int       `json:"status"`
 	{{- range $_, $field := $errorFields}}
-	{{template "field" dict "Name" $field.Name "PrintName" true "Type" $field.Type "Optional" $field.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $field.Meta "JsonTags" true "StructTags" true }}
+	{{template "field" dict "Name" $field.Name "PrintName" true "Type" $field.Type "Optional" $field.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $field.Meta "JsonTags" true "StructTags" true "ErrorField" true }}
 	{{- end}}
 	cause      error
 	{{- if $hasDetails}}
@@ -231,7 +231,7 @@ func (e *WebrpcError) UnmarshalJSON(b []byte) error {
 }
 {{- range $_, $error := $schemaErrors}}{{if len $error.Details}}
 
-{{template "struct" dict "Name" (printf "%sDetails" $error.Name) "Fields" $error.Details "KeywordMap" $keywordMap "TypeMap" $typeMap "TypePrefix" $typePrefix}}
+{{template "struct" dict "Name" (printf "%sDetails" $error.Name) "Fields" $error.Details "KeywordMap" $keywordMap "TypeMap" $typeMap "TypePrefix" $typePrefix "ErrorField" true}}
 
 func ({{$error.Name}}Details) Error() string { return Err{{$error.Name}}.Error() }
 

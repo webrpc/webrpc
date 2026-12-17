@@ -116,3 +116,22 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 		})
 	}
 }
+
+func TestErrorFieldGoName(t *testing.T) {
+	tt := []struct {
+		name  string
+		field *TypeField
+		want  string
+	}{
+		{name: "requestId", field: &TypeField{Name: "requestId"}, want: "RequestID"},
+		{name: "userId", field: &TypeField{Name: "userId"}, want: "UserID"},
+		{name: "plain name", field: &TypeField{Name: "hint"}, want: "Hint"},
+		{name: "go.field.name wins", field: &TypeField{Name: "requestId", TypeExtra: TypeExtra{Meta: []TypeFieldMeta{{"go.field.name": "ReqID"}}}}, want: "ReqID"},
+	}
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, errorFieldGoName(tc.field))
+		})
+	}
+	assert.Equal(t, "RequestId", fieldGoName(&TypeField{Name: "requestId"}), "struct fields keep Id")
+}

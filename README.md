@@ -246,7 +246,7 @@ In Go, global fields are fields on `WebrpcError`, and each error with details ge
 
 ```go
 handler.OnError = func(r *http.Request, rpcErr *api.WebrpcError) {
-	rpcErr.RequestId = middleware.GetReqID(r.Context())
+	rpcErr.RequestID = middleware.GetReqID(r.Context())
 }
 
 return nil, api.ErrInvalidPayload.WithDetails(api.InvalidPayloadDetails{Issues: issues})
@@ -254,6 +254,10 @@ return nil, api.ErrInvalidPayload.WithDetails(api.InvalidPayloadDetails{Issues: 
 var details api.InvalidPayloadDetails
 if errors.As(err, &details) { /* read details.Issues */ }
 ```
+
+Error fields and details named with a trailing `Id` use Go's `ID` initialism: `requestId` is `RequestID`, `userId` is `UserID`. Add `+ go.field.name = ReqID` to override it. Struct fields keep their names.
+
+Hand-written code that writes an error should call the server's `RespondWithError(w, r, err)` method. It runs `OnError`, so the global fields get set. The package-level `RespondWithError(w, err)` is deprecated and skips `OnError`.
 
 In TypeScript, global fields are properties on `WebrpcError`, and details are properties on the error subclass, such as `InvalidPayloadError.issues`.
 

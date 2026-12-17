@@ -378,6 +378,7 @@ error 1001 InvalidPayload "Invalid payload" HTTP 400
   - issues: []ErrorIssue               # details: only this error carries them
 ```
 - Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
+- In Go, an error field or detail ending in `Id` becomes `ID`: `requestId` is `RequestID`. Struct fields keep `Id`.
 - At most one bare `error` block per schema, imports included.
 - Reserved field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`, and
   the Go members `Error`, `Is`, `Unwrap`, `WithCause`, `WithCausef`, `StackFrames`, `As`,

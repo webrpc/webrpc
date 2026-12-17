@@ -36,7 +36,11 @@ struct ErrorIssue
 
 - Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
 - At most one bare `error` block per schema, imports included.
-- Reserved field names: `error`, `code`, `msg`, `cause`, `status`.
+- Reserved field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`.
+- Reserved Go members, since they collide with `WebrpcError`: `Error`, `Is`, `Unwrap`,
+  `WithCause`, `WithCausef`, `StackFrames`, `As`, `WithDetails`, `MarshalJSON`,
+  `UnmarshalJSON`, `Name`, `Code`, `Message`, `Cause`, `HTTPStatus`. The check uses the
+  Go name after the `Id` to `ID` rule, and `go.field.name` overrides it.
 - A detail must not reuse a global field's name.
 - Two errors may declare details with the same name and different types.
 - No schema type may be named `<Error>Details` for an error that has fields.
@@ -132,6 +136,16 @@ return nil, proto.ErrInvalidPayload.
 	WithCausef("decode body: %w", err)
 ```
 
+Hand-written code writes errors through the server's method, so `OnError` runs:
+
+```go
+srv.RespondWithError(w, r, err)
+```
+
+The package-level `RespondWithError(w, err)` stays as a deprecated alias that skips `OnError`.
+
+A sentinel returned without `WithDetails` omits the detail keys. The decoder and `errors.As` give zero details.
+
 Client:
 
 ```go
@@ -186,6 +200,7 @@ The TypeScript server encodes them flat on the error response.
 
 - The shared error schema gains the global fields.
 - Each error with fields gets its own schema: `allOf` the shared one plus its fields.
+  Its name is `Error<Name>WithDetails`, e.g. `ErrorInvalidPayloadWithDetails`.
 
 ## Steps
 
@@ -226,5 +241,3 @@ The TypeScript server encodes them flat on the error response.
 1. `WithDetails` called with the details of another error, e.g.
    `ErrUnavailable.WithDetails(InvalidPayloadDetails{})`. Default: panic. It is a
    programming error and fails the first test that hits it.
-2. Required details left unset, e.g. `return nil, proto.ErrInvalidPayload`.
-   Default: send the zero value (`"issues": null`). No server-side validation.

@@ -64,8 +64,8 @@ func validateErrorFieldSet(s *WebRPCSchema, owner string, global, fields []*Type
 		if IsReservedErrorFieldName(f.Name) {
 			return fmt.Errorf("schema error: field name '%s' in %s is reserved (reserved: %s)", f.Name, owner, strings.Join(reservedErrorFieldNames, ", "))
 		}
-		if slices.Contains(reservedGoErrorMembers, fieldGoName(f)) {
-			return fmt.Errorf("schema error: field '%s' in %s collides with the generated Go member %s of WebrpcError", f.Name, owner, fieldGoName(f))
+		if slices.Contains(reservedGoErrorMembers, errorFieldGoName(f)) {
+			return fmt.Errorf("schema error: field '%s' in %s collides with the generated Go member %s of WebrpcError", f.Name, owner, errorFieldGoName(f))
 		}
 
 		// The wire key is what the field sends, so it is what must not collide.

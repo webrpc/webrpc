@@ -275,6 +275,15 @@ func (s *pathCaseService) sendErrorJSON(w http.ResponseWriter, r *http.Request, 
 	w.Write(respBody)
 }
 
+// Unlike the package-level RespondWithError, runs OnError so global fields are set.
+func (s *pathCaseService) RespondWithError(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	}
+	s.sendErrorJSON(w, r, rpcErr)
+}
+
 // Server bundles one handler impl per service; a nil field is not mounted.
 type Server struct {
 	PathCase PathCaseServer
@@ -292,6 +301,7 @@ func (s Server) Methods(opts *Options) []Method {
 	return out
 }
 
+// Deprecated: use the server's RespondWithError method, which runs OnError.
 func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {

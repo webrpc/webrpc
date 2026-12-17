@@ -734,6 +734,15 @@ func (s *{{$serviceName}}) sendErrorJSON(w http.ResponseWriter, r *http.Request,
 	respBody, _ := {{$json}}.Marshal(rpcErr)
 	w.Write(respBody)
 }
+
+// Unlike the package-level RespondWithError, runs OnError so global fields are set.
+func (s *{{$serviceName}}) RespondWithError(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	}
+	s.sendErrorJSON(w, r, rpcErr)
+}
 {{- end}}
 
 // Server bundles one handler impl per service; a nil field is not mounted.
@@ -757,6 +766,7 @@ func (s Server) Methods(opts *Options) []Method {
 	return out
 }
 
+// Deprecated: use the server's RespondWithError method, which runs OnError.
 func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
