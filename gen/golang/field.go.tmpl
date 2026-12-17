@@ -64,7 +64,7 @@
 
 {{- else if isMapType $type -}}
 
-    map[{{mapKeyType $type}}]{{template "field" dict "Name" $name "Type" (mapValueType $type) "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $typeMeta}}
+    map[{{mapKeyType $type}}]{{template "field" dict "Name" $name "Type" $type.Map.Value "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $typeMeta}}
 
 {{- else if isListType $type -}}
 
