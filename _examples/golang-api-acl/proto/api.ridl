@@ -14,6 +14,17 @@ error 1000 Unauthorized     "Unauthorized access" HTTP 401
 error 1001 PermissionDenied "Permission denied"   HTTP 403
 error 1002 SessionExpired   "Session expired"     HTTP 401
 error 1003 NotFound         "Not found"           HTTP 404
+error 1004 RateLimited      "Too many requests"   HTTP 429
+
+error
+  - requestId: string
+  - rateLimit?: RateLimit
+
+struct RateLimit
+  - limit: int        # requests per window
+  - remaining: int
+  - reset: int64      # unix seconds when the window resets
+  - retryAfter?: int  # seconds, only when exhausted
 
 struct Product
   - id: string

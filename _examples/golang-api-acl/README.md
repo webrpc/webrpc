@@ -79,6 +79,44 @@ curl -s -X POST http://127.0.0.1:4242/v1/Admin/ListUsers \
 
 Instead of a Go map (`rpcMethodACL`), you can attach method annotations in RIDL (for example `+ @auth = admin`) and read them in `AccessControl` via `m.Annotation("auth")`. That keeps the rule next to each method declaration, at the trade-off of putting access-control metadata in the public schema.
 
+## Rate limits
+
+Every API call is counted by a fixed-window limiter (`rpc/ratelimit.go`), keyed by user ID when the caller is authenticated and by remote IP otherwise. The default is 60 requests per minute. Change it with `New(secret, state, WithRateLimit(limit, window))`.
+
+Global error fields carry the limit state, so the error body always has `requestId`, and `rateLimit` when the limiter ran:
+
+```ridl
+error
+  - requestId: string
+  - rateLimit?: RateLimit
+
+struct RateLimit
+  - limit: int        # requests per window
+  - remaining: int
+  - reset: int64      # unix seconds when the window resets
+  - retryAfter?: int  # seconds, only when exhausted
+
+error 1004 RateLimited "Too many requests" HTTP 429
+```
+
+Every response carries the [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/) headers `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` (seconds until the window resets). A request over the limit gets `429`, `Retry-After`, and the handler never runs:
+
+```json
+{
+  "error": "RateLimited",
+  "code": 1004,
+  "msg": "Too many requests",
+  "status": 429,
+  "requestId": "f3a1c2d4e5b6-000012",
+  "rateLimit": {
+    "limit": 60,
+    "remaining": 0,
+    "reset": 1797552120,
+    "retryAfter": 37
+  }
+}
+```
+
 ## Testing
 
 ```bash
