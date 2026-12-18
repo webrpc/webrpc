@@ -40,14 +40,17 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 			wantErrText: "field name 'status' in error block is reserved",
 		},
 		{
-			name:        "reserved detail",
-			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "msg", "type": "string"}]}`, ""),
-			wantErrText: "field name 'msg' in error 'InvalidPayload' is reserved",
+			name:   "a detail may reuse a base key name, it lives in its own object",
+			schema: errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "msg", "type": "string"}, {"name": "status", "type": "string"}, {"name": "Message", "type": "string"}, {"name": "withCause", "type": "string"}]}`, ""),
 		},
 		{
-			name:        "detail reuses global field",
-			schema:      errorFieldsSchema(`{"name": "requestId", "type": "string"}`, `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "requestId", "type": "string"}]}`, ""),
-			wantErrText: "reuses the name of a global error field",
+			name:   "a detail may reuse a global field name",
+			schema: errorFieldsSchema(`{"name": "requestId", "type": "string"}`, `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "requestId", "type": "string"}]}`, ""),
+		},
+		{
+			name:        "detail Go name collides with the Error method of the details type",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "error", "type": "string"}]}`, ""),
+			wantErrText: "collides with the Error method",
 		},
 		{
 			name:        "details type clashes with a schema type",
@@ -60,24 +63,9 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 			wantErrText: "field name 'name' in error block is reserved",
 		},
 		{
-			name:        "reserved detail message, which collides with Error.message",
-			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "Message", "type": "string"}]}`, ""),
-			wantErrText: "field name 'Message' in error 'InvalidPayload' is reserved",
-		},
-		{
-			name:        "detail Go name collides with a generated method",
-			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "withCause", "type": "string"}]}`, ""),
-			wantErrText: "collides with the generated Go member WithCause",
-		},
-		{
 			name:        "global Go name collides with a generated method",
 			schema:      errorFieldsSchema(`{"name": "unwrap", "type": "string"}`, "", ""),
 			wantErrText: "collides with the generated Go member Unwrap",
-		},
-		{
-			name:        "detail json key is reserved",
-			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "detail", "type": "string", "meta": [{"json": "status"}]}]}`, ""),
-			wantErrText: "json name 'status' of field 'detail' in error 'InvalidPayload' is reserved",
 		},
 		{
 			name:        "global json key is reserved",
@@ -85,9 +73,9 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 			wantErrText: "json name 'Cause' of field 'trace' in error block is reserved",
 		},
 		{
-			name:        "detail json key reuses a global json key",
-			schema:      errorFieldsSchema(`{"name": "requestId", "type": "string"}`, `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "trace", "type": "string", "meta": [{"json": "requestId"}]}]}`, ""),
-			wantErrText: "field 'trace' in error 'InvalidPayload' reuses the name of a global error field",
+			name:        "global json key message shadows Error.message in TypeScript",
+			schema:      errorFieldsSchema(`{"name": "note", "type": "string", "meta": [{"json": "message"}]}`, "", ""),
+			wantErrText: "json name 'message' of field 'note' in error block is reserved",
 		},
 		{
 			name:        "two details share a json key",

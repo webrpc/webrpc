@@ -1604,6 +1604,16 @@ var (
 	ErrCorsDisallowed   = WebrpcError{Code: 1005, Name: "CorsDisallowed", Message: "CORS disallowed. JWT can't be used from a web app.", HTTPStatus: 403}
 )
 
+// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+func (e WebrpcError) As(target any) bool {
+	switch t := target.(type) {
+	case *WebrpcError:
+		*t = e
+		return true
+	}
+	return false
+}
+
 const WebrpcHeader = "Webrpc"
 
 const WebrpcHeaderValue = "webrpc;golang;node-ts@v1.0.0"

@@ -321,7 +321,7 @@ const webrpcTaggedStatus = (result: any): { status: number, result: any } | null
 
 {{- if $hasErrorFields }}
 
-// webrpcErrorFields returns an error's global fields and its details, flat in the error body.
+// webrpcErrorFields returns an error's global fields, flat, and its details, under "details".
 {{- if $hasOptional }}
 // An optional field is left out only when unset: Go sends a set zero, as a pointer.
 const webrpcIsEmpty = (value: unknown): boolean =>
@@ -329,11 +329,15 @@ const webrpcIsEmpty = (value: unknown): boolean =>
 {{- end }}
 const webrpcErrorFields = (rpcErr: WebrpcError): { [key: string]: any } => {
   const fields: { [key: string]: any } = {}
-{{- range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Mode" "encode" "Source" "rpcErr" "Indent" "\n  "}}{{end}}
+{{- range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Mode" "encode" "Source" "rpcErr" "Target" "fields" "Indent" "\n  "}}{{end}}
 {{- range $_, $error := $schemaErrors}}{{if $error.Details}}
   if (rpcErr.code === {{$error.Code}}) {
-    const details = rpcErr as {{$error.Name}}Error
-{{- range $_, $field := $error.Details}}{{template "errorField" dict "Field" $field "Mode" "encode" "Source" "details" "Indent" "\n    "}}{{end}}
+    const details = (rpcErr as {{$error.Name}}Error).details
+    if (details != null) {
+      const out: { [key: string]: any } = {}
+{{- range $_, $field := $error.Details}}{{template "errorField" dict "Field" $field "Mode" "encode" "Source" "details" "Target" "out" "Indent" "\n      "}}{{end}}
+      fields.details = out
+    }
   }
 {{- end}}{{end}}
   return fields

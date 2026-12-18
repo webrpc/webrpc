@@ -36,18 +36,21 @@ struct ErrorIssue
 
 - Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
 - At most one bare `error` block per schema, imports included.
-- Reserved field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`.
-- Reserved Go members, since they collide with `WebrpcError`: `Error`, `Is`, `Unwrap`,
+- Reserved global field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`.
+  A `+ json` rename of a global field is checked against the same wire keys.
+- Reserved Go members of a global field, since they collide with `WebrpcError`: `Error`, `Is`, `Unwrap`,
   `WithCause`, `WithCausef`, `StackFrames`, `As`, `WithDetails`, `MarshalJSON`,
   `UnmarshalJSON`, `Name`, `Code`, `Message`, `Cause`, `HTTPStatus`. The check uses the
   Go name after the `Id` to `ID` rule, and `go.field.name` overrides it.
-- A detail must not reuse a global field's name.
+- Details nest under `details`, so they only need unique names within their error. They may reuse
+  a global field name or a base key. A detail named `Error` collides with the Go details type.
 - Two errors may declare details with the same name and different types.
-- No schema type may be named `<Error>Details` for an error that has fields.
+- No schema type may be named `<Error>Details` for an error that has details.
 
 ## Wire format
 
-Fields sit flat next to the existing keys. Old clients ignore them.
+Global fields sit flat next to the existing keys. Details nest under an optional `details`
+object. Old clients ignore both.
 
 ```json
 {
@@ -56,11 +59,15 @@ Fields sit flat next to the existing keys. Old clients ignore them.
   "msg": "Invalid payload",
   "status": 400,
   "requestId": "req-123",
-  "issues": [{ "code": "required", "field": "email", "message": "is required" }]
+  "details": {
+    "issues": [{ "code": "required", "field": "email", "message": "is required" }]
+  }
 }
 ```
 
-- Required fields are always sent. Optional fields use `omitempty`.
+- `details` is omitted when the server attached none. Inside it, required fields are always
+  sent and optional fields use `omitempty`, as in a struct.
+- Global fields are required or optional the same way, flat at the top level.
 - The streaming wrapper `{"webrpcError": {...}}` carries the same object.
 - Schemas without error fields or details keep today's wire format.
 
@@ -119,7 +126,7 @@ type InvalidPayloadDetails struct {
 }
 
 func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError
-func (e WebrpcError) As(target any) bool // fills *InvalidPayloadDetails etc.
+func (e WebrpcError) As(target any) bool // fills *WebrpcError, and *InvalidPayloadDetails when details are present
 ```
 
 Server:
@@ -140,7 +147,9 @@ return nil, proto.ErrInvalidPayload.
 
 Errors sent before the handler runs belong in `OnRequest`, so `OnError` runs. The package-level `RespondWithError(w, err)` runs no hooks.
 
-A sentinel returned without `WithDetails` omits the detail keys. The decoder and `errors.As` give zero details.
+A sentinel returned without `WithDetails` omits `details`. `errors.As` into a details type is then
+false, so a client checks that details are available before reading them. `As` into `WebrpcError`
+works for every schema, also for the `*WebrpcError` a stream yields.
 
 Client:
 
@@ -160,8 +169,8 @@ if errors.As(err, &details) {
 
 Generated internals:
 
-- `WebrpcError.MarshalJSON` flattens `details` next to the base keys.
-- `WebrpcError.UnmarshalJSON` decodes the base, then the fields type matching `code`.
+- `WebrpcError.MarshalJSON` adds `details` under the `details` key when set.
+- `WebrpcError.UnmarshalJSON` decodes the base, then the `details` object into the details type matching `code`, if present.
 - `Is` uses `errors.As` instead of `target.(WebRPCError)`.
 
 ### Breaking changes (Go)
@@ -176,7 +185,8 @@ Generated internals:
 
 ## TypeScript API
 
-TypeScript already generates one subclass per error. Fields become properties:
+TypeScript already generates one subclass per error. Global fields become properties, and
+details become one interface per error plus an optional `details` property:
 
 ```ts
 export class WebrpcError extends Error {
@@ -184,19 +194,23 @@ export class WebrpcError extends Error {
   // ...existing properties
 }
 
-export class InvalidPayloadError extends WebrpcError {
+export interface InvalidPayloadDetails {
   issues: ErrorIssue[]
+}
+
+export class InvalidPayloadError extends WebrpcError {
+  details?: InvalidPayloadDetails | undefined
 }
 ```
 
-Client decode already picks the subclass by `code`. It now also copies the fields.
-The TypeScript server encodes them flat on the error response.
+Client decode already picks the subclass by `code`. It now also copies the global fields and `details`, when present.
+The TypeScript server encodes the global fields flat, and `details` only when set.
 
 ## OpenAPI
 
-- The shared error schema gains the global fields.
-- Each error with fields gets its own schema: `allOf` the shared one plus its fields.
-  Its name is `Error<Name>WithDetails`, e.g. `ErrorInvalidPayloadWithDetails`.
+- Each error schema `Error<Name>` gains the global fields, under their JSON wire names.
+- Each error with details gets a `<Error>Details` component, e.g. `InvalidPayloadDetails`: an object
+  with its fields and a required list. The error schema refs it as an optional `details` property.
 
 ## Steps
 

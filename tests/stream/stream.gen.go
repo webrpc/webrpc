@@ -1894,6 +1894,16 @@ var (
 	ErrImmediateFail   = WebrpcError{Code: 1001, Name: "ImmediateFail", Message: "immediate fail", HTTPStatus: 400}
 )
 
+// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+func (e WebrpcError) As(target any) bool {
+	switch t := target.(type) {
+	case *WebrpcError:
+		*t = e
+		return true
+	}
+	return false
+}
+
 const WebrpcHeader = "Webrpc"
 
 const WebrpcHeaderValue = "webrpc;golang;Stream@v1.0.0"

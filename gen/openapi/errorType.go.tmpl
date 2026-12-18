@@ -11,7 +11,7 @@
         - msg
         - status
       {{- range $_, $field := $errorFields }}{{ if not $field.Optional }}
-        - {{$field.Name}}
+        - {{$field.SchemaJSONName}}
       {{- end }}{{ end }}
       properties:
         error:
@@ -29,13 +29,17 @@
           type: number
           example: {{$error.HTTPStatus}}
         {{- range $_, $field := $errorFields }}
-        {{$field.Name -}}:
+        {{$field.SchemaJSONName -}}:
           {{ template "fieldType" dict "Type" $field.Type "TypeMap" $typeMap "Indent" "          " }}
+        {{- end }}
+        {{- if $error.Details }}
+        details:
+          $ref: '#/components/schemas/{{$error.Name}}Details'
         {{- end }}
 
 {{- end -}}
 
-{{- define "errorWithDetailsType" -}}
+{{- define "errorDetailsType" -}}
 {{- $error := .Error -}}
 {{- $typeMap := .TypeMap -}}
 {{- $required := array -}}
@@ -45,20 +49,18 @@
   {{- end -}}
 {{- end -}}
 
-    Error{{$error.Name}}WithDetails:
-      allOf:
-        - $ref: '#/components/schemas/Error{{$error.Name}}'
-        - type: object
-          {{- if gt (len $required) 0 }}
-          required:
-            {{- range $_, $field := $required }}
-            - {{$field.Name}}
-            {{- end }}
-          {{- end }}
-          properties:
-            {{- range $_, $field := $error.Details }}
-            {{$field.Name -}}:
-              {{ template "fieldType" dict "Type" $field.Type "TypeMap" $typeMap "Indent" "              " }}
-            {{- end }}
+    {{$error.Name}}Details:
+      type: object
+      {{- if gt (len $required) 0 }}
+      required:
+        {{- range $_, $field := $required }}
+        - {{$field.SchemaJSONName}}
+        {{- end }}
+      {{- end }}
+      properties:
+        {{- range $_, $field := $error.Details }}
+        {{$field.SchemaJSONName -}}:
+          {{ template "fieldType" dict "Type" $field.Type "TypeMap" $typeMap "Indent" "          " }}
+        {{- end }}
 
 {{- end -}}

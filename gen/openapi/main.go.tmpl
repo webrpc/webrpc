@@ -119,7 +119,7 @@ components:
     {{- range $_, $error := $schemaErrors }}
     {{ template "errorType" dict "Error" $error "ErrorFields" $errorFields "TypeMap" $typeMap }}
     {{- if $error.Details }}
-    {{ template "errorWithDetailsType" dict "Error" $error "TypeMap" $typeMap }}
+    {{ template "errorDetailsType" dict "Error" $error "TypeMap" $typeMap }}
     {{- end }}
     {{- end -}}
     {{- range $_, $type := $types }}
@@ -296,12 +296,12 @@ paths:
                 oneOf:
                 {{- range $_, $error := $webrpcErrors }}
                 {{- if and (ge $error.HTTPStatus 400) (le $error.HTTPStatus 499) }}
-                - $ref: '#/components/schemas/Error{{$error.Name}}{{if $error.Details}}WithDetails{{end}}'
+                - $ref: '#/components/schemas/Error{{$error.Name}}'
                 {{- end}}
                 {{- end -}}
                 {{- range $_, $error := $schemaErrors }}
                 {{- if and (ge $error.HTTPStatus 400) (le $error.HTTPStatus 499) }}
-                - $ref: '#/components/schemas/Error{{$error.Name}}{{if $error.Details}}WithDetails{{end}}'
+                - $ref: '#/components/schemas/Error{{$error.Name}}'
                 {{- end -}}
                 {{- end }}
         '5XX':
@@ -312,12 +312,12 @@ paths:
                 oneOf:
                 {{- range $_, $error := $webrpcErrors }}
                 {{- if and (ge $error.HTTPStatus 500) (le $error.HTTPStatus 599) }}
-                - $ref: '#/components/schemas/Error{{$error.Name}}{{if $error.Details}}WithDetails{{end}}'
+                - $ref: '#/components/schemas/Error{{$error.Name}}'
                 {{- end}}
                 {{- end -}}
                 {{- range $_, $error := $schemaErrors }}
                 {{- if and (ge $error.HTTPStatus 500) (le $error.HTTPStatus 599) }}
-                - $ref: '#/components/schemas/Error{{$error.Name}}{{if $error.Details}}WithDetails{{end}}'
+                - $ref: '#/components/schemas/Error{{$error.Name}}'
                 {{- end -}}
                 {{- end }}
   {{- end -}}

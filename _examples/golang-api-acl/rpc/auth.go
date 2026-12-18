@@ -127,6 +127,8 @@ func authError(ctx context.Context) error {
 //
 // A missing header passes through as anonymous. A present but invalid header is
 // recorded as a rejection, never downgraded to public.
+//
+// It passes rejected requests on, so the server's OnRequest must call AccessControl.
 func VerifyToken(opts AuthOptions) func(http.Handler) http.Handler {
 	tokenAuth := jwtauth.New("HS256", []byte(opts.JWTSecret), nil)
 
@@ -158,6 +160,8 @@ func VerifyToken(opts AuthOptions) func(http.Handler) http.Handler {
 //
 // UserStore is required (Session panics if nil): the JWT only identifies the
 // subject, while role and ban status always come from the store.
+//
+// It passes rejected requests on, so the server's OnRequest must call AccessControl.
 func Session(opts AuthOptions) func(http.Handler) http.Handler {
 	if opts.UserStore == nil {
 		panic("rpc.Session: UserStore is required")

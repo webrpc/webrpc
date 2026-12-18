@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-// reservedErrorFieldNames are the keys and members the error already has in each target.
+// reservedErrorFieldNames are the keys and members a global field must not use in any target.
 var reservedErrorFieldNames = []string{"error", "code", "msg", "cause", "status", "name", "message"}
 
-// reservedErrorWireKeys are the JSON keys the error object already carries.
-var reservedErrorWireKeys = []string{"error", "code", "msg", "cause", "status"}
+// reservedErrorWireKeys are the JSON keys a global field must not use; name and message would shadow Error.name and Error.message in TypeScript.
+var reservedErrorWireKeys = []string{"error", "code", "msg", "cause", "status", "name", "message"}
 
 // reservedGoErrorMembers are the exported Go members of WebrpcError and its generated methods.
 var reservedGoErrorMembers = []string{
@@ -18,7 +18,7 @@ var reservedGoErrorMembers = []string{
 	"MarshalJSON", "UnmarshalJSON", "Name", "Code", "Message", "Cause", "HTTPStatus",
 }
 
-// IsReservedErrorFieldName reports whether a global field or error detail may not use name.
+// IsReservedErrorFieldName reports whether a global field may not use name.
 func IsReservedErrorFieldName(name string) bool {
 	return slices.ContainsFunc(reservedErrorFieldNames, func(r string) bool {
 		return strings.EqualFold(r, name)
@@ -27,7 +27,7 @@ func IsReservedErrorFieldName(name string) bool {
 
 // validateErrorFields checks the global fields and each error's details, after types are parsed.
 func (s *WebRPCSchema) validateErrorFields() error {
-	if err := validateErrorFieldSet(s, "error block", nil, s.ErrorFields); err != nil {
+	if err := validateErrorFieldSet(s, "error block", true, s.ErrorFields); err != nil {
 		return err
 	}
 
@@ -36,7 +36,7 @@ func (s *WebRPCSchema) validateErrorFields() error {
 			continue
 		}
 		owner := fmt.Sprintf("error '%s'", e.Name)
-		if err := validateErrorFieldSet(s, owner, s.ErrorFields, e.Details); err != nil {
+		if err := validateErrorFieldSet(s, owner, false, e.Details); err != nil {
 			return err
 		}
 
@@ -51,43 +51,53 @@ func (s *WebRPCSchema) validateErrorFields() error {
 	return nil
 }
 
-// validateErrorFieldSet checks one list of fields; global holds the fields details must not reuse.
-func validateErrorFieldSet(s *WebRPCSchema, owner string, global, fields []*TypeField) error {
+// CheckErrorFieldName checks one global field or detail by name; the RIDL parser calls it to add a position.
+func CheckErrorFieldName(owner string, global bool, f *TypeField) error {
+	if f == nil || f.Name == "" {
+		return fmt.Errorf("schema error: empty field name in %s", owner)
+	}
+	if !IsValidArgName(f.Name) {
+		return fmt.Errorf("schema error: invalid field name '%s' in %s", f.Name, owner)
+	}
+
+	wire := f.SchemaJSONName()
+	if !IsValidArgName(wire) {
+		return fmt.Errorf("schema error: invalid json name '%s' of field '%s' in %s", wire, f.Name, owner)
+	}
+
+	// Details sit in their own object and type, so only the Go details type limits them.
+	if !global {
+		if errorFieldGoName(f) == "Error" {
+			return fmt.Errorf("schema error: field '%s' in %s collides with the Error method of the generated Go details type", f.Name, owner)
+		}
+		return nil
+	}
+
+	if IsReservedErrorFieldName(f.Name) {
+		return fmt.Errorf("schema error: field name '%s' in %s is reserved (reserved: %s)", f.Name, owner, strings.Join(reservedErrorFieldNames, ", "))
+	}
+	if slices.Contains(reservedGoErrorMembers, errorFieldGoName(f)) {
+		return fmt.Errorf("schema error: field '%s' in %s collides with the generated Go member %s of WebrpcError", f.Name, owner, errorFieldGoName(f))
+	}
+	// The wire key is what the field sends, so it is what must not collide.
+	if slices.Contains(reservedErrorWireKeys, strings.ToLower(wire)) {
+		return fmt.Errorf("schema error: json name '%s' of field '%s' in %s is reserved", wire, f.Name, owner)
+	}
+	return nil
+}
+
+func validateErrorFieldSet(s *WebRPCSchema, owner string, global bool, fields []*TypeField) error {
 	seen := map[string]bool{}
 	for _, f := range fields {
-		if f == nil || f.Name == "" {
-			return fmt.Errorf("schema error: empty field name in %s", owner)
-		}
-		if !IsValidArgName(f.Name) {
-			return fmt.Errorf("schema error: invalid field name '%s' in %s", f.Name, owner)
-		}
-		if IsReservedErrorFieldName(f.Name) {
-			return fmt.Errorf("schema error: field name '%s' in %s is reserved (reserved: %s)", f.Name, owner, strings.Join(reservedErrorFieldNames, ", "))
-		}
-		if slices.Contains(reservedGoErrorMembers, errorFieldGoName(f)) {
-			return fmt.Errorf("schema error: field '%s' in %s collides with the generated Go member %s of WebrpcError", f.Name, owner, errorFieldGoName(f))
+		if err := CheckErrorFieldName(owner, global, f); err != nil {
+			return err
 		}
 
-		// The wire key is what the field sends, so it is what must not collide.
-		wire := f.SchemaJSONName()
-		if !IsValidArgName(wire) {
-			return fmt.Errorf("schema error: invalid json name '%s' of field '%s' in %s", wire, f.Name, owner)
-		}
-		if slices.Contains(reservedErrorWireKeys, strings.ToLower(wire)) {
-			return fmt.Errorf("schema error: json name '%s' of field '%s' in %s is reserved", wire, f.Name, owner)
-		}
-
-		lower := strings.ToLower(wire)
+		lower := strings.ToLower(f.SchemaJSONName())
 		if seen[lower] {
-			return fmt.Errorf("schema error: duplicate field name '%s' in %s", wire, owner)
+			return fmt.Errorf("schema error: duplicate field name '%s' in %s", f.SchemaJSONName(), owner)
 		}
 		seen[lower] = true
-
-		for _, g := range global {
-			if strings.EqualFold(g.SchemaJSONName(), wire) {
-				return fmt.Errorf("schema error: field '%s' in %s reuses the name of a global error field", f.Name, owner)
-			}
-		}
 
 		if f.Type == nil {
 			return fmt.Errorf("schema error: field '%s' in %s has no type", f.Name, owner)

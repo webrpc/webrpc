@@ -310,11 +310,6 @@ func (e WebrpcError) As(target any) bool {
 		*t = e
 		return true
 	case *ThrottledDetails:
-		// The wire decodes unset details as the zero value, so match that here.
-		if e.details == nil && e.Code == 1001 {
-			*t = ThrottledDetails{}
-			return true
-		}
 		d, ok := e.details.(ThrottledDetails)
 		if ok {
 			*t = d
@@ -347,22 +342,12 @@ func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError {
 	return e
 }
 
-// Splice the details' keys in: embedding flattens differently in json v1 and v2.
 func (e WebrpcError) MarshalJSON() ([]byte, error) {
 	type plain WebrpcError
-	base, err := json.Marshal(plain(e))
-	if err != nil || e.details == nil {
-		return base, err
-	}
-	details, err := json.Marshal(e.details)
-	if err != nil {
-		return nil, err
-	}
-	// "{}" or "null" has no key to splice in, and "{}" would leave a dangling comma.
-	if len(details) <= 2 || details[0] != '{' {
-		return base, nil
-	}
-	return append(append(base[:len(base)-1], ','), details[1:]...), nil
+	return json.Marshal(struct {
+		plain
+		Details any `json:"details,omitzero"`
+	}{plain(e), e.details})
 }
 
 func (e *WebrpcError) UnmarshalJSON(b []byte) error {
@@ -375,11 +360,15 @@ func (e *WebrpcError) UnmarshalJSON(b []byte) error {
 	e.details = nil
 	switch e.Code {
 	case 1001:
-		var d ThrottledDetails
-		if err := json.Unmarshal(b, &d); err != nil {
+		var wire struct {
+			Details *ThrottledDetails `json:"details"`
+		}
+		if err := json.Unmarshal(b, &wire); err != nil {
 			return err
 		}
-		e.details = d
+		if wire.Details != nil {
+			e.details = *wire.Details
+		}
 	}
 	return nil
 }

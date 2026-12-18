@@ -26,13 +26,13 @@
       {{- if gt (len $type.RequiredFields) 0}}
       required:
       {{- range $i, $field := $type.RequiredFields }}
-        - {{$field.Name}}
+        - {{$field.SchemaJSONName}}
       {{- end }}
       {{- end }}
       properties:
       {{- end -}}
       {{- range $i, $field := $type.Fields }}
-        {{$field.Name -}}:
+        {{$field.SchemaJSONName -}}:
           {{ template "fieldType" dict "Type" $field.Type "TypeMap" $typeMap "Indent" "          " }}
       {{- end -}}
     {{- end -}}

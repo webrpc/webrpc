@@ -1198,17 +1198,12 @@ func TestRIDLErrorFieldsInvalid(t *testing.T) {
 		{
 			name: "reserved global field",
 			src:  "error\n  - msg: string\n",
-			want: "5:7: field name 'msg' in error block is reserved",
+			want: "5:7: schema error: field name 'msg' in error block is reserved",
 		},
 		{
-			name: "reserved detail",
-			src:  "error 1001 InvalidPayload \"m\" HTTP 400\n  - status: int\n",
-			want: "5:10: field name 'status' in error \"InvalidPayload\" is reserved",
-		},
-		{
-			name: "detail reuses global field",
-			src:  "error\n  - requestId: string\n\nerror 1001 InvalidPayload \"m\" HTTP 400\n  - requestId: string\n",
-			want: "8:13: field 'requestId' in error \"InvalidPayload\" reuses the name of a global error field",
+			name: "detail named like the Error method",
+			src:  "error 1001 InvalidPayload \"m\" HTTP 400\n  - error: int\n",
+			want: "5:9: schema error: field 'error' in error \"InvalidPayload\" collides with the Error method",
 		},
 		{
 			name: "type named like the details",

@@ -29,7 +29,7 @@ export class WebrpcError extends globalThis.Error {
     globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
-  // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
+  // payload is the error JSON (error, code, msg, cause, status, global fields, details), or the params of an error built in the client.
   static new(payload: any): WebrpcError {
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
     const name = str(payload.error) ?? str(payload.name)
@@ -61,16 +61,26 @@ export class {{$error.Name}}Error extends WebrpcError {
 // Schema errors
 //
 {{ range $_, $error := $schemaErrors}}
-export class {{$error.Name}}Error extends WebrpcError {
+{{- if $error.Details}}
+export interface {{$error.Name}}Details {
 {{- range $_, $field := $error.Details}}{{template "errorField" dict "Field" $field "Mode" "prop" "TypeMap" $typeMap}}{{end}}
-  constructor(error: {{if $error.Details}}WebrpcErrorParams & { {{range $_, $field := $error.Details}}{{template "errorField" dict "Field" $field "Mode" "paramDetail" "TypeMap" $typeMap}}{{end}} }{{else}}WebrpcErrorParams{{end}} = {}) {
+}
+
+{{end -}}
+export class {{$error.Name}}Error extends WebrpcError {
+{{- if $error.Details}}
+  details?: {{$error.Name}}Details | undefined
+{{end}}
+  constructor(error: {{if $error.Details}}WebrpcErrorParams & { details?: {{$error.Name}}Details | undefined }{{else}}WebrpcErrorParams{{end}} = {}) {
     super(error)
     this.name = error.name || '{{$error.Name}}'
     this.code = typeof error.code === 'number' ? error.code : {{$error.Code}}
     this.message = error.message || {{template "jsString" $error.Message}}
     this.status = typeof error.status === 'number' ? error.status : {{$error.HTTPStatus}}
     if (error.cause !== undefined) this.cause = error.cause
-{{- range $_, $field := $error.Details}}{{template "errorField" dict "Field" $field "Mode" "init" "TypeMap" $typeMap "Source" "error"}}{{end}}
+{{- if $error.Details}}
+    if (error.details != null) this.details = error.details
+{{- end}}
     globalThis.Object.setPrototypeOf(this, {{$error.Name}}Error.prototype)
   }
 }
@@ -145,33 +155,21 @@ const webrpcExcerpt = (text: string): string => {
 
 {{end}}
 
-{{- /* One error field in the given mode; nothing for a json:"-" field. */ -}}
+{{- /* One error field in the given mode. */ -}}
 {{- define "errorField" -}}
 {{- $field := .Field -}}
-{{- $exported := true -}}
-{{- range $meta := $field.Meta -}}
-  {{- if exists $meta "json" -}}
-    {{- if eq (printf "%v" (get $meta "json")) "-" -}}
-      {{- $exported = false -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-{{- if $exported -}}
 {{- $name := $field.SchemaJSONName -}}
 {{- if eq .Mode "prop" -}}
 {{- "\n  " -}}{{$name}}{{if $field.Optional}}?: {{template "type" dict "Type" $field.Type "TypeMap" .TypeMap}} | undefined{{else}}: {{template "type" dict "Type" $field.Type "TypeMap" .TypeMap}}{{end}}
 {{- else if eq .Mode "paramBase" -}}
 {{- ", " -}}{{$name}}?: {{template "type" dict "Type" $field.Type "TypeMap" .TypeMap}} | undefined
-{{- else if eq .Mode "paramDetail" -}}
-{{$name}}?: {{template "type" dict "Type" $field.Type "TypeMap" .TypeMap}} | undefined;
 {{- else if eq .Mode "init" -}}
 {{- "\n    " -}}this.{{$name}} = {{template "errorFieldValue" dict "Field" $field "TypeMap" .TypeMap "Source" .Source}}
 {{- else if eq .Mode "encode" -}}
 {{- if $field.Optional -}}
-{{- .Indent -}}if (!webrpcIsEmpty({{.Source}}.{{$name}})) fields.{{$name}} = {{.Source}}.{{$name}}
+{{- .Indent -}}if (!webrpcIsEmpty({{.Source}}.{{$name}})) {{.Target}}.{{$name}} = {{.Source}}.{{$name}}
 {{- else -}}
-{{- .Indent -}}fields.{{$name}} = {{.Source}}.{{$name}}
-{{- end -}}
+{{- .Indent -}}{{.Target}}.{{$name}} = {{.Source}}.{{$name}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

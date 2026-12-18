@@ -1265,6 +1265,16 @@ var (
 	ErrWireNotFound = WebrpcError{Code: 1000, Name: "WireNotFound", Message: "wire item not found", HTTPStatus: 404}
 )
 
+// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+func (e WebrpcError) As(target any) bool {
+	switch t := target.(type) {
+	case *WebrpcError:
+		*t = e
+		return true
+	}
+	return false
+}
+
 const WebrpcHeader = "Webrpc"
 
 const WebrpcHeaderValue = "webrpc;golang;wire@v0.1.0"

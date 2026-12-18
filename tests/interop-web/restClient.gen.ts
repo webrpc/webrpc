@@ -1172,7 +1172,7 @@ export class WebrpcError extends globalThis.Error {
     globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
-  // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
+  // payload is the error JSON (error, code, msg, cause, status, global fields, details), or the params of an error built in the client.
   static new(payload: any): WebrpcError {
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
     const name = str(payload.error) ?? str(payload.name)
@@ -1319,7 +1319,6 @@ export class WebrpcStreamFinishedError extends WebrpcError {
 //
 // Schema errors
 //
-
 export class UnauthorizedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1331,7 +1330,6 @@ export class UnauthorizedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, UnauthorizedError.prototype)
   }
 }
-
 export class ExpiredTokenError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1343,7 +1341,6 @@ export class ExpiredTokenError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, ExpiredTokenError.prototype)
   }
 }
-
 export class InvalidTokenError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1355,7 +1352,6 @@ export class InvalidTokenError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, InvalidTokenError.prototype)
   }
 }
-
 export class DeactivatedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1367,7 +1363,6 @@ export class DeactivatedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, DeactivatedError.prototype)
   }
 }
-
 export class ConfirmAccountError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1379,7 +1374,6 @@ export class ConfirmAccountError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, ConfirmAccountError.prototype)
   }
 }
-
 export class AccessDeniedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1391,7 +1385,6 @@ export class AccessDeniedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, AccessDeniedError.prototype)
   }
 }
-
 export class MissingArgumentError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1404,20 +1397,24 @@ export class MissingArgumentError extends WebrpcError {
   }
 }
 
-export class UnexpectedValueError extends WebrpcError {
+export interface UnexpectedValueDetails {
   issues: globalThis.Array<ErrorIssue>
-  constructor(error: WebrpcErrorParams & { issues?: globalThis.Array<ErrorIssue> | undefined; } = {}) {
+}
+
+export class UnexpectedValueError extends WebrpcError {
+  details?: UnexpectedValueDetails | undefined
+
+  constructor(error: WebrpcErrorParams & { details?: UnexpectedValueDetails | undefined } = {}) {
     super(error)
     this.name = error.name || 'UnexpectedValue'
     this.code = typeof error.code === 'number' ? error.code : 8
     this.message = error.message || 'unexpected value'
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    this.issues = error.issues ?? []
+    if (error.details != null) this.details = error.details
     globalThis.Object.setPrototypeOf(this, UnexpectedValueError.prototype)
   }
 }
-
 export class RateLimitedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1429,7 +1426,6 @@ export class RateLimitedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, RateLimitedError.prototype)
   }
 }
-
 export class DatabaseDownError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1441,7 +1437,6 @@ export class DatabaseDownError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, DatabaseDownError.prototype)
   }
 }
-
 export class ElasticDownError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1453,7 +1448,6 @@ export class ElasticDownError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, ElasticDownError.prototype)
   }
 }
-
 export class NotImplementedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1465,7 +1459,6 @@ export class NotImplementedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, NotImplementedError.prototype)
   }
 }
-
 export class UserNotFoundError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1477,7 +1470,6 @@ export class UserNotFoundError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, UserNotFoundError.prototype)
   }
 }
-
 export class UserBusyError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1489,7 +1481,6 @@ export class UserBusyError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, UserBusyError.prototype)
   }
 }
-
 export class InvalidUsernameError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1501,7 +1492,6 @@ export class InvalidUsernameError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, InvalidUsernameError.prototype)
   }
 }
-
 export class FileTooBigError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1513,7 +1503,6 @@ export class FileTooBigError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, FileTooBigError.prototype)
   }
 }
-
 export class FileInfectedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -1525,7 +1514,6 @@ export class FileInfectedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, FileInfectedError.prototype)
   }
 }
-
 export class FileTypeError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)

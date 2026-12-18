@@ -413,11 +413,11 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		if s.ErrorFields != nil {
 			return nil, fmt.Errorf("%d:%d: error block conflicts with the bare error block in %s: a schema has one bare error block", block.tok.line, block.tok.col, errorFieldsFrom)
 		}
-		if err := checkErrorFieldNames(block.Fields(), nil, "error block"); err != nil {
-			return nil, err
-		}
 		fields, err := appendFields(nil, s, block.Fields(), "error block")
 		if err != nil {
+			return nil, err
+		}
+		if err := checkErrorFieldNames(block.Fields(), fields, "error block", true); err != nil {
 			return nil, err
 		}
 		s.ErrorFields = fields
@@ -441,11 +441,11 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		}
 		if len(line.Details()) > 0 {
 			owner := fmt.Sprintf("error %q", errorType.Name)
-			if err := checkErrorFieldNames(line.Details(), s.ErrorFields, owner); err != nil {
-				return nil, err
-			}
 			details, err := appendFields(nil, s, line.Details(), owner)
 			if err != nil {
+				return nil, err
+			}
+			if err := checkErrorFieldNames(line.Details(), details, owner, false); err != nil {
 				return nil, err
 			}
 			errorType.Details = details
@@ -695,17 +695,12 @@ func appendFields(fields []*schema.TypeField, s *schema.WebRPCSchema, defs []*De
 	return fields, nil
 }
 
-// checkErrorFieldNames rejects reserved names, and details that reuse a global field's name.
-func checkErrorFieldNames(defs []*DefinitionNode, global []*schema.TypeField, owner string) error {
-	for _, def := range defs {
-		name, tok := def.Left().String(), def.Left().tok
-		if schema.IsReservedErrorFieldName(name) {
-			return fmt.Errorf("%d:%d: field name '%s' in %s is reserved: error, code, msg, cause and status are taken", tok.line, tok.col, name, owner)
-		}
-		for _, g := range global {
-			if strings.EqualFold(g.Name, name) {
-				return fmt.Errorf("%d:%d: field '%s' in %s reuses the name of a global error field", tok.line, tok.col, name, owner)
-			}
+// checkErrorFieldNames runs the schema's field rules and prefixes the failing line:col.
+func checkErrorFieldNames(defs []*DefinitionNode, fields []*schema.TypeField, owner string, global bool) error {
+	for i, f := range fields {
+		if err := schema.CheckErrorFieldName(owner, global, f); err != nil {
+			tok := defs[i].Left().tok
+			return fmt.Errorf("%d:%d: %w", tok.line, tok.col, err)
 		}
 	}
 	return nil

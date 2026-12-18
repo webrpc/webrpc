@@ -952,6 +952,16 @@ var (
 	ErrEmptyUsername = WebrpcError{Code: 100, Name: "EmptyUsername", Message: "Username must be provided.", HTTPStatus: 400}
 )
 
+// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+func (e WebrpcError) As(target any) bool {
+	switch t := target.(type) {
+	case *WebrpcError:
+		*t = e
+		return true
+	}
+	return false
+}
+
 const WebrpcHeader = "Webrpc"
 
 const WebrpcHeaderValue = "webrpc;golang;webrpc-sse-chat@v1.0.0"

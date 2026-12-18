@@ -1166,6 +1166,16 @@ var (
 	ErrNotFound         = WebrpcError{Code: 1003, Name: "NotFound", Message: "Not found", HTTPStatus: 404}
 )
 
+// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+func (e WebrpcError) As(target any) bool {
+	switch t := target.(type) {
+	case *WebrpcError:
+		*t = e
+		return true
+	}
+	return false
+}
+
 const WebrpcHeader = "Webrpc"
 
 const WebrpcHeaderValue = "webrpc;golang;store@v0.1.0"

@@ -364,8 +364,8 @@ service Example
   the `- Method` line; the list merges in order across lines. The old `errors A|B` clause on
   the `- Method` line is a parse error. Names are case-sensitive and must match a schema
   `error` declaration; a repeated name is a parse error.
-- Go: a `WebrpcError` must reach the transport unwrapped (the server type-asserts it) —
-  use `proto.ErrXxx.WithCause(err)`, not `fmt.Errorf` chains.
+- Go: the server and client find a `WebrpcError` with `errors.As`, so wrapping it with `%w` is fine.
+  Never compare errors with `==`: use `errors.Is(err, proto.ErrXxx)`. Add context with `proto.ErrXxx.WithCause(err)`.
 - Custom annotations (`@access`, `@perms`) are readable at runtime: middleware calls
   `proto.MethodCtx(ctx)` then `Annotation("access")` / `HasAnnotation(...)`.
 
@@ -380,13 +380,15 @@ error 1001 InvalidPayload "Invalid payload" HTTP 400
 - Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
 - In Go, an error field or detail ending in `Id` becomes `ID`: `requestId` is `RequestID`. Struct fields keep `Id`.
 - At most one bare `error` block per schema, imports included.
-- Reserved field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`, and
+- Reserved global field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`, and
   the Go members `Error`, `Is`, `Unwrap`, `WithCause`, `WithCausef`, `StackFrames`, `As`,
   `WithDetails`, `MarshalJSON`, `UnmarshalJSON`, `Name`, `Code`, `Message`, `Cause`, `HTTPStatus`.
   A `+ json` key is checked the same way: `+ json = status` is reserved too.
-- A detail must not reuse a global field's name. Name no type `<Error>Details` for an error with fields.
-- Required fields are always sent; an unset required detail sends its zero value.
-- Go: `errors.As` reads `<Error>Details`; attach with `api.ErrXxx.WithDetails(...)`.
+- Global fields are flat in the error JSON. Details nest under an optional `details` object, so a
+  detail may share a name with a global field or a base key. Name no type `<Error>Details` for an error with details.
+- Required fields are always sent; an unset required detail sends its zero value. `details` is left out when none were attached.
+- Go: `errors.As(err, &api.XxxDetails{})` is true only when details are present; attach with `api.ErrXxx.WithDetails(...)`.
+  TypeScript: `err.details?` has the `XxxDetails` interface.
   Set global fields in `Options.OnError`, passed to `New...Server`. Compare errors with `errors.Is`, never `==`.
 
 ## REST routes

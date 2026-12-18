@@ -229,7 +229,7 @@ struct ErrorIssue
   - message: string
 ```
 
-Fields sit flat next to `error`, `code`, `msg` and `status` on the wire. Optional fields are omitted when empty:
+Global fields sit flat next to `error`, `code`, `msg` and `status` on the wire. Details nest under an optional `details` object, which is left out when the server attached none. Optional fields are omitted when empty:
 
 ```json
 {
@@ -238,7 +238,9 @@ Fields sit flat next to `error`, `code`, `msg` and `status` on the wire. Optiona
   "msg": "Invalid payload",
   "status": 400,
   "requestId": "req-123",
-  "issues": [{ "code": "required", "field": "email", "message": "is required" }]
+  "details": {
+    "issues": [{ "code": "required", "field": "email", "message": "is required" }]
+  }
 }
 ```
 
@@ -254,14 +256,16 @@ handler := api.NewExampleServer(&ExampleRPC{}, &api.Options{
 return nil, api.ErrInvalidPayload.WithDetails(api.InvalidPayloadDetails{Issues: issues})
 
 var details api.InvalidPayloadDetails
-if errors.As(err, &details) { /* read details.Issues */ }
+if errors.As(err, &details) { /* details are present: read details.Issues */ }
 ```
+
+`errors.As` into a details type is true only when the error carried details, so check it before reading them.
 
 Error fields and details named with a trailing `Id` use Go's `ID` initialism: `requestId` is `RequestID`, `userId` is `UserID`. Add `+ go.field.name = ReqID` to override it. Struct fields keep their names.
 
 Errors sent before the handler runs belong in `OnRequest`, so `OnError` runs. The package-level `RespondWithError(w, err)` runs no hooks.
 
-In TypeScript, global fields are properties on `WebrpcError`, and details are properties on the error subclass, such as `InvalidPayloadError.issues`.
+In TypeScript, global fields are properties on `WebrpcError`. Each error with details gets an `InvalidPayloadDetails` interface, and the error subclass has an optional `details` property, such as `InvalidPayloadError.details?.issues`. In OpenAPI, the error schema has an optional `details` property that refs an `InvalidPayloadDetails` schema.
 
 `WebrpcError` is not comparable. Use `errors.Is` instead of `==`. See [MIGRATING.md](./MIGRATING.md).
 
