@@ -49,6 +49,19 @@ Low-level helpers remain visible:
 
 `basePath`, `path` and `urlPath` follow the schema's `pathcase`.
 
+## REST routes
+
+Methods with `+ GET /path/{param}` routes call their canonical (first) route
+instead of `POST /rpc/...`. Path and query params are filled from the request
+(a `bigint` as decimal digits, a `timestamp` as given, an enum by its wire
+value), by their wire names, and percent-encoded. Hidden fields (`+ json = -`)
+are never sent. POST/PUT/PATCH/QUERY routes send the JSON request body, and any
+2xx response succeeds; 204 and 205 mean an empty response.
+
+A schema with routes adds `send(baseURL:method:path:body:headers:)` to
+`WebRPCTransport`. A custom transport must implement it, and a schema without
+routes generates none of this.
+
 ## Tooling
 
 This repo pins the published webrpc tool module in `tools/go.mod` using Go tool

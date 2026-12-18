@@ -135,3 +135,93 @@ func TestSwiftMethodOverloads(t *testing.T) {
 		}
 	}
 }
+
+func generateSwiftTest(t *testing.T, schema string) string {
+	t.Helper()
+	fsys := fstest.MapFS{"schema.ridl": {Data: []byte("webrpc = v1\nname = test\nversion = v1.0.0\nbasepath = /rpc\n\n" + schema)}}
+	s, err := ridl.NewParser(fsys, "/", "schema.ridl").Parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Generate(s, "swift", &Config{TemplateOptions: map[string]any{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.Code
+}
+
+// A routed method calls its canonical route; the runtime helpers exist only
+// for a schema with routes.
+func TestSwiftRestRoutes(t *testing.T) {
+	out := generateSwiftTest(t, `enum Kind: string
+  - A
+  - B
+
+struct Find
+  - id: uint64
+  - term?: string
+    + json = q
+  - kinds: []Kind
+  - big: bigint
+  - secret?: string
+    + json = -
+  - skipped?: string
+    + go.tag.json = -
+
+struct Item
+  - id: uint64
+
+struct Found
+  - item: Item
+
+service Items
+  - Find(Find) => (Found)
+    + GET /items/{big}/find
+    + POST /items/find
+  - Create(id: uint64, name: string) => (item: Item)
+    + success 201
+    + POST /items
+  - Drop(id: uint64)
+    + success 204
+    + DELETE /items/{id}
+  - Plain(id: uint64) => (item: Item)
+`)
+	for _, want := range []string{
+		"private struct WebRPCRestURL {",
+		"func send(\n        baseURL: String,\n        method: String,",
+		"func executeWebRPCRest<Response>(",
+		// Path and query params, by wire name, formatted by type.
+		"url.addQuery(\"q\", request.term.map { v in v })",
+		"url.addQueryList(\"kinds\", request.kinds.map { v in v.wireValue })",
+		"url.setPath(\"big\", request.big)",
+		"url.addQuery(\"id\", String(request.id))",
+		"verb: \"GET\",\n            path: try url.build(route: \"/rpc/items/{big}/find\"),\n            body: nil,",
+		// A body verb sends the RPC request body.
+		"verb: \"POST\",\n            path: try url.build(route: \"/rpc/items\"),\n            body: body,",
+		// A route without outputs, and the empty-response flag.
+		"_ = try await executeWebRPCRest(",
+		"verb: \"DELETE\",\n            path: try url.build(route: \"/rpc/items/{id}\"),\n            body: nil,\n            emptyOk: true,",
+		// A method without a route keeps the default dispatch.
+		"urlPath: TestItemsAPI.Plain.urlPath",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("generated Swift does not contain %q", want)
+		}
+	}
+	// Hidden fields never bind to a param. The alias route is server-only.
+	for _, unwanted := range []string{"\"secret\"", "request.secret", "request.skipped", "addQuery(\"skipped\"", "\"/rpc/items/find\""} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("generated Swift contains %q", unwanted)
+		}
+	}
+}
+
+// A schema without routes generates none of the REST code.
+func TestSwiftNoRestWithoutRoutes(t *testing.T) {
+	out := generateSwiftTest(t, "service Items\n  - Get(id: uint64) => (name: string)\n")
+	for _, unwanted := range []string{"WebRPCRestURL", "executeWebRPCRest", "func send(", "webRPCRestEscape"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("generated Swift contains %q", unwanted)
+		}
+	}
+}

@@ -315,13 +315,6 @@ struct Bad
 			want:   "streaming methods are not supported (Items.Watch)",
 		},
 		{
-			name:   "swift REST route",
-			target: "swift",
-			schema: routed,
-			opts:   map[string]any{"client": ""},
-			want:   "the Swift target does not support REST routes yet",
-		},
-		{
 			name:   "swift int map key",
 			target: "swift",
 			schema: intMapKey,
