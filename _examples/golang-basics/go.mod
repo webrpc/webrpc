@@ -8,7 +8,7 @@ require (
 )
 
 require (
-	github.com/webrpc/ridlfmt v0.2.4 // indirect
+	github.com/webrpc/ridlfmt v0.4.2 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 )
 
