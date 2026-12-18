@@ -75,3 +75,45 @@ service Svc
 	assert.NotContains(t, schemas, "ErrorInvalidPayloadWithDetails")
 	assert.NotContains(t, schemas, "PlainDetails")
 }
+
+func TestOpenAPIStructFieldJSONNames(t *testing.T) {
+	s := parseCSharpTestSchema(t, `webrpc = v1
+name = t
+version = v1
+basepath = /rpc
+
+struct Box
+  - id: uint64
+  - secret: string
+    + json = -
+  - label: string
+    + json = renamed
+  - note?: string
+    + json = -
+
+service Svc
+  - Get() => (box: Box)
+`)
+	out, err := Generate(s, "openapi", &Config{TemplateOptions: map[string]interface{}{}})
+	require.NoError(t, err)
+
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Required   []string                  `yaml:"required"`
+				Properties map[string]map[string]any `yaml:"properties"`
+			} `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(out.Code), &doc), out.Code)
+
+	box, ok := doc.Components.Schemas["Box"]
+	require.True(t, ok)
+	assert.ElementsMatch(t, []string{"id", "renamed"}, box.Required)
+	assert.Contains(t, box.Properties, "id")
+	assert.Contains(t, box.Properties, "renamed")
+	assert.NotContains(t, box.Properties, "label")
+	assert.NotContains(t, box.Properties, "secret")
+	assert.NotContains(t, box.Properties, "note")
+	assert.NotContains(t, box.Properties, "-")
+}

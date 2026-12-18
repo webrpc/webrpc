@@ -2,6 +2,8 @@ package tests
 
 //go:generate webrpc-gen -schema=./schema/error_fields.ridl -target=golang -pkg=errorfields -client -out=./errorfields/errorfields.gen.go
 //go:generate webrpc-gen -schema=./schema/error_fields.ridl -target=golang -pkg=errorfieldsfix -server -fixEmptyArrays -out=./errorfieldsfix/errorfieldsfix.gen.go
+//go:generate webrpc-gen -schema=./schema/error_fields_stream.ridl -target=golang -pkg=errorfieldsstream -client -server -out=./errorfieldsstream/errorfieldsstream.gen.go
+//go:generate webrpc-gen -schema=./schema/error_fields_global.ridl -target=golang -pkg=errorfieldsglobalfix -server -fixEmptyArrays -out=./errorfieldsglobalfix/errorfieldsglobalfix.gen.go
 
 import (
 	"bytes"
@@ -17,6 +19,8 @@ import (
 	"github.com/webrpc/webrpc/tests/client"
 	"github.com/webrpc/webrpc/tests/errorfields"
 	"github.com/webrpc/webrpc/tests/errorfieldsfix"
+	"github.com/webrpc/webrpc/tests/errorfieldsglobalfix"
+	"github.com/webrpc/webrpc/tests/errorfieldsstream"
 	"github.com/webrpc/webrpc/tests/server"
 )
 
@@ -101,6 +105,21 @@ func TestWebrpcErrorUnsetRequiredDetailsSendEmptyList(t *testing.T) {
 	_, err = json.Marshal(errorfieldsfix.ErrRejected.WithDetails(d))
 	require.NoError(t, err)
 	assert.Nil(t, d.Reasons)
+}
+
+// With -fixEmptyArrays an unset required global list goes out as [], with or without details.
+func TestWebrpcErrorUnsetRequiredGlobalListSendsEmptyList(t *testing.T) {
+	raw, err := json.Marshal(errorfieldsfix.ErrRejected)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"tags":[]`)
+
+	raw, err = json.Marshal(errorfieldsglobalfix.ErrPlain)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"tags":[]`)
+
+	raw, err = json.Marshal(errorfields.ErrThrottled)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"tags":null`)
 }
 
 // Without -fixEmptyArrays details match a struct response: a nil list is null.
@@ -189,4 +208,34 @@ func TestWebrpcErrorDetailsDecodeAsStreamLine(t *testing.T) {
 	var details server.UnexpectedValueDetails
 	require.True(t, errors.As(out.WebrpcError, &details))
 	assert.Equal(t, "required", details.Issues[0].Code)
+}
+
+type deniedFeed struct{}
+
+func (deniedFeed) Watch(ctx context.Context, key string, stream errorfieldsstream.WatchStreamWriter) error {
+	return errorfieldsstream.ErrDenied.WithDetails(errorfieldsstream.DeniedDetails{Reasons: []string{"no access to " + key}})
+}
+
+// A Go server stream's error carries the OnError fields and the details to the client.
+func TestStreamErrorCarriesFieldsAndDetails(t *testing.T) {
+	srv := httptest.NewServer(errorfieldsstream.NewFeedServer(deniedFeed{}, &errorfieldsstream.Options{
+		OnError: func(r *http.Request, rpcErr *errorfieldsstream.WebrpcError) {
+			rpcErr.RequestID = "req-stream"
+		},
+	}))
+	defer srv.Close()
+
+	stream, err := errorfieldsstream.NewFeedClient(srv.URL, srv.Client()).Watch(context.Background(), "k")
+	require.NoError(t, err)
+
+	_, err = stream.Read()
+	require.True(t, errors.Is(err, errorfieldsstream.ErrDenied), "%v", err)
+
+	var rpcErr errorfieldsstream.WebrpcError
+	require.True(t, errors.As(err, &rpcErr))
+	assert.Equal(t, "req-stream", rpcErr.RequestID)
+
+	var details errorfieldsstream.DeniedDetails
+	require.True(t, errors.As(err, &details))
+	assert.Equal(t, []string{"no access to k"}, details.Reasons)
 }

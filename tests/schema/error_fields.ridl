@@ -3,6 +3,9 @@ webrpc = v1
 name = errorfields
 version = v1.0.0
 
+error
+  - tags: []string
+
 error 1001 Throttled "slow down" HTTP 429
   - retryAfter?: uint32
   - hint?: string

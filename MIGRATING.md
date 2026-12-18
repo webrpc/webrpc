@@ -4,6 +4,10 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### OpenAPI: struct field properties use the `+ json` name
+
+A struct field with `+ json = <name>` is now listed in `properties` and `required` under `<name>`. It used the RIDL field name before. A field with `+ json = -` is left out.
+
 ### Go: `OnError` and `OnRequest` on the server struct are deprecated
 
 Gopls and staticcheck flag `rpc.OnError` and `rpc.OnRequest` as deprecated. They still work. Pass the hooks in `Options` instead:

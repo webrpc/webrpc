@@ -180,6 +180,11 @@ func (field *TypeField) Hidden() bool {
 	return hiddenFromJSON(field.Meta) != ""
 }
 
+// JSONOmitted reports whether json = - leaves the field out of every target's JSON.
+func (field *TypeField) JSONOmitted() bool {
+	return hiddenFromJSON(field.Meta) == "json = -"
+}
+
 // hiddenRouteField looks up the hidden request struct field called name, by
 // its own or its json name, and returns the meta that hides it.
 func hiddenRouteField(m *Method, name string) string {

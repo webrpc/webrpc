@@ -51,6 +51,24 @@ func (s *WebRPCSchema) validateErrorFields() error {
 	return nil
 }
 
+// checkErrorFieldGoTagJSON applies the struct rule for go.tag.json to an error field or detail.
+func checkErrorFieldGoTagJSON(owner string, f *TypeField) error {
+	for _, meta := range f.Meta {
+		v, ok := meta["go.tag.json"]
+		if !ok {
+			continue
+		}
+		tag, ok := v.(string)
+		if !ok {
+			return fmt.Errorf("schema error: invalid go.tag.json type '%T' in field '%s' in %s: must be string", v, f.Name, owner)
+		}
+		if problem, fix := goTagJSONProblem(tag, f.SchemaJSONName(), false, errorFieldGoName(f)); problem != "" {
+			return fmt.Errorf("schema error: %s in field '%s' in %s: %s", problem, f.Name, owner, fix)
+		}
+	}
+	return nil
+}
+
 // CheckErrorFieldName checks one global field or detail by name; the RIDL parser calls it to add a position.
 func CheckErrorFieldName(owner string, global bool, f *TypeField) error {
 	if f == nil || f.Name == "" {
@@ -88,6 +106,7 @@ func CheckErrorFieldName(owner string, global bool, f *TypeField) error {
 
 func validateErrorFieldSet(s *WebRPCSchema, owner string, global bool, fields []*TypeField) error {
 	seen := map[string]bool{}
+	seenGo := map[string]string{}
 	for _, f := range fields {
 		if err := CheckErrorFieldName(owner, global, f); err != nil {
 			return err
@@ -99,11 +118,23 @@ func validateErrorFieldSet(s *WebRPCSchema, owner string, global bool, fields []
 		}
 		seen[lower] = true
 
+		if prev, ok := seenGo[errorFieldGoName(f)]; ok {
+			return fmt.Errorf("schema error: fields '%s' and '%s' in %s share the Go name %s, rename one or set '+ go.field.name'", prev, f.Name, owner, errorFieldGoName(f))
+		}
+		seenGo[errorFieldGoName(f)] = f.Name
+
+		if err := checkErrorFieldGoTagJSON(owner, f); err != nil {
+			return err
+		}
+
 		if f.Type == nil {
 			return fmt.Errorf("schema error: field '%s' in %s has no type", f.Name, owner)
 		}
 		if err := f.Type.Parse(s); err != nil {
 			return fmt.Errorf("schema error: field '%s' in %s: %w", f.Name, owner, err)
+		}
+		if s.varTypeHasFile(f.Type, nil) {
+			return fmt.Errorf("schema error: field '%s' in %s uses the file type, which error fields cannot carry", f.Name, owner)
 		}
 	}
 	return nil

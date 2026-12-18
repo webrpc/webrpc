@@ -208,11 +208,13 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 				return
 			}
 			if u == nil {
-				reject(proto.ErrUnauthorized.WithCausef("unknown account %q", sub))
+				log.Printf("session rejected: unknown account %q", sub)
+				reject(proto.ErrUnauthorized)
 				return
 			}
 			if u.Banned {
-				reject(proto.ErrPermissionDenied.WithCausef("account %q is banned", sub))
+				log.Printf("session rejected: account %q is banned", sub)
+				reject(proto.ErrPermissionDenied)
 				return
 			}
 			ctx = WithUser(ctx, u)
@@ -235,7 +237,11 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 
 // AccessControl returns the error that denies r, or nil. Methods missing from acl are denied.
 func AccessControl(acl Config[ACL], r *http.Request) error {
-	session, _ := GetSessionType(r.Context())
+	session, ok := GetSessionType(r.Context())
+	if !ok {
+		// No session on the context means Session did not run: fail closed.
+		return proto.ErrUnauthorized
+	}
 	if allowed, ok := acl.Get(r.URL.Path); ok && allowed.Includes(session) {
 		return nil
 	}

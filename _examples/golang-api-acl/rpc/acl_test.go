@@ -476,3 +476,63 @@ func TestRejectedRequestNeverReachesPlainHandler(t *testing.T) {
 		})
 	}
 }
+
+func TestRejectedAccountDoesNotLeakReason(t *testing.T) {
+	handler, err := New(testSecret, NewState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminCtx, err := proto.WithHTTPRequestHeaders(context.Background(), http.Header{"Authorization": {"Bearer " + adminToken}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := proto.NewAdminClient(srv.URL, srv.Client()).BanUser(adminCtx, "user-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, sub := range []string{"user-1", "ghost-9"} {
+		token, err := MintToken(testSecret, sub, "x@example.com", time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequest(http.MethodPost, srv.URL+"/v1/Store/GetProfile", bytes.NewBufferString(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var raw map[string]any
+		if err := json.Unmarshal(body, &raw); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := raw["cause"]; ok {
+			t.Fatalf("%s: body carries a cause: %s", sub, body)
+		}
+		if strings.Contains(string(body), sub) {
+			t.Fatalf("%s: body names the account: %s", sub, body)
+		}
+	}
+}
+
+func TestAccessControlFailsClosedWithoutSession(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/v1/Store/Ping", nil)
+	if err := AccessControl(rpcMethodACL, r); !errors.Is(err, proto.ErrUnauthorized) {
+		t.Fatalf("got %v, want ErrUnauthorized", err)
+	}
+}

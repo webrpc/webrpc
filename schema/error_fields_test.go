@@ -97,6 +97,50 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 			schema: errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "label", "type": "string", "meta": [{"json": "reason"}]}]}`, ""),
 		},
 		{
+			name:        "json = - is no error field name",
+			schema:      errorFieldsSchema(`{"name": "traceId", "type": "string", "meta": [{"json": "-"}]}`, "", ""),
+			wantErrText: "invalid json name '-'",
+		},
+		{
+			name:        "two global fields share a Go name",
+			schema:      errorFieldsSchema(`{"name": "traceId", "type": "string"}, {"name": "other", "type": "string", "meta": [{"go.field.name": "TraceID"}]}`, "", ""),
+			wantErrText: "share the Go name TraceID",
+		},
+		{
+			name:        "two details share a Go name",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "A", "message": "a", "httpStatus": 400, "details": [{"name": "a", "type": "string"}, {"name": "b", "type": "string", "meta": [{"go.field.name": "A"}]}]}`, ""),
+			wantErrText: "share the Go name A",
+		},
+		{
+			name:        "global go.tag.json renames the key",
+			schema:      errorFieldsSchema(`{"name": "traceId", "type": "string", "meta": [{"go.tag.json": "other"}]}`, "", ""),
+			wantErrText: "go.tag.json key 'other' differs from the wire name 'traceId'",
+		},
+		{
+			name:        "detail go.tag.json renames the key",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "A", "message": "a", "httpStatus": 400, "details": [{"name": "a", "type": "string", "meta": [{"go.tag.json": "b"}]}]}`, ""),
+			wantErrText: "go.tag.json key 'b' differs from the wire name 'a'",
+		},
+		{
+			name:   "go.tag.json with the wire key and options is fine",
+			schema: errorFieldsSchema(`{"name": "traceId", "type": "string", "meta": [{"go.tag.json": "traceId,omitempty"}]}`, "", ""),
+		},
+		{
+			name:        "global field of type file",
+			schema:      errorFieldsSchema(`{"name": "blob", "type": "file"}`, "", ""),
+			wantErrText: "uses the file type",
+		},
+		{
+			name:        "detail of type []file",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "A", "message": "a", "httpStatus": 400, "details": [{"name": "blobs", "type": "[]file"}]}`, ""),
+			wantErrText: "uses the file type",
+		},
+		{
+			name:        "detail of a struct that holds a file",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "A", "message": "a", "httpStatus": 400, "details": [{"name": "wrap", "type": "Wrap"}]}`, `"types": [{"kind": "struct", "name": "Wrap", "fields": [{"name": "inner", "type": "map<string,file>"}]}]`),
+			wantErrText: "uses the file type",
+		},
+		{
 			name:        "detail names a type that does not exist",
 			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "issues", "type": "[]Missing"}]}`, ""),
 			wantErrText: "Missing",

@@ -154,7 +154,14 @@ return nil, proto.ErrInvalidPayload.WithDetails(proto.InvalidPayloadDetails{Viol
 }
 ```
 
-A Go client reads them with `errors.As(err, &proto.InvalidPayloadDetails{})`.
+A Go client reads them with `errors.As`:
+
+```go
+var details proto.InvalidPayloadDetails
+if errors.As(err, &details) {
+	// details.Violations
+}
+```
 
 ## Testing
 

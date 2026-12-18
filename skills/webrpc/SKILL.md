@@ -391,6 +391,8 @@ struct FieldViolation
   A `+ json` key is checked the same way: `+ json = status` is reserved too.
 - Global fields are flat in the error JSON. Details nest under an optional `details` object, so a
   detail may share a name with a global field or a base key. Name no type `<Error>Details` for an error with details.
+- Go target: the type names `WebrpcError` and `WebRPCError` are reserved, and `ErrorDetails` when any error has details. An error named `Error` can't have details.
+- Within one set (the global fields, or one error's details), no two fields may share a Go name. `go.tag.json` follows the struct rule, and `file` types are not allowed.
 - Required details are always sent; an unset required list is `[]` with `-fixEmptyArrays` and `null` without it, as in a struct. `details` is left out when none were attached.
 - Global fields are optional for consumers: TypeScript types them `requestId?: string` and OpenAPI does not list them as `required`, since servers of other targets do not send them yet.
 - Go: `errors.As(err, &api.XxxDetails{})` is true only when details are present; attach with `api.ErrXxx.WithDetails(...)`.

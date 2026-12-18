@@ -229,7 +229,7 @@ struct FieldViolation
   - message: string   # human-readable, safe to show to end users
 ```
 
-Global fields sit flat next to `error`, `code`, `msg` and `status` on the wire. Details nest under an optional `details` object, which is left out when the server attached none. Optional fields are omitted when empty:
+Global fields sit flat next to `error`, `code`, `msg` and `status` on the wire. Details nest under an optional `details` object, which is left out when the server attached none. Optional fields are omitted when unset; a set zero value is sent:
 
 ```json
 {
