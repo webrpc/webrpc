@@ -314,7 +314,7 @@ func TestBannedUserTokenRejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BanUser: %v", err)
 	}
-	if !banned.User.Banned {
+	if !banned.Banned {
 		t.Fatalf("expected user-1 to be banned")
 	}
 

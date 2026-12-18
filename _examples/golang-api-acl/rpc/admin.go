@@ -18,7 +18,7 @@ func (s *RPC) ListUsers(_ context.Context, _ proto.ListUsersRequest) (*proto.Lis
 	return &proto.ListUsersResponse{Users: out}, nil
 }
 
-func (s *RPC) BanUser(_ context.Context, req proto.BanUserRequest) (*proto.BanUserResponse, error) {
+func (s *RPC) BanUser(_ context.Context, req proto.BanUserRequest) (*proto.User, error) {
 	userID := req.UserId
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
@@ -29,5 +29,5 @@ func (s *RPC) BanUser(_ context.Context, req proto.BanUserRequest) (*proto.BanUs
 	}
 	u.Banned = true
 	cp := *u
-	return &proto.BanUserResponse{User: &cp}, nil
+	return &cp, nil
 }

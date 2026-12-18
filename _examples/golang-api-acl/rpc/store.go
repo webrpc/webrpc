@@ -61,16 +61,16 @@ func (s *RPC) ListProducts(_ context.Context, _ proto.ListProductsRequest) (*pro
 	return &proto.ListProductsResponse{Products: out}, nil
 }
 
-func (s *RPC) GetProfile(ctx context.Context, _ proto.GetProfileRequest) (*proto.GetProfileResponse, error) {
+func (s *RPC) GetProfile(ctx context.Context, _ proto.GetProfileRequest) (*proto.User, error) {
 	u, ok := GetUser(ctx)
 	if !ok {
 		return nil, proto.ErrUnauthorized
 	}
 	cp := *u
-	return &proto.GetProfileResponse{User: &cp}, nil
+	return &cp, nil
 }
 
-func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*proto.PlaceOrderResponse, error) {
+func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*proto.Order, error) {
 	u, ok := GetUser(ctx)
 	if !ok {
 		return nil, proto.ErrUnauthorized
@@ -102,7 +102,7 @@ func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*pro
 	}
 	s.state.orders = append(s.state.orders, ord)
 	cp := *ord
-	return &proto.PlaceOrderResponse{Order: &cp}, nil
+	return &cp, nil
 }
 
 // ListOrders enforces a fine-grained ownership check using the session from ctx:
