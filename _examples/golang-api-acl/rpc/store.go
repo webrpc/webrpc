@@ -107,7 +107,8 @@ func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*pro
 
 // ListOrders enforces a fine-grained ownership check using the session from ctx:
 // regular users may only read their own orders, while admins may read anyone's.
-func (s *RPC) ListOrders(ctx context.Context, userID string) ([]*proto.Order, error) {
+func (s *RPC) ListOrders(ctx context.Context, req proto.ListOrdersRequest) (*proto.ListOrdersResponse, error) {
+	userID := req.UserId
 	sessionType, _ := GetSessionType(ctx)
 	u, _ := GetUser(ctx)
 	if sessionType != SessionType_Admin && (u == nil || u.Id != userID) {
@@ -124,7 +125,7 @@ func (s *RPC) ListOrders(ctx context.Context, userID string) ([]*proto.Order, er
 			out = append(out, &cp)
 		}
 	}
-	return out, nil
+	return &proto.ListOrdersResponse{Orders: out}, nil
 }
 
 const (

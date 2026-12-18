@@ -243,16 +243,16 @@ func TestFineGrainedListOrders(t *testing.T) {
 	}
 
 	// User can read their own orders.
-	orders, err := storeClient.ListOrders(userCtx, "user-1")
+	res, err := storeClient.ListOrders(userCtx, proto.ListOrdersRequest{UserId: "user-1"})
 	if err != nil {
 		t.Fatalf("user listing own orders: %v", err)
 	}
-	if len(orders) != 1 || orders[0].UserId != "user-1" {
+	if orders := res.Orders; len(orders) != 1 || orders[0].UserId != "user-1" {
 		t.Fatalf("unexpected own orders: %+v", orders)
 	}
 
 	// User cannot read another user's orders (fine-grained handler check -> 403).
-	_, err = storeClient.ListOrders(userCtx, "user-2")
+	_, err = storeClient.ListOrders(userCtx, proto.ListOrdersRequest{UserId: "user-2"})
 	if !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("user listing other user's orders: got %v, want ErrPermissionDenied", err)
 	}
@@ -264,11 +264,11 @@ func TestFineGrainedListOrders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	orders, err = storeClient.ListOrders(adminCtx, "user-2")
+	res, err = storeClient.ListOrders(adminCtx, proto.ListOrdersRequest{UserId: "user-2"})
 	if err != nil {
 		t.Fatalf("admin listing user-2 orders: %v", err)
 	}
-	if len(orders) != 1 || orders[0].UserId != "user-2" {
+	if orders := res.Orders; len(orders) != 1 || orders[0].UserId != "user-2" {
 		t.Fatalf("unexpected admin orders: %+v", orders)
 	}
 }
@@ -310,7 +310,7 @@ func TestBannedUserTokenRejected(t *testing.T) {
 		t.Fatalf("GetProfile before ban: %v", err)
 	}
 
-	banned, err := adminClient.BanUser(adminCtx, "user-1")
+	banned, err := adminClient.BanUser(adminCtx, proto.BanUserRequest{UserId: "user-1"})
 	if err != nil {
 		t.Fatalf("BanUser: %v", err)
 	}
