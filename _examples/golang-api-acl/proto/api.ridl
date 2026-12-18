@@ -52,22 +52,13 @@ struct Order
   - productId: string
   - quantity: uint32
 
-struct ListOrdersRequest
-  - userId: string
-
-struct ListOrdersResponse
-  - orders: []Order
-
-struct BanUserRequest
-  - userId: string
-
 service Store
   - Ping()
   - ListProducts() => (products: []Product)
   - GetProfile() => (user: User)
   - PlaceOrder(PlaceOrderRequest) => (Order)
-  - ListOrders(ListOrdersRequest) => (ListOrdersResponse)
+  - ListOrders(userId: string) => (orders: []Order)
 
 service Admin
   - ListUsers() => (users: []User)
-  - BanUser(BanUserRequest) => (User)
+  - BanUser(userId: string) => (user: User)
