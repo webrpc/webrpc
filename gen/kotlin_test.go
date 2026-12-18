@@ -170,6 +170,8 @@ service Items
 		"fun restPath(json: Json = WebRpcJson): String {",
 		"path = TestItemsApi.Get.restPath(request, json),\n            body = null,",
 		"path = TestItemsApi.Put.restPath(request, json),\n            body = TestItemsApi.Put.encodeRequest(request, json),",
+		// The declared success codes decide success, not the 2xx range.
+		"if (response.statusCode !in successCodes) {",
 		"suspend fun send(",
 		"override suspend fun send(",
 		"fun build(route: String): String {",
@@ -221,5 +223,34 @@ func TestKotlinClientRestRouteOnlyArgument(t *testing.T) {
 				t.Fatalf("expected diagnostic containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+// An empty-response route may answer without a body: a named empty struct
+// output decodes from its wire key.
+func TestKotlinRestEmptyNamedOutput(t *testing.T) {
+	code, err := generateKotlin(t, `
+struct Empty
+
+service Items
+  - Reset(id: uint64) => (e: Empty)
+      + POST /reset/{id}
+      + success 200|205
+  - Succ(Empty) => (Empty)
+      + POST /succ
+      + success 200|205
+`, map[string]any{"client": "", "okhttpTransport": ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"const val restEmptyBody: String = \"{\\\"e\\\":{}}\"",
+		"const val restEmptyBody: String = \"{}\"",
+		"emptyBody = TestItemsApi.Reset.restEmptyBody,",
+		"        emptyBody\n",
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("generated Kotlin does not contain %q", want)
+		}
 	}
 }

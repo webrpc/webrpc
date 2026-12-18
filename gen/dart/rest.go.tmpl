@@ -18,7 +18,11 @@
 {{- else if gt (len $method.Inputs) 0}}
         final String? body = jsonEncode(toJsonObject({
         {{- range $_, $input := $method.Inputs}}
+        {{- $inBody := true}}
+        {{- range $meta := $input.Meta}}{{if exists $meta "json"}}{{if eq (printf "%v" (get $meta "json")) "-"}}{{$inBody = false}}{{end}}{{end}}{{end}}
+        {{- if $inBody}}
             '{{$input.Name}}': {{$input.Name}},
+        {{- end}}
         {{- end}}
         }));
 {{- else}}
@@ -38,14 +42,14 @@
         await _handleResponse(response, successCodes: const {{"{"}}{{range $i, $code := RouteSuccessCodes $route}}{{if $i}}, {{end}}{{$code}}{{end}}{{"}"}});
 {{- if gt (len $method.Outputs) 0}}
 {{- if $method.Succinct}}
-        final dynamic json = {{if MethodHasEmptyResponse $method}}response.body.isEmpty ? <String, dynamic>{} : {{end}}jsonDecode(response.body);
+        final dynamic json = {{if MethodHasEmptyResponse $method}}response.body.trim().isEmpty ? <String, dynamic>{} : {{end}}jsonDecode(response.body);
         return (
         {{- range $_, $output := $method.Outputs}}
             {{$output.Name}}: _{{firstLetterToLower $method.Name}}{{firstLetterToUpper $output.Name}}(json),
         {{- end}}
         );
 {{- else}}
-        final Map<String, dynamic> json = {{if MethodHasEmptyResponse $method}}response.body.isEmpty ? <String, dynamic>{} : {{end}}jsonDecode(response.body);
+        final Map<String, dynamic> json = {{if MethodHasEmptyResponse $method}}response.body.trim().isEmpty ? <String, dynamic>{{"{"}}r'{{(index $method.Outputs 0).Name}}': <String, dynamic>{}{{"}"}} : {{end}}jsonDecode(response.body);
         return (
         {{- range $_, $output := $method.Outputs}}
             {{$output.Name}}: _{{firstLetterToLower $method.Name}}{{firstLetterToUpper $output.Name}}(json['{{$output.Name}}']),

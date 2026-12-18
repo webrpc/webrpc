@@ -804,6 +804,7 @@ suspend inline fun <O> executeWebRpcRest(
     json: Json = WebRpcJson,
     successCodes: Set<Int>,
     emptyResponse: Boolean,
+    emptyBody: String,
     crossinline decodeSuccess: (body: String, json: Json) -> O,
 ): O {
     val response = try {
@@ -831,7 +832,7 @@ suspend inline fun <O> executeWebRpcRest(
         response.statusCode == 205 ||
         (emptyResponse && response.body.isBlank())
     ) {
-        "{}"
+        emptyBody
     } else {
         response.body
     }
@@ -1610,6 +1611,7 @@ object TestApiRestApi {
         const val restVerb: String = "GET"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
         fun encodeRequest(request: GetItemRequest, json: Json = WebRpcJson): String {
             return json.encodeToString(request)
         }
@@ -1633,6 +1635,7 @@ object TestApiRestApi {
         const val restVerb: String = "GET"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
         fun encodeRequest(request: ListItemsRequest, json: Json = WebRpcJson): String {
             return json.encodeToString(request)
         }
@@ -1657,6 +1660,7 @@ object TestApiRestApi {
         const val restVerb: String = "POST"
         val restSuccess: Set<Int> = setOf(201)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
         fun encodeRequest(request: CreateItemRequest, json: Json = WebRpcJson): String {
             return json.encodeToString(request)
         }
@@ -1679,6 +1683,7 @@ object TestApiRestApi {
         const val restVerb: String = "PUT"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -1717,6 +1722,7 @@ object TestApiRestApi {
         const val restVerb: String = "PATCH"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -1755,6 +1761,7 @@ object TestApiRestApi {
         const val restVerb: String = "PUT"
         val restSuccess: Set<Int> = setOf(200, 201)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -1791,6 +1798,7 @@ object TestApiRestApi {
         const val restVerb: String = "DELETE"
         val restSuccess: Set<Int> = setOf(200, 204)
         const val restEmptyResponse: Boolean = true
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -1821,6 +1829,7 @@ object TestApiRestApi {
         const val restVerb: String = "POST"
         val restSuccess: Set<Int> = setOf(204)
         const val restEmptyResponse: Boolean = true
+        const val restEmptyBody: String = "{}"
         @Suppress("UNUSED_PARAMETER")
         fun encodeRequest(json: Json = WebRpcJson): String {
             return "{}"
@@ -1844,6 +1853,7 @@ object TestApiRestApi {
         const val restVerb: String = "QUERY"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -1880,6 +1890,7 @@ object TestApiRestApi {
         const val restVerb: String = "GET"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -1937,6 +1948,7 @@ object TestApiRestApi {
         const val restVerb: String = "GET"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -1976,6 +1988,7 @@ object TestApiRestApi {
         const val restVerb: String = "GET"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -2012,6 +2025,7 @@ object TestApiRestApi {
         const val restVerb: String = "POST"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = true
+        const val restEmptyBody: String = "{}"
         @Suppress("UNUSED_PARAMETER")
         fun encodeRequest(json: Json = WebRpcJson): String {
             return "{}"
@@ -2035,6 +2049,7 @@ object TestApiRestApi {
         const val restVerb: String = "GET"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -2071,6 +2086,7 @@ object TestApiRestApi {
         const val restVerb: String = "GET"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -2107,6 +2123,7 @@ object TestApiRestApi {
         const val restVerb: String = "GET"
         val restSuccess: Set<Int> = setOf(200)
         const val restEmptyResponse: Boolean = false
+        const val restEmptyBody: String = "{}"
 
         @Serializable
         data class Request(
@@ -2188,6 +2205,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.GetItem.restSuccess,
             emptyResponse = TestApiRestApi.GetItem.restEmptyResponse,
+            emptyBody = TestApiRestApi.GetItem.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.GetItem.decodeResponse(body, decodeJson)
             },
@@ -2206,6 +2224,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.ListItems.restSuccess,
             emptyResponse = TestApiRestApi.ListItems.restEmptyResponse,
+            emptyBody = TestApiRestApi.ListItems.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.ListItems.decodeResponse(body, decodeJson)
             },
@@ -2224,6 +2243,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.CreateItem.restSuccess,
             emptyResponse = TestApiRestApi.CreateItem.restEmptyResponse,
+            emptyBody = TestApiRestApi.CreateItem.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.CreateItem.decodeResponse(body, decodeJson)
             },
@@ -2242,6 +2262,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.UpdateItem.restSuccess,
             emptyResponse = TestApiRestApi.UpdateItem.restEmptyResponse,
+            emptyBody = TestApiRestApi.UpdateItem.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.UpdateItem.decodeResponse(body, decodeJson)
             },
@@ -2260,6 +2281,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.PatchItem.restSuccess,
             emptyResponse = TestApiRestApi.PatchItem.restEmptyResponse,
+            emptyBody = TestApiRestApi.PatchItem.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.PatchItem.decodeResponse(body, decodeJson)
             },
@@ -2278,6 +2300,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.UpsertItem.restSuccess,
             emptyResponse = TestApiRestApi.UpsertItem.restEmptyResponse,
+            emptyBody = TestApiRestApi.UpsertItem.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.UpsertItem.decodeResponse(body, decodeJson)
             },
@@ -2296,6 +2319,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.DeleteItem.restSuccess,
             emptyResponse = TestApiRestApi.DeleteItem.restEmptyResponse,
+            emptyBody = TestApiRestApi.DeleteItem.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.DeleteItem.decodeResponse(body, decodeJson)
             },
@@ -2314,6 +2338,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.PurgeItems.restSuccess,
             emptyResponse = TestApiRestApi.PurgeItems.restEmptyResponse,
+            emptyBody = TestApiRestApi.PurgeItems.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.PurgeItems.decodeResponse(body, decodeJson)
             },
@@ -2332,6 +2357,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.QueryItems.restSuccess,
             emptyResponse = TestApiRestApi.QueryItems.restEmptyResponse,
+            emptyBody = TestApiRestApi.QueryItems.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.QueryItems.decodeResponse(body, decodeJson)
             },
@@ -2350,6 +2376,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.EchoParams.restSuccess,
             emptyResponse = TestApiRestApi.EchoParams.restEmptyResponse,
+            emptyBody = TestApiRestApi.EchoParams.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.EchoParams.decodeResponse(body, decodeJson)
             },
@@ -2368,6 +2395,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.GetChild.restSuccess,
             emptyResponse = TestApiRestApi.GetChild.restEmptyResponse,
+            emptyBody = TestApiRestApi.GetChild.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.GetChild.decodeResponse(body, decodeJson)
             },
@@ -2386,6 +2414,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.GetItemStatus.restSuccess,
             emptyResponse = TestApiRestApi.GetItemStatus.restEmptyResponse,
+            emptyBody = TestApiRestApi.GetItemStatus.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.GetItemStatus.decodeResponse(body, decodeJson)
             },
@@ -2404,6 +2433,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.ResetItems.restSuccess,
             emptyResponse = TestApiRestApi.ResetItems.restEmptyResponse,
+            emptyBody = TestApiRestApi.ResetItems.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.ResetItems.decodeResponse(body, decodeJson)
             },
@@ -2422,6 +2452,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.LookupItem.restSuccess,
             emptyResponse = TestApiRestApi.LookupItem.restEmptyResponse,
+            emptyBody = TestApiRestApi.LookupItem.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.LookupItem.decodeResponse(body, decodeJson)
             },
@@ -2440,6 +2471,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.FindItems.restSuccess,
             emptyResponse = TestApiRestApi.FindItems.restEmptyResponse,
+            emptyBody = TestApiRestApi.FindItems.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.FindItems.decodeResponse(body, decodeJson)
             },
@@ -2458,6 +2490,7 @@ class TestApiRestClient(
             json = json,
             successCodes = TestApiRestApi.EchoBigInt.restSuccess,
             emptyResponse = TestApiRestApi.EchoBigInt.restEmptyResponse,
+            emptyBody = TestApiRestApi.EchoBigInt.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 TestApiRestApi.EchoBigInt.decodeResponse(body, decodeJson)
             },

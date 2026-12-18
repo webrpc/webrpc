@@ -409,6 +409,13 @@
             body: {{if RouteHasBody $route}}body{{else}}nil{{end}},
             successCodes: [{{range $i, $code := RouteSuccessCodes $route}}{{if $i}}, {{end}}{{$code}}{{end}}],
             emptyOk: {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}},
+            {{- if and (MethodHasEmptyResponse $method) (not $method.Succinct) (gt (len $method.Outputs) 0) }}
+            {{- $emptyKey := (index $method.Outputs 0).Name }}
+            {{- range $meta := (index $method.Outputs 0).Meta }}{{ if exists $meta "json" }}{{ $emptyKey = get $meta "json" | split "," | first }}{{ end }}{{ end }}
+            {{- if ne $emptyKey "-" }}
+            emptyBody: "{\"{{$emptyKey}}\":{}}",
+            {{- end }}
+            {{- end }}
             transport: transport,
             headers: requestHeaders,
             decodeSuccess: {{$serviceAPIName}}.{{$methodAPIName}}.decodeResponse

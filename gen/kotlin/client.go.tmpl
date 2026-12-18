@@ -116,6 +116,17 @@ object {{$serviceApiName}} {
         const val restVerb: String = "{{$route.Verb}}"
         val restSuccess: Set<Int> = setOf({{range $i, $code := RouteSuccessCodes $route}}{{if $i}}, {{end}}{{$code}}{{end}})
         const val restEmptyResponse: Boolean = {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}
+        {{- if and (MethodHasEmptyResponse $method) (not $method.Succinct) (gt (len $method.Outputs) 0) }}
+        {{- $emptyKey := (index $method.Outputs 0).Name }}
+        {{- range $meta := (index $method.Outputs 0).Meta }}{{ if exists $meta "json" }}{{ $emptyKey = get $meta "json" | split "," | first }}{{ end }}{{ end }}
+        {{- if ne $emptyKey "-" }}
+        const val restEmptyBody: String = "{\"{{$emptyKey}}\":{}}"
+        {{- else }}
+        const val restEmptyBody: String = "{}"
+        {{- end }}
+        {{- else }}
+        const val restEmptyBody: String = "{}"
+        {{- end }}
         {{- end }}
         {{- if and (not $method.Succinct) (gt (len $method.Inputs) 0) }}
         {{- $requestHasExportableFields := dict "value" false -}}
@@ -318,6 +329,7 @@ class {{$serviceClientName}}(
             json = json,
             successCodes = {{$serviceApiName}}.{{$methodNamespaceName}}.restSuccess,
             emptyResponse = {{$serviceApiName}}.{{$methodNamespaceName}}.restEmptyResponse,
+            emptyBody = {{$serviceApiName}}.{{$methodNamespaceName}}.restEmptyBody,
             decodeSuccess = { body, decodeJson ->
                 {{$serviceApiName}}.{{$methodNamespaceName}}.decodeResponse(body, decodeJson)
             },

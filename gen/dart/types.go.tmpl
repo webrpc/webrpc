@@ -45,19 +45,19 @@ enum {{$type.Name}} {
 }
 {{end -}}
 
-{{- if isStructType $type }}{{$visible := list}}{{range $_, $field := $type.Fields}}{{if not $field.Hidden}}{{$visible = append $visible $field}}{{end}}{{end}}
+{{- if isStructType $type }}{{$visible := list}}{{range $_, $field := $type.Fields}}{{if ne $field.SchemaJSONName "-"}}{{$visible = append $visible $field}}{{end}}{{end}}
 class {{$type.Name}} implements JsonSerializable {
     {{$type.Name}}({
         {{- $first := true}}
         {{- range $i, $field := $type.Fields}}
-        {{- if not $field.Hidden}}
+        {{- if ne $field.SchemaJSONName "-"}}
         {{- if not $first}},{{end}}{{$first = false}}
         required this.{{template "fieldName" dict "Field" .}}
         {{- end}}
         {{- end}}
     });
     {{range $_, $field := $type.Fields}}
-    {{- if not $field.Hidden }}
+    {{- if ne $field.SchemaJSONName "-" }}
     final {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if .Optional}}?{{end}} {{template "fieldName" dict "Field" .}};
     {{- end -}}
     {{- end}}

@@ -615,7 +615,7 @@ private func webRPCBadRequestError(cause: String) -> WebRPCError {
 
 // executeWebRPCRest sends the request of a REST route. Any status in
 // `successCodes` is a success, and any other is an error. A 204 or 205 response,
-// and an empty body when `emptyOk` is set, decode as an empty JSON object.
+// and an empty body when `emptyOk` is set, decode as `emptyBody`, an empty JSON object unless the response is a named empty struct.
 public func executeWebRPCRest<Response>(
     baseURL: String,
     verb: String,
@@ -623,6 +623,7 @@ public func executeWebRPCRest<Response>(
     body: Data?,
     successCodes: Set<Int>,
     emptyOk: Bool,
+    emptyBody: String = "{}",
     transport: any WebRPCTransport,
     headers: [String: String] = [:],
     decodeSuccess: (Data, JSONDecoder) throws -> Response
@@ -654,7 +655,7 @@ public func executeWebRPCRest<Response>(
     let empty = response.statusCode == 204 || response.statusCode == 205
         || (emptyOk && response.body.allSatisfy { [0x20, 0x09, 0x0A, 0x0D].contains($0) })
     do {
-        return try decodeSuccess(empty ? Data("{}".utf8) : response.body, WebRPCJSON.makeDecoder())
+        return try decodeSuccess(empty ? Data(emptyBody.utf8) : response.body, WebRPCJSON.makeDecoder())
     } catch let error as WebRPCError {
         throw error
     } catch {

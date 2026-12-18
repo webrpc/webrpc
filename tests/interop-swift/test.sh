@@ -14,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-REST_PORT=9994
+REST_PORT=9977
 
 # Build the server first, so the started process is the server itself.
 go build -o "$TMP/webrpc-test" "$ROOT/cmd/webrpc-test"

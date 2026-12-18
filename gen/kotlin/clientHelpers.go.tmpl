@@ -288,6 +288,7 @@ suspend inline fun <O> executeWebRpcRest(
     json: Json = WebRpcJson,
     successCodes: Set<Int>,
     emptyResponse: Boolean,
+    emptyBody: String,
     crossinline decodeSuccess: (body: String, json: Json) -> O,
 ): O {
     val response = try {
@@ -315,7 +316,7 @@ suspend inline fun <O> executeWebRpcRest(
         response.statusCode == 205 ||
         (emptyResponse && response.body.isBlank())
     ) {
-        "{}"
+        emptyBody
     } else {
         response.body
     }

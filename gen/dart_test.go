@@ -5,6 +5,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/webrpc/webrpc/schema"
 	"github.com/webrpc/webrpc/schema/ridl"
 )
 
@@ -253,5 +254,81 @@ service Example
 		if strings.Contains(code, unwanted) {
 			t.Errorf("generated Dart has %q", unwanted)
 		}
+	}
+}
+
+// A Go-only go.tag.json = - field is still on the wire in Dart.
+func TestDartGoOnlyHiddenFieldStays(t *testing.T) {
+	const src = `webrpc = v1
+name = example
+version = v1.0.0
+basepath = /rpc
+
+struct Account
+  - id: uint64
+  - internal: string
+    + go.tag.json = -
+
+service Example
+  - GetAccount(id: uint64) => (account: Account)
+`
+	code, err := generateDart(t, src)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	for _, want := range []string{"required this.internal", "final String internal;", "'internal': toJsonObject(internal)"} {
+		if !strings.Contains(code, want) {
+			t.Errorf("generated Dart missing %q", want)
+		}
+	}
+}
+
+// A route-only argument marked json = - stays out of the REST body.
+func TestDartRestBodySkipsHiddenArg(t *testing.T) {
+	s, err := schema.ParseSchemaJSON([]byte(`{"webrpc": "v1", "name": "test", "version": "v1", "basepath": "/rpc", "services": [{"name": "Items", "methods": [{
+		"name": "Put",
+		"routes": [{"verb": "POST", "path": "/items/{id}"}],
+		"inputs": [{"name": "id", "type": "uint64"}, {"name": "note", "type": "string"}, {"name": "secret", "type": "string", "meta": [{"json": "-"}]}],
+		"outputs": []
+	}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Generate(s, "dart", &Config{TemplateOptions: map[string]any{"client": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.Code, "'note': note,") {
+		t.Error("generated Dart REST body misses the note argument")
+	}
+	for _, unwanted := range []string{"'secret': secret", "'-'"} {
+		if strings.Contains(out.Code, unwanted) {
+			t.Errorf("generated Dart contains %q", unwanted)
+		}
+	}
+}
+
+// An empty-response route may answer without a body: a named empty struct
+// output decodes from its wire key.
+func TestDartRestEmptyNamedOutput(t *testing.T) {
+	const src = `webrpc = v1
+name = example
+version = v1.0.0
+basepath = /rpc
+
+struct Empty
+
+service Example
+  - Reset(id: uint64) => (e: Empty)
+      + POST /reset/{id}
+      + success 200|205
+`
+	code, err := generateDart(t, src)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	want := "response.body.trim().isEmpty ? <String, dynamic>{r'e': <String, dynamic>{}} : jsonDecode(response.body)"
+	if !strings.Contains(code, want) {
+		t.Errorf("generated Dart missing %q", want)
 	}
 }

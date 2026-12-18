@@ -229,3 +229,29 @@ func TestSwiftNoRestWithoutRoutes(t *testing.T) {
 		}
 	}
 }
+
+// An empty-response route may answer without a body: a named empty struct
+// output decodes from its wire key.
+func TestSwiftRestEmptyNamedOutput(t *testing.T) {
+	out := generateSwiftTest(t, `struct Empty
+
+service Items
+  - Reset(id: uint64) => (e: Empty)
+      + POST /reset/{id}
+      + success 200|205
+  - Succ(Empty) => (Empty)
+      + POST /succ
+      + success 200|205
+`)
+	for _, want := range []string{
+		"emptyOk: true,\n            emptyBody: \"{\\\"e\\\":{}}\",",
+		"Data(emptyBody.utf8)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("generated Swift does not contain %q", want)
+		}
+	}
+	if n := strings.Count(out, "emptyBody: \""); n != 1 {
+		t.Errorf("want one named emptyBody argument, got %d", n)
+	}
+}
