@@ -27,11 +27,11 @@
   {{- end -}}
 {{- end }}
 
-{{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
+{{- /* The client calls routed methods on their REST route. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if MethodHasRoute $method -}}
-      {{- fail (printf "%s generator error: the Dart target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method))) -}}
+      {{- set $opts "rest" true -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -77,6 +77,7 @@
 {{- set $typeMap "int64" "int" -}}
 {{- set $typeMap "float32" "double" -}}
 {{- set $typeMap "float64" "double" -}}
+{{- set $typeMap "bigint" "BigInt" -}}
 {{- set $typeMap "string" "String" -}}
 {{- set $typeMap "timestamp" "DateTime" -}}
 {{- set $typeMap "file" "WebrpcFile" -}}

@@ -94,3 +94,110 @@ service Example
 		t.Errorf("_handleResponse should not catch ArgumentError and collapse unknown codes to -5:\n%s", handleBody)
 	}
 }
+
+func generateDart(t *testing.T, src string) (string, error) {
+	t.Helper()
+	fsys := fstest.MapFS{"example.ridl": {Data: []byte(src)}}
+	proto, err := ridl.NewParser(fsys, "/", "example.ridl").Parse()
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	out, err := Generate(proto, "dart", &Config{
+		RefreshCache:    true,
+		TemplateOptions: map[string]any{"client": ""},
+	})
+	if err != nil {
+		return "", err
+	}
+	return out.Code, nil
+}
+
+func TestDartRestRoutes(t *testing.T) {
+	const src = `webrpc = v1
+name = example
+version = v1.0.0
+basepath = /rpc
+
+service Example
+  - GetUser(id: uint64, verbose?: bool, tags: []string) => (name: string)
+      + GET /users/{id}
+      + POST /Example/GetUser
+  - SetName(id: bigint, name?: string)
+      + success 204
+      + PUT /users/{id}
+  - Search(SearchRequest) => (SearchResponse)
+      + GET /search/{kind}
+  - Plain(id: uint64) => (name: string)
+
+struct SearchRequest
+  - kind: string
+  - q: string
+    + json = query
+  - secret: string
+    + json = -
+
+struct SearchResponse
+  - names: []string
+`
+	code, err := generateDart(t, src)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+
+	for _, want := range []string{
+		// The canonical route only, from the host without the RPC prefix.
+		"_restBaseUrl = hostname.replaceFirst(",
+		"url.setPath(r'id', id);",
+		"url.addQuery(r'verbose', verbose);",
+		"url.addQueryList(r'tags', tags);",
+		"url.build(_restBaseUrl, r'/rpc/users/{id}')",
+		"_httpClient.send(\n            'GET',",
+		// Body routes send the JSON body and accept an optional argument as null.
+		"'PUT',",
+		"Future<void> setName(BigInt id, String? name) async",
+		// A succinct request binds struct fields by wire name, and decodes the bare struct.
+		"url.setPath(r'kind', searchRequest.kind);",
+		"url.addQuery(r'query', searchRequest.query);",
+		"_searchSearchResponse(json)",
+		// The runtime pieces.
+		"class _WebrpcRestUrl {",
+		"Future<WebrpcHttpResponse> send(String method, WebrpcHttpRequest request);",
+		// A method without a route keeps the RPC call.
+		"uri: _makeUri('Plain')",
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("generated Dart client missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		"searchRequest.secret", // hidden fields are never params
+		"/Example/GetUser",     // alias routes are server-only
+		"_makeUri('GetUser')",
+		"_makeUri('SetName')",
+	} {
+		if strings.Contains(code, unwanted) {
+			t.Errorf("generated Dart client has %q", unwanted)
+		}
+	}
+}
+
+func TestDartNoRoutesNoRestRuntime(t *testing.T) {
+	const src = `webrpc = v1
+name = example
+version = v1.0.0
+basepath = /rpc
+
+service Example
+  - Ping()
+  - GetUser(id: uint64) => (name: string)
+`
+	code, err := generateDart(t, src)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	for _, unwanted := range []string{"_WebrpcRestUrl", "_restBaseUrl", "_httpClient.send(", "Future<WebrpcHttpResponse> send("} {
+		if strings.Contains(code, unwanted) {
+			t.Errorf("generated Dart client without routes has %q", unwanted)
+		}
+	}
+}
