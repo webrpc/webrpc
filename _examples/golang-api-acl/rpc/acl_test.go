@@ -379,9 +379,9 @@ func TestUserStoreErrorDoesNotLeakCause(t *testing.T) {
 		JWTSecret: testSecret,
 		UserStore: failingUserStore{err: errors.New("db password=secret connection refused")},
 	}
-	h := VerifyToken(opts)(Session(opts)(AccessControl(rpcMethodACL, opts)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := VerifyToken(opts)(Session(opts)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("handler should not be reached on UserStore error")
-	}))))
+	})))
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
@@ -424,4 +424,64 @@ func TestSessionRequiresUserStore(t *testing.T) {
 		}
 	}()
 	Session(AuthOptions{JWTSecret: testSecret})
+}
+
+func TestAccessControlWithoutSessionFailsClosed(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/v1/Store/Ping", nil)
+	if err := AccessControl(rpcMethodACL, req); !errors.Is(err, proto.ErrUnauthorized) {
+		t.Fatalf("AccessControl without session: got %v, want ErrUnauthorized", err)
+	}
+}
+
+func TestSessionErrorsDoNotLeakAccountStatus(t *testing.T) {
+	ghostToken, err := MintToken(testSecret, "ghost", "ghost@example.com", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminToken, err := MintToken(testSecret, "admin-1", "admin@example.com", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userToken, err := MintToken(testSecret, "user-1", "alice@example.com", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler, err := New(testSecret, NewState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	call := func(path, token, body string) (int, string) {
+		req, err := http.NewRequest(http.MethodPost, srv.URL+path, bytes.NewBufferString(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+
+	if status, _ := call("/v1/Admin/BanUser", adminToken, `{"userId":"user-1"}`); status != http.StatusOK {
+		t.Fatalf("BanUser status = %d", status)
+	}
+
+	for name, token := range map[string]string{"unknown": ghostToken, "banned": userToken} {
+		status, body := call("/v1/Store/GetProfile", token, `{}`)
+		var rpcErr proto.WebRPCError
+		if err := json.Unmarshal([]byte(body), &rpcErr); err != nil {
+			t.Fatalf("%s: decode %q: %v", name, body, err)
+		}
+		if rpcErr.Cause != "" {
+			t.Fatalf("%s account (status %d): cause leaked: %q", name, status, rpcErr.Cause)
+		}
+	}
 }
