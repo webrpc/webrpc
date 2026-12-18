@@ -42,18 +42,20 @@ func New(jwtSecret string, state *State, opts ...Option) (*RPC, error) {
 	return s, nil
 }
 
-// routes mounts the services; OnRequest enforces access so OnError sees rejections.
+// routes mounts the services. Rate limiting is outermost; the auth middlewares reject on their own
+// and OnRequest enforces the ACL, so OnError and reject decorate every error body the same way.
 func (s *RPC) routes(authOpts AuthOptions) http.Handler {
 	if s.limiter == nil {
 		s.limiter = NewRateLimiter(defaultRateLimit, defaultRateWindow)
 	}
-	hooks := &proto.Options{OnError: s.onError, OnRequest: s.onRequest}
+	authOpts.Reject = s.reject
+	hooks := &proto.Options{OnError: s.decorate, OnRequest: s.onRequest}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
-	r.Use(withRateLimitSlot)
+	r.Use(s.rateLimit(newTokenAuth(authOpts.JWTSecret)))
 
 	r.Group(func(r chi.Router) {
 		r.Use(VerifyToken(authOpts))
@@ -69,7 +71,8 @@ func (s *RPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
 
-func (s *RPC) onError(r *http.Request, rpcErr *proto.WebrpcError) {
+// decorate sets the global error fields; Options.OnError and reject share it.
+func (s *RPC) decorate(r *http.Request, rpcErr *proto.WebrpcError) {
 	rpcErr.RequestID = middleware.GetReqID(r.Context())
 	rpcErr.RateLimit = rateLimitFrom(r.Context())
 	if rpcErr.HTTPStatus >= http.StatusInternalServerError {
@@ -77,20 +80,19 @@ func (s *RPC) onError(r *http.Request, rpcErr *proto.WebrpcError) {
 	}
 }
 
-// Limit after auth so the key is the caller's identity, and before ACL so denied calls count.
-// OnError has no ResponseWriter, so the Bearer challenge is set here.
-func (s *RPC) onRequest(w http.ResponseWriter, r *http.Request) error {
-	st := s.limiter.Take(rateLimitKey(r))
-	setRateLimitHeaders(w.Header(), st)
-	recordRateLimit(r, st)
-	if st.RetryAfter != nil {
-		return proto.ErrRateLimited
-	}
+// reject answers requests that never reach the generated server, so no OnError runs for them.
+func (s *RPC) reject(w http.ResponseWriter, r *http.Request, rpcErr proto.WebrpcError) {
+	s.decorate(r, &rpcErr)
+	setBearerChallenge(w, rpcErr)
+	proto.RespondWithError(w, rpcErr)
+}
 
+// onRequest enforces the per-method ACL. OnError has no ResponseWriter, so the Bearer challenge is set here.
+func (s *RPC) onRequest(w http.ResponseWriter, r *http.Request) error {
 	err := AccessControl(rpcMethodACL, r)
 	var rpcErr proto.WebrpcError
-	if errors.As(err, &rpcErr) && rpcErr.HTTPStatus == http.StatusUnauthorized {
-		w.Header().Set("WWW-Authenticate", "Bearer")
+	if errors.As(err, &rpcErr) {
+		setBearerChallenge(w, rpcErr)
 	}
 	return err
 }

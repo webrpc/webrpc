@@ -50,7 +50,8 @@ service Svc
 	for _, name := range []string{"ErrorInvalidPayload", "ErrorPlain", "ErrorWebrpcBadRoute"} {
 		e, ok := schemas[name]
 		require.True(t, ok, name)
-		assert.Contains(t, e.Required, "requestId", name)
+		// A global field is never required: servers of other targets do not send it yet.
+		assert.NotContains(t, e.Required, "requestId", name)
 		assert.NotContains(t, e.Required, "trace", name)
 		assert.Contains(t, e.Properties, "requestId", name)
 		assert.Contains(t, e.Properties, "trace", name)

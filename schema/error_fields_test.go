@@ -63,6 +63,16 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 			wantErrText: "field name 'name' in error block is reserved",
 		},
 		{
+			name:        "global field named details would shadow the details object",
+			schema:      errorFieldsSchema(`{"name": "details", "type": "string"}`, "", ""),
+			wantErrText: "field name 'details' in error block is reserved",
+		},
+		{
+			name:        "global json key details is reserved",
+			schema:      errorFieldsSchema(`{"name": "info", "type": "string", "meta": [{"json": "Details"}]}`, "", ""),
+			wantErrText: "json name 'Details' of field 'info' in error block is reserved",
+		},
+		{
 			name:        "global Go name collides with a generated method",
 			schema:      errorFieldsSchema(`{"name": "unwrap", "type": "string"}`, "", ""),
 			wantErrText: "collides with the generated Go member Unwrap",

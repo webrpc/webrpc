@@ -7,7 +7,7 @@
 {{- $schemaErrors := .SchemaErrors -}}
 {{- $hasDetails := false -}}
 {{- $hasOptional := false -}}
-{{- range $_, $field := $errorFields}}{{if $field.Optional}}{{$hasOptional = true}}{{end}}{{end -}}
+{{- if $errorFields}}{{$hasOptional = true}}{{end -}}
 {{- range $_, $error := $schemaErrors}}{{range $_, $field := $error.Details}}{{if $field.Optional}}{{$hasOptional = true}}{{end}}{{$hasDetails = true}}{{end}}{{end -}}
 {{- $hasErrorFields := or (gt (len $errorFields) 0) $hasDetails -}}
 {{- if $services}}
@@ -329,7 +329,7 @@ const webrpcIsEmpty = (value: unknown): boolean =>
 {{- end }}
 const webrpcErrorFields = (rpcErr: WebrpcError): { [key: string]: any } => {
   const fields: { [key: string]: any } = {}
-{{- range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Mode" "encode" "Source" "rpcErr" "Target" "fields" "Indent" "\n  "}}{{end}}
+{{- range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Global" true "Mode" "encode" "Source" "rpcErr" "Target" "fields" "Indent" "\n  "}}{{end}}
 {{- range $_, $error := $schemaErrors}}{{if $error.Details}}
   if (rpcErr.code === {{$error.Code}}) {
     const details = (rpcErr as {{$error.Name}}Error).details
@@ -353,7 +353,7 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
 {{- if $hasErrorFields }}
   globalThis.Object.assign(body, webrpcErrorFields(rpcErr))
 {{- end }}
-  return new globalThis.Response(globalThis.JSON.stringify(body), {
+  return new globalThis.Response({{if $hasErrorFields}}JsonEncode(body){{else}}globalThis.JSON.stringify(body){{end}}, {
     status: rpcErr.status || 400,
     headers: { ...headers, [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
   })
@@ -384,7 +384,7 @@ const webrpcStreamErrorLine = (err: unknown): string => {
 {{- if $hasErrorFields }}
     globalThis.Object.assign(body, webrpcErrorFields(rpcErr))
 {{- end }}
-    return globalThis.JSON.stringify({ webrpcError: body }) + '\n'
+    return {{if $hasErrorFields}}JsonEncode({ webrpcError: body }){{else}}globalThis.JSON.stringify({ webrpcError: body }){{end}} + '\n'
   } catch {
     // The thrown value could not be printed. The stream still ends with an error.
     return '{"webrpcError":{"error":"WebrpcEndpoint","code":0,"msg":"endpoint error","status":400}}\n'

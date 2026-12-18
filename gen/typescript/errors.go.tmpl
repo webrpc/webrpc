@@ -11,12 +11,12 @@
 // Errors
 //
 
-type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined{{range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Mode" "paramBase" "TypeMap" $typeMap}}{{end}} }
+type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined, message?: string | undefined, status?: number | undefined, cause?: string | undefined{{range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Global" true "Mode" "paramBase" "TypeMap" $typeMap}}{{end}} }
 
 export class WebrpcError extends globalThis.Error {
   code: number
   status: number
-{{- range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Mode" "prop" "TypeMap" $typeMap}}{{end}}
+{{- range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Global" true "Mode" "prop" "TypeMap" $typeMap}}{{end}}
 
   constructor(error: WebrpcErrorParams = {}) {
     super(error.message)
@@ -25,7 +25,7 @@ export class WebrpcError extends globalThis.Error {
     this.message = error.message || `endpoint error`
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-{{- range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Mode" "init" "TypeMap" $typeMap "Source" "error"}}{{end}}
+{{- range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Global" true "Mode" "init" "TypeMap" $typeMap "Source" "error"}}{{end}}
     globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
@@ -36,7 +36,11 @@ export class WebrpcError extends globalThis.Error {
     const message = str(payload.msg) ?? str(payload.message)
 {{- if or (gt (len $errorFields) 0) $hasDetails }}
     // The constructor of each subclass picks its own fields from the payload.
+{{- if .Decode }}
+    return new this({ ...webrpcDecodeErrorFields(payload), name, message, code: payload.code, status: payload.status, cause: payload.cause })
+{{- else }}
     return new this({ ...payload, name, message, code: payload.code, status: payload.status, cause: payload.cause })
+{{- end }}
 {{- else }}
     return new this({ name, message, code: payload.code, status: payload.status, cause: payload.cause })
 {{- end }}
@@ -156,17 +160,19 @@ const webrpcExcerpt = (text: string): string => {
 {{end}}
 
 {{- /* One error field in the given mode. */ -}}
+{{- /* Global fields are optional for a consumer: a server of another target need not send them yet. */ -}}
 {{- define "errorField" -}}
 {{- $field := .Field -}}
+{{- $optional := or $field.Optional .Global -}}
 {{- $name := $field.SchemaJSONName -}}
 {{- if eq .Mode "prop" -}}
-{{- "\n  " -}}{{$name}}{{if $field.Optional}}?: {{template "type" dict "Type" $field.Type "TypeMap" .TypeMap}} | undefined{{else}}: {{template "type" dict "Type" $field.Type "TypeMap" .TypeMap}}{{end}}
+{{- "\n  " -}}{{$name}}{{if $optional}}?: {{template "type" dict "Type" $field.Type "TypeMap" .TypeMap}} | undefined{{else}}: {{template "type" dict "Type" $field.Type "TypeMap" .TypeMap}}{{end}}
 {{- else if eq .Mode "paramBase" -}}
 {{- ", " -}}{{$name}}?: {{template "type" dict "Type" $field.Type "TypeMap" .TypeMap}} | undefined
 {{- else if eq .Mode "init" -}}
-{{- "\n    " -}}this.{{$name}} = {{template "errorFieldValue" dict "Field" $field "TypeMap" .TypeMap "Source" .Source}}
+{{- "\n    " -}}this.{{$name}} = {{template "errorFieldValue" dict "Field" $field "Optional" $optional "TypeMap" .TypeMap "Source" .Source}}
 {{- else if eq .Mode "encode" -}}
-{{- if $field.Optional -}}
+{{- if $optional -}}
 {{- .Indent -}}if (!webrpcIsEmpty({{.Source}}.{{$name}})) {{.Target}}.{{$name}} = {{.Source}}.{{$name}}
 {{- else -}}
 {{- .Indent -}}{{.Target}}.{{$name}} = {{.Source}}.{{$name}}
@@ -178,7 +184,7 @@ const webrpcExcerpt = (text: string): string => {
 {{- define "errorFieldValue" -}}
 {{- $field := .Field -}}
 {{- $src := printf "%s.%s" .Source $field.SchemaJSONName -}}
-{{- if $field.Optional -}}
+{{- if .Optional -}}
 {{$src}}
 {{- else if isListType $field.Type -}}
 {{- if eq (printf "%v" (listElemType $field.Type)) "byte" -}}

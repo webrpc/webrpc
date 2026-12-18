@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"sync"
 
 	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
@@ -69,11 +70,15 @@ func (s *RPC) GetProfile(ctx context.Context) (*proto.User, error) {
 	return &cp, nil
 }
 
-func (s *RPC) PlaceOrder(ctx context.Context, productID string, quantity uint32) (*proto.Order, error) {
+func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*proto.Order, error) {
 	u, ok := GetUser(ctx)
 	if !ok {
 		return nil, proto.ErrUnauthorized
 	}
+	if vs := validatePlaceOrder(req); len(vs) > 0 {
+		return nil, proto.ErrInvalidPayload.WithDetails(proto.InvalidPayloadDetails{Violations: vs})
+	}
+	productID, quantity := req.ProductId, req.Quantity
 
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
@@ -120,4 +125,32 @@ func (s *RPC) ListOrders(ctx context.Context, userID string) ([]*proto.Order, er
 		}
 	}
 	return out, nil
+}
+
+const (
+	maxProductIDLen = 32
+	maxQuantity     = 100
+)
+
+var productIDFormat = regexp.MustCompile(`^prod-[0-9]+$`)
+
+// validatePlaceOrder returns every violation at once, so a client can fix them in one round trip.
+func validatePlaceOrder(req proto.PlaceOrderRequest) []*proto.FieldViolation {
+	var vs []*proto.FieldViolation
+	add := func(field, code, message string) {
+		vs = append(vs, &proto.FieldViolation{Field: &field, Code: code, Message: message})
+	}
+
+	switch {
+	case req.ProductId == "":
+		add("productId", "required", "Choose a product.")
+	case len(req.ProductId) > maxProductIDLen:
+		add("productId", "too_long", fmt.Sprintf("Product ID can be at most %d characters.", maxProductIDLen))
+	case !productIDFormat.MatchString(req.ProductId):
+		add("productId", "invalid_format", "Product ID looks like prod-1.")
+	}
+	if req.Quantity < 1 || req.Quantity > maxQuantity {
+		add("quantity", "out_of_range", fmt.Sprintf("Order between 1 and %d items.", maxQuantity))
+	}
+	return vs
 }

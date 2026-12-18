@@ -7,10 +7,10 @@ import (
 )
 
 // reservedErrorFieldNames are the keys and members a global field must not use in any target.
-var reservedErrorFieldNames = []string{"error", "code", "msg", "cause", "status", "name", "message"}
+var reservedErrorFieldNames = []string{"error", "code", "msg", "cause", "status", "name", "message", "details"}
 
-// reservedErrorWireKeys are the JSON keys a global field must not use; name and message would shadow Error.name and Error.message in TypeScript.
-var reservedErrorWireKeys = []string{"error", "code", "msg", "cause", "status", "name", "message"}
+// reservedErrorWireKeys are the JSON keys a global field must not use; name and message would shadow Error.name and Error.message in TypeScript, and details is the nested object.
+var reservedErrorWireKeys = []string{"error", "code", "msg", "cause", "status", "name", "message", "details"}
 
 // reservedGoErrorMembers are the exported Go members of WebrpcError and its generated methods.
 var reservedGoErrorMembers = []string{

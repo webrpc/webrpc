@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-chi/jwtauth/v5"
+
 	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
 )
 
@@ -72,40 +74,37 @@ func (l *RateLimiter) sweep(now time.Time) {
 	}
 }
 
-// rateLimitSlot carries the limiter state from OnRequest to OnError on one request.
-type rateLimitSlot struct {
-	state *proto.RateLimit
-}
+type rateLimitCtxKey struct{}
 
-type rateLimitSlotCtxKey struct{}
-
-// withRateLimitSlot gives each request a slot for OnRequest to fill and OnError to read.
-func withRateLimitSlot(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slot := &rateLimitSlot{}
-		ctx := context.WithValue(r.Context(), rateLimitSlotCtxKey{}, slot)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
-}
-
-func recordRateLimit(r *http.Request, st proto.RateLimit) {
-	if slot, _ := r.Context().Value(rateLimitSlotCtxKey{}).(*rateLimitSlot); slot != nil {
-		slot.state = &st
-	}
-}
-
+// rateLimitFrom returns the limiter state the rateLimit middleware stored for the request.
 func rateLimitFrom(ctx context.Context) *proto.RateLimit {
-	slot, _ := ctx.Value(rateLimitSlotCtxKey{}).(*rateLimitSlot)
-	if slot == nil {
-		return nil
-	}
-	return slot.state
+	st, _ := ctx.Value(rateLimitCtxKey{}).(*proto.RateLimit)
+	return st
 }
 
-// rateLimitKey keys authenticated callers by user ID and everyone else by remote IP.
-func rateLimitKey(r *http.Request) string {
-	if u, ok := GetUser(r.Context()); ok {
-		return "user:" + u.Id
+// rateLimit is the outermost middleware, so every request counts: rejected tokens,
+// unknown routes and bad content types too. The error body carries the state.
+func (s *RPC) rateLimit(tokenAuth *jwtauth.JWTAuth) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			st := s.limiter.Take(rateLimitKey(tokenAuth, r))
+			setRateLimitHeaders(w.Header(), st)
+			r = r.WithContext(context.WithValue(r.Context(), rateLimitCtxKey{}, &st))
+			if st.RetryAfter != nil {
+				s.reject(w, r, proto.ErrRateLimited)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// rateLimitKey keys callers with a valid token by subject and everyone else by remote IP.
+func rateLimitKey(tokenAuth *jwtauth.JWTAuth, r *http.Request) string {
+	if token, err := jwtauth.VerifyRequest(tokenAuth, r, jwtauth.TokenFromHeader); err == nil && token != nil {
+		if sub, _ := token.Subject(); sub != "" {
+			return "user:" + sub
+		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

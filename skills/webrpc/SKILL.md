@@ -375,18 +375,24 @@ error                                  # bare block: global fields on every erro
   - requestId: string
 
 error 1001 InvalidPayload "Invalid payload" HTTP 400
-  - issues: []ErrorIssue               # details: only this error carries them
+  - violations: []FieldViolation       # details: only this error carries them
+
+struct FieldViolation
+  - field?: string                     # JSON path from the request root, e.g. "address.zip"; omitted for whole-request errors
+  - code: string                       # machine-readable: required, too_long, invalid_format
+  - message: string                    # human-readable, safe to show to end users
 ```
 - Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
 - In Go, an error field or detail ending in `Id` becomes `ID`: `requestId` is `RequestID`. Struct fields keep `Id`.
-- At most one bare `error` block per schema, imports included.
-- Reserved global field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`, and
+- Only the root schema's bare `error` block applies; bare blocks in imported files are ignored. A schema has at most one.
+- Reserved global field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`, `details`, and
   the Go members `Error`, `Is`, `Unwrap`, `WithCause`, `WithCausef`, `StackFrames`, `As`,
   `WithDetails`, `MarshalJSON`, `UnmarshalJSON`, `Name`, `Code`, `Message`, `Cause`, `HTTPStatus`.
   A `+ json` key is checked the same way: `+ json = status` is reserved too.
 - Global fields are flat in the error JSON. Details nest under an optional `details` object, so a
   detail may share a name with a global field or a base key. Name no type `<Error>Details` for an error with details.
-- Required fields are always sent; an unset required detail sends its zero value. `details` is left out when none were attached.
+- Required details are always sent; an unset required list is `[]` with `-fixEmptyArrays` and `null` without it, as in a struct. `details` is left out when none were attached.
+- Global fields are optional for consumers: TypeScript types them `requestId?: string` and OpenAPI does not list them as `required`, since servers of other targets do not send them yet.
 - Go: `errors.As(err, &api.XxxDetails{})` is true only when details are present; attach with `api.ErrXxx.WithDetails(...)`.
   TypeScript: `err.details?` has the `XxxDetails` interface.
   Set global fields in `Options.OnError`, passed to `New...Server`. Compare errors with `errors.Is`, never `==`.

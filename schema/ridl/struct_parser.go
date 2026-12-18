@@ -114,6 +114,11 @@ func parserStateStructField(mn fieldOwner) parserState {
 			p.continueUntilEOL()
 
 		case tokenDash:
+			// An unindented `- field` is no detail of the error above; the default state rejects it.
+			if isErrorOwner(mn) && tok.col == 1 {
+				p.emit(mn)
+				return parserDefaultState
+			}
 			return parserStateStructFieldDefinition(mn)
 
 		default:
@@ -143,4 +148,12 @@ func parserStateStruct(p *parser) parserState {
 		comment: parseComments(p.comments, matches[0].line),
 		line:    matches[0].line,
 	})
+}
+
+func isErrorOwner(mn fieldOwner) bool {
+	switch mn.(type) {
+	case *ErrorNode, *ErrorFieldsNode:
+		return true
+	}
+	return false
 }

@@ -239,7 +239,6 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 	}
 
 	// imports
-	var errorFieldsFrom string
 	for _, line := range q.root.Imports() {
 		importPath := path.Join(path.Dir(p.path), line.Path().String())
 
@@ -271,15 +270,7 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		}
 
 		if imported := p.cache[importPath]; imported != nil {
-			// The global error fields apply to the whole schema, so a
-			// selective import still brings them.
-			if len(imported.ErrorFields) > 0 {
-				if s.ErrorFields != nil && &s.ErrorFields[0] != &imported.ErrorFields[0] {
-					return nil, fmt.Errorf("error block in %s conflicts with the bare error block in %s: a schema has one bare error block", importPath, errorFieldsFrom)
-				}
-				s.ErrorFields = imported.ErrorFields
-				errorFieldsFrom = importPath
-			}
+			// Only the root schema's bare error block applies; imported ones are ignored.
 			for i := range imported.Types {
 				if !slices.Contains(s.Types, imported.Types[i]) && isImportAllowed(imported.Types[i].Name, members) {
 					s.Types = append(s.Types, imported.Types[i])
@@ -409,9 +400,6 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 	for i, block := range q.root.ErrorFields() {
 		if i > 0 {
 			return nil, fmt.Errorf("%d:%d: a schema has one bare error block, this is a second one", block.tok.line, block.tok.col)
-		}
-		if s.ErrorFields != nil {
-			return nil, fmt.Errorf("%d:%d: error block conflicts with the bare error block in %s: a schema has one bare error block", block.tok.line, block.tok.col, errorFieldsFrom)
 		}
 		fields, err := appendFields(nil, s, block.Fields(), "error block")
 		if err != nil {

@@ -10,7 +10,7 @@ webrpc errors can carry typed, schema-defined fields:
 - **Global fields** live in a bare `error` block. Every error carries them, including the
   built-in `Webrpc*` errors. Example: `requestId`.
 - **Error details** are indented under one error. Only that error carries them.
-  Example: `issues` on `InvalidPayload`.
+  Example: `violations` on `InvalidPayload`.
 
 The same release cleans up the Go error type:
 
@@ -26,17 +26,17 @@ error
 
 # Per-error: details only this error carries
 error 1001 InvalidPayload "Invalid payload" HTTP 400
-  - issues: []ErrorIssue
+  - violations: []FieldViolation
 
-struct ErrorIssue
-  - code: string
-  - field?: string
-  - message: string
+struct FieldViolation
+  - field?: string    # JSON path from the request root, e.g. "address.zip"; omitted for whole-request errors
+  - code: string      # machine-readable: required, too_long, invalid_format
+  - message: string   # human-readable, safe to show to end users
 ```
 
 - Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
-- At most one bare `error` block per schema, imports included.
-- Reserved global field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`.
+- Only the root schema's bare `error` block applies; imported files' blocks are ignored. A schema has at most one.
+- Reserved global field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`, `details`.
   A `+ json` rename of a global field is checked against the same wire keys.
 - Reserved Go members of a global field, since they collide with `WebrpcError`: `Error`, `Is`, `Unwrap`,
   `WithCause`, `WithCausef`, `StackFrames`, `As`, `WithDetails`, `MarshalJSON`,
@@ -60,14 +60,18 @@ object. Old clients ignore both.
   "status": 400,
   "requestId": "req-123",
   "details": {
-    "issues": [{ "code": "required", "field": "email", "message": "is required" }]
+    "violations": [{ "field": "email", "code": "required", "message": "Enter an email address." }]
   }
 }
 ```
 
 - `details` is omitted when the server attached none. Inside it, required fields are always
-  sent and optional fields use `omitempty`, as in a struct.
-- Global fields are required or optional the same way, flat at the top level.
+  sent and optional fields use `omitempty`, as in a struct. An unset required list is `[]` with
+  `-fixEmptyArrays` and `null` without it, as in a struct response. Required struct-typed
+  details behave as struct fields do: a nil pointer is `null`.
+- Global fields are required or optional the same way, flat at the top level. The Go server
+  always sends the required ones. Consumers still treat every global field as optional (see
+  TypeScript and OpenAPI) until the servers of all targets send them.
 - The streaming wrapper `{"webrpcError": {...}}` carries the same object.
 - Schemas without error fields or details keep today's wire format.
 
@@ -87,7 +91,7 @@ object. Old clients ignore both.
 -      "httpStatus": 400
 +      "httpStatus": 400,
 +      "details": [
-+        { "name": "issues", "type": "[]ErrorIssue", "optional": false }
++        { "name": "violations", "type": "[]FieldViolation", "optional": false }
 +      ]
      }
    ]
@@ -122,7 +126,7 @@ var ErrInvalidPayload = WebrpcError{Code: 1001, Name: "InvalidPayload", ...}
 
 // One struct per error with fields. It implements error so errors.As can target it.
 type InvalidPayloadDetails struct {
-	Issues []ErrorIssue `json:"issues"`
+	Violations []*FieldViolation `json:"violations"`
 }
 
 func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError
@@ -141,7 +145,7 @@ srv := proto.NewTestApiServer(impl, &proto.Options{
 
 // Error details: set in the handler.
 return nil, proto.ErrInvalidPayload.
-	WithDetails(proto.InvalidPayloadDetails{Issues: issues}).
+	WithDetails(proto.InvalidPayloadDetails{Violations: violations}).
 	WithCausef("decode body: %w", err)
 ```
 
@@ -163,7 +167,7 @@ if errors.As(err, &rpcErr) {
 
 var details proto.InvalidPayloadDetails
 if errors.As(err, &details) {
-	render(details.Issues)
+	render(details.Violations)
 }
 ```
 
@@ -190,12 +194,12 @@ details become one interface per error plus an optional `details` property:
 
 ```ts
 export class WebrpcError extends Error {
-  requestId: string
+  requestId?: string | undefined // global fields are optional, see below
   // ...existing properties
 }
 
 export interface InvalidPayloadDetails {
-  issues: ErrorIssue[]
+  violations: FieldViolation[]
 }
 
 export class InvalidPayloadError extends WebrpcError {
@@ -203,12 +207,19 @@ export class InvalidPayloadError extends WebrpcError {
 }
 ```
 
-Client decode already picks the subclass by `code`. It now also copies the global fields and `details`, when present.
-The TypeScript server encodes the global fields flat, and `details` only when set.
+Global fields are typed optional, even when the schema says required. Servers of the other targets
+do not send them yet, so a TypeScript client cannot rely on them. A required global field is
+required for the Go server only, and the Go client struct is unchanged.
+
+Client decode already picks the subclass by `code`. It now also decodes the global fields and `details`
+with the same schema-driven decoder as struct fields, so `bigint` values are `bigint`. The TypeScript
+server encodes the global fields flat and `details` only when set, with `JsonEncode`, so `bigint`
+values are decimal strings, also in a stream's error line.
 
 ## OpenAPI
 
-- Each error schema `Error<Name>` gains the global fields, under their JSON wire names.
+- Each error schema `Error<Name>` gains the global fields, under their JSON wire names. They are
+  not listed in `required`, because servers of other targets do not send them yet.
 - Each error with details gets a `<Error>Details` component, e.g. `InvalidPayloadDetails`: an object
   with its fields and a required list. The error schema refs it as an optional `details` property.
 

@@ -1,0 +1,17 @@
+webrpc = v1
+
+name = errorbigint
+version = v1.0.0
+basepath = /rpc
+
+error
+  - total: bigint
+  - ledgerId?: bigint
+
+error 1001 Overdrawn "Overdrawn" HTTP 402
+  - shortfall: bigint
+  - history?: []bigint
+
+service Accounts
+  - Debit(amount: uint32)
+  - Follow(count: uint32) => stream (n: uint32)

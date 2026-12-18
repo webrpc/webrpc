@@ -185,10 +185,25 @@ func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError {
 
 func (e WebrpcError) MarshalJSON() ([]byte, error) {
 	type plain WebrpcError
+	{{- if and $opts.fixEmptyArrays $opts.server $hasDetails}}
+	details := e.details
+	if details != nil {
+		// Same as a struct response: a nil slice goes out as [], not null.
+		p := reflect.New(reflect.TypeOf(details))
+		p.Elem().Set(reflect.ValueOf(details))
+		initializeNilSlices(p.Interface())
+		details = p.Elem().Interface().(ErrorDetails)
+	}
+	return {{$json}}.Marshal(struct {
+		plain
+		Details any `json:"details,omitzero"`
+	}{plain(e), details})
+	{{- else}}
 	return {{$json}}.Marshal(struct {
 		plain
 		Details any `json:"details,omitzero"`
 	}{plain(e), e.details})
+	{{- end}}
 }
 
 func (e *WebrpcError) UnmarshalJSON(b []byte) error {

@@ -423,34 +423,56 @@ func TestSessionRequiresUserStore(t *testing.T) {
 	Session(AuthOptions{JWTSecret: testSecret})
 }
 
-// The middlewares only record a rejection: a plain handler must not see an authenticated user.
-func TestRejectedRequestReachesPlainHandlerUnauthenticated(t *testing.T) {
+// The middlewares fail closed: a rejected request never reaches the next handler.
+func TestRejectedRequestNeverReachesPlainHandler(t *testing.T) {
 	badSigToken, err := MintToken("wrong-secret", "user-1", "alice@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	opts := AuthOptions{JWTSecret: testSecret, UserStore: NewState()}
-	var reached bool
-	var gotUser *proto.User
-	var gotAuthErr error
-	plain := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reached = true
-		gotUser, _ = GetUser(r.Context())
-		gotAuthErr = authError(r.Context())
-	})
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/Store/Ping", nil)
-	req.Header.Set("Authorization", "Bearer "+badSigToken)
-	VerifyToken(opts)(Session(opts)(plain)).ServeHTTP(httptest.NewRecorder(), req)
-
-	if !reached {
-		t.Fatal("rejected request must still reach the next handler, AccessControl rejects it")
+	bannedState := NewState()
+	bannedState.users["user-2"].Banned = true
+	bannedToken, err := MintToken(testSecret, "user-2", "bob@example.com", time.Hour)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if gotUser != nil {
-		t.Errorf("bad token authenticated user %v", gotUser)
+
+	tests := []struct {
+		name       string
+		token      string
+		state      *State
+		wantStatus int
+		wantCode   int
+	}{
+		{"bad_signature", badSigToken, NewState(), http.StatusUnauthorized, proto.ErrUnauthorized.Code},
+		{"banned", bannedToken, bannedState, http.StatusForbidden, proto.ErrPermissionDenied.Code},
 	}
-	if !errors.Is(gotAuthErr, proto.ErrUnauthorized) {
-		t.Errorf("recorded rejection = %v, want %v", gotAuthErr, proto.ErrUnauthorized)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := AuthOptions{JWTSecret: testSecret, UserStore: tc.state}
+			var reached bool
+			plain := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true })
+
+			req := httptest.NewRequest(http.MethodPost, "/v1/Store/Ping", nil)
+			req.Header.Set("Authorization", "Bearer "+tc.token)
+			rec := httptest.NewRecorder()
+			VerifyToken(opts)(Session(opts)(plain)).ServeHTTP(rec, req)
+
+			if reached {
+				t.Fatal("rejected request reached the next handler")
+			}
+			if rec.Code != tc.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tc.wantStatus)
+			}
+			var rpcErr proto.WebrpcError
+			if err := json.Unmarshal(rec.Body.Bytes(), &rpcErr); err != nil {
+				t.Fatalf("decode error body: %v", err)
+			}
+			if rpcErr.Code != tc.wantCode {
+				t.Errorf("error code = %d, want %d", rpcErr.Code, tc.wantCode)
+			}
+			if tc.wantStatus == http.StatusUnauthorized && rec.Header().Get("WWW-Authenticate") != "Bearer" {
+				t.Error("401 without WWW-Authenticate: Bearer")
+			}
+		})
 	}
 }

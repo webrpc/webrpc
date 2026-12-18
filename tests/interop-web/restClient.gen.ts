@@ -1088,6 +1088,28 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: $WebrpcFi
   }
 }
 
+// webrpcErrorFieldTypes and webrpcErrorDetailTypes list an error's global fields and its
+// details, by error code, as [wire name, type, optional]: they decode as struct fields do.
+const webrpcErrorFieldTypes: $WebrpcField[] = [
+  ['requestId', 'string', true]
+]
+const webrpcErrorDetailTypes: { [code: number]: $WebrpcField[] } = {
+  8: [['issues', '[]ErrorIssue']],
+}
+
+// webrpcDecodeErrorFields decodes the global fields and details of an error's JSON, so bigint values are BigInt.
+const webrpcDecodeErrorFields = (payload: { [key: string]: unknown }): { [key: string]: unknown } => {
+  const out: { [key: string]: unknown } = {}
+  webrpcDecodeFields(payload, webrpcErrorFieldTypes, out, 'response')
+  const fields = typeof payload.code === 'number' ? webrpcErrorDetailTypes[payload.code] : undefined
+  if (fields !== undefined && webrpcIsObject(payload.details)) {
+    const details: { [key: string]: unknown } = {}
+    webrpcDecodeFields(payload.details, fields, details, 'response')
+    out.details = details
+  }
+  return out
+}
+
 // webrpcDecodeResult decodes a method's outputs, given as [name, type,
 // optional], into a new object: undeclared keys are dropped and bigint values
 // become BigInt. buildResponse has checked that data is a JSON object. A
@@ -1159,7 +1181,7 @@ type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined,
 export class WebrpcError extends globalThis.Error {
   code: number
   status: number
-  requestId: string
+  requestId?: string | undefined
 
   constructor(error: WebrpcErrorParams = {}) {
     super(error.message)
@@ -1168,7 +1190,7 @@ export class WebrpcError extends globalThis.Error {
     this.message = error.message || `endpoint error`
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    this.requestId = error.requestId ?? ''
+    this.requestId = error.requestId
     globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
@@ -1178,7 +1200,7 @@ export class WebrpcError extends globalThis.Error {
     const name = str(payload.error) ?? str(payload.name)
     const message = str(payload.msg) ?? str(payload.message)
     // The constructor of each subclass picks its own fields from the payload.
-    return new this({ ...payload, name, message, code: payload.code, status: payload.status, cause: payload.cause })
+    return new this({ ...webrpcDecodeErrorFields(payload), name, message, code: payload.code, status: payload.status, cause: payload.cause })
   }
 }
 

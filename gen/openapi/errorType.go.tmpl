@@ -2,6 +2,7 @@
 {{- $error := .Error -}}
 {{- $errorFields := .ErrorFields -}}
 {{- $typeMap := .TypeMap -}}
+{{- /* Global fields stay out of required: servers of other targets do not send them yet. */ -}}
 
     Error{{$error.Name}}:
       type: object
@@ -10,9 +11,6 @@
         - code
         - msg
         - status
-      {{- range $_, $field := $errorFields }}{{ if not $field.Optional }}
-        - {{$field.SchemaJSONName}}
-      {{- end }}{{ end }}
       properties:
         error:
           type: string

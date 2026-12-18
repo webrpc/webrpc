@@ -23,6 +23,30 @@ type UserStore interface {
 type AuthOptions struct {
 	JWTSecret string
 	UserStore UserStore
+
+	// Reject answers a request the middlewares refuse; nil sends the bare error.
+	Reject func(w http.ResponseWriter, r *http.Request, rpcErr proto.WebrpcError)
+}
+
+// reject fails closed: the request never reaches the next handler.
+func (o AuthOptions) reject(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr proto.WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = proto.ErrWebrpcInternalError
+	}
+	if o.Reject != nil {
+		o.Reject(w, r, rpcErr)
+		return
+	}
+	setBearerChallenge(w, rpcErr)
+	proto.RespondWithError(w, rpcErr)
+}
+
+// setBearerChallenge adds the WWW-Authenticate header a 401 requires.
+func setBearerChallenge(w http.ResponseWriter, rpcErr proto.WebrpcError) {
+	if rpcErr.HTTPStatus == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
 }
 
 // Config is a generic per-method configuration map: map[service]map[method]T.
@@ -110,38 +134,23 @@ func GetUser(ctx context.Context) (*proto.User, bool) {
 	return u, ok
 }
 
-// authErrCtxKey holds the rejection a middleware recorded for AccessControl.
-type authErrCtxKey struct{}
-
-// withAuthError records err on r; AccessControl returns it from OnRequest.
-func withAuthError(r *http.Request, err error) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), authErrCtxKey{}, err))
-}
-
-func authError(ctx context.Context) error {
-	err, _ := ctx.Value(authErrCtxKey{}).(error)
-	return err
-}
-
 // VerifyToken parses and verifies Authorization: Bearer <jwt>, if present.
 //
 // A missing header passes through as anonymous. A present but invalid header is
-// recorded as a rejection, never downgraded to public.
-//
-// It passes rejected requests on, so the server's OnRequest must call AccessControl.
+// rejected here, never downgraded to public.
 func VerifyToken(opts AuthOptions) func(http.Handler) http.Handler {
-	tokenAuth := jwtauth.New("HS256", []byte(opts.JWTSecret), nil)
+	tokenAuth := newTokenAuth(opts.JWTSecret)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			token, err := jwtauth.VerifyRequest(tokenAuth, r, jwtauth.TokenFromHeader)
 			if err != nil {
 				if errors.Is(err, jwtauth.ErrExpired) {
-					next.ServeHTTP(w, withAuthError(r, proto.ErrSessionExpired))
+					opts.reject(w, r, proto.ErrSessionExpired)
 					return
 				}
 				if !errors.Is(err, jwtauth.ErrNoTokenFound) || r.Header.Get("Authorization") != "" {
-					next.ServeHTTP(w, withAuthError(r, proto.ErrUnauthorized.WithCause(err)))
+					opts.reject(w, r, proto.ErrUnauthorized.WithCause(err))
 					return
 				}
 			}
@@ -161,7 +170,7 @@ func VerifyToken(opts AuthOptions) func(http.Handler) http.Handler {
 // UserStore is required (Session panics if nil): the JWT only identifies the
 // subject, while role and ban status always come from the store.
 //
-// It passes rejected requests on, so the server's OnRequest must call AccessControl.
+// A rejected request never reaches the next handler.
 func Session(opts AuthOptions) func(http.Handler) http.Handler {
 	if opts.UserStore == nil {
 		panic("rpc.Session: UserStore is required")
@@ -169,7 +178,7 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			reject := func(err error) { next.ServeHTTP(w, withAuthError(r, err)) }
+			reject := func(err error) { opts.reject(w, r, err) }
 
 			ctx := r.Context()
 			token, claims, err := jwtauth.FromContext(ctx)
@@ -224,12 +233,8 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 	}
 }
 
-// AccessControl returns r's rejection, or nil. Methods missing from acl are denied.
+// AccessControl returns the error that denies r, or nil. Methods missing from acl are denied.
 func AccessControl(acl Config[ACL], r *http.Request) error {
-	if err := authError(r.Context()); err != nil {
-		return err
-	}
-
 	session, _ := GetSessionType(r.Context())
 	if allowed, ok := acl.Get(r.URL.Path); ok && allowed.Includes(session) {
 		return nil
@@ -241,10 +246,14 @@ func AccessControl(acl Config[ACL], r *http.Request) error {
 	return proto.ErrUnauthorized
 }
 
+func newTokenAuth(secret string) *jwtauth.JWTAuth {
+	return jwtauth.New("HS256", []byte(secret), nil)
+}
+
 // MintToken signs an HS256 JWT identifying the subject and lifetime.
 // Role and ban status are resolved from UserStore on each request.
 func MintToken(jwtSecret, userID, email string, ttl time.Duration) (string, error) {
-	tokenAuth := jwtauth.New("HS256", []byte(jwtSecret), nil)
+	tokenAuth := newTokenAuth(jwtSecret)
 	now := time.Now().UTC()
 	claims := map[string]any{
 		"sub":   userID,

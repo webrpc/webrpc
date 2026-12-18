@@ -219,14 +219,14 @@ Attach typed fields to errors. A bare `error` block adds fields to every error, 
 error
   - requestId: string
 
-# Details: only InvalidPayload carries issues
+# Details: only InvalidPayload carries violations
 error 1001 InvalidPayload "Invalid payload" HTTP 400
-  - issues: []ErrorIssue
+  - violations: []FieldViolation
 
-struct ErrorIssue
-  - code: string
-  - field?: string
-  - message: string
+struct FieldViolation
+  - field?: string    # JSON path from the request root, e.g. "address.zip"; omitted for whole-request errors
+  - code: string      # machine-readable: required, too_long, invalid_format
+  - message: string   # human-readable, safe to show to end users
 ```
 
 Global fields sit flat next to `error`, `code`, `msg` and `status` on the wire. Details nest under an optional `details` object, which is left out when the server attached none. Optional fields are omitted when empty:
@@ -239,7 +239,7 @@ Global fields sit flat next to `error`, `code`, `msg` and `status` on the wire. 
   "status": 400,
   "requestId": "req-123",
   "details": {
-    "issues": [{ "code": "required", "field": "email", "message": "is required" }]
+    "violations": [{ "field": "email", "code": "required", "message": "Enter an email address." }]
   }
 }
 ```
@@ -253,10 +253,10 @@ handler := api.NewExampleServer(&ExampleRPC{}, &api.Options{
 	},
 })
 
-return nil, api.ErrInvalidPayload.WithDetails(api.InvalidPayloadDetails{Issues: issues})
+return nil, api.ErrInvalidPayload.WithDetails(api.InvalidPayloadDetails{Violations: violations})
 
 var details api.InvalidPayloadDetails
-if errors.As(err, &details) { /* details are present: read details.Issues */ }
+if errors.As(err, &details) { /* details are present: read details.Violations */ }
 ```
 
 `errors.As` into a details type is true only when the error carried details, so check it before reading them.
@@ -265,7 +265,7 @@ Error fields and details named with a trailing `Id` use Go's `ID` initialism: `r
 
 Errors sent before the handler runs belong in `OnRequest`, so `OnError` runs. The package-level `RespondWithError(w, err)` runs no hooks.
 
-In TypeScript, global fields are properties on `WebrpcError`. Each error with details gets an `InvalidPayloadDetails` interface, and the error subclass has an optional `details` property, such as `InvalidPayloadError.details?.issues`. In OpenAPI, the error schema has an optional `details` property that refs an `InvalidPayloadDetails` schema.
+In TypeScript, global fields are optional properties on `WebrpcError`, and in OpenAPI they are not `required`, until the servers of every target send them. Each error with details gets an `InvalidPayloadDetails` interface, and the error subclass has an optional `details` property, such as `InvalidPayloadError.details?.violations`. In OpenAPI, the error schema has an optional `details` property that refs an `InvalidPayloadDetails` schema.
 
 `WebrpcError` is not comparable. Use `errors.Is` instead of `==`. See [MIGRATING.md](./MIGRATING.md).
 

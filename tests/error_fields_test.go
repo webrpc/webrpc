@@ -1,6 +1,7 @@
 package tests
 
 //go:generate webrpc-gen -schema=./schema/error_fields.ridl -target=golang -pkg=errorfields -client -out=./errorfields/errorfields.gen.go
+//go:generate webrpc-gen -schema=./schema/error_fields.ridl -target=golang -pkg=errorfieldsfix -server -fixEmptyArrays -out=./errorfieldsfix/errorfieldsfix.gen.go
 
 import (
 	"bytes"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/webrpc/webrpc/tests/client"
 	"github.com/webrpc/webrpc/tests/errorfields"
+	"github.com/webrpc/webrpc/tests/errorfieldsfix"
 	"github.com/webrpc/webrpc/tests/server"
 )
 
@@ -88,10 +90,24 @@ func TestWebrpcErrorDetailsRoundTrip(t *testing.T) {
 	assert.Equal(t, "is required", details.Issues[0].Message)
 }
 
-func TestWebrpcErrorUnsetRequiredDetailsSendNull(t *testing.T) {
-	raw, err := json.Marshal(server.ErrUnexpectedValue.WithDetails(server.UnexpectedValueDetails{}))
+// With -fixEmptyArrays an unset required list goes out as [], as in a struct response.
+func TestWebrpcErrorUnsetRequiredDetailsSendEmptyList(t *testing.T) {
+	raw, err := json.Marshal(errorfieldsfix.ErrRejected.WithDetails(errorfieldsfix.RejectedDetails{}))
 	require.NoError(t, err)
-	assert.Contains(t, string(raw), `"issues":null`)
+	assert.Contains(t, string(raw), `"reasons":[]`)
+
+	// WithDetails stores a copy: the caller's value is not rewritten.
+	d := errorfieldsfix.RejectedDetails{}
+	_, err = json.Marshal(errorfieldsfix.ErrRejected.WithDetails(d))
+	require.NoError(t, err)
+	assert.Nil(t, d.Reasons)
+}
+
+// Without -fixEmptyArrays details match a struct response: a nil list is null.
+func TestWebrpcErrorUnsetRequiredDetailsDefaultSendNull(t *testing.T) {
+	raw, err := json.Marshal(errorfields.ErrRejected.WithDetails(errorfields.RejectedDetails{}))
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"reasons":null`)
 }
 
 func TestWebrpcErrorWithoutDetailsKeepsBaseJSON(t *testing.T) {

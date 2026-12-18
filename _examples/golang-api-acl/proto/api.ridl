@@ -16,6 +16,9 @@ error 1002 SessionExpired   "Session expired"     HTTP 401
 error 1003 NotFound         "Not found"           HTTP 404
 error 1004 RateLimited      "Too many requests"   HTTP 429
 
+error 1005 InvalidPayload   "Invalid payload"     HTTP 400
+  - violations: []FieldViolation
+
 error
   - requestId: string
   - rateLimit?: RateLimit
@@ -25,6 +28,11 @@ struct RateLimit
   - remaining: int
   - reset: int64      # unix seconds when the window resets
   - retryAfter?: int  # seconds, only when exhausted
+
+struct FieldViolation
+  - field?: string    # JSON path from the request root, e.g. "address.zip"; omitted for whole-request errors
+  - code: string      # machine-readable: required, too_long, invalid_format, out_of_range
+  - message: string   # human-readable, safe to show to end users
 
 struct Product
   - id: string
@@ -37,6 +45,10 @@ struct User
   - role: string
   - banned: bool
 
+struct PlaceOrderRequest
+  - productId: string
+  - quantity: uint32
+
 struct Order
   - id: string
   - userId: string
@@ -47,7 +59,7 @@ service Store
   - Ping()
   - ListProducts() => (products: []Product)
   - GetProfile() => (user: User)
-  - PlaceOrder(productId: string, quantity: uint32) => (order: Order)
+  - PlaceOrder(PlaceOrderRequest) => (Order)
   - ListOrders(userId: string) => (orders: []Order)
 
 service Admin

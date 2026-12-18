@@ -1138,6 +1138,8 @@ func TestParserErrorFieldsInvalid(t *testing.T) {
 		"error\n  # only a comment\n",               // no field under the bare block
 		"error 1001 InvalidPayload \"m\"\n- x: int", // details must be indented
 		"error 1001 InvalidPayload \"m\" HTTP 400\n  - x: int EXTRA",
+		"error 1001 InvalidPayload \"m\"\n  - x: int\n- y: int", // an unindented field is no detail
+		"error\n  - x: int\n- y: int",
 	}
 
 	for _, str := range tt {
@@ -1201,6 +1203,11 @@ func TestRIDLErrorFieldsInvalid(t *testing.T) {
 			want: "5:7: schema error: field name 'msg' in error block is reserved",
 		},
 		{
+			name: "details is reserved for the details object",
+			src:  "error\n  - details: string\n",
+			want: "5:11: schema error: field name 'details' in error block is reserved",
+		},
+		{
 			name: "detail named like the Error method",
 			src:  "error 1001 InvalidPayload \"m\" HTTP 400\n  - error: int\n",
 			want: "5:9: schema error: field 'error' in error \"InvalidPayload\" collides with the Error method",
@@ -1240,11 +1247,12 @@ import
 		"shared.ridl": {Data: []byte("webrpc = v1\nversion = v0.1.0\nname = shared\n\nerror\n  - requestId: string\n")},
 	}
 
-	// The same bare block reached through two imports is one block.
+	// Imported bare blocks are ignored, however they are reached.
 	s, err := NewParser(fsys, "/", "main.ridl").Parse()
 	require.NoError(t, err)
-	assert.Len(t, s.ErrorFields, 1)
+	assert.Empty(t, s.ErrorFields)
 
+	// The root block applies and does not conflict with an imported one.
 	fsys["main.ridl"] = &fstest.MapFile{Data: []byte(errorFieldsHeader + `
 import
 - shared.ridl
@@ -1252,6 +1260,9 @@ import
 error
   - traceId: string
 `)}
-	_, err = NewParser(fsys, "/", "main.ridl").Parse()
-	assert.ErrorContains(t, err, "conflicts with the bare error block in shared.ridl")
+	s, err = NewParser(fsys, "/", "main.ridl").Parse()
+	require.NoError(t, err)
+	if assert.Len(t, s.ErrorFields, 1) {
+		assert.Equal(t, "traceId", s.ErrorFields[0].Name)
+	}
 }

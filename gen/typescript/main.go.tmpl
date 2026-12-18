@@ -196,7 +196,7 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 {{template "server" dict "BasePath" .BasePath "Services" .Services "Opts" $opts "SchemaErrors" .Errors "ErrorFields" .ErrorFields}}
 {{- end -}}
 {{- if or $opts.server $opts.client -}}
-{{template "typeTable" dict "Types" .Types "Services" .Services "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "DecodeResult" $decodeResult "Snapshot" $snapshot}}
+{{template "typeTable" dict "Types" .Types "Services" .Services "ErrorFields" .ErrorFields "SchemaErrors" .Errors "Opts" $opts "TypeMap" $typeMap "UsesBigInts" $usesBigInts "DecodeResult" $decodeResult "Snapshot" $snapshot}}
 {{- end -}}
 
 {{- "\n" -}}
@@ -209,7 +209,7 @@ export const WebrpcSchemaHash = "{{.SchemaHash}}"
 
 {{- "\n\n" -}}
 
-{{template "errors" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "ErrorFields" .ErrorFields "TypeMap" $typeMap "Opts" $opts "Excerpt" (or $opts.client $opts.server)}}
+{{template "errors" dict "Services" .Services "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "ErrorFields" .ErrorFields "TypeMap" $typeMap "Opts" $opts "Excerpt" (or $opts.client $opts.server) "Decode" (or $opts.client $opts.server)}}
 
 //
 // Webrpc

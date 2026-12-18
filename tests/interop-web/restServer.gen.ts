@@ -674,9 +674,12 @@ const webrpcTaggedStatus = (result: any): { status: number, result: any } | null
     : null
 
 // webrpcErrorFields returns an error's global fields, flat, and its details, under "details".
+// An optional field is left out only when unset: Go sends a set zero, as a pointer.
+const webrpcIsEmpty = (value: unknown): boolean =>
+  value === undefined || value === null
 const webrpcErrorFields = (rpcErr: WebrpcError): { [key: string]: any } => {
   const fields: { [key: string]: any } = {}
-  fields.requestId = rpcErr.requestId
+  if (!webrpcIsEmpty(rpcErr.requestId)) fields.requestId = rpcErr.requestId
   if (rpcErr.code === 8) {
     const details = (rpcErr as UnexpectedValueError).details
     if (details != null) {
@@ -695,7 +698,7 @@ const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }):
     body['cause'] = globalThis.String(rpcErr.cause)
   }
   globalThis.Object.assign(body, webrpcErrorFields(rpcErr))
-  return new globalThis.Response(globalThis.JSON.stringify(body), {
+  return new globalThis.Response(JsonEncode(body), {
     status: rpcErr.status || 400,
     headers: { ...headers, [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
   })
@@ -1041,6 +1044,28 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: WebrpcFie
   }
 }
 
+// webrpcErrorFieldTypes and webrpcErrorDetailTypes list an error's global fields and its
+// details, by error code, as [wire name, type, optional]: they decode as struct fields do.
+const webrpcErrorFieldTypes: WebrpcField[] = [
+  ['requestId', 'string', true]
+]
+const webrpcErrorDetailTypes: { [code: number]: WebrpcField[] } = {
+  8: [['issues', '[]ErrorIssue']],
+}
+
+// webrpcDecodeErrorFields decodes the global fields and details of an error's JSON, so bigint values are BigInt.
+const webrpcDecodeErrorFields = (payload: { [key: string]: unknown }): { [key: string]: unknown } => {
+  const out: { [key: string]: unknown } = {}
+  webrpcDecodeFields(payload, webrpcErrorFieldTypes, out, 'response')
+  const fields = typeof payload.code === 'number' ? webrpcErrorDetailTypes[payload.code] : undefined
+  if (fields !== undefined && webrpcIsObject(payload.details)) {
+    const details: { [key: string]: unknown } = {}
+    webrpcDecodeFields(payload.details, fields, details, 'response')
+    out.details = details
+  }
+  return out
+}
+
 
 // Encode object to JSON with BigInts converted to decimal strings.
 export const JsonEncode = <T = any>(obj: T): string => {
@@ -1072,7 +1097,7 @@ type WebrpcErrorParams = { name?: string | undefined, code?: number | undefined,
 export class WebrpcError extends globalThis.Error {
   code: number
   status: number
-  requestId: string
+  requestId?: string | undefined
 
   constructor(error: WebrpcErrorParams = {}) {
     super(error.message)
@@ -1081,7 +1106,7 @@ export class WebrpcError extends globalThis.Error {
     this.message = error.message || `endpoint error`
     this.status = typeof error.status === 'number' ? error.status : 400
     if (error.cause !== undefined) this.cause = error.cause
-    this.requestId = error.requestId ?? ''
+    this.requestId = error.requestId
     globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
@@ -1091,7 +1116,7 @@ export class WebrpcError extends globalThis.Error {
     const name = str(payload.error) ?? str(payload.name)
     const message = str(payload.msg) ?? str(payload.message)
     // The constructor of each subclass picks its own fields from the payload.
-    return new this({ ...payload, name, message, code: payload.code, status: payload.status, cause: payload.cause })
+    return new this({ ...webrpcDecodeErrorFields(payload), name, message, code: payload.code, status: payload.status, cause: payload.cause })
   }
 }
 
