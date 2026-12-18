@@ -123,6 +123,9 @@ func templateFuncMap(opts map[string]interface{}) map[string]interface{} {
 		"kebabCase":  applyStringFunction("kebabCase", kebabCase),   // v0.7.0
 		"replaceAll": strings.ReplaceAll,
 
+		// Go alias wire encoding
+		"goAliasEncodingTarget": goAliasEncodingTarget,
+
 		// Schema bigint analysis + helpers
 		"SchemaUsesAny":            schema.SchemaUsesAny,
 		"tsMethodShapes":           tsMethodShapes,

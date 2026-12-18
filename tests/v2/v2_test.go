@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/webrpc/webrpc/tests/aliasjson"
 	"github.com/webrpc/webrpc/tests/optional"
 	"github.com/webrpc/webrpc/tests/optional/types"
 )
@@ -70,4 +71,15 @@ func TestMapKeysSorted(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(first), string(second))
 	assert.Equal(t, `{"alpha":1,"bravo":2,"charlie":3,"delta":4,"echo":5}`, string(first))
+}
+
+func TestAliasWireFormat(t *testing.T) {
+	want, wire := aliasjson.SampleValues()
+	b, err := jsonCfg.Marshal(want)
+	require.NoError(t, err)
+	assert.JSONEq(t, wire, string(b))
+
+	var got aliasjson.Values
+	require.NoError(t, jsonCfg.Unmarshal(b, &got))
+	assert.Equal(t, want, got)
 }

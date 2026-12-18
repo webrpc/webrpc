@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/webrpc/webrpc/tests/aliasjson"
 	"github.com/webrpc/webrpc/tests/client"
 )
 
@@ -36,4 +37,15 @@ func TestSonicOptFieldsSerialization(t *testing.T) {
 	require.NoError(t, sonicCfg.Unmarshal(b, &m))
 	assert.Equal(t, []any{}, m["optList"])
 	assert.Equal(t, map[string]any{}, m["optMap"])
+}
+
+func TestSonicAliasWireFormat(t *testing.T) {
+	want, wire := aliasjson.SampleValues()
+	b, err := sonicCfg.Marshal(want)
+	require.NoError(t, err)
+	assert.JSONEq(t, wire, string(b))
+
+	var got aliasjson.Values
+	require.NoError(t, sonicCfg.Unmarshal(b, &got))
+	assert.Equal(t, want, got)
 }

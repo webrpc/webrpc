@@ -107,9 +107,9 @@ func TestRIDLRouteWithAnnotationsAndComments(t *testing.T) {
 	s, err := parseRouteRIDL(t, routeRIDLHeader+`
 service Users
   # fetch a single user
-  @auth:required
   - Get(GetUserRequest) => (GetUserResponse)
       + GET /users/{userId} # by id
+      + @auth = required
   - Create(CreateUserRequest) => (CreateUserResponse)
 `)
 	require.NoError(t, err)
@@ -122,23 +122,6 @@ service Users
 	require.Contains(t, get.Annotations, "auth")
 	assert.Equal(t, "required", get.Annotations["auth"].Value)
 
-	assert.Empty(t, users.Methods[1].Routes)
-}
-
-func TestRIDLRouteAnnotationAttachesToNextMethod(t *testing.T) {
-	s, err := parseRouteRIDL(t, routeRIDLHeader+`
-service Users
-  - Get(GetUserRequest) => (GetUserResponse)
-      + GET /users/{userId}
-  @auth:required
-  - List(ListUsersRequest) => (ListUsersResponse)
-`)
-	require.NoError(t, err)
-
-	users := s.Services[0]
-	assert.Empty(t, users.Methods[0].Annotations)
-	require.Contains(t, users.Methods[1].Annotations, "auth")
-	assert.Equal(t, "required", users.Methods[1].Annotations["auth"].Value)
 	assert.Empty(t, users.Methods[1].Routes)
 }
 
@@ -298,7 +281,7 @@ service Users
       @auth:x
       + GET /users/{userId}
 `,
-			wantErr: "route must directly follow its method",
+			wantErr: "annotations above a method are no longer supported",
 		},
 		{
 			name: "annotation above a success option line",
@@ -309,7 +292,7 @@ service Users
       + success 201
       + GET /users/{userId}
 `,
-			wantErr: "annotation '@auth' must be placed directly above a '- Method' line",
+			wantErr: "annotations above a method are no longer supported",
 		},
 		{
 			name: "annotation after last method's routes at end of service",
@@ -319,7 +302,7 @@ service Users
       + GET /users/{userId}
   @auth:x
 `,
-			wantErr: "annotation '@auth' must be placed directly above a '- Method' line",
+			wantErr: "annotations above a method are no longer supported",
 		},
 		{
 			name: "annotation after routeless last method at end of service",
@@ -328,7 +311,7 @@ service Users
   - Get(GetUserRequest) => (GetUserResponse)
   @auth:x
 `,
-			wantErr: "annotation '@auth' must be placed directly above a '- Method' line",
+			wantErr: "annotations above a method are no longer supported",
 		},
 		{
 			name: "annotation after last method's routes at EOF without trailing newline",
@@ -337,7 +320,7 @@ service Users
   - Get(GetUserRequest) => (GetUserResponse)
       + GET /users/{userId}
   @auth:x`,
-			wantErr: "annotation '@auth' must be placed directly above a '- Method' line",
+			wantErr: "annotations above a method are no longer supported",
 		},
 		{
 			name: "route on stream method",

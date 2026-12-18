@@ -1054,12 +1054,13 @@ func TestParseAnnotations(t *testing.T) {
 	p, err := newStringParser(`
 		service ContactsService
 			# Version returns you current deployed version
-			@auth:x-access-key
-			@deprecated:Version2 @acl:"admin,member"
-			@internal
 			- Version() => (details: any)
-			@internal
+				+ @auth = x-access-key
+				+ @deprecated = Version2
+				+ @acl = "admin,member"
+				+ @internal
 			- Version2() => (details: any)
+				+ @internal
 		`)
 	assert.NoError(t, err)
 
@@ -1092,10 +1093,9 @@ func TestFailParsingAnnotationsOnDuplicate(t *testing.T) {
 	p, err := newStringParser(`
 		service ContactsService
 			# Version returns you current deployed version
-			@auth:x-access-key
-			@auth:cookies
 			- Version() => (details: any)
-			@internal
+				+ @auth = x-access-key
+				+ @auth = cookies
 			- Version2() => (details: any)
 		`)
 	assert.NoError(t, err)

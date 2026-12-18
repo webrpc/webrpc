@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -27,10 +26,9 @@ type Parser struct {
 	imports *graph.Graph[string]
 	cache   map[string]*schema.WebRPCSchema // cache for already parsed schemas
 
-	path     string
-	root     string
-	fsys     fs.FS
-	warnings []string
+	path string
+	root string
+	fsys fs.FS
 
 	// headers holds the basepath and pathcase declared by each imported file,
 	// which must match the root's.
@@ -64,12 +62,10 @@ func NewParser(fsys fs.FS, root, path string) *Parser {
 
 func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 	// A root parser starts each Parse afresh, so a reused parser sees the
-	// files as they are now: no imports, warnings or basepaths are kept from
-	// a previous call.
+	// files as they are now: no imports or basepaths are kept from a previous call.
 	if p.parent == nil {
 		p.imports = graph.New(p.path)
 		p.cache = make(map[string]*schema.WebRPCSchema)
-		p.warnings = nil
 		p.headers = nil
 		p.pathCaseDeclared = false
 	}
@@ -77,14 +73,6 @@ func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 	s, err := p.parse()
 	if err != nil {
 		return nil, err
-	}
-
-	// Only the root parser prints: imported files' warnings are propagated up
-	// to it, so every warning reaches stderr exactly once.
-	if p.parent == nil {
-		for _, w := range p.warnings {
-			fmt.Fprintln(os.Stderr, w)
-		}
 	}
 
 	// Run schema validation. Imported files defer route/path validation so it
@@ -117,12 +105,6 @@ func (p *Parser) Parse() (*schema.WebRPCSchema, error) {
 	}
 
 	return s, nil
-}
-
-// Warnings returns the deprecation and other warnings collected while parsing
-// this file and its imports. Populated after a successful Parse.
-func (p *Parser) Warnings() []string {
-	return p.warnings
 }
 
 func (p *Parser) importParser(filename string) (*Parser, error) {
@@ -194,7 +176,6 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 	if err = q.run(); err != nil {
 		return nil, err
 	}
-	p.warnings = append(p.warnings, q.warnings...)
 
 	s := &schema.WebRPCSchema{
 		Types:    []*schema.Type{},
@@ -250,8 +231,6 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 			if p.cache[importPath], err = parser.Parse(); err != nil {
 				return nil, newImportError(parser, err)
 			}
-			// The child's warnings carry their own file:line prefix.
-			p.warnings = append(p.warnings, parser.warnings...)
 			imported := p.cache[importPath]
 			if imported.BasePath != "" || parser.pathCaseDeclared {
 				p.headers = append(p.headers, importedHeader{

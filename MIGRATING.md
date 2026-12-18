@@ -27,6 +27,26 @@ Gopls and staticcheck flag `rpc.OnError` and `rpc.OnRequest` as deprecated. They
 
 A `WebrpcError` also can't be a map key. Key by `Code` instead. `errors.Is`, `errors.As`, `OnError` and returning sentinels work as before.
 
+### Go: an alias of `bigint`, `timestamp` or an enum changes its JSON
+
+If a Go server or client sent `{}` or an integer for a field whose type is an alias of `bigint`, `timestamp` or an enum, it now sends what the TypeScript generator already did: a decimal string, an RFC 3339 string or the enum name. Go generated `type Big BigInt`, a defined type that lost the JSON and text methods of its target. The alias now carries methods that delegate to the target, so a Go peer that relied on the old encoding must be regenerated together with its counterpart.
+
+Aliases with `+ go.type` or `+ go.alias` are unchanged.
+
+### Annotations above a method are a parse error
+
+**Error**
+
+```
+annotations above a method are no longer supported: write it below the method as '+ @name = value', or run 'ridlfmt -w <file>' to migrate, get ridlfmt at https://github.com/webrpc/ridlfmt/releases
+```
+
+**Fix**
+
+Move each `@name[:value]` line below its `- Method` line as `+ @name = value`. Run `ridlfmt -w <file>` to do it for the whole file. Get ridlfmt from [its releases page](https://github.com/webrpc/ridlfmt/releases). `ridlfmt` does not move an annotation that sits after the last method, so move that one by hand.
+
+The public `ridl.Parser.Warnings()` API was removed. Above-method annotations now fail with the error instead of a warning, so there is nothing left to report. Remove calls to `Warnings()`.
+
 ### TypeScript and JavaScript: undeclared keys are dropped when a struct is decoded
 
 If a method, or the result of a call, is missing a key that the schema doesn't declare, add the field to the schema. Decoding a struct now builds a new object holding only its declared fields, as Go's decoder does. This applies to the TypeScript and JavaScript servers (method arguments, succinct inputs and REST body fields) and clients (responses and stream messages), nested structs and lists of structs included. A field with `+ json = -` has no wire name, so its key is dropped too. Map keys and `any` values are kept as sent.
