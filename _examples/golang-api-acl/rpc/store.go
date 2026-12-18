@@ -70,7 +70,7 @@ func (s *RPC) GetProfile(ctx context.Context) (*proto.User, error) {
 	return &cp, nil
 }
 
-func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*proto.Order, error) {
+func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*proto.PlaceOrderResponse, error) {
 	u, ok := GetUser(ctx)
 	if !ok {
 		return nil, proto.ErrUnauthorized
@@ -102,7 +102,7 @@ func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*pro
 	}
 	s.state.orders = append(s.state.orders, ord)
 	cp := *ord
-	return &cp, nil
+	return &proto.PlaceOrderResponse{Order: &cp}, nil
 }
 
 // ListOrders enforces a fine-grained ownership check using the session from ctx:
