@@ -42,23 +42,57 @@ struct User
   - role: string
   - banned: bool
 
-struct PlaceOrderRequest
-  - productId: string
-  - quantity: uint32
-
 struct Order
   - id: string
   - userId: string
   - productId: string
   - quantity: uint32
 
+struct PlaceOrderRequest
+  - productId: string
+  - quantity: uint32
+
+struct PlaceOrderResponse
+  - order: Order
+
+struct ListOrdersRequest
+  - userId: string
+
+struct ListOrdersResponse
+  - orders: []Order
+
+struct BanUserRequest
+  - userId: string
+
+struct BanUserResponse
+  - user: User
+
+struct PingRequest
+
+struct PingResponse
+
+struct ListProductsRequest
+
+struct ListProductsResponse
+  - products: []Product
+
+struct GetProfileRequest
+
+struct GetProfileResponse
+  - user: User
+
+struct ListUsersRequest
+
+struct ListUsersResponse
+  - users: []User
+
 service Store
-  - Ping()
-  - ListProducts() => (products: []Product)
-  - GetProfile() => (user: User)
-  - PlaceOrder(PlaceOrderRequest) => (Order)
-  - ListOrders(userId: string) => (orders: []Order)
+  - Ping(PingRequest) => (PingResponse)
+  - ListProducts(ListProductsRequest) => (ListProductsResponse)
+  - GetProfile(GetProfileRequest) => (GetProfileResponse)
+  - PlaceOrder(PlaceOrderRequest) => (PlaceOrderResponse)
+  - ListOrders(ListOrdersRequest) => (ListOrdersResponse)
 
 service Admin
-  - ListUsers() => (users: []User)
-  - BanUser(userId: string) => (user: User)
+  - ListUsers(ListUsersRequest) => (ListUsersResponse)
+  - BanUser(BanUserRequest) => (BanUserResponse)

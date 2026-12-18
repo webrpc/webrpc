@@ -243,16 +243,16 @@ func TestFineGrainedListOrders(t *testing.T) {
 	}
 
 	// User can read their own orders.
-	orders, err := storeClient.ListOrders(userCtx, "user-1")
+	res, err := storeClient.ListOrders(userCtx, proto.ListOrdersRequest{UserId: "user-1"})
 	if err != nil {
 		t.Fatalf("user listing own orders: %v", err)
 	}
-	if len(orders) != 1 || orders[0].UserId != "user-1" {
+	if orders := res.Orders; len(orders) != 1 || orders[0].UserId != "user-1" {
 		t.Fatalf("unexpected own orders: %+v", orders)
 	}
 
 	// User cannot read another user's orders (fine-grained handler check -> 403).
-	_, err = storeClient.ListOrders(userCtx, "user-2")
+	_, err = storeClient.ListOrders(userCtx, proto.ListOrdersRequest{UserId: "user-2"})
 	if !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("user listing other user's orders: got %v, want ErrPermissionDenied", err)
 	}
@@ -264,11 +264,11 @@ func TestFineGrainedListOrders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	orders, err = storeClient.ListOrders(adminCtx, "user-2")
+	res, err = storeClient.ListOrders(adminCtx, proto.ListOrdersRequest{UserId: "user-2"})
 	if err != nil {
 		t.Fatalf("admin listing user-2 orders: %v", err)
 	}
-	if len(orders) != 1 || orders[0].UserId != "user-2" {
+	if orders := res.Orders; len(orders) != 1 || orders[0].UserId != "user-2" {
 		t.Fatalf("unexpected admin orders: %+v", orders)
 	}
 }
@@ -306,23 +306,23 @@ func TestBannedUserTokenRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := storeClient.GetProfile(userCtx); err != nil {
+	if _, err := storeClient.GetProfile(userCtx, proto.GetProfileRequest{}); err != nil {
 		t.Fatalf("GetProfile before ban: %v", err)
 	}
 
-	banned, err := adminClient.BanUser(adminCtx, "user-1")
+	banned, err := adminClient.BanUser(adminCtx, proto.BanUserRequest{UserId: "user-1"})
 	if err != nil {
 		t.Fatalf("BanUser: %v", err)
 	}
-	if !banned.Banned {
+	if !banned.User.Banned {
 		t.Fatalf("expected user-1 to be banned")
 	}
 
 	// Pre-existing valid token is rejected immediately via the user-store lookup.
-	if _, err := storeClient.GetProfile(userCtx); !errors.Is(err, proto.ErrPermissionDenied) {
+	if _, err := storeClient.GetProfile(userCtx, proto.GetProfileRequest{}); !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("GetProfile after ban: got %v, want ErrPermissionDenied", err)
 	}
-	if err := storeClient.Ping(userCtx); !errors.Is(err, proto.ErrPermissionDenied) {
+	if _, err := storeClient.Ping(userCtx, proto.PingRequest{}); !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("Ping after ban: got %v, want ErrPermissionDenied", err)
 	}
 }
@@ -358,7 +358,7 @@ func TestForgedAdminClaimIgnored(t *testing.T) {
 	}
 
 	// Session must derive role from UserStore ("user"), not the JWT claim ("admin").
-	if _, err := adminClient.ListUsers(ctx); !errors.Is(err, proto.ErrPermissionDenied) {
+	if _, err := adminClient.ListUsers(ctx, proto.ListUsersRequest{}); !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("Admin.ListUsers with forged admin claim: got %v, want ErrPermissionDenied", err)
 	}
 }
