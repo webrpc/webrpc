@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 // `webrpc-test -server -rest`. The suite's raw HTTP cases test the server,
 // not the client, and are left out.
 void main() {
-  final Uri url = Uri.parse(Platform.environment['WEBRPC_REST_URL'] ?? 'http://127.0.0.1:9992');
+  final Uri url = Uri.parse(Platform.environment['WEBRPC_REST_URL'] ?? 'http://127.0.0.1:9976');
   final TestApiRest api = TestApiRestImpl(url.toString());
 
   setUpAll(() async {

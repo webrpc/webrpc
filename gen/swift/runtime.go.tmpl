@@ -630,13 +630,15 @@ private {{$static}}func webRPCBadRequestError(cause: String) -> WebRPCError {
     )
 }
 
-// executeWebRPCRest sends the request of a REST route. A 204 or 205 response,
+// executeWebRPCRest sends the request of a REST route. Any status in
+// `successCodes` is a success, and any other is an error. A 204 or 205 response,
 // and an empty body when `emptyOk` is set, decode as an empty JSON object.
 {{$access}} {{$static}}func executeWebRPCRest<Response>(
     baseURL: String,
     verb: String,
     path: String,
     body: Data?,
+    successCodes: Set<Int>,
     emptyOk: Bool,
     transport: any WebRPCTransport,
     headers: [String: String] = [:],
@@ -662,7 +664,7 @@ private {{$static}}func webRPCBadRequestError(cause: String) -> WebRPCError {
         )
     }
 
-    guard (200...299).contains(response.statusCode) else {
+    guard successCodes.contains(response.statusCode) else {
         throw decodeWebRPCError(statusCode: response.statusCode, data: response.body)
     }
 

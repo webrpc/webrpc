@@ -56,7 +56,8 @@ instead of `POST /rpc/...`. Path and query params are filled from the request
 (a `bigint` as decimal digits, a `timestamp` as given, an enum by its wire
 value), by their wire names, and percent-encoded. Hidden fields (`+ json = -`)
 are never sent. POST/PUT/PATCH/QUERY routes send the JSON request body, and any
-2xx response succeeds; 204 and 205 mean an empty response.
+response succeeds when its status is one of the route's declared success
+codes (any other status is an error); 204 and 205 mean an empty response.
 
 A schema with routes adds `send(baseURL:method:path:body:headers:)` to
 `WebRPCTransport`. A custom transport must implement it, and a schema without

@@ -162,6 +162,10 @@ struct SearchResponse
 		// The runtime pieces.
 		"class _WebrpcRestUrl {",
 		"Future<WebrpcHttpResponse> send(String method, WebrpcHttpRequest request);",
+		// The declared success codes decide success.
+		"_handleResponse(response, successCodes: const {200});",
+		"_handleResponse(response, successCodes: const {204});",
+		"!successCodes.contains(response.statusCode)",
 		// A method without a route keeps the RPC call.
 		"uri: _makeUri('Plain')",
 	} {
@@ -198,6 +202,56 @@ service Example
 	for _, unwanted := range []string{"_WebrpcRestUrl", "_restBaseUrl", "_httpClient.send(", "Future<WebrpcHttpResponse> send("} {
 		if strings.Contains(code, unwanted) {
 			t.Errorf("generated Dart client without routes has %q", unwanted)
+		}
+	}
+}
+
+// A routeless schema with a bigint field generates the BigInt type.
+func TestDartRoutelessBigint(t *testing.T) {
+	const src = `webrpc = v1
+name = example
+version = v1.0.0
+basepath = /rpc
+
+struct Account
+  - id: bigint
+
+service Example
+  - GetAccount(id: bigint) => (account: Account)
+`
+	code, err := generateDart(t, src)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	for _, want := range []string{"BigInt id;", "Future<({Account account})> getAccount(BigInt id)"} {
+		if !strings.Contains(code, want) {
+			t.Errorf("generated Dart missing %q", want)
+		}
+	}
+}
+
+// A hidden struct field is left out of the constructor, fromJson and toJson.
+func TestDartHiddenStructField(t *testing.T) {
+	const src = `webrpc = v1
+name = example
+version = v1.0.0
+basepath = /rpc
+
+struct Account
+  - id: uint64
+  - secret: string
+    + json = -
+
+service Example
+  - GetAccount(id: uint64) => (account: Account)
+`
+	code, err := generateDart(t, src)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	for _, unwanted := range []string{"this.-", "'-'", ".-"} {
+		if strings.Contains(code, unwanted) {
+			t.Errorf("generated Dart has %q", unwanted)
 		}
 	}
 }

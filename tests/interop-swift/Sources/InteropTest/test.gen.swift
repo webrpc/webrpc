@@ -613,13 +613,15 @@ private func webRPCBadRequestError(cause: String) -> WebRPCError {
     )
 }
 
-// executeWebRPCRest sends the request of a REST route. A 204 or 205 response,
+// executeWebRPCRest sends the request of a REST route. Any status in
+// `successCodes` is a success, and any other is an error. A 204 or 205 response,
 // and an empty body when `emptyOk` is set, decode as an empty JSON object.
 public func executeWebRPCRest<Response>(
     baseURL: String,
     verb: String,
     path: String,
     body: Data?,
+    successCodes: Set<Int>,
     emptyOk: Bool,
     transport: any WebRPCTransport,
     headers: [String: String] = [:],
@@ -645,7 +647,7 @@ public func executeWebRPCRest<Response>(
         )
     }
 
-    guard (200...299).contains(response.statusCode) else {
+    guard successCodes.contains(response.statusCode) else {
         throw decodeWebRPCError(statusCode: response.statusCode, data: response.body)
     }
 
@@ -2867,6 +2869,7 @@ public struct TestApiRestClient: Sendable {
             verb: "GET",
             path: try url.build(route: "/rpc/items/{id}"),
             body: nil,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -2888,6 +2891,7 @@ public struct TestApiRestClient: Sendable {
             verb: "GET",
             path: try url.build(route: "/rpc/items"),
             body: nil,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -2907,6 +2911,7 @@ public struct TestApiRestClient: Sendable {
             verb: "POST",
             path: try url.build(route: "/rpc/items"),
             body: body,
+            successCodes: [201],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -2927,6 +2932,7 @@ public struct TestApiRestClient: Sendable {
             verb: "PUT",
             path: try url.build(route: "/rpc/items/{id}"),
             body: body,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -2947,6 +2953,7 @@ public struct TestApiRestClient: Sendable {
             verb: "PATCH",
             path: try url.build(route: "/rpc/items/{id}"),
             body: body,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -2966,6 +2973,7 @@ public struct TestApiRestClient: Sendable {
             verb: "PUT",
             path: try url.build(route: "/rpc/items"),
             body: body,
+            successCodes: [200, 201],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -2985,6 +2993,7 @@ public struct TestApiRestClient: Sendable {
             verb: "DELETE",
             path: try url.build(route: "/rpc/items/{id}"),
             body: nil,
+            successCodes: [200, 204],
             emptyOk: true,
             transport: transport,
             headers: requestHeaders,
@@ -3005,6 +3014,7 @@ public struct TestApiRestClient: Sendable {
             verb: "POST",
             path: try url.build(route: "/rpc/items/purge"),
             body: body,
+            successCodes: [204],
             emptyOk: true,
             transport: transport,
             headers: requestHeaders,
@@ -3025,6 +3035,7 @@ public struct TestApiRestClient: Sendable {
             verb: "QUERY",
             path: try url.build(route: "/rpc/items/search"),
             body: body,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -3051,6 +3062,7 @@ public struct TestApiRestClient: Sendable {
             verb: "GET",
             path: try url.build(route: "/rpc/items/echo/params"),
             body: nil,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -3071,6 +3083,7 @@ public struct TestApiRestClient: Sendable {
             verb: "GET",
             path: try url.build(route: "/rpc/items/{id}/children/{childId}"),
             body: nil,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -3090,6 +3103,7 @@ public struct TestApiRestClient: Sendable {
             verb: "GET",
             path: try url.build(route: "/rpc/items/{id}/status/latest"),
             body: nil,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -3109,6 +3123,7 @@ public struct TestApiRestClient: Sendable {
             verb: "POST",
             path: try url.build(route: "/rpc/items/reset"),
             body: body,
+            successCodes: [200],
             emptyOk: true,
             transport: transport,
             headers: requestHeaders,
@@ -3129,6 +3144,7 @@ public struct TestApiRestClient: Sendable {
             verb: "GET",
             path: try url.build(route: "/rpc/items/lookup/{id}"),
             body: nil,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -3148,6 +3164,7 @@ public struct TestApiRestClient: Sendable {
             verb: "GET",
             path: try url.build(route: "/rpc/items/find"),
             body: nil,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,
@@ -3168,6 +3185,7 @@ public struct TestApiRestClient: Sendable {
             verb: "GET",
             path: try url.build(route: "/rpc/items/big/{id}"),
             body: nil,
+            successCodes: [200],
             emptyOk: false,
             transport: transport,
             headers: requestHeaders,

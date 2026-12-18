@@ -105,4 +105,16 @@ class TestApiRestTest {
             "ListItems(empty tags): unexpected items ${empty.items.map { it.name }}",
         )
     }
+
+    // Path params that can't form a path segment fail before the request is sent.
+    @Test
+    fun invalidPathParam() = runBlocking {
+        val offline = TestApiRestClient("http://127.0.0.1:1", OkHttpWebRpcTransport())
+        for (id in listOf("", ".", "..")) {
+            val error = assertFailsWith<WebRpcError>("EchoBigInt(id: \"$id\") did not fail") {
+                offline.echoBigInt(TestApiRestApi.EchoBigInt.Request(id = id, n = "1"))
+            }
+            assertEquals(ErrorKind.WEBRPC_BAD_REQUEST, error.errorKind, "EchoBigInt(id: \"$id\") kind")
+        }
+    }
 }

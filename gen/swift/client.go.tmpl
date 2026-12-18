@@ -407,6 +407,7 @@
             verb: "{{$route.Verb}}",
             path: try url.build(route: "{{$routePath}}"),
             body: {{if RouteHasBody $route}}body{{else}}nil{{end}},
+            successCodes: [{{range $i, $code := RouteSuccessCodes $route}}{{if $i}}, {{end}}{{$code}}{{end}}],
             emptyOk: {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}},
             transport: transport,
             headers: requestHeaders,

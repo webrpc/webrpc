@@ -18,7 +18,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 if [ -z "${WEBRPC_REST_URL:-}" ]; then
-    PORT=9992
+    PORT=9975
     go build -o "$TMP/webrpc-test" "$ROOT/cmd/webrpc-test"
     "$TMP/webrpc-test" -server -rest -port=$PORT -timeout=10m &
     PID=$!

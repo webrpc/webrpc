@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-TESTAPI_REST_PORT=9992
+TESTAPI_REST_PORT=9976
 
 # Build the server first, so the started process is the server itself.
 if [ -z "${WEBRPC_TEST:-}" ]; then
@@ -26,6 +26,16 @@ fi
 
 "$WEBRPC_TEST" -server -rest -port=$TESTAPI_REST_PORT -timeout=10m &
 PIDS="$PIDS $!"
+
+tries=0
+until nc -z 127.0.0.1 $TESTAPI_REST_PORT 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ $tries -gt 300 ]; then
+        echo "test server on port $TESTAPI_REST_PORT did not start" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
 
 "$DART" pub get
 # The generated code must analyze clean.

@@ -13,6 +13,7 @@ server (`webrpc-test -server -rest`).
 - Schema authors: no RIDL change. Routed schemas now generate for kotlin, dart, swift and openapi.
 - Client users (kotlin, dart, swift): method signatures stay the same. The generated client
   calls the canonical route instead of `POST /rpc/...`.
+  Exception: in dart, optional arguments of routed methods become nullable positional arguments.
 - OpenAPI consumers: routed methods appear under their real verb and path.
 - Schemas without routes: generated output is byte-identical to master in every target.
 

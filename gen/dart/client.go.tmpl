@@ -166,8 +166,8 @@ class {{.Name}}Impl implements {{.Name}} {
         };
     }
 
-    Future<void> _handleResponse(WebrpcHttpResponse response) async {
-        if (response.statusCode >= 400) {
+    Future<void> _handleResponse(WebrpcHttpResponse response{{if $serviceHasRoute}}, {Set<int>? successCodes}{{end}}) async {
+        if ({{if $serviceHasRoute}}successCodes != null ? !successCodes.contains(response.statusCode) : {{end}}response.statusCode >= 400) {
             final dynamic decoded;
             try {
                 decoded = jsonDecode(response.body);

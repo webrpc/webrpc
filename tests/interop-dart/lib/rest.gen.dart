@@ -42,7 +42,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final dynamic json = jsonDecode(response.body);
         return (
             getItemResponse: _getItemGetItemResponse(json),
@@ -69,7 +69,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final dynamic json = jsonDecode(response.body);
         return (
             listItemsResponse: _listItemsListItemsResponse(json),
@@ -93,7 +93,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {201});
         final dynamic json = jsonDecode(response.body);
         return (
             createItemResponse: _createItemCreateItemResponse(json),
@@ -121,7 +121,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             item: _updateItemItem(json['item']),
@@ -149,7 +149,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             item: _patchItemItem(json['item']),
@@ -175,7 +175,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200, 201});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             item: _upsertItemItem(json['item']),
@@ -200,7 +200,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200, 204});
     }
 
     @override
@@ -215,7 +215,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {204});
     }
 
     @override
@@ -232,7 +232,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             items: _queryItemsItems(json['items']),
@@ -269,7 +269,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             echo: _echoParamsEcho(json['echo']),
@@ -295,7 +295,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             path: _getChildPath(json['path']),
@@ -320,7 +320,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             status: _getItemStatusStatus(json['status']),
@@ -344,7 +344,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
     }
 
     @override
@@ -360,7 +360,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             item: _lookupItemItem(json['item']),
@@ -385,7 +385,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             items: _findItemsItems(json['items']),
@@ -416,7 +416,7 @@ class TestApiRestImpl implements TestApiRest {
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {200});
         final Map<String, dynamic> json = jsonDecode(response.body);
         return (
             id: _echoBigIntId(json['id']),
@@ -469,8 +469,8 @@ class TestApiRestImpl implements TestApiRest {
         };
     }
 
-    Future<void> _handleResponse(WebrpcHttpResponse response) async {
-        if (response.statusCode >= 400) {
+    Future<void> _handleResponse(WebrpcHttpResponse response, {Set<int>? successCodes}) async {
+        if (successCodes != null ? !successCodes.contains(response.statusCode) : response.statusCode >= 400) {
             final dynamic decoded;
             try {
                 decoded = jsonDecode(response.body);

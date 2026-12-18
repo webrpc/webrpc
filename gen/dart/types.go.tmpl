@@ -45,35 +45,30 @@ enum {{$type.Name}} {
 }
 {{end -}}
 
-{{- if isStructType $type }}
+{{- if isStructType $type }}{{$visible := list}}{{range $_, $field := $type.Fields}}{{if not $field.Hidden}}{{$visible = append $visible $field}}{{end}}{{end}}
 class {{$type.Name}} implements JsonSerializable {
     {{$type.Name}}({
+        {{- $first := true}}
         {{- range $i, $field := $type.Fields}}
-        {{- if $i}},{{end}}
+        {{- if not $field.Hidden}}
+        {{- if not $first}},{{end}}{{$first = false}}
         required this.{{template "fieldName" dict "Field" .}}
+        {{- end}}
         {{- end}}
     });
     {{range $_, $field := $type.Fields}}
-    {{- $isExportable := true -}}
-    {{- range $meta := $field.Meta -}}
-        {{- if exists $meta "json" -}}
-            {{- if eq (printf "%v" (get $meta "json")) "-" -}}
-                {{- $isExportable = false}}
-            {{- end -}}
-        {{- end -}}
-    {{- end }}
-    {{- if $isExportable }}
+    {{- if not $field.Hidden }}
     final {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if .Optional}}?{{end}} {{template "fieldName" dict "Field" .}};
     {{- end -}}
     {{- end}}
   
-    {{.Name}}.fromJson(Map<String, dynamic> json)
-        : {{range $i, $field := $type.Fields}}
+    {{.Name}}.fromJson(Map<String, dynamic> json){{if eq (len $visible) 0}};{{else}}
+        : {{range $i, $field := $visible}}
           {{- template "fieldName" dict "Field" .}} = _{{.Name}}(json['{{template "fieldName" dict "Field" .}}'])
-          {{- if lt $i (lastIndex $type.Fields)}},{{else}};{{end}}
+          {{- if lt $i (lastIndex $visible)}},{{else}};{{end}}
           {{end -}}
-  
-    {{range $i, $field := $type.Fields}}
+    {{end -}}
+    {{range $i, $field := $visible}}
     static {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if .Optional}}?{{end}} _{{.Name}}(dynamic v0) {
         {{- if (and (isCoreType $field.Type) (eq (get $typeMap $field.Type) "Null"))}}
         return null;
@@ -93,7 +88,7 @@ class {{$type.Name}} implements JsonSerializable {
     @override
     Map<String, dynamic> toJson() {
         return {
-            {{- range $i, $field := $type.Fields}}
+            {{- range $i, $field := $visible}}
             '{{- template "fieldName" dict "Field" .}}': toJsonObject({{template "fieldName" dict "Field" .}}),
             {{- end}}
         };

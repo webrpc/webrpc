@@ -35,7 +35,7 @@
                 body: body,
             ),
         );
-        await _handleResponse(response);
+        await _handleResponse(response, successCodes: const {{"{"}}{{range $i, $code := RouteSuccessCodes $route}}{{if $i}}, {{end}}{{$code}}{{end}}{{"}"}});
 {{- if gt (len $method.Outputs) 0}}
 {{- if $method.Succinct}}
         final dynamic json = {{if MethodHasEmptyResponse $method}}response.body.isEmpty ? <String, dynamic>{} : {{end}}jsonDecode(response.body);

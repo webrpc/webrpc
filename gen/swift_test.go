@@ -200,7 +200,11 @@ service Items
 		"verb: \"POST\",\n            path: try url.build(route: \"/rpc/items\"),\n            body: body,",
 		// A route without outputs, and the empty-response flag.
 		"_ = try await executeWebRPCRest(",
-		"verb: \"DELETE\",\n            path: try url.build(route: \"/rpc/items/{id}\"),\n            body: nil,\n            emptyOk: true,",
+		"verb: \"DELETE\",\n            path: try url.build(route: \"/rpc/items/{id}\"),\n            body: nil,\n            successCodes: [204],\n            emptyOk: true,",
+		// The declared success codes are passed to the runtime.
+		"successCodes: [200],",
+		"successCodes: [201],",
+		"guard successCodes.contains(response.statusCode)",
 		// A method without a route keeps the default dispatch.
 		"urlPath: TestItemsAPI.Plain.urlPath",
 	} {
