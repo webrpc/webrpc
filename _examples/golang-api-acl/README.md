@@ -23,7 +23,7 @@ Because a generated Go webrpc server is a standard `http.Handler`, authenticatio
 - `rpc/acl.go` — `SessionType` constants and the per-method `rpcMethodACL` table (one line per method).
 - `rpc/auth.go` — inline `Config[T]`, `ACL` bitfield (`NewACL`/`And`/`Includes`), context helpers, and the `VerifyToken` / `Session` middlewares plus the `AccessControl` check.
 - `rpc/rpc.go` — chi router, the `OnError` (`decorate`) and `OnRequest` hooks passed in `proto.Options`, `reject` for the middlewares, and generated webrpc handlers.
-- `rpc/ratelimit.go` — fixed-window limiter and the outermost `rateLimit` middleware.
+- `rpc/ratelimit.go` — the outermost `rateLimit` middleware, built on [go-chi/httprate](https://github.com/go-chi/httprate).
 - `rpc/store.go`, `rpc/admin.go` — `Store` and `Admin` method implementations, including the fine-grained `ListOrders` ownership check.
 - `rpc/acl_test.go` — `TestACLVerify`, full session × method matrix, ban check, and fine-grained ownership tests.
 - `main.go` — CLI entrypoint (`-addr` defaults to `127.0.0.1:4242`, `-token=<user-id>` mints a dev JWT, `JWT_SECRET` env var).
@@ -83,7 +83,7 @@ Instead of a Go map (`rpcMethodACL`), you can attach method annotations in RIDL 
 
 ## Rate limits
 
-Every request is counted by a fixed-window limiter (`rpc/ratelimit.go`) in an outer middleware, before routing and auth. The key is the JWT subject when the token verifies, and the remote IP otherwise. Behind a proxy, key on the forwarded client IP instead. The default is 60 requests per minute. Change it with `New(secret, state, WithRateLimit(limit, window))`.
+Every request is counted by a [go-chi/httprate](https://github.com/go-chi/httprate) sliding-window limiter (`rpc/ratelimit.go`) in an outer middleware, before routing and auth. Counters are in memory, per process; swap in a shared `httprate.LimitCounter` to run several instances. The key is the JWT subject when the token verifies, and the remote IP otherwise. Behind a proxy, key on the forwarded client IP instead. The default is 60 requests per minute. Change it with `New(secret, state, WithRateLimit(limit, window))`.
 
 Global error fields carry the limit state, so the error body always has `requestId`, and `rateLimit` when the limiter ran:
 

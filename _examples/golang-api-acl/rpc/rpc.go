@@ -15,9 +15,10 @@ import (
 // RPC wires the Store and Admin webrpc services behind chi, JWT verification,
 // session resolution, and per-method ACL middleware.
 type RPC struct {
-	state   *State
-	limiter *RateLimiter
-	handler http.Handler
+	state           *State
+	rateLimitMax    int
+	rateLimitWindow time.Duration
+	handler         http.Handler
 }
 
 // Default limit: 60 requests per minute per client. Override with WithRateLimit.
@@ -45,8 +46,8 @@ func New(jwtSecret string, state *State, opts ...Option) (*RPC, error) {
 // routes mounts the services. Rate limiting is outermost; the auth middlewares reject on their own
 // and OnRequest enforces the ACL, so OnError and reject decorate every error body the same way.
 func (s *RPC) routes(authOpts AuthOptions) http.Handler {
-	if s.limiter == nil {
-		s.limiter = NewRateLimiter(defaultRateLimit, defaultRateWindow)
+	if s.rateLimitMax == 0 {
+		s.rateLimitMax, s.rateLimitWindow = defaultRateLimit, defaultRateWindow
 	}
 	authOpts.Reject = s.reject
 	hooks := &proto.Options{OnError: s.decorate, OnRequest: s.onRequest}
