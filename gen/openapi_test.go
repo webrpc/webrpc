@@ -279,3 +279,37 @@ service S
 		t.Errorf("paths must parse as an empty mapping, got %#v", doc.Paths)
 	}
 }
+
+func TestOpenAPIRoutesDifferentParamNames(t *testing.T) {
+	code := generateOpenAPI(t, `
+webrpc = v1
+name = p
+version = v1
+basepath = /
+
+service S
+  - Get(id: uint64) => (r: string)
+    + GET /items/{id}
+
+  - Put(itemId: uint64, name: string)
+    + PUT /items/{itemId}
+`)
+	if n := strings.Count(code, "\n  /items/"); n != 1 {
+		t.Fatalf("want one /items/ path key, got %d\n%s", n, code)
+	}
+	if !strings.Contains(code, "\n  /items/{id}:\n") {
+		t.Fatalf("first route's path must be the key\n%s", code)
+	}
+	item := pathItem(t, code, "/items/{id}")
+	_, put, _ := strings.Cut(item, "    put:")
+	put, _, _ = strings.Cut(put, "responses:")
+	if !strings.Contains(put, "        - name: id\n          in: path\n          required: true\n") || strings.Contains(put, "itemId:\n          in") {
+		t.Errorf("PUT path param must use the key's name\n%s", put)
+	}
+	if strings.Contains(put, "- name: itemId") {
+		t.Errorf("PUT must not declare itemId\n%s", put)
+	}
+	if !strings.Contains(put, "name:\n") {
+		t.Errorf("PUT body keeps its real fields\n%s", put)
+	}
+}

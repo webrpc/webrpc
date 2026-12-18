@@ -37,7 +37,13 @@
       parameters:
         {{- range $_, $p := $params }}
         {{- $inPath := ne (replaceAll (RoutePath $route) (printf "{%s}" $p.Name) "") (RoutePath $route) }}
-        - name: {{$p.Name}}
+        {{- /* Path params take the path key's names, by position. */}}
+        {{- $pname := $p.Name }}
+        {{- if $inPath }}
+        {{- $keyNames := regexFindAll "\\{[^}]*\\}" $.KeyPath -1 }}
+        {{- range $pos, $n := (RouteShapeOf $route).Params }}{{ if eq $n $p.Name }}{{ $pname = trimSuffix (trimPrefix (index $keyNames $pos) "{") "}" }}{{ end }}{{ end }}
+        {{- end }}
+        - name: {{$pname}}
           in: {{if $inPath}}path{{else}}query{{end}}
           required: {{if or $inPath (and (not $p.Optional) (not $p.Repeated))}}true{{else}}false{{end}}
           schema:
