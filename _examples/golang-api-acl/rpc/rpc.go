@@ -45,7 +45,7 @@ func New(jwtSecret string, state *State, opts ...Option) (*RPC, error) {
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	// Behind a proxy, use middleware.ClientIPFromXFF instead.
+	// Behind a proxy, use middleware.ClientIPFromXFFTrustedProxies(n) instead.
 	r.Use(middleware.ClientIPFromRemoteAddr)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)

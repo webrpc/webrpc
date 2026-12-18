@@ -43,7 +43,7 @@ func TestACLMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler, err := New(testSecret, NewState())
+	handler, err := New(testSecret, NewState(), WithRateLimit(10000, time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestFineGrainedListOrders(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler, err := New(testSecret, NewState())
+	handler, err := New(testSecret, NewState(), WithRateLimit(10000, time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestBannedUserTokenRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler, err := New(testSecret, NewState())
+	handler, err := New(testSecret, NewState(), WithRateLimit(10000, time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func TestForgedAdminClaimIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler, err := New(testSecret, NewState())
+	handler, err := New(testSecret, NewState(), WithRateLimit(10000, time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}

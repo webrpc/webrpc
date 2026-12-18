@@ -35,8 +35,8 @@ func TestRateLimitedErrorDetails(t *testing.T) {
 	if rpcErr.Code != 1004 || rpcErr.HTTPStatus != http.StatusTooManyRequests || rpcErr.RequestID == "" {
 		t.Errorf("error = %+v, want code 1004, status 429, requestId set", rpcErr)
 	}
-	if details.Limit != 2 || details.Remaining != 0 || details.RetryAfter < 0 || details.RetryAfter > 60 {
-		t.Errorf("details = %+v, want limit 2, remaining 0, retryAfter in [0, 60]", details)
+	if details.Limit != 2 || details.Remaining != 0 || details.RetryAfter <= 0 || details.RetryAfter > 60 {
+		t.Errorf("details = %+v, want limit 2, remaining 0, retryAfter in (0, 60]", details)
 	}
 }
 

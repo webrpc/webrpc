@@ -31,6 +31,10 @@ Gopls and staticcheck flag `rpc.OnError` and `rpc.OnRequest` as deprecated. They
 
 A `WebrpcError` also can't be a map key. Key by `Code` instead. `errors.Is`, `errors.As`, `OnError` and returning sentinels work as before.
 
+### Go: an error with details has its own sentinel type
+
+An error that declares details is now a `<Name>Error` that embeds `WebrpcError`, with a typed `WithDetails(<Name>Details)`. `var e WebrpcError = ErrX` stops compiling for such errors. Declare it as `error`, or use `ErrX.WebrpcError`.
+
 ### Go: an alias of `bigint`, `timestamp` or an enum changes its JSON
 
 If a Go server or client sent `{}` or an integer for a field whose type is an alias of `bigint`, `timestamp` or an enum, it now sends what the TypeScript generator already did: a decimal string, an RFC 3339 string or the enum name. Go generated `type Big BigInt`, a defined type that lost the JSON and text methods of its target. The alias now carries methods that delegate to the target, so a Go peer that relied on the old encoding must be regenerated together with its counterpart.
