@@ -13,7 +13,7 @@ import (
 	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
 )
 
-// ErrHandler handles auth middleware errors.
+// ErrHandler handles auth and ACL middleware errors.
 type ErrHandler func(w http.ResponseWriter, r *http.Request, err error)
 
 // UserStore verifies that a JWT's subject still exists and checks its current
@@ -22,7 +22,7 @@ type UserStore interface {
 	GetUser(ctx context.Context, userID string) (*proto.User, error)
 }
 
-// AuthOptions configures the VerifyToken and Session middlewares.
+// AuthOptions configures the VerifyToken, Session, and AccessControl middlewares.
 type AuthOptions struct {
 	JWTSecret string
 	UserStore UserStore
@@ -230,10 +230,36 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 	}
 }
 
-// AccessControl enforces per-method ACLs. It is deny-by-default: a method
-// missing from the ACL table is rejected. Returns nil when allowed,
-// PermissionDenied for authenticated callers, Unauthorized for public ones.
-func AccessControl(acl Config[ACL], r *http.Request) error {
+// AccessControl enforces per-method ACLs using proto.WebrpcMethods().
+//
+// Unlike a pass-through middleware, this middleware is deliberately
+// deny-by-default: any recognized webrpc method missing from the ACL table is
+// rejected (401 for public callers, 403 for authenticated callers). Unknown
+// paths pass through so the webrpc handler answers 404.
+func AccessControl(acl Config[ACL], opts AuthOptions) func(http.Handler) http.Handler {
+	opts.applyDefaults()
+	methods := proto.WebrpcMethods()
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, isMethod := methods[r.URL.Path]; !isMethod {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			if err := CheckACL(acl, r); err != nil {
+				opts.OnError(w, r, err)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// CheckACL checks the request's session against the method ACL, denying by default.
+// Returns nil when allowed, PermissionDenied for authenticated callers,
+// Unauthorized for public ones.
+func CheckACL(acl Config[ACL], r *http.Request) error {
 	session, ok := GetSessionType(r.Context())
 	if !ok {
 		// Fail closed if the Session middleware did not run.

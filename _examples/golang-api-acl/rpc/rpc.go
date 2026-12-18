@@ -12,7 +12,7 @@ import (
 )
 
 // RPC wires the Store and Admin webrpc services behind chi, JWT verification,
-// session resolution, and a per-method ACL check in the server's OnRequest hook.
+// session resolution, and per-method ACL middleware.
 type RPC struct {
 	state   *State
 	handler http.Handler
@@ -43,18 +43,10 @@ func New(jwtSecret string, state *State) (*RPC, error) {
 		r.Use(VerifyToken(authOpts))
 		r.Use(Session(authOpts))
 
-		// Runs only for real methods, after the Content-Type check.
-		serverOpts := &proto.Options{OnRequest: func(w http.ResponseWriter, r *http.Request) error {
-			err := AccessControl(rpcMethodACL, r)
-			if errors.Is(err, proto.ErrUnauthorized) {
-				// The generated server's OnError hook has no ResponseWriter.
-				w.Header().Set("WWW-Authenticate", "Bearer")
-			}
-			return err
-		}}
+		r.Use(AccessControl(rpcMethodACL, authOpts))
 
-		r.Handle("/v1/Store/*", proto.NewStoreServer(s, serverOpts))
-		r.Handle("/v1/Admin/*", proto.NewAdminServer(s, serverOpts))
+		r.Handle("/v1/Store/*", proto.NewStoreServer(s))
+		r.Handle("/v1/Admin/*", proto.NewAdminServer(s))
 	})
 
 	s.handler = r

@@ -379,9 +379,9 @@ func TestUserStoreErrorDoesNotLeakCause(t *testing.T) {
 		JWTSecret: testSecret,
 		UserStore: failingUserStore{err: errors.New("db password=secret connection refused")},
 	}
-	h := VerifyToken(opts)(Session(opts)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := VerifyToken(opts)(Session(opts)(AccessControl(rpcMethodACL, opts)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("handler should not be reached on UserStore error")
-	})))
+	}))))
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
@@ -426,10 +426,10 @@ func TestSessionRequiresUserStore(t *testing.T) {
 	Session(AuthOptions{JWTSecret: testSecret})
 }
 
-func TestAccessControlWithoutSessionFailsClosed(t *testing.T) {
+func TestCheckACLWithoutSessionFailsClosed(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/v1/Store/Ping", nil)
-	if err := AccessControl(rpcMethodACL, req); !errors.Is(err, proto.ErrUnauthorized) {
-		t.Fatalf("AccessControl without session: got %v, want ErrUnauthorized", err)
+	if err := CheckACL(rpcMethodACL, req); !errors.Is(err, proto.ErrUnauthorized) {
+		t.Fatalf("CheckACL without session: got %v, want ErrUnauthorized", err)
 	}
 }
 
