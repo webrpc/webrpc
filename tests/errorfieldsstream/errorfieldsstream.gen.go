@@ -791,7 +791,7 @@ type WebrpcError struct {
 	HTTPStatus int       `json:"status"`
 	RequestID  string    `json:"requestId"`
 	cause      error
-	details    ErrorDetails
+	details    error
 }
 
 // Deprecated: use WebrpcError.
@@ -885,46 +885,16 @@ var (
 
 // Schema errors
 var (
-	ErrDenied = WebrpcError{Code: 1001, Name: "Denied", Message: "denied", HTTPStatus: 403}
+	ErrDenied = DeniedError{WebrpcError{Code: 1001, Name: "Denied", Message: "denied", HTTPStatus: 403}}
 )
 
-// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
 func (e WebrpcError) As(target any) bool {
-	switch t := target.(type) {
-	case *WebrpcError:
+	if t, ok := target.(*WebrpcError); ok {
 		*t = e
 		return true
-	case *DeniedDetails:
-		d, ok := e.details.(DeniedDetails)
-		if ok {
-			*t = d
-		}
-		return ok
 	}
-	return false
-}
-
-// ErrorDetails is implemented by every <Error>Details type.
-type ErrorDetails interface {
-	error
-	webrpcErrorCode() int
-}
-
-// WithDetails sets e's details. It panics if d belongs to another error code.
-func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError {
-	// Store the value, so errors.As, which asserts the value, finds it.
-	switch v := d.(type) {
-	case *DeniedDetails:
-		if v == nil {
-			panic("webrpc: WithDetails got a nil *DeniedDetails, pass a DeniedDetails value")
-		}
-		d = *v
-	}
-	if d != nil && d.webrpcErrorCode() != e.Code {
-		panic(fmt.Sprintf("webrpc: %T is not a details of %s", d, e.Name))
-	}
-	e.details = d
-	return e
+	return e.details != nil && errors.As(e.details, target)
 }
 
 func (e WebrpcError) MarshalJSON() ([]byte, error) {
@@ -958,13 +928,19 @@ func (e *WebrpcError) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// DeniedError is ErrDenied's type; WithDetails attaches its details.
+type DeniedError struct{ WebrpcError }
+
+func (e DeniedError) WithDetails(d DeniedDetails) WebrpcError {
+	e.details = d
+	return e.WebrpcError
+}
+
 type DeniedDetails struct {
 	Reasons []string `json:"reasons"`
 }
 
 func (DeniedDetails) Error() string { return ErrDenied.Error() }
-
-func (DeniedDetails) webrpcErrorCode() int { return 1001 }
 
 const WebrpcHeader = "Webrpc"
 

@@ -41,10 +41,13 @@ func (s *WebRPCSchema) validateErrorFields() error {
 			return err
 		}
 
-		// The generated Go type for the details would collide with this type.
+		// The generated Go types for the details and the error would collide with this type.
 		for _, t := range s.Types {
 			if strings.EqualFold(t.Name, e.Name+"Details") {
 				return fmt.Errorf("schema error: type '%s' clashes with the details of error '%s', rename the type", t.Name, e.Name)
+			}
+			if strings.EqualFold(t.Name, e.Name+"Error") {
+				return fmt.Errorf("schema error: type '%s' clashes with the Go type of error '%s', rename the type", t.Name, e.Name)
 			}
 		}
 	}

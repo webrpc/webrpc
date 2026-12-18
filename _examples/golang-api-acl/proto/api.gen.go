@@ -908,7 +908,7 @@ type WebrpcError struct {
 	HTTPStatus int       `json:"status"`
 	RequestID  string    `json:"requestId"`
 	cause      error
-	details    ErrorDetails
+	details    error
 }
 
 // Deprecated: use WebrpcError.
@@ -1006,58 +1006,17 @@ var (
 	ErrPermissionDenied = WebrpcError{Code: 1001, Name: "PermissionDenied", Message: "Permission denied", HTTPStatus: 403}
 	ErrSessionExpired   = WebrpcError{Code: 1002, Name: "SessionExpired", Message: "Session expired", HTTPStatus: 401}
 	ErrNotFound         = WebrpcError{Code: 1003, Name: "NotFound", Message: "Not found", HTTPStatus: 404}
-	ErrRateLimited      = WebrpcError{Code: 1004, Name: "RateLimited", Message: "Too many requests", HTTPStatus: 429}
-	ErrInvalidPayload   = WebrpcError{Code: 1005, Name: "InvalidPayload", Message: "Invalid payload", HTTPStatus: 400}
+	ErrRateLimited      = RateLimitedError{WebrpcError{Code: 1004, Name: "RateLimited", Message: "Too many requests", HTTPStatus: 429}}
+	ErrInvalidPayload   = InvalidPayloadError{WebrpcError{Code: 1005, Name: "InvalidPayload", Message: "Invalid payload", HTTPStatus: 400}}
 )
 
-// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
 func (e WebrpcError) As(target any) bool {
-	switch t := target.(type) {
-	case *WebrpcError:
+	if t, ok := target.(*WebrpcError); ok {
 		*t = e
 		return true
-	case *RateLimitedDetails:
-		d, ok := e.details.(RateLimitedDetails)
-		if ok {
-			*t = d
-		}
-		return ok
-	case *InvalidPayloadDetails:
-		d, ok := e.details.(InvalidPayloadDetails)
-		if ok {
-			*t = d
-		}
-		return ok
 	}
-	return false
-}
-
-// ErrorDetails is implemented by every <Error>Details type.
-type ErrorDetails interface {
-	error
-	webrpcErrorCode() int
-}
-
-// WithDetails sets e's details. It panics if d belongs to another error code.
-func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError {
-	// Store the value, so errors.As, which asserts the value, finds it.
-	switch v := d.(type) {
-	case *RateLimitedDetails:
-		if v == nil {
-			panic("webrpc: WithDetails got a nil *RateLimitedDetails, pass a RateLimitedDetails value")
-		}
-		d = *v
-	case *InvalidPayloadDetails:
-		if v == nil {
-			panic("webrpc: WithDetails got a nil *InvalidPayloadDetails, pass a InvalidPayloadDetails value")
-		}
-		d = *v
-	}
-	if d != nil && d.webrpcErrorCode() != e.Code {
-		panic(fmt.Sprintf("webrpc: %T is not a details of %s", d, e.Name))
-	}
-	e.details = d
-	return e
+	return e.details != nil && errors.As(e.details, target)
 }
 
 func (e WebrpcError) MarshalJSON() ([]byte, error) {
@@ -1101,6 +1060,14 @@ func (e *WebrpcError) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// RateLimitedError is ErrRateLimited's type; WithDetails attaches its details.
+type RateLimitedError struct{ WebrpcError }
+
+func (e RateLimitedError) WithDetails(d RateLimitedDetails) WebrpcError {
+	e.details = d
+	return e.WebrpcError
+}
+
 type RateLimitedDetails struct {
 	// requests per window
 	Limit     int `json:"limit"`
@@ -1113,15 +1080,19 @@ type RateLimitedDetails struct {
 
 func (RateLimitedDetails) Error() string { return ErrRateLimited.Error() }
 
-func (RateLimitedDetails) webrpcErrorCode() int { return 1004 }
+// InvalidPayloadError is ErrInvalidPayload's type; WithDetails attaches its details.
+type InvalidPayloadError struct{ WebrpcError }
+
+func (e InvalidPayloadError) WithDetails(d InvalidPayloadDetails) WebrpcError {
+	e.details = d
+	return e.WebrpcError
+}
 
 type InvalidPayloadDetails struct {
 	Violations []*FieldViolation `json:"violations"`
 }
 
 func (InvalidPayloadDetails) Error() string { return ErrInvalidPayload.Error() }
-
-func (InvalidPayloadDetails) webrpcErrorCode() int { return 1005 }
 
 const WebrpcHeader = "Webrpc"
 

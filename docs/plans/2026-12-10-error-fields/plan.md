@@ -113,7 +113,7 @@ type WebrpcError struct {
 	HTTPStatus int       `json:"status"`
 	RequestID  string    `json:"requestId"` // global field
 	cause      error
-	details    ErrorDetails
+	details    error // an <Error>Details value
 }
 
 // Deprecated: use WebrpcError.
@@ -121,16 +121,20 @@ type WebrpcError struct {
 //go:fix inline
 type WebRPCError = WebrpcError
 
-// Sentinels never change type, whatever the schema adds later.
-var ErrInvalidPayload = WebrpcError{Code: 1001, Name: "InvalidPayload", ...}
+// An error without details stays a plain WebrpcError.
+var ErrUnavailable = WebrpcError{Code: 1002, Name: "Unavailable", ...}
+
+// An error with details gets its own type embedding WebrpcError.
+type InvalidPayloadError struct{ WebrpcError }
+var ErrInvalidPayload = InvalidPayloadError{WebrpcError{Code: 1001, Name: "InvalidPayload", ...}}
 
 // One struct per error with fields. It implements error so errors.As can target it.
 type InvalidPayloadDetails struct {
 	Violations []*FieldViolation `json:"violations"`
 }
 
-func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError
-func (e WebrpcError) As(target any) bool // fills *WebrpcError, and *InvalidPayloadDetails when details are present
+func (e InvalidPayloadError) WithDetails(d InvalidPayloadDetails) WebrpcError
+func (e WebrpcError) As(target any) bool // fills *WebrpcError, and any details value assignable to target
 ```
 
 Server:
@@ -255,10 +259,8 @@ values are decimal strings, also in a stream's error line.
 - Generators for javascript, kotlin, dart, swift, csharp and python. They ignore the
   fields, which stays wire-compatible. Each gets its own follow-up PR.
 - Per-method error fields.
-- A dedicated Go type per error (options C1/C2 in the design discussion).
 
 ## Open questions
 
-1. `WithDetails` called with the details of another error, e.g.
-   `ErrUnavailable.WithDetails(InvalidPayloadDetails{})`. Default: panic. It is a
-   programming error and fails the first test that hits it.
+1. `WithDetails` called with the details of another error does not compile: it exists
+   only on the error's own type.

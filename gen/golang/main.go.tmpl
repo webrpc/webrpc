@@ -35,17 +35,8 @@
 {{- end -}}
 
 {{- /* The generated error types take these Go names. */ -}}
-{{- $errorDetailsTaken := false -}}
-{{- range $_, $error := .Errors -}}
-  {{- if len $error.Details -}}
-    {{- $errorDetailsTaken = true -}}
-    {{- if eq $error.Name "Error" -}}
-      {{- fail (printf "%s generator error: error 'Error' with details would generate a Go type named ErrorDetails, which is the details interface: rename the error" $.WebrpcTarget) -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
 {{- range $_, $type := .Types -}}
-  {{- if or (eq $type.Name "WebrpcError") (eq $type.Name "WebRPCError") (and $errorDetailsTaken (eq $type.Name "ErrorDetails")) -}}
+  {{- if or (eq $type.Name "WebrpcError") (eq $type.Name "WebRPCError") -}}
     {{- fail (printf "%s generator error: type name '%s' is reserved by the generated error types, rename the type" $.WebrpcTarget $type.Name) -}}
   {{- end -}}
 {{- end -}}

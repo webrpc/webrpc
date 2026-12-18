@@ -290,10 +290,9 @@ var (
 	ErrPlain = WebrpcError{Code: 1001, Name: "Plain", Message: "plain", HTTPStatus: 400}
 )
 
-// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
 func (e WebrpcError) As(target any) bool {
-	switch t := target.(type) {
-	case *WebrpcError:
+	if t, ok := target.(*WebrpcError); ok {
 		*t = e
 		return true
 	}

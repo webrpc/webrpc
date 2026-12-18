@@ -30,7 +30,7 @@ func (s *RPC) setRateLimit(limit int, window time.Duration) {
 			reset, _ := strconv.ParseInt(w.Header().Get("X-RateLimit-Reset"), 10, 64)
 			retryAfter := max(int(math.Ceil(time.Until(time.Unix(reset, 0)).Seconds())), 0)
 			details := proto.RateLimitedDetails{Limit: limit, Remaining: 0, Reset: reset, RetryAfter: retryAfter}
-			s.onError(r, w, proto.ErrRateLimited.WithDetails(&details))
+			s.onError(r, w, proto.ErrRateLimited.WithDetails(details))
 		}),
 	).Handler
 }

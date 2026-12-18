@@ -155,26 +155,23 @@ func TestErrorsAsUnsetDetailsIsFalse(t *testing.T) {
 	assert.Equal(t, 8, rpcErr.Code)
 }
 
-// Pointer details must reach errors.As as values, the form the decoder yields.
-func TestWithDetailsAcceptsPointerAndValue(t *testing.T) {
+// Details of another error do not compile: WithDetails is typed per error.
+func TestWithDetailsIsTypedAndPromotesWebrpcError(t *testing.T) {
 	issues := []*server.ErrorIssue{{Code: "required", Message: "is required"}}
-	for _, d := range []server.ErrorDetails{
-		server.UnexpectedValueDetails{Issues: issues},
-		&server.UnexpectedValueDetails{Issues: issues},
-	} {
-		err := server.ErrUnexpectedValue.WithDetails(d)
+	err := server.ErrUnexpectedValue.WithDetails(server.UnexpectedValueDetails{Issues: issues})
 
-		var details server.UnexpectedValueDetails
-		require.True(t, errors.As(err, &details))
-		assert.Equal(t, issues, details.Issues)
-	}
-}
+	var details server.UnexpectedValueDetails
+	require.True(t, errors.As(err, &details))
+	assert.Equal(t, issues, details.Issues)
+	assert.ErrorIs(t, err, server.ErrUnexpectedValue)
 
-func TestWithDetailsPanicsOnNilPointer(t *testing.T) {
-	var d *server.UnexpectedValueDetails
-	assert.PanicsWithValue(t, "webrpc: WithDetails got a nil *UnexpectedValueDetails, pass a UnexpectedValueDetails value", func() {
-		server.ErrUnexpectedValue.WithDetails(d)
-	})
+	// The sentinel is still usable as an error, and its promoted methods return a WebrpcError.
+	var asError error = server.ErrUnexpectedValue
+	assert.ErrorIs(t, asError, server.ErrUnexpectedValue)
+	var rpcErr server.WebrpcError
+	require.True(t, errors.As(asError, &rpcErr))
+	assert.Equal(t, 8, rpcErr.Code)
+	assert.ErrorIs(t, server.ErrUnexpectedValue.WithCause(errors.New("x")), server.ErrUnexpectedValue)
 }
 
 // Optional-only details that are all empty still send a details object.
@@ -186,12 +183,6 @@ func TestWebrpcErrorOptionalOnlyDetailsMarshalValidJSON(t *testing.T) {
 		require.True(t, json.Valid(raw), string(raw))
 		assert.Contains(t, string(raw), `"details":{`)
 	}
-}
-
-func TestWithDetailsPanicsOnOtherErrorCode(t *testing.T) {
-	assert.Panics(t, func() {
-		server.ErrRateLimited.WithDetails(server.UnexpectedValueDetails{})
-	})
 }
 
 // The stream reader decodes each error line into *WebrpcError, the same way.

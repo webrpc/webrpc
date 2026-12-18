@@ -189,7 +189,7 @@ func testFiles(ctx context.Context, testApi TestApiClient) []error {
 func testSchemaErrors(ctx context.Context, testApi TestApiClient) []error {
 	tt := []struct {
 		code           int
-		err            WebrpcError
+		err            error
 		name           string
 		msg            string
 		httpStatusCode int

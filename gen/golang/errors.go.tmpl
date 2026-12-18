@@ -25,7 +25,7 @@ type WebrpcError struct {
 	{{- end}}
 	cause      error
 	{{- if $hasDetails}}
-	details    ErrorDetails
+	details    error
 	{{- end}}
 
 	{{- if $opts.errorStackTrace }}
@@ -133,55 +133,29 @@ var (
 // Schema errors
 var (
 {{- range $_, $error := $schemaErrors}}
+	{{- if len $error.Details}}
+	{{ printf "Err%s = %sError{WebrpcError{Code: %v, Name: %q, Message: %q, HTTPStatus: %v}}" $error.Name $error.Name $error.Code $error.Name $error.Message $error.HTTPStatus}}
+	{{- else}}
 	{{ printf "Err%s = WebrpcError{Code: %v, Name: %q, Message: %q, HTTPStatus: %v}" $error.Name $error.Code $error.Name $error.Message $error.HTTPStatus}}
+	{{- end}}
 {{- end}}
 )
 {{ end -}}
 
-// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
 func (e WebrpcError) As(target any) bool {
-	switch t := target.(type) {
-	case *WebrpcError:
+	if t, ok := target.(*WebrpcError); ok {
 		*t = e
 		return true
-	{{- range $_, $error := $schemaErrors}}{{if len $error.Details}}
-	case *{{$error.Name}}Details:
-		d, ok := e.details.({{$error.Name}}Details)
-		if ok {
-			*t = d
-		}
-		return ok
-	{{- end}}{{end}}
 	}
+	{{- if $hasDetails}}
+	return e.details != nil && errors.As(e.details, target)
+	{{- else}}
 	return false
+	{{- end}}
 }
 
 {{- if $hasDetails }}
-
-// ErrorDetails is implemented by every <Error>Details type.
-type ErrorDetails interface {
-	error
-	webrpcErrorCode() int
-}
-
-// WithDetails sets e's details. It panics if d belongs to another error code.
-func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError {
-	// Store the value, so errors.As, which asserts the value, finds it.
-	switch v := d.(type) {
-	{{- range $_, $error := $schemaErrors}}{{if len $error.Details}}
-	case *{{$error.Name}}Details:
-		if v == nil {
-			panic("webrpc: WithDetails got a nil *{{$error.Name}}Details, pass a {{$error.Name}}Details value")
-		}
-		d = *v
-	{{- end}}{{end}}
-	}
-	if d != nil && d.webrpcErrorCode() != e.Code {
-		panic(fmt.Sprintf("webrpc: %T is not a details of %s", d, e.Name))
-	}
-	e.details = d
-	return e
-}
 
 func (e WebrpcError) MarshalJSON() ([]byte, error) {
 	type plain WebrpcError
@@ -194,7 +168,7 @@ func (e WebrpcError) MarshalJSON() ([]byte, error) {
 		p := reflect.New(reflect.TypeOf(details))
 		p.Elem().Set(reflect.ValueOf(details))
 		initializeNilSlices(p.Interface())
-		details = p.Elem().Interface().(ErrorDetails)
+		details = p.Elem().Interface().(error)
 	}
 	return {{$json}}.Marshal(struct {
 		plain
@@ -234,11 +208,17 @@ func (e *WebrpcError) UnmarshalJSON(b []byte) error {
 }
 {{- range $_, $error := $schemaErrors}}{{if len $error.Details}}
 
+// {{$error.Name}}Error is Err{{$error.Name}}'s type; WithDetails attaches its details.
+type {{$error.Name}}Error struct{ WebrpcError }
+
+func (e {{$error.Name}}Error) WithDetails(d {{$error.Name}}Details) WebrpcError {
+	e.details = d
+	return e.WebrpcError
+}
+
 {{template "struct" dict "Name" (printf "%sDetails" $error.Name) "Fields" $error.Details "KeywordMap" $keywordMap "TypeMap" $typeMap "TypePrefix" $typePrefix "ErrorField" true}}
 
 func ({{$error.Name}}Details) Error() string { return Err{{$error.Name}}.Error() }
-
-func ({{$error.Name}}Details) webrpcErrorCode() int { return {{$error.Code}} }
 {{- end}}{{end}}
 {{- else if and $opts.fixEmptyArrays $opts.server (len $errorFields)}}
 

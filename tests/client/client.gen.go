@@ -1486,7 +1486,7 @@ type WebrpcError struct {
 	HTTPStatus int       `json:"status"`
 	RequestID  string    `json:"requestId"`
 	cause      error
-	details    ErrorDetails
+	details    error
 }
 
 // Deprecated: use WebrpcError.
@@ -1587,7 +1587,7 @@ var (
 	ErrConfirmAccount  = WebrpcError{Code: 5, Name: "ConfirmAccount", Message: "confirm your email", HTTPStatus: 403}
 	ErrAccessDenied    = WebrpcError{Code: 6, Name: "AccessDenied", Message: "access denied", HTTPStatus: 403}
 	ErrMissingArgument = WebrpcError{Code: 7, Name: "MissingArgument", Message: "missing argument", HTTPStatus: 400}
-	ErrUnexpectedValue = WebrpcError{Code: 8, Name: "UnexpectedValue", Message: "unexpected value", HTTPStatus: 400}
+	ErrUnexpectedValue = UnexpectedValueError{WebrpcError{Code: 8, Name: "UnexpectedValue", Message: "unexpected value", HTTPStatus: 400}}
 	ErrRateLimited     = WebrpcError{Code: 100, Name: "RateLimited", Message: "too many requests", HTTPStatus: 429}
 	ErrDatabaseDown    = WebrpcError{Code: 101, Name: "DatabaseDown", Message: "service outage", HTTPStatus: 503}
 	ErrElasticDown     = WebrpcError{Code: 102, Name: "ElasticDown", Message: "search is degraded", HTTPStatus: 503}
@@ -1600,43 +1600,13 @@ var (
 	ErrFileType        = WebrpcError{Code: 302, Name: "FileType", Message: "unsupported file type", HTTPStatus: 400}
 )
 
-// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
 func (e WebrpcError) As(target any) bool {
-	switch t := target.(type) {
-	case *WebrpcError:
+	if t, ok := target.(*WebrpcError); ok {
 		*t = e
 		return true
-	case *UnexpectedValueDetails:
-		d, ok := e.details.(UnexpectedValueDetails)
-		if ok {
-			*t = d
-		}
-		return ok
 	}
-	return false
-}
-
-// ErrorDetails is implemented by every <Error>Details type.
-type ErrorDetails interface {
-	error
-	webrpcErrorCode() int
-}
-
-// WithDetails sets e's details. It panics if d belongs to another error code.
-func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError {
-	// Store the value, so errors.As, which asserts the value, finds it.
-	switch v := d.(type) {
-	case *UnexpectedValueDetails:
-		if v == nil {
-			panic("webrpc: WithDetails got a nil *UnexpectedValueDetails, pass a UnexpectedValueDetails value")
-		}
-		d = *v
-	}
-	if d != nil && d.webrpcErrorCode() != e.Code {
-		panic(fmt.Sprintf("webrpc: %T is not a details of %s", d, e.Name))
-	}
-	e.details = d
-	return e
+	return e.details != nil && errors.As(e.details, target)
 }
 
 func (e WebrpcError) MarshalJSON() ([]byte, error) {
@@ -1670,13 +1640,19 @@ func (e *WebrpcError) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// UnexpectedValueError is ErrUnexpectedValue's type; WithDetails attaches its details.
+type UnexpectedValueError struct{ WebrpcError }
+
+func (e UnexpectedValueError) WithDetails(d UnexpectedValueDetails) WebrpcError {
+	e.details = d
+	return e.WebrpcError
+}
+
 type UnexpectedValueDetails struct {
 	Issues []*ErrorIssue `json:"issues"`
 }
 
 func (UnexpectedValueDetails) Error() string { return ErrUnexpectedValue.Error() }
-
-func (UnexpectedValueDetails) webrpcErrorCode() int { return 8 }
 
 const WebrpcHeader = "Webrpc"
 

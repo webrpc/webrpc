@@ -207,7 +207,7 @@ type WebrpcError struct {
 	HTTPStatus int       `json:"status"`
 	Tags       []string  `json:"tags"`
 	cause      error
-	details    ErrorDetails
+	details    error
 }
 
 // Deprecated: use WebrpcError.
@@ -301,58 +301,17 @@ var (
 
 // Schema errors
 var (
-	ErrThrottled = WebrpcError{Code: 1001, Name: "Throttled", Message: "slow down", HTTPStatus: 429}
-	ErrRejected  = WebrpcError{Code: 1002, Name: "Rejected", Message: "rejected", HTTPStatus: 422}
+	ErrThrottled = ThrottledError{WebrpcError{Code: 1001, Name: "Throttled", Message: "slow down", HTTPStatus: 429}}
+	ErrRejected  = RejectedError{WebrpcError{Code: 1002, Name: "Rejected", Message: "rejected", HTTPStatus: 422}}
 )
 
-// The stream reader yields a *WebrpcError, which errors.As cannot fill as a value.
+// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
 func (e WebrpcError) As(target any) bool {
-	switch t := target.(type) {
-	case *WebrpcError:
+	if t, ok := target.(*WebrpcError); ok {
 		*t = e
 		return true
-	case *ThrottledDetails:
-		d, ok := e.details.(ThrottledDetails)
-		if ok {
-			*t = d
-		}
-		return ok
-	case *RejectedDetails:
-		d, ok := e.details.(RejectedDetails)
-		if ok {
-			*t = d
-		}
-		return ok
 	}
-	return false
-}
-
-// ErrorDetails is implemented by every <Error>Details type.
-type ErrorDetails interface {
-	error
-	webrpcErrorCode() int
-}
-
-// WithDetails sets e's details. It panics if d belongs to another error code.
-func (e WebrpcError) WithDetails(d ErrorDetails) WebrpcError {
-	// Store the value, so errors.As, which asserts the value, finds it.
-	switch v := d.(type) {
-	case *ThrottledDetails:
-		if v == nil {
-			panic("webrpc: WithDetails got a nil *ThrottledDetails, pass a ThrottledDetails value")
-		}
-		d = *v
-	case *RejectedDetails:
-		if v == nil {
-			panic("webrpc: WithDetails got a nil *RejectedDetails, pass a RejectedDetails value")
-		}
-		d = *v
-	}
-	if d != nil && d.webrpcErrorCode() != e.Code {
-		panic(fmt.Sprintf("webrpc: %T is not a details of %s", d, e.Name))
-	}
-	e.details = d
-	return e
+	return e.details != nil && errors.As(e.details, target)
 }
 
 func (e WebrpcError) MarshalJSON() ([]byte, error) {
@@ -396,6 +355,14 @@ func (e *WebrpcError) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// ThrottledError is ErrThrottled's type; WithDetails attaches its details.
+type ThrottledError struct{ WebrpcError }
+
+func (e ThrottledError) WithDetails(d ThrottledDetails) WebrpcError {
+	e.details = d
+	return e.WebrpcError
+}
+
 type ThrottledDetails struct {
 	RetryAfter *uint32 `json:"retryAfter,omitempty"`
 	Hint       *string `json:"hint,omitempty"`
@@ -403,7 +370,13 @@ type ThrottledDetails struct {
 
 func (ThrottledDetails) Error() string { return ErrThrottled.Error() }
 
-func (ThrottledDetails) webrpcErrorCode() int { return 1001 }
+// RejectedError is ErrRejected's type; WithDetails attaches its details.
+type RejectedError struct{ WebrpcError }
+
+func (e RejectedError) WithDetails(d RejectedDetails) WebrpcError {
+	e.details = d
+	return e.WebrpcError
+}
 
 type RejectedDetails struct {
 	Reasons []string          `json:"reasons"`
@@ -411,8 +384,6 @@ type RejectedDetails struct {
 }
 
 func (RejectedDetails) Error() string { return ErrRejected.Error() }
-
-func (RejectedDetails) webrpcErrorCode() int { return 1002 }
 
 const WebrpcHeader = "Webrpc"
 

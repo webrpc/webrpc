@@ -244,7 +244,7 @@ Global fields sit flat next to `error`, `code`, `msg` and `status` on the wire. 
 }
 ```
 
-In Go, global fields are fields on `WebrpcError`, and each error with details gets an `<Error>Details` struct:
+In Go, global fields are fields on `WebrpcError`, and each error with details gets an `<Error>Details` struct and its own `<Error>Error` type, whose `WithDetails` takes that struct by value:
 
 ```go
 handler := api.NewExampleServer(&ExampleRPC{}, &api.Options{
