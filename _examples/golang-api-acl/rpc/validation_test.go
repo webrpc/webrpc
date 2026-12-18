@@ -28,7 +28,7 @@ func TestPlaceOrderReportsAllViolations(t *testing.T) {
 	}
 	client := proto.NewStoreClient(srv.URL, srv.Client())
 
-	_, err = client.PlaceOrder(ctx, proto.PlaceOrderRequest{ProductId: "", Quantity: 0})
+	_, err = client.PlaceOrder(ctx, "", 0)
 
 	var rpcErr proto.WebrpcError
 	var details proto.InvalidPayloadDetails
@@ -46,7 +46,7 @@ func TestPlaceOrderReportsAllViolations(t *testing.T) {
 		t.Errorf("violations = %v, want productId required and quantity out_of_range", got)
 	}
 
-	if _, err := client.PlaceOrder(ctx, proto.PlaceOrderRequest{ProductId: "prod-1", Quantity: 2}); err != nil {
+	if _, err := client.PlaceOrder(ctx, "prod-1", 2); err != nil {
 		t.Errorf("valid order: %v", err)
 	}
 }

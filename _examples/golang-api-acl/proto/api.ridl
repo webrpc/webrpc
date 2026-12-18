@@ -42,13 +42,6 @@ struct User
   - role: string
   - banned: bool
 
-struct PlaceOrderRequest
-  - productId: string
-  - quantity: uint32
-
-struct PlaceOrderResponse
-  - order: Order
-
 struct Order
   - id: string
   - userId: string
@@ -59,7 +52,7 @@ service Store
   - Ping()
   - ListProducts() => (products: []Product)
   - GetProfile() => (user: User)
-  - PlaceOrder(PlaceOrderRequest) => (PlaceOrderResponse)
+  - PlaceOrder(productId: string, quantity: uint32) => (order: Order)
   - ListOrders(userId: string) => (orders: []Order)
 
 service Admin

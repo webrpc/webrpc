@@ -115,7 +115,7 @@ error
 
 ## Validation errors
 
-`Store.PlaceOrder` takes one request struct and reports every invalid field at once through the `InvalidPayload` error, so a client can fix them in one round trip:
+`Store.PlaceOrder` takes `productId` and `quantity` and reports every invalid field at once through the `InvalidPayload` error, so a client can fix them in one round trip:
 
 ```ridl
 error 1005 InvalidPayload "Invalid payload" HTTP 400
