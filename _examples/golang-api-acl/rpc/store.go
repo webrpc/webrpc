@@ -48,29 +48,29 @@ func (st *State) GetUser(_ context.Context, userID string) (*proto.User, error) 
 	return &cp, nil
 }
 
-func (s *RPC) Ping(_ context.Context, _ proto.PingRequest) (*proto.PingResponse, error) {
-	return &proto.PingResponse{}, nil
+func (s *RPC) Ping(_ context.Context) error {
+	return nil
 }
 
-func (s *RPC) ListProducts(_ context.Context, _ proto.ListProductsRequest) (*proto.ListProductsResponse, error) {
+func (s *RPC) ListProducts(_ context.Context) ([]*proto.Product, error) {
 	s.state.mu.RLock()
 	defer s.state.mu.RUnlock()
 
 	out := make([]*proto.Product, len(s.state.products))
 	copy(out, s.state.products)
-	return &proto.ListProductsResponse{Products: out}, nil
+	return out, nil
 }
 
-func (s *RPC) GetProfile(ctx context.Context, _ proto.GetProfileRequest) (*proto.GetProfileResponse, error) {
+func (s *RPC) GetProfile(ctx context.Context) (*proto.User, error) {
 	u, ok := GetUser(ctx)
 	if !ok {
 		return nil, proto.ErrUnauthorized
 	}
 	cp := *u
-	return &proto.GetProfileResponse{User: &cp}, nil
+	return &cp, nil
 }
 
-func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*proto.PlaceOrderResponse, error) {
+func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*proto.Order, error) {
 	u, ok := GetUser(ctx)
 	if !ok {
 		return nil, proto.ErrUnauthorized
@@ -102,13 +102,12 @@ func (s *RPC) PlaceOrder(ctx context.Context, req proto.PlaceOrderRequest) (*pro
 	}
 	s.state.orders = append(s.state.orders, ord)
 	cp := *ord
-	return &proto.PlaceOrderResponse{Order: &cp}, nil
+	return &cp, nil
 }
 
 // ListOrders enforces a fine-grained ownership check using the session from ctx:
 // regular users may only read their own orders, while admins may read anyone's.
-func (s *RPC) ListOrders(ctx context.Context, req proto.ListOrdersRequest) (*proto.ListOrdersResponse, error) {
-	userID := req.UserId
+func (s *RPC) ListOrders(ctx context.Context, userID string) ([]*proto.Order, error) {
 	sessionType, _ := GetSessionType(ctx)
 	u, _ := GetUser(ctx)
 	if sessionType != SessionType_Admin && (u == nil || u.Id != userID) {
@@ -125,7 +124,7 @@ func (s *RPC) ListOrders(ctx context.Context, req proto.ListOrdersRequest) (*pro
 			out = append(out, &cp)
 		}
 	}
-	return &proto.ListOrdersResponse{Orders: out}, nil
+	return out, nil
 }
 
 const (
