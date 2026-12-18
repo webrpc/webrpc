@@ -1,0 +1,149 @@
+{{- /* One REST route of a routed method as an OpenAPI operation, indented under its path item. */ -}}
+{{- define "routeOperation" -}}
+{{- $service := .Service -}}
+{{- $method := .Method -}}
+{{- $route := .Route -}}
+{{- $typeMap := .TypeMap -}}
+{{- $opts := .Opts -}}
+{{- $isSuccinct := $method.Succinct -}}
+{{- $deprecated := index $method.Annotations "deprecated" }}
+    {{lower $route.Verb}}:
+      operationId: {{$service.Name}}-{{$method.Name}}{{if gt .Index 0}}-Alias{{.Index}}{{end}}
+      tags: ["{{$service.Name}}"]
+      summary: {{ if $deprecated }}{{ if $deprecated.Value }}{{printf "%q" (print "Deprecated: " $deprecated.Value)}}{{else}}"Deprecated."{{end}}{{else if gt (len $method.Comments) 0}}{{printf "%q" (index $method.Comments 0)}}{{else}}""{{end}}
+      {{- if $deprecated }}
+      deprecated: true
+      {{- end }}
+      {{- if (index $opts "securityAnnotation") }}
+      {{- $annotation := trimPrefix (get $opts "securityAnnotation") "@" -}}
+      {{- if (index $method.Annotations $annotation) }}
+      security:
+        {{- $auth := index $method.Annotations $annotation -}}
+        {{- $authParts := split "," $auth.Value -}}
+        {{- range $authParts }}
+          - {{ . }}: []
+        {{- end }}
+      {{- end }}
+      {{- end }}
+      {{- if gt (len $method.Comments) 1 }}
+      description: |
+        {{- range $i, $comment := (slice $method.Comments 1) }}
+        {{$comment}}
+        {{- end }}
+      {{- end }}
+      {{- $params := RouteParams $route }}
+      {{- $hasBody := RouteHasBody $route }}
+      {{- if gt (len $params) 0 }}
+      parameters:
+        {{- range $_, $p := $params }}
+        {{- $inPath := ne (replaceAll (RoutePath $route) (printf "{%s}" $p.Name) "") (RoutePath $route) }}
+        - name: {{$p.Name}}
+          in: {{if $inPath}}path{{else}}query{{end}}
+          required: {{if or $inPath (not $p.Optional)}}true{{else}}false{{end}}
+          schema:
+            {{- $scalar := "string" }}
+            {{- if exists $typeMap $p.TypeExpr }}{{ $scalar = get $typeMap $p.TypeExpr }}{{ end }}
+            {{- if $p.Repeated }}
+            type: array
+            items:
+              type: {{$scalar}}
+            {{- else }}
+            type: {{$scalar}}
+            {{- end }}
+          {{- if $p.Repeated }}
+          style: form
+          explode: true
+          {{- end }}
+        {{- end }}
+      {{- end }}
+      {{- if and $hasBody (RouteHasBodyFields $route) }}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              {{- if and $isSuccinct (eq (len $method.Inputs) 1) }}
+              {{ template "fieldType" dict "Type" (index $method.Inputs 0).Type "TypeMap" $typeMap "Indent" "              " }}
+              {{- else if $isSuccinct }}
+              type: object
+              {{- else if eq (len $params) 0 }}
+              $ref: '#/components/schemas/{{$service.Name}}_{{$method.Name}}_Request'
+              {{- else }}
+              type: object
+              properties:
+                {{- range $_, $input := $method.Inputs }}
+                {{- $isPath := false }}
+                {{- range $_, $p := $params }}{{ if eq $p.Name $input.Name }}{{ $isPath = true }}{{ end }}{{ end }}
+                {{- if not $isPath }}
+                {{$input.Name}}:
+                  {{ template "fieldType" dict "Type" $input.Type "TypeMap" $typeMap "Indent" "                  " }}
+                {{- end }}
+                {{- end }}
+              {{- end }}
+      {{- end }}
+      responses:
+        {{- range $_, $code := RouteSuccessCodes $route }}
+        '{{$code}}':
+          description: {{if eq $code 200}}OK{{else if eq $code 201}}Created{{else if eq $code 202}}Accepted{{else if eq $code 204}}No Content{{else if eq $code 205}}Reset Content{{else}}Success{{end}}
+          {{- if and (ne $code 204) (ne $code 205) }}
+          content:
+            {{- if MethodHasFileDownload $method }}
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            {{- else if eq $method.StreamOutput false }}
+            application/json:
+              schema:
+                {{- if and $isSuccinct (eq (len $method.Outputs) 1) }}
+                {{ template "fieldType" dict "Type" (index $method.Outputs 0).Type "TypeMap" $typeMap "Indent" "                " }}
+                {{- else if $isSuccinct }}
+                type: object
+                {{- else }}
+                $ref: '#/components/schemas/{{$service.Name}}_{{$method.Name}}_Response'
+                {{- end }}
+            {{- else }}
+            application/x-ndjson:
+              schema:
+                {{- if and $isSuccinct (eq (len $method.Outputs) 1) }}
+                {{ template "fieldType" dict "Type" (index $method.Outputs 0).Type "TypeMap" $typeMap "Indent" "                " }}
+                {{- else if $isSuccinct }}
+                type: object
+                {{- else }}
+                $ref: '#/components/schemas/{{$service.Name}}_{{$method.Name}}_Response'
+                {{- end }}
+            {{- end }}
+          {{- end }}
+        {{- end }}
+        '4XX':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                oneOf:
+                {{- range $_, $error := .WebrpcErrors }}
+                {{- if and (ge $error.HTTPStatus 400) (le $error.HTTPStatus 499) }}
+                - $ref: '#/components/schemas/Error{{$error.Name}}'
+                {{- end}}
+                {{- end -}}
+                {{- range $_, $error := .SchemaErrors }}
+                {{- if and (ge $error.HTTPStatus 400) (le $error.HTTPStatus 499) }}
+                - $ref: '#/components/schemas/Error{{$error.Name}}'
+                {{- end -}}
+                {{- end }}
+        '5XX':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                oneOf:
+                {{- range $_, $error := .WebrpcErrors }}
+                {{- if and (ge $error.HTTPStatus 500) (le $error.HTTPStatus 599) }}
+                - $ref: '#/components/schemas/Error{{$error.Name}}'
+                {{- end}}
+                {{- end -}}
+                {{- range $_, $error := .SchemaErrors }}
+                {{- if and (ge $error.HTTPStatus 500) (le $error.HTTPStatus 599) }}
+                - $ref: '#/components/schemas/Error{{$error.Name}}'
+                {{- end -}}
+                {{- end }}
+{{- end -}}

@@ -41,16 +41,6 @@
 {{- end -}}
 
 {{- /* Type mapping. */ -}}
-{{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
-{{- range $_, $service := .Services -}}
-  {{- range $_, $method := $service.Methods -}}
-    {{- if MethodHasRoute $method -}}
-      {{- stderrPrintf "%s generator error: the OpenAPI target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target\n" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method)) -}}
-      {{- exit 1 -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-
 {{- $typeMap := dict }}
 {{- set $typeMap "null" "null" -}}
 {{- set $typeMap "any" "object" -}}
@@ -173,6 +163,7 @@ paths:
       {{- $jsonInputs = append $jsonInputs $input -}}
     {{- end -}}
   {{- end -}}
+  {{- if not (MethodHasRoute $method) }}
   {{- $deprecated := index $method.Annotations "deprecated" }}
   {{MethodRPCPath $method}}:
     post:
@@ -316,6 +307,44 @@ paths:
                 - $ref: '#/components/schemas/Error{{$error.Name}}'
                 {{- end -}}
                 {{- end }}
+  {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- /* REST routes: one path item per distinct path, verbs merged. */ -}}
+{{- $routePaths := array -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := .Methods -}}
+    {{- range $_, $route := $method.Routes -}}
+      {{- if ne $route.Verb "QUERY" -}}
+        {{- $routePaths = append $routePaths (RoutePath $route) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $seenPaths := dict -}}
+{{- range $_, $routePath := $routePaths -}}
+  {{- if not (exists $seenPaths $routePath) -}}
+    {{- set $seenPaths $routePath "1" }}
+  {{$routePath}}:
+    {{- range $_, $service := $.Services -}}
+      {{- range $_, $method := $service.Methods -}}
+        {{- range $i, $route := $method.Routes -}}
+          {{- if and (ne $route.Verb "QUERY") (eq (RoutePath $route) $routePath) -}}
+            {{ template "routeOperation" dict "Service" $service "Method" $method "Route" $route "Index" $i "TypeMap" $typeMap "Opts" $opts "WebrpcErrors" $webrpcErrors "SchemaErrors" $schemaErrors }}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- /* OpenAPI 3.0 has no QUERY verb. */ -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := .Methods -}}
+    {{- range $_, $route := $method.Routes -}}
+      {{- if eq $route.Verb "QUERY" }}
+  # QUERY {{RoutePath $route}} ({{$service.Name}}-{{$method.Name}}) is not representable in OpenAPI 3.0.
+      {{- end -}}
+    {{- end -}}
   {{- end -}}
 {{- end -}}
 {{- else }}

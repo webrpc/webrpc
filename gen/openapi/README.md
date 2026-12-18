@@ -82,6 +82,14 @@ webrpc-gen \
   -securitySchemes="$$SECURITY_SCHEMES"
 ```
 
+## REST routes
+A method with `+ GET /path`-style routes is emitted once per route under its real verb and path (`{basepath}{path}`), instead of `POST {basepath}{Service}/{Method}`.
+- Path params become `in: path` parameters. For `GET` and `DELETE` the other fields become `in: query` parameters (repeated for lists).
+- For `POST`, `PUT` and `PATCH` the other fields go in a JSON `requestBody`.
+- Each `+ success` code gets a response; `204` and `205` have no content.
+- Alias routes get an `operationId` suffixed with `-Alias{N}`.
+- `QUERY` routes are skipped with a YAML comment: OpenAPI 3.0 has no `query` operation.
+
 # Open in Swagger UI
 
 Open generated documentation in Swagger editor:
