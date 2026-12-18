@@ -14,7 +14,7 @@ import (
 )
 
 // ErrHandler handles auth and ACL middleware errors.
-type ErrHandler func(r *http.Request, w http.ResponseWriter, err error)
+type ErrHandler func(w http.ResponseWriter, r *http.Request, err error)
 
 // UserStore verifies that a JWT's subject still exists and checks its current
 // role and ban status. Return (nil, nil) if the account does not exist.
@@ -35,7 +35,7 @@ func (o *AuthOptions) applyDefaults() {
 	}
 }
 
-func defaultErrHandler(_ *http.Request, w http.ResponseWriter, err error) {
+func defaultErrHandler(w http.ResponseWriter, _ *http.Request, err error) {
 	var rpcErr proto.WebRPCError
 	if errors.As(err, &rpcErr) && rpcErr.HTTPStatus == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", "Bearer")
@@ -143,11 +143,11 @@ func VerifyToken(opts AuthOptions) func(http.Handler) http.Handler {
 			token, err := jwtauth.VerifyRequest(tokenAuth, r, jwtauth.TokenFromHeader)
 			if err != nil {
 				if errors.Is(err, jwtauth.ErrExpired) {
-					opts.OnError(r, w, proto.ErrSessionExpired)
+					opts.OnError(w, r, proto.ErrSessionExpired)
 					return
 				}
 				if !errors.Is(err, jwtauth.ErrNoTokenFound) || r.Header.Get("Authorization") != "" {
-					opts.OnError(r, w, proto.ErrUnauthorized.WithCause(err))
+					opts.OnError(w, r, proto.ErrUnauthorized.WithCause(err))
 					return
 				}
 			}
@@ -177,7 +177,7 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 			ctx := r.Context()
 			token, claims, err := jwtauth.FromContext(ctx)
 			if err != nil && !errors.Is(err, jwtauth.ErrNoTokenFound) {
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCause(err))
+				opts.OnError(w, r, proto.ErrUnauthorized.WithCause(err))
 				return
 			}
 
@@ -188,7 +188,7 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 
 			sub, _ := claims["sub"].(string)
 			if sub == "" {
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("missing subject claim"))
+				opts.OnError(w, r, proto.ErrUnauthorized.WithCausef("missing subject claim"))
 				return
 			}
 
@@ -198,15 +198,18 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 			u, err := opts.UserStore.GetUser(ctx, sub)
 			if err != nil {
 				log.Printf("session user lookup failed for %q: %v", sub, err)
-				opts.OnError(r, w, proto.ErrWebrpcInternalError)
+				opts.OnError(w, r, proto.ErrWebrpcInternalError)
 				return
 			}
+			// Log the reason instead of returning it, so clients can't probe account status.
 			if u == nil {
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown account %q", sub))
+				log.Printf("session rejected: unknown account %q", sub)
+				opts.OnError(w, r, proto.ErrUnauthorized)
 				return
 			}
 			if u.Banned {
-				opts.OnError(r, w, proto.ErrPermissionDenied.WithCausef("account %q is banned", sub))
+				log.Printf("session rejected: account %q is banned", sub)
+				opts.OnError(w, r, proto.ErrPermissionDenied)
 				return
 			}
 			ctx = WithUser(ctx, u)
@@ -218,7 +221,7 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 			case "admin":
 				sessionType = SessionType_Admin
 			default:
-				opts.OnError(r, w, proto.ErrUnauthorized.WithCausef("unknown role %q", u.Role))
+				opts.OnError(w, r, proto.ErrUnauthorized.WithCausef("unknown role %q", u.Role))
 				return
 			}
 
@@ -244,20 +247,33 @@ func AccessControl(acl Config[ACL], opts AuthOptions) func(http.Handler) http.Ha
 				return
 			}
 
-			session, _ := GetSessionType(r.Context())
-			allowed, ok := acl.Get(r.URL.Path)
-			if ok && allowed.Includes(session) {
-				next.ServeHTTP(w, r)
+			if err := CheckACL(acl, r); err != nil {
+				opts.OnError(w, r, err)
 				return
 			}
-
-			if session > SessionType_Public {
-				opts.OnError(r, w, proto.ErrPermissionDenied)
-			} else {
-				opts.OnError(r, w, proto.ErrUnauthorized)
-			}
+			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// CheckACL checks the request's session against the method ACL, denying by default.
+// Returns nil when allowed, PermissionDenied for authenticated callers,
+// Unauthorized for public ones.
+func CheckACL(acl Config[ACL], r *http.Request) error {
+	session, ok := GetSessionType(r.Context())
+	if !ok {
+		// Fail closed if the Session middleware did not run.
+		return proto.ErrUnauthorized
+	}
+
+	if allowed, ok := acl.Get(r.URL.Path); ok && allowed.Includes(session) {
+		return nil
+	}
+
+	if session > SessionType_Public {
+		return proto.ErrPermissionDenied
+	}
+	return proto.ErrUnauthorized
 }
 
 // MintToken signs an HS256 JWT identifying the subject and lifetime.

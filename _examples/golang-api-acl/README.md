@@ -20,7 +20,7 @@ Because a generated Go webrpc server is a standard `http.Handler`, authenticatio
 - `proto/api.ridl` — `SessionType` enum, auth errors (`Unauthorized`, `PermissionDenied`, `SessionExpired`, `NotFound`), `RateLimited`, `InvalidPayload`, a global `requestId` error field, and `Store` / `Admin` services.
 - `proto/api.gen.go` — generated Go server and client (`make generate`).
 - `rpc/acl.go` — `SessionType` constants and the per-method `rpcMethodACL` table (one line per method).
-- `rpc/auth.go` — inline `Config[T]`, `ACL` bitfield (`NewACL`/`And`/`Includes`), context helpers, and `VerifyToken` / `Session` / `AccessControl` middlewares.
+- `rpc/auth.go` — inline `Config[T]`, `ACL` bitfield (`NewACL`/`And`/`Includes`), context helpers, and `VerifyToken` / `Session` / `AccessControl` middlewares, and the pure `CheckACL()` decision they call.
 - `rpc/rpc.go` — chi router wiring the middleware group, `OnError` hook, and generated webrpc handlers.
 - `rpc/ratelimit.go` — httprate middleware that answers with `RateLimited`.
 - `rpc/store.go`, `rpc/admin.go` — `Store` and `Admin` method implementations, including the fine-grained `ListOrders` ownership check.
