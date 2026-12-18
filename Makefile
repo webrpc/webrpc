@@ -40,6 +40,8 @@ generate: build
 	make -C tests/interop-rust generate
 	# Replace webrpc version in all generated files to avoid git conflicts.
 	git grep -l "$(VERSION)" | xargs perl -i -pe "s/\@$(VERSION)//g"
+	# Also drop stamps from an older build, which the VERSION strip above misses.
+	files=$$(git grep -l "webrpc-gen@" -- '*.gen.*'); [ -z "$$files" ] || perl -i -pe 's/(webrpc-gen)\@\S+/$$1/g' $$files
 	perl -i -ne "print unless /$(VERSION)/" tests/schema/test.debug.gen.txt
 
 # Upgrade Go dependencies

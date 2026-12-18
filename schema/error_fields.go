@@ -2,6 +2,7 @@ package schema
 
 import (
 	"fmt"
+	"go/token"
 	"slices"
 	"strings"
 )
@@ -62,6 +63,10 @@ func checkErrorFieldGoTagJSON(owner string, f *TypeField) error {
 		if !ok {
 			return fmt.Errorf("schema error: invalid go.tag.json type '%T' in field '%s' in %s: must be string", v, f.Name, owner)
 		}
+		// Error fields and details are always sent, so Go's JSON must not drop them.
+		if tag == "-" {
+			return fmt.Errorf("schema error: go.tag.json '-' in field '%s' in %s: error fields and details must be sent, remove '+ go.tag.json = -'", f.Name, owner)
+		}
 		if problem, fix := goTagJSONProblem(tag, f.SchemaJSONName(), false, errorFieldGoName(f)); problem != "" {
 			return fmt.Errorf("schema error: %s in field '%s' in %s: %s", problem, f.Name, owner, fix)
 		}
@@ -81,6 +86,13 @@ func CheckErrorFieldName(owner string, global bool, f *TypeField) error {
 	wire := f.SchemaJSONName()
 	if !IsValidArgName(wire) {
 		return fmt.Errorf("schema error: invalid json name '%s' of field '%s' in %s", wire, f.Name, owner)
+	}
+
+	for _, meta := range f.Meta {
+		// A Go name override must be an exported identifier, or the generated field is unusable.
+		if v, ok := meta["go.field.name"].(string); ok && !(token.IsIdentifier(v) && token.IsExported(v)) {
+			return fmt.Errorf("schema error: go.field.name '%s' of field '%s' in %s is not an exported Go identifier", v, f.Name, owner)
+		}
 	}
 
 	// Details sit in their own object and type, so only the Go details type limits them.

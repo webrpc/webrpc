@@ -235,7 +235,7 @@ func Session(opts AuthOptions) func(http.Handler) http.Handler {
 	}
 }
 
-// AccessControl returns the error that denies r, or nil. Methods missing from acl are denied.
+// AccessControl returns the error that denies r, or nil. Methods missing from acl are denied, and so is a request with no session on the context.
 func AccessControl(acl Config[ACL], r *http.Request) error {
 	session, ok := GetSessionType(r.Context())
 	if !ok {

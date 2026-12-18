@@ -126,6 +126,31 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 			schema: errorFieldsSchema(`{"name": "traceId", "type": "string", "meta": [{"go.tag.json": "traceId,omitempty"}]}`, "", ""),
 		},
 		{
+			name:        "global go.tag.json = - would drop the field from Go's JSON",
+			schema:      errorFieldsSchema(`{"name": "traceId", "type": "string", "meta": [{"go.tag.json": "-"}]}`, "", ""),
+			wantErrText: "error fields and details must be sent",
+		},
+		{
+			name:        "detail go.tag.json = - would drop the field from Go's JSON",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "A", "message": "a", "httpStatus": 400, "details": [{"name": "a", "type": "string", "meta": [{"go.tag.json": "-"}]}]}`, ""),
+			wantErrText: "error fields and details must be sent",
+		},
+		{
+			name:        "global go.field.name must be exported",
+			schema:      errorFieldsSchema(`{"name": "traceId", "type": "string", "meta": [{"go.field.name": "traceID"}]}`, "", ""),
+			wantErrText: "go.field.name 'traceID' of field 'traceId' in",
+		},
+		{
+			name:        "detail go.field.name must be a Go identifier",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "A", "message": "a", "httpStatus": 400, "details": [{"name": "a", "type": "string", "meta": [{"go.field.name": "Trace-ID"}]}]}`, ""),
+			wantErrText: "go.field.name 'Trace-ID' of field 'a' in",
+		},
+		{
+			name:        "detail go.field.name must not start with a digit",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "A", "message": "a", "httpStatus": 400, "details": [{"name": "a", "type": "string", "meta": [{"go.field.name": "1Trace"}]}]}`, ""),
+			wantErrText: "go.field.name '1Trace' of field 'a' in",
+		},
+		{
 			name:        "global field of type file",
 			schema:      errorFieldsSchema(`{"name": "blob", "type": "file"}`, "", ""),
 			wantErrText: "uses the file type",
