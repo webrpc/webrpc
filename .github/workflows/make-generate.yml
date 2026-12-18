@@ -6,12 +6,16 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
+    # Cancel an older run for the same branch so it can't commit stale files over a newer push.
+    concurrency:
+      group: make-generate-${{ github.head_ref || github.run_id }}
+      cancel-in-progress: true
 
     steps:
       - uses: actions/checkout@v7
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-tags: true
           fetch-depth: 20
 
@@ -21,12 +25,25 @@ jobs:
 
       - run: make generate
 
+      - name: Check branch tip
+        id: tip
+        env:
+          BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # A newer push moved the branch; committing here would revert it.
+          tip=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+          if [ "$tip" != "$HEAD_SHA" ]; then
+            echo "::notice::Branch is at $tip, not $HEAD_SHA. Skipping stale make generate commit."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Commit back
         # Skip on fork PRs: the git-commit action clones the BASE repo
         # (GITHUB_REPOSITORY) and pushes with a repo secret, neither of which
         # works for forks — it would just re-commit the PR's own delta vs
         # master and fail to push. `make generate` above still validates forks.
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event.pull_request.head.repo.full_name == github.repository && steps.tip.outputs.stale != 'true'
         uses: 0xsequence/actions/git-commit@v0.10.0
         env:
           API_TOKEN_GITHUB: ${{ secrets.GH_TOKEN_GIT_COMMIT }}
