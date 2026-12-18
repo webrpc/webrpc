@@ -48,20 +48,20 @@ func (st *State) GetUser(_ context.Context, userID string) (*proto.User, error) 
 	return &cp, nil
 }
 
-func (s *RPC) Ping(_ context.Context, _ proto.PingRequest) (*proto.PingResponse, error) {
-	return &proto.PingResponse{}, nil
+func (s *RPC) Ping(_ context.Context) error {
+	return nil
 }
 
-func (s *RPC) ListProducts(_ context.Context, _ proto.ListProductsRequest) (*proto.ListProductsResponse, error) {
+func (s *RPC) ListProducts(_ context.Context) ([]*proto.Product, error) {
 	s.state.mu.RLock()
 	defer s.state.mu.RUnlock()
 
 	out := make([]*proto.Product, len(s.state.products))
 	copy(out, s.state.products)
-	return &proto.ListProductsResponse{Products: out}, nil
+	return out, nil
 }
 
-func (s *RPC) GetProfile(ctx context.Context, _ proto.GetProfileRequest) (*proto.User, error) {
+func (s *RPC) GetProfile(ctx context.Context) (*proto.User, error) {
 	u, ok := GetUser(ctx)
 	if !ok {
 		return nil, proto.ErrUnauthorized

@@ -306,7 +306,7 @@ func TestBannedUserTokenRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := storeClient.GetProfile(userCtx, proto.GetProfileRequest{}); err != nil {
+	if _, err := storeClient.GetProfile(userCtx); err != nil {
 		t.Fatalf("GetProfile before ban: %v", err)
 	}
 
@@ -319,10 +319,10 @@ func TestBannedUserTokenRejected(t *testing.T) {
 	}
 
 	// Pre-existing valid token is rejected immediately via the user-store lookup.
-	if _, err := storeClient.GetProfile(userCtx, proto.GetProfileRequest{}); !errors.Is(err, proto.ErrPermissionDenied) {
+	if _, err := storeClient.GetProfile(userCtx); !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("GetProfile after ban: got %v, want ErrPermissionDenied", err)
 	}
-	if _, err := storeClient.Ping(userCtx, proto.PingRequest{}); !errors.Is(err, proto.ErrPermissionDenied) {
+	if err := storeClient.Ping(userCtx); !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("Ping after ban: got %v, want ErrPermissionDenied", err)
 	}
 }
@@ -358,7 +358,7 @@ func TestForgedAdminClaimIgnored(t *testing.T) {
 	}
 
 	// Session must derive role from UserStore ("user"), not the JWT claim ("admin").
-	if _, err := adminClient.ListUsers(ctx, proto.ListUsersRequest{}); !errors.Is(err, proto.ErrPermissionDenied) {
+	if _, err := adminClient.ListUsers(ctx); !errors.Is(err, proto.ErrPermissionDenied) {
 		t.Fatalf("Admin.ListUsers with forged admin claim: got %v, want ErrPermissionDenied", err)
 	}
 }

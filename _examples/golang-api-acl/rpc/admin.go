@@ -6,7 +6,7 @@ import (
 	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
 )
 
-func (s *RPC) ListUsers(_ context.Context, _ proto.ListUsersRequest) (*proto.ListUsersResponse, error) {
+func (s *RPC) ListUsers(_ context.Context) ([]*proto.User, error) {
 	s.state.mu.RLock()
 	defer s.state.mu.RUnlock()
 
@@ -15,7 +15,7 @@ func (s *RPC) ListUsers(_ context.Context, _ proto.ListUsersRequest) (*proto.Lis
 		cp := *u
 		out = append(out, &cp)
 	}
-	return &proto.ListUsersResponse{Users: out}, nil
+	return out, nil
 }
 
 func (s *RPC) BanUser(_ context.Context, req proto.BanUserRequest) (*proto.User, error) {
