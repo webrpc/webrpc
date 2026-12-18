@@ -61,13 +61,29 @@ struct ListOrdersResponse
 struct BanUserRequest
   - userId: string
 
+struct PingRequest
+
+struct PingResponse
+
+struct ListProductsRequest
+
+struct ListProductsResponse
+  - products: []Product
+
+struct GetProfileRequest
+
+struct ListUsersRequest
+
+struct ListUsersResponse
+  - users: []User
+
 service Store
-  - Ping()
-  - ListProducts() => (products: []Product)
-  - GetProfile() => (user: User)
+  - Ping(PingRequest) => (PingResponse)
+  - ListProducts(ListProductsRequest) => (ListProductsResponse)
+  - GetProfile(GetProfileRequest) => (User)
   - PlaceOrder(PlaceOrderRequest) => (Order)
   - ListOrders(ListOrdersRequest) => (ListOrdersResponse)
 
 service Admin
-  - ListUsers() => (users: []User)
+  - ListUsers(ListUsersRequest) => (ListUsersResponse)
   - BanUser(BanUserRequest) => (User)

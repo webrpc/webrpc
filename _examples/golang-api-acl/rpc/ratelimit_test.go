@@ -21,11 +21,11 @@ func TestRateLimitedErrorDetails(t *testing.T) {
 	client := proto.NewStoreClient(srv.URL, srv.Client())
 
 	for i := 0; i < 2; i++ {
-		if _, err := client.ListProducts(context.Background()); err != nil {
+		if _, err := client.ListProducts(context.Background(), proto.ListProductsRequest{}); err != nil {
 			t.Fatalf("call %d within limit: %v", i+1, err)
 		}
 	}
-	_, err = client.ListProducts(context.Background())
+	_, err = client.ListProducts(context.Background(), proto.ListProductsRequest{})
 
 	var rpcErr proto.WebrpcError
 	var details proto.RateLimitedDetails
@@ -53,7 +53,7 @@ func TestMiddlewareErrorCarriesRequestID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = proto.NewStoreClient(srv.URL, srv.Client()).GetProfile(ctx)
+	_, err = proto.NewStoreClient(srv.URL, srv.Client()).GetProfile(ctx, proto.GetProfileRequest{})
 
 	var rpcErr proto.WebrpcError
 	if !errors.As(err, &rpcErr) || rpcErr.HTTPStatus != http.StatusUnauthorized || rpcErr.RequestID == "" {
