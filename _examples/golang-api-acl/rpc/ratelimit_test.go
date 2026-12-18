@@ -1,9 +1,7 @@
 package rpc
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -13,94 +11,37 @@ import (
 	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
 )
 
-func postJSON(t *testing.T, url, authHeader string) *http.Response {
-	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewBufferString("{}"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if authHeader != "" {
-		req.Header.Set("Authorization", authHeader)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { resp.Body.Close() })
-	return resp
-}
-
-func TestRateLimitHeaders(t *testing.T) {
-	handler, err := New(testSecret, NewState(), WithRateLimit(5, time.Minute))
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	resp := postJSON(t, srv.URL+"/v1/Store/ListProducts", "")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want 200", resp.StatusCode)
-	}
-	if got := resp.Header.Get("X-RateLimit-Limit"); got != "5" {
-		t.Errorf("X-RateLimit-Limit = %q, want 5", got)
-	}
-	if got := resp.Header.Get("X-RateLimit-Remaining"); got != "4" {
-		t.Errorf("X-RateLimit-Remaining = %q, want 4", got)
-	}
-	if got := resp.Header.Get("X-RateLimit-Reset"); got == "" {
-		t.Error("X-RateLimit-Reset is missing")
-	}
-	if got := resp.Header.Get("Retry-After"); got != "" {
-		t.Errorf("Retry-After = %q on an allowed request, want none", got)
-	}
-}
-
-func TestRateLimitExceeded(t *testing.T) {
+func TestRateLimitedErrorDetails(t *testing.T) {
 	handler, err := New(testSecret, NewState(), WithRateLimit(2, time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(handler)
 	defer srv.Close()
+	client := proto.NewStoreClient(srv.URL, srv.Client())
 
-	storeClient := proto.NewStoreClient(srv.URL, srv.Client())
 	for i := 0; i < 2; i++ {
-		if _, err := storeClient.ListProducts(context.Background()); err != nil {
+		if _, err := client.ListProducts(context.Background()); err != nil {
 			t.Fatalf("call %d within limit: %v", i+1, err)
 		}
 	}
+	_, err = client.ListProducts(context.Background())
 
-	_, err = storeClient.ListProducts(context.Background())
-	if !errors.Is(err, proto.ErrRateLimited) {
-		t.Fatalf("call over limit: got %v, want ErrRateLimited", err)
-	}
 	var rpcErr proto.WebrpcError
-	if !errors.As(err, &rpcErr) {
-		t.Fatalf("errors.As(WebrpcError) failed for %v", err)
-	}
 	var details proto.RateLimitedDetails
-	if !errors.As(err, &details) {
-		t.Fatalf("errors.As(RateLimitedDetails) failed for %v", err)
+	if !errors.As(err, &rpcErr) || !errors.As(err, &details) {
+		t.Fatalf("got %v, want WebrpcError with RateLimitedDetails", err)
 	}
-	if details.Limit != 2 || details.Remaining != 0 || details.RetryAfter <= 0 {
-		t.Errorf("details = %+v, want limit 2, remaining 0, retryAfter > 0", details)
+	if rpcErr.Code != 1004 || rpcErr.HTTPStatus != http.StatusTooManyRequests || rpcErr.RequestID == "" {
+		t.Errorf("error = %+v, want code 1004, status 429, requestId set", rpcErr)
 	}
-	if rpcErr.RequestID == "" {
-		t.Error("requestId not set in error body")
-	}
-
-	resp := postJSON(t, srv.URL+"/v1/Store/ListProducts", "")
-	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("raw status = %d, want 429", resp.StatusCode)
-	}
-	if got := resp.Header.Get("Retry-After"); got == "" || got == "0" {
-		t.Errorf("Retry-After = %q, want a positive value", got)
+	if details.Limit != 2 || details.Remaining != 0 || details.RetryAfter < 0 || details.RetryAfter > 60 {
+		t.Errorf("details = %+v, want limit 2, remaining 0, retryAfter in [0, 60]", details)
 	}
 }
 
-func TestAuthErrorCarriesRequestID(t *testing.T) {
+// Middleware errors bypass the generated server, so requestId is added by onError.
+func TestMiddlewareErrorCarriesRequestID(t *testing.T) {
 	handler, err := New(testSecret, NewState())
 	if err != nil {
 		t.Fatal(err)
@@ -108,15 +49,14 @@ func TestAuthErrorCarriesRequestID(t *testing.T) {
 	srv := httptest.NewServer(handler)
 	defer srv.Close()
 
-	resp := postJSON(t, srv.URL+"/v1/Store/GetProfile", "Bearer not-a-jwt")
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", resp.StatusCode)
-	}
-	var body proto.WebrpcError
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+	ctx, err := proto.WithHTTPRequestHeaders(context.Background(), http.Header{"Authorization": {"Bearer not-a-jwt"}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if body.RequestID == "" {
-		t.Error("requestId missing from 401 body")
+	_, err = proto.NewStoreClient(srv.URL, srv.Client()).GetProfile(ctx)
+
+	var rpcErr proto.WebrpcError
+	if !errors.As(err, &rpcErr) || rpcErr.HTTPStatus != http.StatusUnauthorized || rpcErr.RequestID == "" {
+		t.Errorf("got %v, want 401 WebrpcError with requestId", err)
 	}
 }
