@@ -39,16 +39,24 @@
         {{- $inPath := ne (replaceAll (RoutePath $route) (printf "{%s}" $p.Name) "") (RoutePath $route) }}
         - name: {{$p.Name}}
           in: {{if $inPath}}path{{else}}query{{end}}
-          required: {{if or $inPath (not $p.Optional)}}true{{else}}false{{end}}
+          required: {{if or $inPath (and (not $p.Optional) (not $p.Repeated))}}true{{else}}false{{end}}
           schema:
             {{- $scalar := "string" }}
             {{- if exists $typeMap $p.TypeExpr }}{{ $scalar = get $typeMap $p.TypeExpr }}{{ end }}
+            {{- $isBigint := eq $p.TypeExpr "bigint" }}
+            {{- if $isBigint }}{{ $scalar = "string" }}{{ end }}
             {{- if $p.Repeated }}
             type: array
             items:
               type: {{$scalar}}
+              {{- if $isBigint }}
+              pattern: '^-?[0-9]+$'
+              {{- end }}
             {{- else }}
             type: {{$scalar}}
+            {{- if $isBigint }}
+            pattern: '^-?[0-9]+$'
+            {{- end }}
             {{- end }}
           {{- if $p.Repeated }}
           style: form
@@ -56,35 +64,64 @@
           {{- end }}
         {{- end }}
       {{- end }}
+      {{- $succinctStruct := false }}
+      {{- if and $isSuccinct (eq (len $method.Inputs) 1) }}{{ if (index $method.Inputs 0).Type.Struct }}{{ $succinctStruct = true }}{{ end }}{{ end }}
       {{- if and $hasBody (RouteHasBodyFields $route) }}
       requestBody:
         content:
           application/json:
             schema:
-              {{- if and $isSuccinct (eq (len $method.Inputs) 1) }}
+              {{- if and $isSuccinct (eq (len $method.Inputs) 1) (not $succinctStruct) }}
               {{ template "fieldType" dict "Type" (index $method.Inputs 0).Type "TypeMap" $typeMap "Indent" "              " }}
-              {{- else if $isSuccinct }}
+              {{- else if and $isSuccinct (not $succinctStruct) }}
               type: object
-              {{- else if eq (len $params) 0 }}
+              {{- else if and (not $isSuccinct) (eq (len $params) 0) }}
               $ref: '#/components/schemas/{{$service.Name}}_{{$method.Name}}_Request'
               {{- else }}
+              {{- /* Wire names only: no hidden fields, no path-bound fields. */}}
+              {{- $props := array }}
+              {{- if $succinctStruct }}
+              {{- range $_, $f := (index $method.Inputs 0).Type.Struct.Type.Fields }}
+              {{- $wire := $f.SchemaJSONName }}
+              {{- $isPath := false }}
+              {{- range $_, $p := $params }}{{ if eq $p.Name $wire }}{{ $isPath = true }}{{ end }}{{ end }}
+              {{- if and (not $f.Hidden) (not $isPath) }}
+              {{- $props = append $props (dict "Wire" $wire "Type" $f.Type) }}
+              {{- end }}
+              {{- end }}
+              {{- else }}
+              {{- range $_, $input := $method.Inputs }}
+              {{- $wire := $input.Name }}
+              {{- $omit := false }}
+              {{- range $_, $m := $input.Meta }}
+              {{- $j := printf "%v" (index $m "json") }}
+              {{- if eq $j "-" }}{{ $omit = true }}{{ else if ne $j "<nil>" }}{{ $wire = index (split "," $j) 0 }}{{ end }}
+              {{- end }}
+              {{- $isPath := false }}
+              {{- range $_, $p := $params }}{{ if eq $p.Name $input.Name }}{{ $isPath = true }}{{ end }}{{ end }}
+              {{- if and (not $omit) (not $isPath) }}
+              {{- $props = append $props (dict "Wire" $wire "Type" $input.Type) }}
+              {{- end }}
+              {{- end }}
+              {{- end }}
               type: object
+              {{- if gt (len $props) 0 }}
               properties:
-                {{- range $_, $input := $method.Inputs }}
-                {{- $isPath := false }}
-                {{- range $_, $p := $params }}{{ if eq $p.Name $input.Name }}{{ $isPath = true }}{{ end }}{{ end }}
-                {{- if not $isPath }}
-                {{$input.Name}}:
-                  {{ template "fieldType" dict "Type" $input.Type "TypeMap" $typeMap "Indent" "                  " }}
-                {{- end }}
+                {{- range $_, $prop := $props }}
+                {{$prop.Wire}}:
+                  {{ template "fieldType" dict "Type" $prop.Type "TypeMap" $typeMap "Indent" "                  " }}
                 {{- end }}
               {{- end }}
+              {{- end }}
       {{- end }}
+      {{- /* The Go server writes no body on any code of an empty-response route that can answer 204 or 205. */}}
+      {{- $bodyless := false }}
+      {{- if MethodHasEmptyResponse $method }}{{ range $_, $c := RouteSuccessCodes $route }}{{ if or (eq $c 204) (eq $c 205) }}{{ $bodyless = true }}{{ end }}{{ end }}{{ end }}
       responses:
         {{- range $_, $code := RouteSuccessCodes $route }}
         '{{$code}}':
           description: {{if eq $code 200}}OK{{else if eq $code 201}}Created{{else if eq $code 202}}Accepted{{else if eq $code 204}}No Content{{else if eq $code 205}}Reset Content{{else}}Success{{end}}
-          {{- if and (ne $code 204) (ne $code 205) }}
+          {{- if not $bodyless }}
           content:
             {{- if MethodHasFileDownload $method }}
             application/octet-stream:

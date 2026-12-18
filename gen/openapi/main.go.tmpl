@@ -151,8 +151,23 @@ components:
     {{- end -}}
     {{- end}}
 
+{{- $hasPathKeys := false -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := .Methods -}}
+    {{- if not (MethodHasRoute $method) -}}
+      {{- $hasPathKeys = true -}}
+    {{- end -}}
+    {{- range $_, $route := $method.Routes -}}
+      {{- if ne $route.Verb "QUERY" -}}{{- $hasPathKeys = true -}}{{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- if .Services }}
+{{- if $hasPathKeys }}
 paths:
+{{- else }}
+paths: {}
+{{- end }}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := .Methods}}
   {{- $isSuccinctInput := $method.Succinct -}}

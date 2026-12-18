@@ -1,6 +1,7 @@
 package gen
 
 import (
+	"go.yaml.in/yaml/v3"
 	"strings"
 	"testing"
 )
@@ -152,4 +153,129 @@ func TestOpenAPIRoutes(t *testing.T) {
 			t.Error("missing QUERY skip comment")
 		}
 	})
+}
+
+const openapiRouteEdgeSchema = `
+webrpc = v1
+
+name = openapi-edge
+version = v1.0.0
+basepath = /
+
+struct Patch
+  - id: uint64
+  - fullName: string
+    + json = full_name
+  - secret?: string
+    + json = -
+  - note?: string
+
+service Edge
+  - Big(n: bigint, ns?: []bigint, ids?: []string)
+    + GET /big/{n}
+
+  - Update(Patch) => (Patch)
+    + PATCH /edge/{id}
+
+  - Gone(x: string) => ()
+    + DELETE /gone
+    + success 200|204
+`
+
+func generateOpenAPI(t *testing.T, ridl string) string {
+	t.Helper()
+	out, err := Generate(parseCSharpTestSchema(t, ridl), "openapi", &Config{TemplateOptions: map[string]interface{}{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.Code
+}
+
+func TestOpenAPIRoutesEdges(t *testing.T) {
+	code := generateOpenAPI(t, openapiRouteEdgeSchema)
+
+	t.Run("bigint params are decimal strings", func(t *testing.T) {
+		item := pathItem(t, code, "/big/{n}")
+		for _, want := range []string{
+			"        - name: n\n          in: path\n          required: true\n          schema:\n            type: string\n            pattern: '^-?[0-9]+$'\n",
+			"            type: array\n            items:\n              type: string\n              pattern: '^-?[0-9]+$'\n",
+		} {
+			if !strings.Contains(item, want) {
+				t.Errorf("missing %q\n%s", want, item)
+			}
+		}
+	})
+
+	t.Run("list query params are never required", func(t *testing.T) {
+		item := pathItem(t, code, "/big/{n}")
+		for _, name := range []string{"ns", "ids"} {
+			if !strings.Contains(item, "        - name: "+name+"\n          in: query\n          required: false\n") {
+				t.Errorf("list param %s must not be required\n%s", name, item)
+			}
+		}
+		listRequired := generateOpenAPI(t, `
+webrpc = v1
+name = l
+version = v1
+basepath = /
+
+service S
+  - F(ids: []string)
+    + GET /f
+`)
+		if !strings.Contains(listRequired, "- name: ids\n          in: query\n          required: false\n") {
+			t.Errorf("required list param must still be optional on the wire\n%s", listRequired)
+		}
+	})
+
+	t.Run("succinct body uses wire names, no hidden or path fields", func(t *testing.T) {
+		item := pathItem(t, code, "/edge/{id}")
+		_, body, _ := strings.Cut(item, "requestBody:")
+		body, _, _ = strings.Cut(body, "responses:")
+		for _, want := range []string{"full_name:\n", "note:\n"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("body missing %q\n%s", want, body)
+			}
+		}
+		for _, gone := range []string{"fullName", "secret", "id:", "$ref"} {
+			if strings.Contains(body, gone) {
+				t.Errorf("body must not contain %q\n%s", gone, body)
+			}
+		}
+	})
+
+	t.Run("empty response with 204 has no content on any code", func(t *testing.T) {
+		item := pathItem(t, code, "/gone")
+		if strings.Contains(item, "content:\n          application/json") || strings.Contains(item, "        '200':\n          description: OK\n          content:") {
+			t.Errorf("200|204 empty route must have no success content\n%s", item)
+		}
+		if !strings.Contains(item, "        '200':\n          description: OK\n        '204':\n          description: No Content\n        '4XX':") {
+			t.Errorf("unexpected responses\n%s", item)
+		}
+	})
+}
+
+func TestOpenAPIQueryOnlyPaths(t *testing.T) {
+	code := generateOpenAPI(t, `
+webrpc = v1
+name = q
+version = v1
+basepath = /
+
+service S
+  - Search(q: string) => (r: string)
+    + QUERY /search
+`)
+	if !strings.Contains(code, "\npaths: {}\n") {
+		t.Errorf("QUERY-only schema must emit an empty paths mapping\n%s", code)
+	}
+	var doc struct {
+		Paths map[string]interface{} `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal([]byte(code), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Paths == nil || len(doc.Paths) != 0 {
+		t.Errorf("paths must parse as an empty mapping, got %#v", doc.Paths)
+	}
 }
