@@ -15,6 +15,13 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+{{- if and $opts.rest (not $opts.fileType) }}
+import kotlinx.serialization.json.JsonNull
+{{- end }}
+{{- if $opts.rest }}
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
+{{- end }}
 {{- if $opts.fileType }}
 import kotlinx.serialization.json.JsonNull
 import java.io.Closeable

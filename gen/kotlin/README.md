@@ -62,6 +62,16 @@ Generated output also exposes low-level method helpers for custom flows:
 
 `basePath`, `path` and `urlPath` follow the schema's `pathcase`.
 
+### REST routes
+
+Methods with `+ GET /path/{param}` routes call their canonical (first) route
+instead of the default webrpc path. Path and query params are filled from the
+request (a `bigint` in decimal, an enum by its wire value), and the other
+fields go in the JSON body for POST/PUT/PATCH/QUERY routes. A schema with
+routes adds `WebRpcTransport.send(...)`, which a custom transport must
+implement and `OkHttpWebRpcTransport` already does. Routed methods also expose
+`SchemaServiceApi.Method.restVerb` and `restPath(...)`.
+
 ## Usage
 
 The built-in target is the simplest option:

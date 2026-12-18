@@ -111,6 +111,12 @@ object {{$serviceApiName}} {
     object {{$methodNamespaceName}} {
         const val path: String = "/{{MethodRPCName $method}}"
         const val urlPath: String = "{{MethodRPCPath $method}}"
+        {{- if MethodHasRoute $method }}
+        {{- $route := MethodCanonicalRoute $method }}
+        const val restVerb: String = "{{$route.Verb}}"
+        val restSuccess: Set<Int> = setOf({{range $i, $code := RouteSuccessCodes $route}}{{if $i}}, {{end}}{{$code}}{{end}})
+        const val restEmptyResponse: Boolean = {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}
+        {{- end }}
         {{- if and (not $method.Succinct) (gt (len $method.Inputs) 0) }}
         {{- $requestHasExportableFields := dict "value" false -}}
         {{- range $_, $field := $method.Inputs -}}
@@ -198,6 +204,22 @@ object {{$serviceApiName}} {
             return json.encodeToString(request)
             {{- end }}
         }
+        {{- if MethodHasRoute $method }}
+        {{- $route := MethodCanonicalRoute $method }}
+        {{- $routePath := RoutePath $route }}
+
+        // restPath expands the canonical route into the request path, with its query string.
+        {{- if and (gt (len $method.Inputs) 0) (not (RouteParams $route)) }}
+        @Suppress("UNUSED_PARAMETER")
+        {{- end }}
+        fun restPath({{if gt (len $method.Inputs) 0}}request: {{if $method.Succinct}}{{(index $method.Inputs 0).Type}}{{else}}Request{{end}}, {{end}}json: Json = WebRpcJson): String {
+            val url = WebRpcRestUrl(json)
+            {{- range $_, $param := RouteParams $route }}
+            url.{{if contains (printf "{%s}" $param.Name) $routePath}}setPath{{else if $param.Repeated}}addQueryList{{else}}addQuery{{end}}("{{$param.Name}}", {{template "restValue" dict "Param" $param "Method" $method}})
+            {{- end }}
+            return url.build("{{$routePath}}")
+        }
+        {{- end }}
         {{- if not (MethodHasFileDownload $method) }}
         {{- if eq (len $method.Outputs) 0 }}
 
@@ -284,7 +306,23 @@ class {{$serviceClientName}}(
 
     @Throws(WebRpcError::class, WebRpcTransportException::class)
     suspend fun {{firstLetterToLower $method.Name}}({{template "methodInputs" dict "Method" $method "ServiceApiName" $serviceApiName "MethodNamespaceName" $methodNamespaceName}}){{if gt (len $method.Outputs) 0}}: {{template "methodOutputs" dict "Method" $method "ServiceApiName" $serviceApiName "MethodNamespaceName" $methodNamespaceName}}{{end}} {
-        {{- if and (MethodHasFileUpload $method) (MethodHasFileDownload $method) }}
+        {{- if MethodHasRoute $method }}
+        {{- $route := MethodCanonicalRoute $method }}
+        return executeWebRpcRest(
+            verb = {{$serviceApiName}}.{{$methodNamespaceName}}.restVerb,
+            baseUrl = baseUrl,
+            path = {{$serviceApiName}}.{{$methodNamespaceName}}.restPath({{if gt (len $method.Inputs) 0}}request, {{end}}json),
+            body = {{if RouteHasBody $route}}{{$serviceApiName}}.{{$methodNamespaceName}}.encodeRequest({{if gt (len $method.Inputs) 0}}request, {{end}}json){{else}}null{{end}},
+            transport = transport,
+            headers = headers(),
+            json = json,
+            successCodes = {{$serviceApiName}}.{{$methodNamespaceName}}.restSuccess,
+            emptyResponse = {{$serviceApiName}}.{{$methodNamespaceName}}.restEmptyResponse,
+            decodeSuccess = { body, decodeJson ->
+                {{$serviceApiName}}.{{$methodNamespaceName}}.decodeResponse(body, decodeJson)
+            },
+        )
+        {{- else if and (MethodHasFileUpload $method) (MethodHasFileDownload $method) }}
         return executeWebRpcUploadDownload(
             baseUrl = baseUrl,
             urlPath = {{$serviceApiName}}.{{$methodNamespaceName}}.urlPath,
@@ -337,3 +375,19 @@ class {{$serviceClientName}}(
 {{- end}}
 
 {{end}}
+
+{{- /* restValue renders the request property bound to a REST path or query param. */ -}}
+{{- define "restValue" -}}
+{{- $param := .Param -}}
+{{- $method := .Method -}}
+{{- if $method.Succinct -}}
+  {{- range $_, $field := (index $method.Inputs 0).Type.Struct.Type.Fields -}}
+    {{- /* The param name is the field's wire name. */ -}}
+    {{- if eq $field.SchemaJSONName $param.Name }}request.{{ template "fieldName" dict "Field" $field }}{{ end -}}
+  {{- end -}}
+{{- else -}}
+  {{- range $_, $input := $method.Inputs -}}
+    {{- if eq $input.Name $param.Name }}request.{{ template "fieldName" dict "Field" $input }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
