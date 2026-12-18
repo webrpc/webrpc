@@ -579,11 +579,7 @@ func (s *exampleService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case expectedContentType:
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebrpcError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -600,11 +596,7 @@ func (s *exampleService) servePingJSON(ctx context.Context, w http.ResponseWrite
 	// Call service method implementation.
 	err := s.ExampleServer.Ping(ctx)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -618,11 +610,7 @@ func (s *exampleService) serveStatusJSON(ctx context.Context, w http.ResponseWri
 	// Call service method implementation.
 	ret0, err := s.ExampleServer.Status(ctx)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -645,11 +633,7 @@ func (s *exampleService) serveVersionJSON(ctx context.Context, w http.ResponseWr
 	// Call service method implementation.
 	ret0, err := s.ExampleServer.Version(ctx)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -686,11 +670,7 @@ func (s *exampleService) serveFindUserJSON(ctx context.Context, w http.ResponseW
 	// Call service method implementation.
 	ret0, ret1, err := s.ExampleServer.FindUser(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -714,11 +694,7 @@ func (s *exampleService) serveGetIntentsJSON(ctx context.Context, w http.Respons
 	// Call service method implementation.
 	ret0, err := s.ExampleServer.GetIntents(ctx)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -755,11 +731,7 @@ func (s *exampleService) serveCountIntentsJSON(ctx context.Context, w http.Respo
 	// Call service method implementation.
 	ret0, err := s.ExampleServer.CountIntents(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -808,11 +780,7 @@ func (s *exampleService) serveUploadAvatarMultipart(ctx context.Context, w http.
 	// Call service method implementation.
 	ret0, err := s.ExampleServer.UploadAvatar(ctx, reqPayload)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -844,11 +812,7 @@ func (s *exampleService) serveDownloadAvatarJSON(ctx context.Context, w http.Res
 	// Call service method implementation.
 	ret0, err := s.ExampleServer.DownloadAvatar(ctx, reqPayload)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -859,7 +823,12 @@ func (s *exampleService) serveDownloadAvatarJSON(ctx context.Context, w http.Res
 	serveFileResponse(w, ret0)
 }
 
-func (s *exampleService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
+func (s *exampleService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
+	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
@@ -867,7 +836,7 @@ func (s *exampleService) sendErrorJSON(w http.ResponseWriter, r *http.Request, r
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -893,16 +862,17 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
-type sendErrorFunc func(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError)
+type sendErrorFunc func(w http.ResponseWriter, r *http.Request, err error)
 
 func succinctHandler[I any, O any](fn func(context.Context, I) (O, error), sendError sendErrorFunc) func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
@@ -921,11 +891,7 @@ func succinctHandler[I any, O any](fn func(context.Context, I) (O, error), sendE
 
 		respPayload, err := fn(ctx, reqPayload)
 		if err != nil {
-			var rpcErr WebrpcError
-			if !errors.As(err, &rpcErr) {
-				rpcErr = ErrWebrpcEndpoint.WithCause(err)
-			}
-			sendError(w, r, rpcErr)
+			sendError(w, r, err)
 			return
 		}
 
@@ -1134,14 +1100,7 @@ func doHTTPRequestRaw(ctx context.Context, client HTTPClient, url string, in, ou
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to read server error response body: %w", err)
 		}
 
-		var rpcErr WebrpcError
-		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		if rpcErr.Cause != "" {
-			rpcErr.cause = errors.New(rpcErr.Cause)
-		}
-		return nil, rpcErr
+		return nil, decodeWebrpcError(respBody)
 	}
 
 	if out != nil {
@@ -1789,13 +1748,42 @@ var (
 	ErrPermissionDenied = WebrpcError{Code: 3000, Name: "PermissionDenied", Message: "Permission denied", HTTPStatus: 403}
 )
 
-// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
+// A *WebrpcError target also matches an embedding <Name>Error, and the stream reader's *WebrpcError.
 func (e WebrpcError) As(target any) bool {
-	if t, ok := target.(*WebrpcError); ok {
+	t, ok := target.(*WebrpcError)
+	if ok {
 		*t = e
-		return true
 	}
-	return false
+	return ok
+}
+
+// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
+func webrpcErrorBody(err error, base WebrpcError) any {
+	return base
+}
+
+// decodeWebrpcError decodes a server error body: the typed error when its code has details.
+func decodeWebrpcError(b []byte) error {
+	var base WebrpcError
+	if err := json.Unmarshal(b, &base); err != nil {
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
+	}
+	if base.Cause != "" {
+		base.cause = errors.New(base.Cause)
+	}
+	return base
+}
+
+// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
+type webrpcErrorField struct{ err error }
+
+func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
+	f.err = decodeWebrpcError(b)
+	// Streams have always returned a *WebrpcError.
+	if e, ok := f.err.(WebrpcError); ok {
+		f.err = &e
+	}
+	return nil
 }
 
 const WebrpcHeader = "Webrpc"

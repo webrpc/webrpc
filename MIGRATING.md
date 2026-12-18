@@ -33,7 +33,9 @@ A `WebrpcError` also can't be a map key. Key by `Code` instead. `errors.Is`, `er
 
 ### Go: an error with details has its own sentinel type
 
-An error that declares details is now a `<Name>Error` that embeds `WebrpcError`, with a typed `WithDetails(<Name>Details)`. `var e WebrpcError = ErrX` stops compiling for such errors. Declare it as `error`, or use `ErrX.WebrpcError`.
+An error that declares details is now a `<Name>Error` that embeds `WebrpcError`, with a `Details *<Name>Details` field and a typed `WithDetails(<Name>Details)`. `var e WebrpcError = ErrX` stops compiling for such errors. Declare it as `error`, or use `ErrX.WebrpcError`.
+
+A client reads details with `var e XError; errors.As(err, &e)` and `e.Details`, which is nil when the server sent none. A type assertion `err.(WebrpcError)` fails on these errors: use `errors.As(err, &rpcErr)`.
 
 ### Go: an alias of `bigint`, `timestamp` or an enum changes its JSON
 

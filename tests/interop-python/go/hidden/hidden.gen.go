@@ -359,11 +359,7 @@ func (s *hiddenService) handleEcho(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebrpcError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -401,11 +397,7 @@ func (s *hiddenService) serveEchoJSON(ctx context.Context, w http.ResponseWriter
 	// Call service method implementation.
 	ret0, ret1, err := s.HiddenServer.Echo(ctx, reqPayload.Arg0, reqPayload.Arg1, reqPayload.Arg2, reqPayload.Arg3, reqPayload.Arg4, reqPayload.Arg5, reqPayload.Arg6, reqPayload.Arg7)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -443,7 +435,12 @@ type hiddenServiceFindResult struct {
 	Ret0 string `json:"echo"`
 }
 
-func (s *hiddenService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
+func (s *hiddenService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
+	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
@@ -451,7 +448,7 @@ func (s *hiddenService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rp
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -477,12 +474,13 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -640,14 +638,7 @@ func doHTTPRequestRaw(ctx context.Context, client HTTPClient, url string, in, ou
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to read server error response body: %w", err)
 		}
 
-		var rpcErr WebrpcError
-		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		if rpcErr.Cause != "" {
-			rpcErr.cause = errors.New(rpcErr.Cause)
-		}
-		return nil, rpcErr
+		return nil, decodeWebrpcError(respBody)
 	}
 
 	if out != nil {
@@ -814,14 +805,7 @@ func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string
 		return ErrWebrpcBadResponse.WithCausef("failed to read response body: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 { // 2xx is success; routes may declare e.g. 201
-		var rpcErr WebrpcError
-		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
-			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		if rpcErr.Cause != "" {
-			rpcErr.cause = errors.New(rpcErr.Cause)
-		}
-		return rpcErr
+		return decodeWebrpcError(respBody)
 	}
 	if out != nil {
 		if err := json.Unmarshal(respBody, out); err != nil {
@@ -917,7 +901,7 @@ func (p *restParams) values() map[string][]string {
 // ResponseWriterFromContext(ctx) on multi-code routes. writeBody is false for
 // routes with an empty response whose declared set contains 204 or 205 — they
 // never write a body or Content-Type.
-func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, status int, writeBody bool, fn func(context.Context, I) (O, error), bind func(*restParams, *I) error, sendError func(http.ResponseWriter, *http.Request, WebrpcError), onRequest *func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
+func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, status int, writeBody bool, fn func(context.Context, I) (O, error), bind func(*restParams, *I) error, sendError func(http.ResponseWriter, *http.Request, error), onRequest *func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Identify the route before user code can run: MethodCtx resolves the
 		// method from r.Pattern (the dispatcher already set the path values).
@@ -942,11 +926,7 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 
 		if onRequest != nil && *onRequest != nil {
 			if err := (*onRequest)(w, r); err != nil {
-				var rpcErr WebrpcError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				sendError(w, r, rpcErr)
+				sendError(w, r, err)
 				return
 			}
 		}
@@ -981,11 +961,7 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 
 		out, err := fn(ctx, req)
 		if err != nil {
-			var rpcErr WebrpcError
-			if !errors.As(err, &rpcErr) {
-				rpcErr = ErrWebrpcEndpoint.WithCause(err)
-			}
-			sendError(w, r, rpcErr)
+			sendError(w, r, err)
 			return
 		}
 
@@ -1224,13 +1200,42 @@ var (
 	ErrWebrpcClientAborted  = WebrpcError{Code: -8, Name: "WebrpcClientAborted", Message: "request aborted by client", HTTPStatus: 499}
 	ErrWebrpcStreamLost     = WebrpcError{Code: -9, Name: "WebrpcStreamLost", Message: "stream lost", HTTPStatus: 400}
 	ErrWebrpcStreamFinished = WebrpcError{Code: -10, Name: "WebrpcStreamFinished", Message: "stream finished", HTTPStatus: 200}
-) // A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
+) // A *WebrpcError target also matches an embedding <Name>Error, and the stream reader's *WebrpcError.
 func (e WebrpcError) As(target any) bool {
-	if t, ok := target.(*WebrpcError); ok {
+	t, ok := target.(*WebrpcError)
+	if ok {
 		*t = e
-		return true
 	}
-	return false
+	return ok
+}
+
+// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
+func webrpcErrorBody(err error, base WebrpcError) any {
+	return base
+}
+
+// decodeWebrpcError decodes a server error body: the typed error when its code has details.
+func decodeWebrpcError(b []byte) error {
+	var base WebrpcError
+	if err := json.Unmarshal(b, &base); err != nil {
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
+	}
+	if base.Cause != "" {
+		base.cause = errors.New(base.Cause)
+	}
+	return base
+}
+
+// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
+type webrpcErrorField struct{ err error }
+
+func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
+	f.err = decodeWebrpcError(b)
+	// Streams have always returned a *WebrpcError.
+	if e, ok := f.err.(WebrpcError); ok {
+		f.err = &e
+	}
+	return nil
 }
 
 const WebrpcHeader = "Webrpc"

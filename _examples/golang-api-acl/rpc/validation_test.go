@@ -30,16 +30,15 @@ func TestPlaceOrderReportsAllViolations(t *testing.T) {
 
 	_, err = client.PlaceOrder(ctx, "", 0)
 
-	var rpcErr proto.WebrpcError
-	var details proto.InvalidPayloadDetails
-	if !errors.As(err, &rpcErr) || !errors.As(err, &details) {
-		t.Fatalf("got %v, want WebrpcError with InvalidPayloadDetails", err)
+	var invalid proto.InvalidPayloadError
+	if !errors.As(err, &invalid) || invalid.Details == nil {
+		t.Fatalf("got %v, want InvalidPayloadError with details", err)
 	}
-	if rpcErr.Code != 1005 || rpcErr.HTTPStatus != http.StatusBadRequest {
-		t.Errorf("error = %+v, want code 1005, status 400", rpcErr)
+	if invalid.Code != 1005 || invalid.HTTPStatus != http.StatusBadRequest {
+		t.Errorf("error = %+v, want code 1005, status 400", invalid.WebrpcError)
 	}
 	got := map[string]string{}
-	for _, v := range details.Violations {
+	for _, v := range invalid.Details.Violations {
 		got[v.Field] = v.Code
 	}
 	if len(got) != 2 || got["productId"] != "required" || got["quantity"] != "out_of_range" {

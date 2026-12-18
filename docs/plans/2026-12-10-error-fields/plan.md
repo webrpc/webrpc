@@ -125,16 +125,20 @@ type WebRPCError = WebrpcError
 var ErrUnavailable = WebrpcError{Code: 1002, Name: "Unavailable", ...}
 
 // An error with details gets its own type embedding WebrpcError.
-type InvalidPayloadError struct{ WebrpcError }
-var ErrInvalidPayload = InvalidPayloadError{WebrpcError{Code: 1001, Name: "InvalidPayload", ...}}
+type InvalidPayloadError struct {
+	WebrpcError
+	Details *InvalidPayloadDetails `json:"details,omitempty"`
+}
+var ErrInvalidPayload = InvalidPayloadError{WebrpcError: WebrpcError{Code: 1001, Name: "InvalidPayload", ...}}
 
-// One struct per error with fields. It implements error so errors.As can target it.
+// One struct per error with fields.
 type InvalidPayloadDetails struct {
 	Violations []*FieldViolation `json:"violations"`
 }
 
-func (e InvalidPayloadError) WithDetails(d InvalidPayloadDetails) WebrpcError
-func (e WebrpcError) As(target any) bool // fills *WebrpcError, and any details value assignable to target
+func (e InvalidPayloadError) WithDetails(d InvalidPayloadDetails) InvalidPayloadError
+func (e InvalidPayloadError) WithCause(cause error) InvalidPayloadError // and WithCausef
+func (e WebrpcError) As(target any) bool // fills *WebrpcError; also for an embedding <Error>Error
 ```
 
 Server:
@@ -155,9 +159,9 @@ return nil, proto.ErrInvalidPayload.
 
 Errors sent before the handler runs belong in `OnRequest`, so `OnError` runs. The package-level `RespondWithError(w, err)` runs no hooks.
 
-A sentinel returned without `WithDetails` omits `details`. `errors.As` into a details type is then
-false, so a client checks that details are available before reading them. `As` into `WebrpcError`
-works for every schema, also for the `*WebrpcError` a stream yields.
+A sentinel returned without `WithDetails` omits `details`. `Details` is then nil on the client, so it
+checks that before reading them. `As` into `WebrpcError` works for every schema and every `<Error>Error`,
+also for the `*WebrpcError` a stream yields.
 
 Client:
 
@@ -169,16 +173,18 @@ if errors.As(err, &rpcErr) {
 	log.Warn(rpcErr.Message, "requestId", rpcErr.RequestID)
 }
 
-var details proto.InvalidPayloadDetails
-if errors.As(err, &details) {
-	render(details.Violations)
+var invalid proto.InvalidPayloadError
+if errors.As(err, &invalid) && invalid.Details != nil {
+	render(invalid.Details.Violations)
 }
 ```
 
 Generated internals:
 
-- `WebrpcError.MarshalJSON` adds `details` under the `details` key when set.
-- `WebrpcError.UnmarshalJSON` decodes the base, then the `details` object into the details type matching `code`, if present.
+- `<Error>Error` marshals as the flat base plus `details` when set. Under `-fixEmptyArrays` it has its own
+  `MarshalJSON`, so nil required lists go out as `[]` and the embedded `WebrpcError`'s is not promoted.
+- The client decodes a body into the `<Error>Error` matching `code` when that error has details, else a plain `WebrpcError`.
+- The server marshals the original `<Error>Error` with the `OnError`-mutated `WebrpcError` swapped in, so `Details` and `RequestID` both go out.
 - `Is` uses `errors.As` instead of `target.(WebRPCError)`.
 
 ### Breaking changes (Go)
@@ -241,8 +247,8 @@ values are decimal strings, also in a stream's error line.
 4. **Schema model**: `errorFields` and per-error `details` in `schema/`, with type
    resolution and validation. Extend `tests/schema/test.ridl` with both kinds.
    - Verify: `make generate`. `tests/schema/test.gen.json` shows only the new keys.
-5. **Go generator**: global fields on the base, `<Error>Details` types, `WithDetails`, `As`,
-   JSON marshal and unmarshal, streaming wrapper.
+5. **Go generator**: global fields on the base, `<Error>Error` types with `Details`, `WithDetails`, `As`,
+   server body, client decode, streaming wrapper.
    - Verify: `tests/server` returns `requestId` + `issues`. `tests/client` reads them via
      `errors.As`, over plain JSON and over a stream.
 6. **TypeScript generator**: properties on `WebrpcError` and on the error subclasses,

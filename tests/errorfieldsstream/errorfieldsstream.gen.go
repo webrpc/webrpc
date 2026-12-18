@@ -226,8 +226,8 @@ type watchStreamReader struct {
 
 func (r *watchStreamReader) Read() (uint32, error) {
 	out := struct {
-		Ret0        uint32       `json:"seq"`
-		WebrpcError *WebrpcError `json:"webrpcError"`
+		Ret0        uint32            `json:"seq"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -236,7 +236,7 @@ func (r *watchStreamReader) Read() (uint32, error) {
 	}
 
 	if out.WebrpcError != nil {
-		return out.Ret0, out.WebrpcError
+		return out.Ret0, out.WebrpcError.err
 	}
 
 	return out.Ret0, nil
@@ -385,11 +385,7 @@ func (s *feedService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebrpcError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -443,30 +439,30 @@ func (s *feedService) serveWatchJSONStream(ctx context.Context, w http.ResponseW
 
 	// Call service method implementation.
 	if err := s.FeedServer.Watch(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebrpcError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
 
-func (s *feedService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
+func (s *feedService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
+	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
 
 	if w.Header().Get("Content-Type") == "application/x-ndjson" {
 		out := struct {
-			WebrpcError WebrpcError `json:"webrpcError"`
-		}{WebrpcError: rpcErr}
+			WebrpcError any `json:"webrpcError"`
+		}{WebrpcError: webrpcErrorBody(err, rpcErr)}
 		json.NewEncoder(w).Encode(out)
 		return
 	}
@@ -474,7 +470,7 @@ func (s *feedService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcE
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -500,12 +496,13 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -648,14 +645,7 @@ func doHTTPRequestRaw(ctx context.Context, client HTTPClient, url string, in, ou
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to read server error response body: %w", err)
 		}
 
-		var rpcErr WebrpcError
-		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		if rpcErr.Cause != "" {
-			rpcErr.cause = errors.New(rpcErr.Cause)
-		}
-		return nil, rpcErr
+		return nil, decodeWebrpcError(respBody)
 	}
 
 	if out != nil {
@@ -791,7 +781,6 @@ type WebrpcError struct {
 	HTTPStatus int       `json:"status"`
 	RequestID  string    `json:"requestId"`
 	cause      error
-	details    error
 }
 
 // Deprecated: use WebrpcError.
@@ -885,62 +874,89 @@ var (
 
 // Schema errors
 var (
-	ErrDenied = DeniedError{WebrpcError{Code: 1001, Name: "Denied", Message: "denied", HTTPStatus: 403}}
+	ErrDenied = DeniedError{WebrpcError: WebrpcError{Code: 1001, Name: "Denied", Message: "denied", HTTPStatus: 403}}
 )
 
-// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
+// A *WebrpcError target also matches an embedding <Name>Error, and the stream reader's *WebrpcError.
 func (e WebrpcError) As(target any) bool {
-	if t, ok := target.(*WebrpcError); ok {
+	t, ok := target.(*WebrpcError)
+	if ok {
 		*t = e
-		return true
 	}
-	return e.details != nil && errors.As(e.details, target)
+	return ok
 }
 
-func (e WebrpcError) MarshalJSON() ([]byte, error) {
-	type plain WebrpcError
-	return json.Marshal(struct {
-		plain
-		Details any `json:"details,omitzero"`
-	}{plain(e), e.details})
+// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
+func webrpcErrorBody(err error, base WebrpcError) any {
+	var typed interface{ withBase(WebrpcError) any }
+	if errors.As(err, &typed) {
+		return typed.withBase(base)
+	}
+	return base
 }
 
-func (e *WebrpcError) UnmarshalJSON(b []byte) error {
-	type plain WebrpcError
-	var base plain
+// decodeWebrpcError decodes a server error body: the typed error when its code has details.
+func decodeWebrpcError(b []byte) error {
+	var base WebrpcError
 	if err := json.Unmarshal(b, &base); err != nil {
-		return err
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 	}
-	*e = WebrpcError(base)
-	e.details = nil
-	switch e.Code {
+	if base.Cause != "" {
+		base.cause = errors.New(base.Cause)
+	}
+	switch base.Code {
 	case 1001:
-		var wire struct {
-			Details *DeniedDetails `json:"details"`
+		var typed DeniedError
+		if err := json.Unmarshal(b, &typed); err != nil {
+			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
-		if err := json.Unmarshal(b, &wire); err != nil {
-			return err
-		}
-		if wire.Details != nil {
-			e.details = *wire.Details
-		}
+		typed.WebrpcError = base
+		return typed
+	}
+	return base
+}
+
+// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
+type webrpcErrorField struct{ err error }
+
+func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
+	f.err = decodeWebrpcError(b)
+	// Streams have always returned a *WebrpcError.
+	if e, ok := f.err.(WebrpcError); ok {
+		f.err = &e
 	}
 	return nil
 }
 
-// DeniedError is ErrDenied's type; WithDetails attaches its details.
-type DeniedError struct{ WebrpcError }
+// DeniedError is ErrDenied's type; errors.As reaches it for its Details.
+type DeniedError struct {
+	WebrpcError
+	Details *DeniedDetails `json:"details,omitempty"`
+}
 
-func (e DeniedError) WithDetails(d DeniedDetails) WebrpcError {
-	e.details = d
-	return e.WebrpcError
+func (e DeniedError) WithDetails(d DeniedDetails) DeniedError {
+	e.Details = &d
+	return e
+}
+
+func (e DeniedError) WithCause(cause error) DeniedError {
+	e.WebrpcError = e.WebrpcError.WithCause(cause)
+	return e
+}
+
+func (e DeniedError) WithCausef(format string, args ...interface{}) DeniedError {
+	e.WebrpcError = e.WebrpcError.WithCausef(format, args...)
+	return e
+}
+
+func (e DeniedError) withBase(base WebrpcError) any {
+	e.WebrpcError = base
+	return e
 }
 
 type DeniedDetails struct {
 	Reasons []string `json:"reasons"`
 }
-
-func (DeniedDetails) Error() string { return ErrDenied.Error() }
 
 const WebrpcHeader = "Webrpc"
 

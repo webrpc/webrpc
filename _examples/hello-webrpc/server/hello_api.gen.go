@@ -192,11 +192,7 @@ func (s *exampleService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebrpcError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -213,11 +209,7 @@ func (s *exampleService) servePingJSON(ctx context.Context, w http.ResponseWrite
 	// Call service method implementation.
 	ret0, err := s.ExampleServer.Ping(ctx)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -254,11 +246,7 @@ func (s *exampleService) serveGetUserJSON(ctx context.Context, w http.ResponseWr
 	// Call service method implementation.
 	ret0, err := s.ExampleServer.GetUser(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -295,11 +283,7 @@ func (s *exampleService) serveFindUsersJSON(ctx context.Context, w http.Response
 	// Call service method implementation.
 	ret0, ret1, err := s.ExampleServer.FindUsers(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -318,7 +302,12 @@ func (s *exampleService) serveFindUsersJSON(ctx context.Context, w http.Response
 	w.Write(respBody)
 }
 
-func (s *exampleService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
+func (s *exampleService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
+	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
@@ -326,7 +315,7 @@ func (s *exampleService) sendErrorJSON(w http.ResponseWriter, r *http.Request, r
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -352,12 +341,13 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -618,13 +608,42 @@ var (
 	ErrUserNotFound = WebrpcError{Code: 1000, Name: "UserNotFound", Message: "User not found", HTTPStatus: 400}
 )
 
-// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
+// A *WebrpcError target also matches an embedding <Name>Error, and the stream reader's *WebrpcError.
 func (e WebrpcError) As(target any) bool {
-	if t, ok := target.(*WebrpcError); ok {
+	t, ok := target.(*WebrpcError)
+	if ok {
 		*t = e
-		return true
 	}
-	return false
+	return ok
+}
+
+// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
+func webrpcErrorBody(err error, base WebrpcError) any {
+	return base
+}
+
+// decodeWebrpcError decodes a server error body: the typed error when its code has details.
+func decodeWebrpcError(b []byte) error {
+	var base WebrpcError
+	if err := json.Unmarshal(b, &base); err != nil {
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
+	}
+	if base.Cause != "" {
+		base.cause = errors.New(base.Cause)
+	}
+	return base
+}
+
+// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
+type webrpcErrorField struct{ err error }
+
+func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
+	f.err = decodeWebrpcError(b)
+	// Streams have always returned a *WebrpcError.
+	if e, ok := f.err.(WebrpcError); ok {
+		f.err = &e
+	}
+	return nil
 }
 
 const WebrpcHeader = "Webrpc"

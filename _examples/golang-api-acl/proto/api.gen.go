@@ -381,11 +381,7 @@ func (s *storeService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebrpcError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -402,11 +398,7 @@ func (s *storeService) servePingJSON(ctx context.Context, w http.ResponseWriter,
 	// Call service method implementation.
 	err := s.StoreServer.Ping(ctx)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -420,11 +412,7 @@ func (s *storeService) serveListProductsJSON(ctx context.Context, w http.Respons
 	// Call service method implementation.
 	ret0, err := s.StoreServer.ListProducts(ctx)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -447,11 +435,7 @@ func (s *storeService) serveGetProfileJSON(ctx context.Context, w http.ResponseW
 	// Call service method implementation.
 	ret0, err := s.StoreServer.GetProfile(ctx)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -489,11 +473,7 @@ func (s *storeService) servePlaceOrderJSON(ctx context.Context, w http.ResponseW
 	// Call service method implementation.
 	ret0, err := s.StoreServer.PlaceOrder(ctx, reqPayload.Arg0, reqPayload.Arg1)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -530,11 +510,7 @@ func (s *storeService) serveListOrdersJSON(ctx context.Context, w http.ResponseW
 	// Call service method implementation.
 	ret0, err := s.StoreServer.ListOrders(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -552,7 +528,12 @@ func (s *storeService) serveListOrdersJSON(ctx context.Context, w http.ResponseW
 	w.Write(respBody)
 }
 
-func (s *storeService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
+func (s *storeService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
+	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
@@ -560,7 +541,7 @@ func (s *storeService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpc
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -627,11 +608,7 @@ func (s *adminService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebrpcError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -648,11 +625,7 @@ func (s *adminService) serveListUsersJSON(ctx context.Context, w http.ResponseWr
 	// Call service method implementation.
 	ret0, err := s.AdminServer.ListUsers(ctx)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -689,11 +662,7 @@ func (s *adminService) serveBanUserJSON(ctx context.Context, w http.ResponseWrit
 	// Call service method implementation.
 	ret0, err := s.AdminServer.BanUser(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebrpcError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -711,7 +680,12 @@ func (s *adminService) serveBanUserJSON(ctx context.Context, w http.ResponseWrit
 	w.Write(respBody)
 }
 
-func (s *adminService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
+func (s *adminService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
+	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
@@ -719,7 +693,7 @@ func (s *adminService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpc
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -747,12 +721,13 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -934,14 +909,7 @@ func doHTTPRequestRaw(ctx context.Context, client HTTPClient, url string, in, ou
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to read server error response body: %w", err)
 		}
 
-		var rpcErr WebrpcError
-		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		if rpcErr.Cause != "" {
-			rpcErr.cause = errors.New(rpcErr.Cause)
-		}
-		return nil, rpcErr
+		return nil, decodeWebrpcError(respBody)
 	}
 
 	if out != nil {
@@ -1077,7 +1045,6 @@ type WebrpcError struct {
 	HTTPStatus int       `json:"status"`
 	RequestID  string    `json:"requestId"`
 	cause      error
-	details    error
 }
 
 // Deprecated: use WebrpcError.
@@ -1175,66 +1142,92 @@ var (
 	ErrPermissionDenied = WebrpcError{Code: 1001, Name: "PermissionDenied", Message: "Permission denied", HTTPStatus: 403}
 	ErrSessionExpired   = WebrpcError{Code: 1002, Name: "SessionExpired", Message: "Session expired", HTTPStatus: 401}
 	ErrNotFound         = WebrpcError{Code: 1003, Name: "NotFound", Message: "Not found", HTTPStatus: 404}
-	ErrRateLimited      = RateLimitedError{WebrpcError{Code: 1004, Name: "RateLimited", Message: "Too many requests", HTTPStatus: 429}}
-	ErrInvalidPayload   = InvalidPayloadError{WebrpcError{Code: 1005, Name: "InvalidPayload", Message: "Invalid payload", HTTPStatus: 400}}
+	ErrRateLimited      = RateLimitedError{WebrpcError: WebrpcError{Code: 1004, Name: "RateLimited", Message: "Too many requests", HTTPStatus: 429}}
+	ErrInvalidPayload   = InvalidPayloadError{WebrpcError: WebrpcError{Code: 1005, Name: "InvalidPayload", Message: "Invalid payload", HTTPStatus: 400}}
 )
 
-// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
+// A *WebrpcError target also matches an embedding <Name>Error, and the stream reader's *WebrpcError.
 func (e WebrpcError) As(target any) bool {
-	if t, ok := target.(*WebrpcError); ok {
+	t, ok := target.(*WebrpcError)
+	if ok {
 		*t = e
-		return true
 	}
-	return e.details != nil && errors.As(e.details, target)
+	return ok
 }
 
-func (e WebrpcError) MarshalJSON() ([]byte, error) {
-	type plain WebrpcError
-	return json.Marshal(struct {
-		plain
-		Details any `json:"details,omitzero"`
-	}{plain(e), e.details})
+// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
+func webrpcErrorBody(err error, base WebrpcError) any {
+	var typed interface{ withBase(WebrpcError) any }
+	if errors.As(err, &typed) {
+		return typed.withBase(base)
+	}
+	return base
 }
 
-func (e *WebrpcError) UnmarshalJSON(b []byte) error {
-	type plain WebrpcError
-	var base plain
+// decodeWebrpcError decodes a server error body: the typed error when its code has details.
+func decodeWebrpcError(b []byte) error {
+	var base WebrpcError
 	if err := json.Unmarshal(b, &base); err != nil {
-		return err
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 	}
-	*e = WebrpcError(base)
-	e.details = nil
-	switch e.Code {
+	if base.Cause != "" {
+		base.cause = errors.New(base.Cause)
+	}
+	switch base.Code {
 	case 1004:
-		var wire struct {
-			Details *RateLimitedDetails `json:"details"`
+		var typed RateLimitedError
+		if err := json.Unmarshal(b, &typed); err != nil {
+			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
-		if err := json.Unmarshal(b, &wire); err != nil {
-			return err
-		}
-		if wire.Details != nil {
-			e.details = *wire.Details
-		}
+		typed.WebrpcError = base
+		return typed
 	case 1005:
-		var wire struct {
-			Details *InvalidPayloadDetails `json:"details"`
+		var typed InvalidPayloadError
+		if err := json.Unmarshal(b, &typed); err != nil {
+			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
-		if err := json.Unmarshal(b, &wire); err != nil {
-			return err
-		}
-		if wire.Details != nil {
-			e.details = *wire.Details
-		}
+		typed.WebrpcError = base
+		return typed
+	}
+	return base
+}
+
+// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
+type webrpcErrorField struct{ err error }
+
+func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
+	f.err = decodeWebrpcError(b)
+	// Streams have always returned a *WebrpcError.
+	if e, ok := f.err.(WebrpcError); ok {
+		f.err = &e
 	}
 	return nil
 }
 
-// RateLimitedError is ErrRateLimited's type; WithDetails attaches its details.
-type RateLimitedError struct{ WebrpcError }
+// RateLimitedError is ErrRateLimited's type; errors.As reaches it for its Details.
+type RateLimitedError struct {
+	WebrpcError
+	Details *RateLimitedDetails `json:"details,omitempty"`
+}
 
-func (e RateLimitedError) WithDetails(d RateLimitedDetails) WebrpcError {
-	e.details = d
-	return e.WebrpcError
+func (e RateLimitedError) WithDetails(d RateLimitedDetails) RateLimitedError {
+	e.Details = &d
+	return e
+}
+
+func (e RateLimitedError) WithCause(cause error) RateLimitedError {
+	e.WebrpcError = e.WebrpcError.WithCause(cause)
+	return e
+}
+
+func (e RateLimitedError) WithCausef(format string, args ...interface{}) RateLimitedError {
+	e.WebrpcError = e.WebrpcError.WithCausef(format, args...)
+	return e
+}
+
+func (e RateLimitedError) withBase(base WebrpcError) any {
+	e.WebrpcError = base
+	return e
 }
 
 type RateLimitedDetails struct {
@@ -1247,21 +1240,35 @@ type RateLimitedDetails struct {
 	RetryAfter int `json:"retryAfter"`
 }
 
-func (RateLimitedDetails) Error() string { return ErrRateLimited.Error() }
+// InvalidPayloadError is ErrInvalidPayload's type; errors.As reaches it for its Details.
+type InvalidPayloadError struct {
+	WebrpcError
+	Details *InvalidPayloadDetails `json:"details,omitempty"`
+}
 
-// InvalidPayloadError is ErrInvalidPayload's type; WithDetails attaches its details.
-type InvalidPayloadError struct{ WebrpcError }
+func (e InvalidPayloadError) WithDetails(d InvalidPayloadDetails) InvalidPayloadError {
+	e.Details = &d
+	return e
+}
 
-func (e InvalidPayloadError) WithDetails(d InvalidPayloadDetails) WebrpcError {
-	e.details = d
-	return e.WebrpcError
+func (e InvalidPayloadError) WithCause(cause error) InvalidPayloadError {
+	e.WebrpcError = e.WebrpcError.WithCause(cause)
+	return e
+}
+
+func (e InvalidPayloadError) WithCausef(format string, args ...interface{}) InvalidPayloadError {
+	e.WebrpcError = e.WebrpcError.WithCausef(format, args...)
+	return e
+}
+
+func (e InvalidPayloadError) withBase(base WebrpcError) any {
+	e.WebrpcError = base
+	return e
 }
 
 type InvalidPayloadDetails struct {
 	Violations []*FieldViolation `json:"violations"`
 }
-
-func (InvalidPayloadDetails) Error() string { return ErrInvalidPayload.Error() }
 
 const WebrpcHeader = "Webrpc"
 

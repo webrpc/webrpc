@@ -244,7 +244,7 @@ Global fields sit flat next to `error`, `code`, `msg` and `status` on the wire. 
 }
 ```
 
-In Go, global fields are fields on `WebrpcError`, and each error with details gets an `<Error>Details` struct and its own `<Error>Error` type, whose `WithDetails` takes that struct by value:
+In Go, global fields are fields on `WebrpcError`, and each error with details gets an `<Error>Details` struct and its own `<Error>Error` type. It embeds `WebrpcError` and has a `Details` field, and its `WithDetails` takes the struct by value:
 
 ```go
 handler := api.NewExampleServer(&ExampleRPC{}, &api.Options{
@@ -255,11 +255,11 @@ handler := api.NewExampleServer(&ExampleRPC{}, &api.Options{
 
 return nil, api.ErrInvalidPayload.WithDetails(api.InvalidPayloadDetails{Violations: violations})
 
-var details api.InvalidPayloadDetails
-if errors.As(err, &details) { /* details are present: read details.Violations */ }
+var invalid api.InvalidPayloadError
+if errors.As(err, &invalid) && invalid.Details != nil { /* read invalid.Details.Violations */ }
 ```
 
-`errors.As` into a details type is true only when the error carried details, so check it before reading them.
+`Details` is nil when the server sent none, so check it before reading. `errors.Is(err, api.ErrInvalidPayload)` and `errors.As` into a `WebrpcError` work too.
 
 Error fields and details named with a trailing `Id` use Go's `ID` initialism: `requestId` is `RequestID`, `userId` is `UserID`. Add `+ go.field.name = ReqID` to override it. Struct fields keep their names.
 

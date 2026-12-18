@@ -27,16 +27,15 @@ func TestRateLimitedErrorDetails(t *testing.T) {
 	}
 	_, err = client.ListProducts(context.Background())
 
-	var rpcErr proto.WebrpcError
-	var details proto.RateLimitedDetails
-	if !errors.As(err, &rpcErr) || !errors.As(err, &details) {
-		t.Fatalf("got %v, want WebrpcError with RateLimitedDetails", err)
+	var rl proto.RateLimitedError
+	if !errors.As(err, &rl) || rl.Details == nil {
+		t.Fatalf("got %v, want RateLimitedError with details", err)
 	}
-	if rpcErr.Code != 1004 || rpcErr.HTTPStatus != http.StatusTooManyRequests || rpcErr.RequestID == "" {
-		t.Errorf("error = %+v, want code 1004, status 429, requestId set", rpcErr)
+	if rl.Code != 1004 || rl.HTTPStatus != http.StatusTooManyRequests || rl.RequestID == "" {
+		t.Errorf("error = %+v, want code 1004, status 429, requestId set", rl.WebrpcError)
 	}
-	if details.Limit != 2 || details.Remaining != 0 || details.RetryAfter <= 0 || details.RetryAfter > 60 {
-		t.Errorf("details = %+v, want limit 2, remaining 0, retryAfter in (0, 60]", details)
+	if d := rl.Details; d.Limit != 2 || d.Remaining != 0 || d.RetryAfter <= 0 || d.RetryAfter > 60 {
+		t.Errorf("details = %+v, want limit 2, remaining 0, retryAfter in (0, 60]", d)
 	}
 }
 

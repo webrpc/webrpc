@@ -224,7 +224,8 @@ func testSchemaErrors(ctx context.Context, testApi TestApiClient) []error {
 			errs = append(errs, fmt.Errorf("unexpected error for code=%v:\nexpected: %#v,\ngot:      %#v", tc.code, tc.err, err))
 		}
 
-		rpcErr, _ := err.(WebrpcError)
+		var rpcErr WebrpcError
+		errors.As(err, &rpcErr)
 		if rpcErr.Code != tc.code {
 			errs = append(errs, fmt.Errorf("unexpected error code: expected: %v, got: %v", tc.code, rpcErr.Code))
 		}

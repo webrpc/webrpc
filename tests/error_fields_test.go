@@ -52,10 +52,12 @@ func TestErrorFieldsOverJSON(t *testing.T) {
 		require.True(t, errors.As(err, &rpcErr))
 		assert.Equal(t, "req-123", rpcErr.RequestID)
 
-		var details client.UnexpectedValueDetails
-		require.True(t, errors.As(err, &details))
-		require.Len(t, details.Issues, 1)
-		assert.Equal(t, "required", details.Issues[0].Code)
+		var typed client.UnexpectedValueError
+		require.True(t, errors.As(err, &typed))
+		require.NotNil(t, typed.Details)
+		require.Len(t, typed.Details.Issues, 1)
+		assert.Equal(t, "required", typed.Details.Issues[0].Code)
+		assert.Equal(t, "req-123", typed.RequestID)
 	})
 
 	t.Run("wire nests details, global fields stay flat", func(t *testing.T) {
@@ -83,15 +85,13 @@ func TestWebrpcErrorDetailsRoundTrip(t *testing.T) {
 	raw, err := json.Marshal(sent)
 	require.NoError(t, err)
 
-	var got server.WebrpcError
+	var got server.UnexpectedValueError
 	require.NoError(t, json.Unmarshal(raw, &got))
 	assert.Equal(t, "req-1", got.RequestID)
 	assert.Equal(t, 8, got.Code)
-
-	var details server.UnexpectedValueDetails
-	require.True(t, errors.As(got, &details))
-	require.Len(t, details.Issues, 1)
-	assert.Equal(t, "is required", details.Issues[0].Message)
+	require.NotNil(t, got.Details)
+	require.Len(t, got.Details.Issues, 1)
+	assert.Equal(t, "is required", got.Details.Issues[0].Message)
 }
 
 // With -fixEmptyArrays an unset required list goes out as [], as in a struct response.
@@ -100,11 +100,11 @@ func TestWebrpcErrorUnsetRequiredDetailsSendEmptyList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"reasons":[]`)
 
-	// WithDetails stores a copy: the caller's value is not rewritten.
-	d := errorfieldsfix.RejectedDetails{}
-	_, err = json.Marshal(errorfieldsfix.ErrRejected.WithDetails(d))
+	// Marshal fills nil lists on a copy: the error's own details are not rewritten.
+	sent := errorfieldsfix.ErrRejected.WithDetails(errorfieldsfix.RejectedDetails{})
+	_, err = json.Marshal(sent)
 	require.NoError(t, err)
-	assert.Nil(t, d.Reasons)
+	assert.Nil(t, sent.Details.Reasons)
 }
 
 // With -fixEmptyArrays an unset required global list goes out as [], with or without details.
@@ -135,19 +135,19 @@ func TestWebrpcErrorWithoutDetailsKeepsBaseJSON(t *testing.T) {
 	assert.NotContains(t, string(raw), "details")
 }
 
-// A client checks whether details came with the error: unset details are absent, not zero.
-func TestErrorsAsUnsetDetailsIsFalse(t *testing.T) {
-	var details server.UnexpectedValueDetails
-	assert.False(t, errors.As(server.ErrUnexpectedValue, &details))
-
+// A client checks whether details came with the error: unset details are nil, not zero.
+func TestErrorsAsUnsetDetailsIsNil(t *testing.T) {
 	raw, err := json.Marshal(server.ErrUnexpectedValue)
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "details")
 
-	var got server.WebrpcError
+	var got server.UnexpectedValueError
 	require.NoError(t, json.Unmarshal(raw, &got))
-	assert.False(t, errors.As(got, &details))
-	assert.False(t, errors.As(&got, &details))
+	assert.Nil(t, got.Details)
+
+	var typed server.UnexpectedValueError
+	require.True(t, errors.As(got, &typed))
+	assert.Nil(t, typed.Details)
 
 	// A plain WebrpcError target works for every schema, also through a stream's pointer.
 	var rpcErr server.WebrpcError
@@ -160,18 +160,35 @@ func TestWithDetailsIsTypedAndPromotesWebrpcError(t *testing.T) {
 	issues := []*server.ErrorIssue{{Code: "required", Message: "is required"}}
 	err := server.ErrUnexpectedValue.WithDetails(server.UnexpectedValueDetails{Issues: issues})
 
-	var details server.UnexpectedValueDetails
-	require.True(t, errors.As(err, &details))
-	assert.Equal(t, issues, details.Issues)
+	var typed server.UnexpectedValueError
+	require.True(t, errors.As(err, &typed))
+	assert.Equal(t, issues, typed.Details.Issues)
 	assert.ErrorIs(t, err, server.ErrUnexpectedValue)
 
-	// The sentinel is still usable as an error, and its promoted methods return a WebrpcError.
-	var asError error = server.ErrUnexpectedValue
-	assert.ErrorIs(t, asError, server.ErrUnexpectedValue)
 	var rpcErr server.WebrpcError
-	require.True(t, errors.As(asError, &rpcErr))
+	require.True(t, errors.As(err, &rpcErr))
 	assert.Equal(t, 8, rpcErr.Code)
-	assert.ErrorIs(t, server.ErrUnexpectedValue.WithCause(errors.New("x")), server.ErrUnexpectedValue)
+
+	// A plain WebrpcError with the code is not the typed error.
+	assert.False(t, errors.As(server.WebrpcError{Code: 8}, &typed))
+}
+
+// WithDetails and WithCause keep both, in either order.
+func TestWithDetailsAndWithCauseKeepBoth(t *testing.T) {
+	cause := errors.New("boom")
+	d := server.UnexpectedValueDetails{Issues: []*server.ErrorIssue{{Code: "required"}}}
+	for _, err := range []error{
+		server.ErrUnexpectedValue.WithDetails(d).WithCause(cause),
+		server.ErrUnexpectedValue.WithCause(cause).WithDetails(d),
+		server.ErrUnexpectedValue.WithDetails(d).WithCausef("%w", cause),
+	} {
+		var typed server.UnexpectedValueError
+		require.True(t, errors.As(err, &typed))
+		require.NotNil(t, typed.Details)
+		assert.ErrorIs(t, err, cause)
+		assert.ErrorIs(t, err, server.ErrUnexpectedValue)
+		assert.Equal(t, "boom", typed.Cause)
+	}
 }
 
 // Optional-only details that are all empty still send a details object.
@@ -183,22 +200,6 @@ func TestWebrpcErrorOptionalOnlyDetailsMarshalValidJSON(t *testing.T) {
 		require.True(t, json.Valid(raw), string(raw))
 		assert.Contains(t, string(raw), `"details":{`)
 	}
-}
-
-// The stream reader decodes each error line into *WebrpcError, the same way.
-func TestWebrpcErrorDetailsDecodeAsStreamLine(t *testing.T) {
-	line := []byte(`{"webrpcError":{"error":"UnexpectedValue","code":8,"msg":"unexpected value","status":400,"requestId":"req-9","details":{"issues":[{"code":"required","message":"is required"}]}}}`)
-
-	var out struct {
-		WebrpcError *server.WebrpcError `json:"webrpcError"`
-	}
-	require.NoError(t, json.Unmarshal(line, &out))
-	require.NotNil(t, out.WebrpcError)
-	assert.Equal(t, "req-9", out.WebrpcError.RequestID)
-
-	var details server.UnexpectedValueDetails
-	require.True(t, errors.As(out.WebrpcError, &details))
-	assert.Equal(t, "required", details.Issues[0].Code)
 }
 
 type deniedFeed struct{}
@@ -226,7 +227,9 @@ func TestStreamErrorCarriesFieldsAndDetails(t *testing.T) {
 	require.True(t, errors.As(err, &rpcErr))
 	assert.Equal(t, "req-stream", rpcErr.RequestID)
 
-	var details errorfieldsstream.DeniedDetails
-	require.True(t, errors.As(err, &details))
-	assert.Equal(t, []string{"no access to k"}, details.Reasons)
+	var typed errorfieldsstream.DeniedError
+	require.True(t, errors.As(err, &typed))
+	require.NotNil(t, typed.Details)
+	assert.Equal(t, []string{"no access to k"}, typed.Details.Reasons)
+	assert.Equal(t, "req-stream", typed.RequestID)
 }

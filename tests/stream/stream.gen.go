@@ -551,9 +551,9 @@ type countdownStreamReader struct {
 
 func (r *countdownStreamReader) Read() (uint32, time.Time, error) {
 	out := struct {
-		Ret0        uint32       `json:"n"`
-		Ret1        time.Time    `json:"at"`
-		WebrpcError *WebrpcError `json:"webrpcError"`
+		Ret0        uint32            `json:"n"`
+		Ret1        time.Time         `json:"at"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -562,7 +562,7 @@ func (r *countdownStreamReader) Read() (uint32, time.Time, error) {
 	}
 
 	if out.WebrpcError != nil {
-		return out.Ret0, out.Ret1, out.WebrpcError
+		return out.Ret0, out.Ret1, out.WebrpcError.err
 	}
 
 	return out.Ret0, out.Ret1, nil
@@ -588,7 +588,7 @@ type watchStreamReader struct {
 func (r *watchStreamReader) Read() (*WatchResponse, error) {
 	out := struct {
 		*WatchResponse
-		WebrpcError *WebrpcError `json:"webrpcError"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -597,7 +597,7 @@ func (r *watchStreamReader) Read() (*WatchResponse, error) {
 	}
 
 	if out.WebrpcError != nil {
-		return nil, out.WebrpcError
+		return nil, out.WebrpcError.err
 	}
 
 	return out.WatchResponse, nil
@@ -626,8 +626,8 @@ type countdownFailStreamReader struct {
 
 func (r *countdownFailStreamReader) Read() (uint32, error) {
 	out := struct {
-		Ret0        uint32       `json:"n"`
-		WebrpcError *WebrpcError `json:"webrpcError"`
+		Ret0        uint32            `json:"n"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -636,7 +636,7 @@ func (r *countdownFailStreamReader) Read() (uint32, error) {
 	}
 
 	if out.WebrpcError != nil {
-		return out.Ret0, out.WebrpcError
+		return out.Ret0, out.WebrpcError.err
 	}
 
 	return out.Ret0, nil
@@ -665,7 +665,7 @@ type pulseStreamReader struct {
 
 func (r *pulseStreamReader) Read() error {
 	out := struct {
-		WebrpcError *WebrpcError `json:"webrpcError"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -674,7 +674,7 @@ func (r *pulseStreamReader) Read() error {
 	}
 
 	if out.WebrpcError != nil {
-		return out.WebrpcError
+		return out.WebrpcError.err
 	}
 
 	return nil
@@ -699,8 +699,8 @@ type failImmediatelyStreamReader struct {
 
 func (r *failImmediatelyStreamReader) Read() (uint32, error) {
 	out := struct {
-		Ret0        uint32       `json:"n"`
-		WebrpcError *WebrpcError `json:"webrpcError"`
+		Ret0        uint32            `json:"n"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -709,7 +709,7 @@ func (r *failImmediatelyStreamReader) Read() (uint32, error) {
 	}
 
 	if out.WebrpcError != nil {
-		return out.Ret0, out.WebrpcError
+		return out.Ret0, out.WebrpcError.err
 	}
 
 	return out.Ret0, nil
@@ -734,8 +734,8 @@ type nullListStreamReader struct {
 
 func (r *nullListStreamReader) Read() ([]string, error) {
 	out := struct {
-		Ret0        []string     `json:"items"`
-		WebrpcError *WebrpcError `json:"webrpcError"`
+		Ret0        []string          `json:"items"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -744,7 +744,7 @@ func (r *nullListStreamReader) Read() ([]string, error) {
 	}
 
 	if out.WebrpcError != nil {
-		return out.Ret0, out.WebrpcError
+		return out.Ret0, out.WebrpcError.err
 	}
 
 	return out.Ret0, nil
@@ -773,14 +773,14 @@ type streamShapesStreamReader struct {
 
 func (r *streamShapesStreamReader) Read() (StreamKind, *StreamState, []byte, []byte, *StreamNode, *StreamNode, *string, error) {
 	out := struct {
-		Ret0        StreamKind   `json:"kind"`
-		Ret1        *StreamState `json:"state,omitempty"`
-		Ret2        []byte       `json:"data"`
-		Ret3        []byte       `json:"optData,omitzero"`
-		Ret4        *StreamNode  `json:"node"`
-		Ret5        *StreamNode  `json:"optNode,omitempty"`
-		Ret6        *string      `json:"note,omitempty"`
-		WebrpcError *WebrpcError `json:"webrpcError"`
+		Ret0        StreamKind        `json:"kind"`
+		Ret1        *StreamState      `json:"state,omitempty"`
+		Ret2        []byte            `json:"data"`
+		Ret3        []byte            `json:"optData,omitzero"`
+		Ret4        *StreamNode       `json:"node"`
+		Ret5        *StreamNode       `json:"optNode,omitempty"`
+		Ret6        *string           `json:"note,omitempty"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -789,7 +789,7 @@ func (r *streamShapesStreamReader) Read() (StreamKind, *StreamState, []byte, []b
 	}
 
 	if out.WebrpcError != nil {
-		return out.Ret0, out.Ret1, out.Ret2, out.Ret3, out.Ret4, out.Ret5, out.Ret6, out.WebrpcError
+		return out.Ret0, out.Ret1, out.Ret2, out.Ret3, out.Ret4, out.Ret5, out.Ret6, out.WebrpcError.err
 	}
 
 	return out.Ret0, out.Ret1, out.Ret2, out.Ret3, out.Ret4, out.Ret5, out.Ret6, nil
@@ -815,7 +815,7 @@ type streamShapesSuccinctStreamReader struct {
 func (r *streamShapesSuccinctStreamReader) Read() (*StreamShapeItem, error) {
 	out := struct {
 		*StreamShapeItem
-		WebrpcError *WebrpcError `json:"webrpcError"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -824,7 +824,7 @@ func (r *streamShapesSuccinctStreamReader) Read() (*StreamShapeItem, error) {
 	}
 
 	if out.WebrpcError != nil {
-		return nil, out.WebrpcError
+		return nil, out.WebrpcError.err
 	}
 
 	return out.StreamShapeItem, nil
@@ -987,11 +987,7 @@ func (s *streamService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebrpcError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1045,17 +1041,12 @@ func (s *streamService) serveCountdownJSONStream(ctx context.Context, w http.Res
 
 	// Call service method implementation.
 	if err := s.StreamServer.Countdown(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebrpcError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1099,17 +1090,12 @@ func (s *streamService) serveWatchJSONStream(ctx context.Context, w http.Respons
 
 	// Call service method implementation.
 	if err := s.StreamServer.Watch(ctx, reqPayload, streamWriter); err != nil {
-		var rpcErr WebrpcError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1156,17 +1142,12 @@ func (s *streamService) serveCountdownFailJSONStream(ctx context.Context, w http
 
 	// Call service method implementation.
 	if err := s.StreamServer.CountdownFail(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebrpcError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1213,17 +1194,12 @@ func (s *streamService) servePulseJSONStream(ctx context.Context, w http.Respons
 
 	// Call service method implementation.
 	if err = s.StreamServer.Pulse(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebrpcError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1255,17 +1231,12 @@ func (s *streamService) serveFailImmediatelyJSONStream(ctx context.Context, w ht
 
 	// Call service method implementation.
 	if err := s.StreamServer.FailImmediately(ctx, streamWriter); err != nil {
-		var rpcErr WebrpcError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1297,17 +1268,12 @@ func (s *streamService) serveNullListJSONStream(ctx context.Context, w http.Resp
 
 	// Call service method implementation.
 	if err := s.StreamServer.NullList(ctx, streamWriter); err != nil {
-		var rpcErr WebrpcError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1354,17 +1320,12 @@ func (s *streamService) serveStreamShapesJSONStream(ctx context.Context, w http.
 
 	// Call service method implementation.
 	if err := s.StreamServer.StreamShapes(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebrpcError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1408,30 +1369,30 @@ func (s *streamService) serveStreamShapesSuccinctJSONStream(ctx context.Context,
 
 	// Call service method implementation.
 	if err := s.StreamServer.StreamShapesSuccinct(ctx, reqPayload, streamWriter); err != nil {
-		var rpcErr WebrpcError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
 
-func (s *streamService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebrpcError) {
+func (s *streamService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
+	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
 
 	if w.Header().Get("Content-Type") == "application/x-ndjson" {
 		out := struct {
-			WebrpcError WebrpcError `json:"webrpcError"`
-		}{WebrpcError: rpcErr}
+			WebrpcError any `json:"webrpcError"`
+		}{WebrpcError: webrpcErrorBody(err, rpcErr)}
 		json.NewEncoder(w).Encode(out)
 		return
 	}
@@ -1439,7 +1400,7 @@ func (s *streamService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rp
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -1465,12 +1426,13 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -1655,14 +1617,7 @@ func doHTTPRequestRaw(ctx context.Context, client HTTPClient, url string, in, ou
 			return nil, ErrWebrpcBadResponse.WithCausef("failed to read server error response body: %w", err)
 		}
 
-		var rpcErr WebrpcError
-		if err := json.Unmarshal(respBody, &rpcErr); err != nil {
-			return nil, ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		if rpcErr.Cause != "" {
-			rpcErr.cause = errors.New(rpcErr.Cause)
-		}
-		return nil, rpcErr
+		return nil, decodeWebrpcError(respBody)
 	}
 
 	if out != nil {
@@ -1894,13 +1849,42 @@ var (
 	ErrImmediateFail   = WebrpcError{Code: 1001, Name: "ImmediateFail", Message: "immediate fail", HTTPStatus: 400}
 )
 
-// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
+// A *WebrpcError target also matches an embedding <Name>Error, and the stream reader's *WebrpcError.
 func (e WebrpcError) As(target any) bool {
-	if t, ok := target.(*WebrpcError); ok {
+	t, ok := target.(*WebrpcError)
+	if ok {
 		*t = e
-		return true
 	}
-	return false
+	return ok
+}
+
+// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
+func webrpcErrorBody(err error, base WebrpcError) any {
+	return base
+}
+
+// decodeWebrpcError decodes a server error body: the typed error when its code has details.
+func decodeWebrpcError(b []byte) error {
+	var base WebrpcError
+	if err := json.Unmarshal(b, &base); err != nil {
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
+	}
+	if base.Cause != "" {
+		base.cause = errors.New(base.Cause)
+	}
+	return base
+}
+
+// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
+type webrpcErrorField struct{ err error }
+
+func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
+	f.err = decodeWebrpcError(b)
+	// Streams have always returned a *WebrpcError.
+	if e, ok := f.err.(WebrpcError); ok {
+		f.err = &e
+	}
+	return nil
 }
 
 const WebrpcHeader = "Webrpc"

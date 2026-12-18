@@ -395,7 +395,7 @@ struct FieldViolation
 - Within one set (the global fields, or one error's details), no two fields may share a Go name. `go.tag.json` follows the struct rule, and `file` types are not allowed.
 - Required details are always sent; an unset required list is `[]` with `-fixEmptyArrays` and `null` without it, as in a struct. `details` is left out when none were attached.
 - Global fields are optional for consumers: TypeScript types them `requestId?: string` and OpenAPI does not list them as `required`, since servers of other targets do not send them yet.
-- Go: `errors.As(err, &api.XxxDetails{})` is true only when details are present; attach with `api.ErrXxx.WithDetails(api.XxxDetails{...})`, which only exists on errors with details.
+- Go: `var e api.XxxError; errors.As(err, &e)` then read `e.Details`, which is nil when none were sent; attach with `api.ErrXxx.WithDetails(api.XxxDetails{...})`, which only exists on errors with details.
   TypeScript: `err.details?` has the `XxxDetails` interface.
   Set global fields in `Options.OnError`, passed to `New...Server`. Compare errors with `errors.Is`, never `==`.
 

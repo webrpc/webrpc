@@ -27,7 +27,9 @@ func (s *RPC) setRateLimit(limit int, window time.Duration) {
 			reset, _ := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64)
 			retryAfter, _ := strconv.Atoi(h.Get("Retry-After"))
 			details := proto.RateLimitedDetails{Limit: limit, Remaining: max(remaining, 0), Reset: reset, RetryAfter: retryAfter}
-			s.onError(w, r, proto.ErrRateLimited.WithDetails(details))
+			limited := proto.ErrRateLimited.WithDetails(details)
+			limited.RequestID = middleware.GetReqID(r.Context())
+			s.onError(w, r, limited)
 		}),
 	).Handler
 }

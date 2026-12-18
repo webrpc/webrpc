@@ -24,9 +24,6 @@ type WebrpcError struct {
 	{{template "field" dict "Name" $field.Name "PrintName" true "Type" $field.Type "Optional" $field.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $field.Meta "JsonTags" true "StructTags" true "ErrorField" true }}
 	{{- end}}
 	cause      error
-	{{- if $hasDetails}}
-	details    error
-	{{- end}}
 
 	{{- if $opts.errorStackTrace }}
 	{{- /* The below field is reflect-compatible with golang.org/x/xerrors.*/}}
@@ -134,7 +131,7 @@ var (
 var (
 {{- range $_, $error := $schemaErrors}}
 	{{- if len $error.Details}}
-	{{ printf "Err%s = %sError{WebrpcError{Code: %v, Name: %q, Message: %q, HTTPStatus: %v}}" $error.Name $error.Name $error.Code $error.Name $error.Message $error.HTTPStatus}}
+	{{ printf "Err%s = %sError{WebrpcError: WebrpcError{Code: %v, Name: %q, Message: %q, HTTPStatus: %v}}" $error.Name $error.Name $error.Code $error.Name $error.Message $error.HTTPStatus}}
 	{{- else}}
 	{{ printf "Err%s = WebrpcError{Code: %v, Name: %q, Message: %q, HTTPStatus: %v}" $error.Name $error.Code $error.Name $error.Message $error.HTTPStatus}}
 	{{- end}}
@@ -142,85 +139,111 @@ var (
 )
 {{ end -}}
 
-// A *WebrpcError target is for the stream reader; a details target, for errors.As on <Error>Details.
+// A *WebrpcError target also matches an embedding <Name>Error, and the stream reader's *WebrpcError.
 func (e WebrpcError) As(target any) bool {
-	if t, ok := target.(*WebrpcError); ok {
+	t, ok := target.(*WebrpcError)
+	if ok {
 		*t = e
-		return true
+	}
+	return ok
+}
+
+// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
+func webrpcErrorBody(err error, base WebrpcError) any {
+	{{- if $hasDetails}}
+	var typed interface{ withBase(WebrpcError) any }
+	if errors.As(err, &typed) {
+		return typed.withBase(base)
+	}
+	{{- end}}
+	return base
+}
+
+// decodeWebrpcError decodes a server error body: the typed error when its code has details.
+func decodeWebrpcError(b []byte) error {
+	var base WebrpcError
+	if err := {{$json}}.Unmarshal(b, &base); err != nil {
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
+	}
+	if base.Cause != "" {
+		base.cause = errors.New(base.Cause)
 	}
 	{{- if $hasDetails}}
-	return e.details != nil && errors.As(e.details, target)
-	{{- else}}
-	return false
-	{{- end}}
-}
-
-{{- if $hasDetails }}
-
-func (e WebrpcError) MarshalJSON() ([]byte, error) {
-	type plain WebrpcError
-	{{- if and $opts.fixEmptyArrays $opts.server}}
-	// Same as a struct response: nil slices go out as [], not null.
-	base := plain(e)
-	initializeNilSlices(&base)
-	details := e.details
-	if details != nil {
-		p := reflect.New(reflect.TypeOf(details))
-		p.Elem().Set(reflect.ValueOf(details))
-		initializeNilSlices(p.Interface())
-		details = p.Elem().Interface().(error)
-	}
-	return {{$json}}.Marshal(struct {
-		plain
-		Details any `json:"details,omitzero"`
-	}{base, details})
-	{{- else}}
-	return {{$json}}.Marshal(struct {
-		plain
-		Details any `json:"details,omitzero"`
-	}{plain(e), e.details})
-	{{- end}}
-}
-
-func (e *WebrpcError) UnmarshalJSON(b []byte) error {
-	type plain WebrpcError
-	var base plain
-	if err := {{$json}}.Unmarshal(b, &base); err != nil {
-		return err
-	}
-	*e = WebrpcError(base)
-	e.details = nil
-	switch e.Code {
+	switch base.Code {
 	{{- range $_, $error := $schemaErrors}}{{if len $error.Details}}
 	case {{$error.Code}}:
-		var wire struct {
-			Details *{{$error.Name}}Details `json:"details"`
+		var typed {{$error.Name}}Error
+		if err := {{$json}}.Unmarshal(b, &typed); err != nil {
+			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
 		}
-		if err := {{$json}}.Unmarshal(b, &wire); err != nil {
-			return err
-		}
-		if wire.Details != nil {
-			e.details = *wire.Details
-		}
+		typed.WebrpcError = base
+		return typed
 	{{- end}}{{end}}
+	}
+	{{- end}}
+	return base
+}
+
+// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
+type webrpcErrorField struct{ err error }
+
+func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
+	f.err = decodeWebrpcError(b)
+	// Streams have always returned a *WebrpcError.
+	if e, ok := f.err.(WebrpcError); ok {
+		f.err = &e
 	}
 	return nil
 }
 {{- range $_, $error := $schemaErrors}}{{if len $error.Details}}
 
-// {{$error.Name}}Error is Err{{$error.Name}}'s type; WithDetails attaches its details.
-type {{$error.Name}}Error struct{ WebrpcError }
-
-func (e {{$error.Name}}Error) WithDetails(d {{$error.Name}}Details) WebrpcError {
-	e.details = d
-	return e.WebrpcError
+// {{$error.Name}}Error is Err{{$error.Name}}'s type; errors.As reaches it for its Details.
+type {{$error.Name}}Error struct {
+	WebrpcError
+	Details *{{$error.Name}}Details `json:"details,omitempty"`
 }
 
-{{template "struct" dict "Name" (printf "%sDetails" $error.Name) "Fields" $error.Details "KeywordMap" $keywordMap "TypeMap" $typeMap "TypePrefix" $typePrefix "ErrorField" true}}
+func (e {{$error.Name}}Error) WithDetails(d {{$error.Name}}Details) {{$error.Name}}Error {
+	e.Details = &d
+	return e
+}
 
-func ({{$error.Name}}Details) Error() string { return Err{{$error.Name}}.Error() }
+func (e {{$error.Name}}Error) WithCause(cause error) {{$error.Name}}Error {
+	e.WebrpcError = e.WebrpcError.WithCause(cause)
+	return e
+}
+
+func (e {{$error.Name}}Error) WithCausef(format string, args ...interface{}) {{$error.Name}}Error {
+	e.WebrpcError = e.WebrpcError.WithCausef(format, args...)
+	return e
+}
+
+func (e {{$error.Name}}Error) withBase(base WebrpcError) any {
+	e.WebrpcError = base
+	return e
+}
+{{- if and $opts.fixEmptyArrays $opts.server}}
+
+// Own MarshalJSON: the embedded WebrpcError's would be promoted and drop Details.
+func (e {{$error.Name}}Error) MarshalJSON() ([]byte, error) {
+	type plain WebrpcError
+	// Same as a struct response: nil slices go out as [], not null.
+	out := struct {
+		plain
+		Details *{{$error.Name}}Details `json:"details,omitempty"`
+	}{plain: plain(e.WebrpcError)}
+	initializeNilSlices(&out.plain)
+	if e.Details != nil {
+		d := *e.Details
+		out.Details = initializeNilSlices(&d).(*{{$error.Name}}Details)
+	}
+	return {{$json}}.Marshal(out)
+}
+{{- end}}
+
+{{template "struct" dict "Name" (printf "%sDetails" $error.Name) "Fields" $error.Details "KeywordMap" $keywordMap "TypeMap" $typeMap "TypePrefix" $typePrefix "ErrorField" true}}
 {{- end}}{{end}}
-{{- else if and $opts.fixEmptyArrays $opts.server (len $errorFields)}}
+{{- if and $opts.fixEmptyArrays $opts.server (len $errorFields)}}
 
 func (e WebrpcError) MarshalJSON() ([]byte, error) {
 	type plain WebrpcError

@@ -150,9 +150,9 @@ return nil, proto.ErrInvalidPayload.WithDetails(proto.InvalidPayloadDetails{Viol
 A Go client reads them with `errors.As`:
 
 ```go
-var details proto.InvalidPayloadDetails
-if errors.As(err, &details) {
-	// details.Violations
+var invalid proto.InvalidPayloadError
+if errors.As(err, &invalid) && invalid.Details != nil {
+	// invalid.Details.Violations
 }
 ```
 
