@@ -20,6 +20,10 @@ func (restEmptyImpl) Reset(ctx context.Context, id uint64) (*restempty.Empty, er
 	return &restempty.Empty{}, nil
 }
 
+func (restEmptyImpl) Maybe(ctx context.Context, id uint64) (*restempty.Empty, error) {
+	return nil, nil
+}
+
 func (restEmptyImpl) Touch(ctx context.Context, id uint64) error { return nil }
 
 // The server writes no body on any success code of an empty-response route that
@@ -47,4 +51,17 @@ func TestRESTEmptyResponse200WithoutBody(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, &restempty.Empty{}, e)
 	require.NoError(t, api.Touch(context.Background(), 1))
+}
+
+// An optional empty output stays nil on a bodyless success.
+func TestRESTEmptyOptionalOutputStaysNil(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusResetContent)
+	}))
+	defer srv.Close()
+	api := restempty.NewRestEmptyClient(srv.URL, srv.Client())
+
+	e, err := api.Maybe(context.Background(), 1)
+	require.NoError(t, err)
+	assert.Nil(t, e)
 }

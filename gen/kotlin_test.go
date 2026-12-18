@@ -254,3 +254,31 @@ service Items
 		}
 	}
 }
+
+// A Go-only field is nullable, and an optional empty output decodes from "{}".
+func TestKotlinGoOnlyFieldAndOptionalEmptyOutput(t *testing.T) {
+	code, err := generateKotlin(t, `
+struct Empty
+
+struct Box
+  - id: uint64
+  - secret: string
+    + go.tag.json = -
+
+service Items
+  - Get(id: uint64) => (b: Box)
+      + GET /box/{id}
+  - Maybe(id: uint64) => (e?: Empty)
+      + POST /maybe/{id}
+      + success 200|205
+`, map[string]any{"client": "", "okhttpTransport": ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(code, "val secret: String? = null,") {
+		t.Error("Go-only field is not nullable")
+	}
+	if strings.Contains(code, "restEmptyBody: String = \"{\\\"e\\\":{}}\"") {
+		t.Error("optional empty output synthesizes a value")
+	}
+}

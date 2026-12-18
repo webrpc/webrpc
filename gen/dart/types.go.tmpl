@@ -47,38 +47,40 @@ enum {{$type.Name}} {
 
 {{- if isStructType $type }}{{$visible := list}}{{range $_, $field := $type.Fields}}{{if ne $field.SchemaJSONName "-"}}{{$visible = append $visible $field}}{{end}}{{end}}
 class {{$type.Name}} implements JsonSerializable {
+    {{- if eq (len $visible) 0}}
+    {{$type.Name}}();
+    {{- else}}
     {{$type.Name}}({
         {{- $first := true}}
-        {{- range $i, $field := $type.Fields}}
-        {{- if ne $field.SchemaJSONName "-"}}
+        {{- range $i, $field := $visible}}
         {{- if not $first}},{{end}}{{$first = false}}
-        required this.{{template "fieldName" dict "Field" .}}
-        {{- end}}
+        {{if not .Hidden}}required {{end}}this.{{template "fieldName" dict "Field" .}}
         {{- end}}
     });
+    {{- end}}
     {{range $_, $field := $type.Fields}}
     {{- if ne $field.SchemaJSONName "-" }}
-    final {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if .Optional}}?{{end}} {{template "fieldName" dict "Field" .}};
+    final {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if or .Optional .Hidden}}?{{end}} {{template "fieldName" dict "Field" .}};
     {{- end -}}
     {{- end}}
   
-    {{.Name}}.fromJson(Map<String, dynamic> json){{if eq (len $visible) 0}};{{else}}
+    {{.Name}}.fromJson(Map<String, dynamic> json){{if eq (len $visible) 0}} {}{{else}}
         : {{range $i, $field := $visible}}
           {{- template "fieldName" dict "Field" .}} = _{{.Name}}(json['{{template "fieldName" dict "Field" .}}'])
           {{- if lt $i (lastIndex $visible)}},{{else}};{{end}}
           {{end -}}
     {{end -}}
     {{range $i, $field := $visible}}
-    static {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if .Optional}}?{{end}} _{{.Name}}(dynamic v0) {
+    static {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if or .Optional .Hidden}}?{{end}} _{{.Name}}(dynamic v0) {
         {{- if (and (isCoreType $field.Type) (eq (get $typeMap $field.Type) "Null"))}}
         return null;
         {{- else}}
-        {{- if .Optional}}
+        {{- if or .Optional .Hidden}}
         if (v0 == null) return null;
         {{- else if not (and (isCoreType $field.Type) (eq (printf "%v" $field.Type) "file"))}}
         if (v0 == null) throw WebrpcException.fromCode(ErrorId.webrpcBadResponse.code);
         {{- end}}
-        {{- template "fromJson" dict "Type" $field.Type "TypeMap" $typeMap "Optional" .Optional}}
+        {{- template "fromJson" dict "Type" $field.Type "TypeMap" $typeMap "Optional" (or .Optional .Hidden)}}
         return r0;
         {{- end}}
     }
@@ -89,7 +91,7 @@ class {{$type.Name}} implements JsonSerializable {
     Map<String, dynamic> toJson() {
         return {
             {{- range $i, $field := $visible}}
-            '{{- template "fieldName" dict "Field" .}}': toJsonObject({{template "fieldName" dict "Field" .}}),
+            {{if .Hidden}}if ({{template "fieldName" dict "Field" .}} != null) {{end}}'{{- template "fieldName" dict "Field" .}}': toJsonObject({{template "fieldName" dict "Field" .}}),
             {{- end}}
         };
     }

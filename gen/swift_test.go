@@ -255,3 +255,27 @@ service Items
 		t.Errorf("want one named emptyBody argument, got %d", n)
 	}
 }
+
+// A Go-only field is optional, and an optional empty output decodes from "{}".
+func TestSwiftGoOnlyFieldAndOptionalEmptyOutput(t *testing.T) {
+	out := generateSwiftTest(t, `struct Empty
+
+struct Box
+  - id: uint64
+  - secret: string
+    + go.tag.json = -
+
+service Items
+  - Get(id: uint64) => (b: Box)
+      + GET /box/{id}
+  - Maybe(id: uint64) => (e?: Empty)
+      + POST /maybe/{id}
+      + success 200|205
+`)
+	if !strings.Contains(out, "let secret: String?") {
+		t.Error("Go-only field is not optional")
+	}
+	if strings.Contains(out, "emptyBody: \"") {
+		t.Error("optional empty output synthesizes a value")
+	}
+}

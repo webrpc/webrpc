@@ -257,7 +257,7 @@ service Example
 	}
 }
 
-// A Go-only go.tag.json = - field is still on the wire in Dart.
+// A Go-only go.tag.json = - field stays in Dart, nullable: the Go server never sends it.
 func TestDartGoOnlyHiddenFieldStays(t *testing.T) {
 	const src = `webrpc = v1
 name = example
@@ -276,7 +276,7 @@ service Example
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
-	for _, want := range []string{"required this.internal", "final String internal;", "'internal': toJsonObject(internal)"} {
+	for _, want := range []string{"this.internal", "final String? internal;", "if (internal != null) 'internal': toJsonObject(internal)"} {
 		if !strings.Contains(code, want) {
 			t.Errorf("generated Dart missing %q", want)
 		}
@@ -330,5 +330,54 @@ service Example
 	want := "response.body.trim().isEmpty ? <String, dynamic>{r'e': <String, dynamic>{}} : jsonDecode(response.body)"
 	if !strings.Contains(code, want) {
 		t.Errorf("generated Dart missing %q", want)
+	}
+}
+
+// A struct with no visible fields is valid Dart, and a Go-only field is
+// nullable so decoding a real Go response, which never sends it, works.
+func TestDartEmptyAndGoOnlyStructs(t *testing.T) {
+	const src = `webrpc = v1
+name = example
+version = v1.0.0
+basepath = /rpc
+
+struct Empty
+
+struct Box
+  - id: uint64
+  - secret: string
+    + go.tag.json = -
+  - shadow: string
+    + json = -
+
+service Example
+  - Get(id: uint64) => (b: Box)
+      + GET /box/{id}
+  - Maybe(id: uint64) => (e?: Empty)
+      + POST /maybe/{id}
+      + success 200|205
+`
+	code, err := generateDart(t, src)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	for _, want := range []string{
+		"    Empty();\n",
+		"Empty.fromJson(Map<String, dynamic> json) {}",
+		"required this.id",
+		"this.secret",
+		"final String? secret;",
+		"if (secret != null) 'secret': toJsonObject(secret),",
+		"<String, dynamic>{} : jsonDecode(response.body)",
+		"Future<({Empty? e})> maybe(",
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("generated Dart missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"Empty({", "required this.secret", "shadow", "r'e': <String, dynamic>{}"} {
+		if strings.Contains(code, unwanted) {
+			t.Errorf("generated Dart contains %q", unwanted)
+		}
 	}
 }

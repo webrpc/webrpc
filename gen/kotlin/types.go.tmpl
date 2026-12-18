@@ -107,7 +107,7 @@ typealias {{$type.Name}} = {{template "type" dict "Type" $type.Type "TypeMap" $t
     {{- if $isExportable }}
     {{- template "checkProperty" dict "Field" $field "Seen" $properties "What" (printf "field %s.%s" $type.Name $field.Name) }}
     @SerialName("{{template "codingKey" dict "Field" .}}")
-    val {{template "fieldName" dict "Field" .}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if .Optional}}? = null{{end}},
+    val {{template "fieldName" dict "Field" .}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap}}{{if or .Optional .Hidden}}? = null{{end}},
     {{- end -}}
     {{- end}}
 )

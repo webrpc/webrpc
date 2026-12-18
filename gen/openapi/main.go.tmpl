@@ -123,7 +123,7 @@ components:
         {{- $jsonInputs = append $jsonInputs $input -}}
       {{- end -}}
     {{- end -}}
-    {{- if and (not $isSuccinctInput) (or (not (MethodHasFileUpload $method)) (gt (len $jsonInputs) 0)) }}
+    {{- if and (not $isSuccinctInput) (not (MethodHasRoute $method)) (or (not (MethodHasFileUpload $method)) (gt (len $jsonInputs) 0)) }}
     {{$service.Name}}_{{$method.Name}}_Request:
       type: object
       {{- if gt (len $jsonInputs) 0 }}

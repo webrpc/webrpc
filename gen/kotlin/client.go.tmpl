@@ -116,7 +116,7 @@ object {{$serviceApiName}} {
         const val restVerb: String = "{{$route.Verb}}"
         val restSuccess: Set<Int> = setOf({{range $i, $code := RouteSuccessCodes $route}}{{if $i}}, {{end}}{{$code}}{{end}})
         const val restEmptyResponse: Boolean = {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}}
-        {{- if and (MethodHasEmptyResponse $method) (not $method.Succinct) (gt (len $method.Outputs) 0) }}
+        {{- if and (MethodHasEmptyResponse $method) (not $method.Succinct) (gt (len $method.Outputs) 0) (not (index $method.Outputs 0).Optional) }}
         {{- $emptyKey := (index $method.Outputs 0).Name }}
         {{- range $meta := (index $method.Outputs 0).Meta }}{{ if exists $meta "json" }}{{ $emptyKey = get $meta "json" | split "," | first }}{{ end }}{{ end }}
         {{- if ne $emptyKey "-" }}

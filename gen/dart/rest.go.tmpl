@@ -49,7 +49,7 @@
         {{- end}}
         );
 {{- else}}
-        final Map<String, dynamic> json = {{if MethodHasEmptyResponse $method}}response.body.trim().isEmpty ? <String, dynamic>{{"{"}}r'{{(index $method.Outputs 0).Name}}': <String, dynamic>{}{{"}"}} : {{end}}jsonDecode(response.body);
+        final Map<String, dynamic> json = {{if MethodHasEmptyResponse $method}}response.body.trim().isEmpty ? <String, dynamic>{{"{"}}{{if not (index $method.Outputs 0).Optional}}r'{{(index $method.Outputs 0).Name}}': <String, dynamic>{}{{end}}{{"}"}} : {{end}}jsonDecode(response.body);
         return (
         {{- range $_, $output := $method.Outputs}}
             {{$output.Name}}: _{{firstLetterToLower $method.Name}}{{firstLetterToUpper $output.Name}}(json['{{$output.Name}}']),

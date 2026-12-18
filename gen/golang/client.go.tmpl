@@ -426,7 +426,7 @@ if err == nil {
 {{- $method := .Method -}}
 {{- if not (MethodHasEmptyResponse $method) -}}
 ""
-{{- else if and (not $method.Succinct) (gt (len $method.Outputs) 0) -}}
+{{- else if and (not $method.Succinct) (gt (len $method.Outputs) 0) (not (index $method.Outputs 0).Optional) -}}
 {{- $key := (index $method.Outputs 0).Name -}}
 {{- range $meta := (index $method.Outputs 0).Meta -}}
 {{- if exists $meta "json" }}{{ $key = get $meta "json" | split "," | first }}{{ end -}}

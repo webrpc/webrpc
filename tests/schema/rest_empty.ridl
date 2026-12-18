@@ -14,3 +14,6 @@ service RestEmpty
   - Touch(id: uint64)
       + success 200|204
       + POST /touch/{id}
+  - Maybe(id: uint64) => (e?: Empty)
+      + success 200|205
+      + POST /maybe/{id}
