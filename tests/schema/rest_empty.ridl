@@ -1,0 +1,19 @@
+webrpc = v1
+
+name = RestEmpty
+version = v1.0.0
+basepath = /rpc
+
+# Empty-response routes: a bodyless success on any declared code, 200 included.
+struct Empty
+
+service RestEmpty
+  - Reset(id: uint64) => (e: Empty)
+      + success 200|205
+      + POST /reset/{id}
+  - Touch(id: uint64)
+      + success 200|204
+      + POST /touch/{id}
+  - Maybe(id: uint64) => (e?: Empty)
+      + success 200|205
+      + POST /maybe/{id}

@@ -36,6 +36,9 @@ generate: build
 	make -C tests/interop-web generate
 	make -C tests/tanstack-query generate
 	make -C tests/interop-csharp generate
+	make -C tests/interop-kotlin generate
+	make -C tests/interop-dart generate
+	make -C tests/interop-swift generate
 	make -C tests/interop-python generate
 	make -C tests/interop-rust generate
 	# Replace webrpc version in all generated files to avoid git conflicts.

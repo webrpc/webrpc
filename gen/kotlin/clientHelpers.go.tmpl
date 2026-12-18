@@ -22,6 +22,19 @@ interface WebRpcTransport {
         body: String,
         headers: Map<String, String> = emptyMap(),
     ): WebRpcHttpResponse
+{{- if $opts.rest }}
+
+    // send makes a REST route request with the given HTTP verb. [path] holds
+    // the expanded route and its query string, and [body] is null for a verb
+    // without a request body (GET, DELETE).
+    suspend fun send(
+        method: String,
+        baseUrl: String,
+        path: String,
+        body: String?,
+        headers: Map<String, String> = emptyMap(),
+    ): WebRpcHttpResponse
+{{- end }}
 {{- if $opts.fileUpload }}
 
     // postMultipart makes a multipart/form-data request: a "json" part carrying
@@ -89,6 +102,39 @@ class OkHttpWebRpcTransport(
             throw WebRpcTransportException("WebRPC HTTP request failed", exception)
         }
     }
+{{- if $opts.rest }}
+
+    override suspend fun send(
+        method: String,
+        baseUrl: String,
+        path: String,
+        body: String?,
+        headers: Map<String, String>,
+    ): WebRpcHttpResponse = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(joinUrl(baseUrl, path))
+            .method(method, body?.toRequestBody(jsonMediaType))
+            .apply {
+                headers.forEach { (name, value) -> addHeader(name, value) }
+            }
+            .build()
+
+        try {
+            okHttpClient.newCall(request).execute().use { response ->
+                val responseBody = response.body?.string().orEmpty()
+                val responseHeaders = response.headers.toMultimap()
+                    .mapValues { (_, values) -> values.lastOrNull().orEmpty() }
+                WebRpcHttpResponse(
+                    statusCode = response.code,
+                    body = responseBody,
+                    headers = responseHeaders,
+                )
+            }
+        } catch (exception: java.io.IOException) {
+            throw WebRpcTransportException("WebRPC HTTP request failed", exception)
+        }
+    }
+{{- end }}
 {{- if $opts.fileUpload }}
 
     override suspend fun postMultipart(
@@ -228,6 +274,144 @@ suspend inline fun <O> executeWebRpc(
         throw webRpcDecodeError(response.statusCode, e)
     }
 }
+{{- if $opts.rest }}
+
+// executeWebRpcRest calls a REST route. Any status in [successCodes] is a
+// success, and 204 and 205 carry an empty response.
+suspend inline fun <O> executeWebRpcRest(
+    verb: String,
+    baseUrl: String,
+    path: String,
+    body: String?,
+    transport: WebRpcTransport,
+    headers: Map<String, String> = emptyMap(),
+    json: Json = WebRpcJson,
+    successCodes: Set<Int>,
+    emptyResponse: Boolean,
+    emptyBody: String,
+    crossinline decodeSuccess: (body: String, json: Json) -> O,
+): O {
+    val response = try {
+        transport.send(
+            method = verb,
+            baseUrl = baseUrl,
+            path = path,
+            body = body,
+            headers = headers,
+        )
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: WebRpcTransportException) {
+        throw e
+    } catch (e: kotlin.Throwable) {
+        throw WebRpcTransportException("WebRPC request failed", e)
+    }
+
+    if (response.statusCode !in successCodes) {
+        throw decodeWebRpcError(response.statusCode, response.body, json)
+    }
+
+    val payload = if (
+        response.statusCode == 204 ||
+        response.statusCode == 205 ||
+        (emptyResponse && response.body.isBlank())
+    ) {
+        emptyBody
+    } else {
+        response.body
+    }
+    return try {
+        decodeSuccess(payload, json)
+    } catch (e: kotlin.IllegalArgumentException) {
+        throw webRpcDecodeError(response.statusCode, e)
+    }
+}
+
+// WebRpcRestUrl collects the path and query params of a REST route. Values are
+// read as their JSON primitive, so enums go by wire value and bigints as decimal digits.
+class WebRpcRestUrl(@PublishedApi internal val json: Json = WebRpcJson) {
+    private val pathValues = mutableMapOf<String, String>()
+    private val query = StringBuilder()
+
+    inline fun <reified T> setPath(name: String, value: T?) {
+        putPath(name, value?.let { json.encodeToJsonElement<T>(it) })
+    }
+
+    inline fun <reified T> addQuery(name: String, value: T?) {
+        putQuery(name, value?.let { json.encodeToJsonElement<T>(it) })
+    }
+
+    inline fun <reified T> addQueryList(name: String, values: List<T>?) {
+        values?.forEach { addQuery(name, it) }
+    }
+
+    @PublishedApi
+    internal fun putPath(name: String, value: JsonElement?) {
+        pathValues[name] = if (value == null) "" else format(value)
+    }
+
+    @PublishedApi
+    internal fun putQuery(name: String, value: JsonElement?) {
+        if (value == null || value is JsonNull) return
+        query.append(if (query.isEmpty()) '?' else '&')
+        query.append(percentEncode(name)).append('=').append(percentEncode(format(value)))
+    }
+
+    // build expands the {name} placeholders in one pass, so a value is never expanded again.
+    fun build(route: String): String {
+        val url = StringBuilder()
+        var pos = 0
+        while (pos < route.length) {
+            val open = route.indexOf('{', pos)
+            if (open < 0) {
+                url.append(route, pos, route.length)
+                break
+            }
+            val close = route.indexOf('}', open)
+            if (close < 0) throw badRequest("unclosed placeholder in route $route")
+            val name = route.substring(open + 1, close)
+            val value = pathValues[name].orEmpty()
+            // A dot segment is normalized away by URL parsers, and encoding can't fix it.
+            if (value.isEmpty() || value == "." || value == "..") {
+                throw badRequest("invalid path param '$name': \"$value\" is not a valid path segment")
+            }
+            url.append(route, pos, open)
+            url.append(percentEncode(value))
+            pos = close + 1
+        }
+        return url.append(query).toString()
+    }
+
+    private fun format(value: JsonElement): String =
+        (value as? JsonPrimitive)?.content ?: throw badRequest("a route param must be a scalar")
+
+    private fun percentEncode(value: String): String {
+        val out = StringBuilder()
+        for (byte in value.toByteArray(Charsets.UTF_8)) {
+            val c = byte.toInt() and 0xff
+            if ((c >= 'a'.code && c <= 'z'.code) || (c >= 'A'.code && c <= 'Z'.code) ||
+                (c >= '0'.code && c <= '9'.code) || c == '-'.code || c == '.'.code ||
+                c == '_'.code || c == '~'.code
+            ) {
+                out.append(c.toChar())
+            } else {
+                out.append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
+            }
+        }
+        return out.toString()
+    }
+
+    private fun badRequest(message: String): WebRpcError =
+        WebRpcError(
+            error = "WebrpcBadRequest",
+            code = ErrorKind.WEBRPC_BAD_REQUEST.code,
+            message = message,
+            causeString = "",
+            status = 400,
+            errorKind = ErrorKind.WEBRPC_BAD_REQUEST,
+        )
+}
+{{- end }}
 // endregion
 
 // region Errors

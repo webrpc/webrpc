@@ -1,0 +1,4 @@
+analyzer:
+  errors:
+    # Generated helpers a schema does not use.
+    unused_element: ignore

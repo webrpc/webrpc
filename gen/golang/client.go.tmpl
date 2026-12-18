@@ -417,6 +417,22 @@ ub.addQuery{{$suffix}}("{{$param.Name}}", {{if $suffix}}{{$expr}}{{else}}restFor
 {{- end }}
 u, err := ub.build(c.base, "{{$routePath}}")
 if err == nil {
-	err = doRESTRequest(ctx, c.client, "{{$route.Verb}}", u, {{RouteHasBody $route}}, {{.In}}, {{.Out}})
+	err = doRESTRequest(ctx, c.client, "{{$route.Verb}}", u, {{RouteHasBody $route}}, {{.In}}, {{.Out}}, {{template "restEmptyBody" dict "Method" $method}})
 }
 {{- end}}
+
+{{- /* restEmptyBody renders the JSON a bodyless success of an empty-response route decodes from, or "" for any other route. */ -}}
+{{- define "restEmptyBody" -}}
+{{- $method := .Method -}}
+{{- if not (MethodHasEmptyResponse $method) -}}
+""
+{{- else if and (not $method.Succinct) (gt (len $method.Outputs) 0) (not (index $method.Outputs 0).Optional) -}}
+{{- $key := (index $method.Outputs 0).Name -}}
+{{- range $meta := (index $method.Outputs 0).Meta -}}
+{{- if exists $meta "json" }}{{ $key = get $meta "json" | split "," | first }}{{ end -}}
+{{- end -}}
+{{- if eq $key "-" -}}"{}"{{- else -}}`{"{{$key}}":{}}`{{- end -}}
+{{- else -}}
+"{}"
+{{- end -}}
+{{- end -}}

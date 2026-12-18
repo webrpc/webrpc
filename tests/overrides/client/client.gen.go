@@ -102,7 +102,7 @@ func (c *restOverridesClient) Index(ctx context.Context) error {
 	var ub restURL
 	u, err := ub.build(c.base, "/")
 	if err == nil {
-		err = doRESTRequest(ctx, c.client, "GET", u, false, nil, nil)
+		err = doRESTRequest(ctx, c.client, "GET", u, false, nil, nil, "{}")
 	}
 
 	return err
@@ -116,7 +116,7 @@ func (c *restOverridesClient) Search(ctx context.Context, searchRequest SearchRe
 	ub.addQuery("n", restFormatUint(searchRequest.Limit))
 	u, err := ub.build(c.base, "/by/{lbl}")
 	if err == nil {
-		err = doRESTRequest(ctx, c.client, "GET", u, false, searchRequest, &out)
+		err = doRESTRequest(ctx, c.client, "GET", u, false, searchRequest, &out, "")
 	}
 	return out, err
 }
@@ -134,7 +134,7 @@ func (c *restOverridesClient) Scale(ctx context.Context, factor float32) (float3
 	ub.setPath("factor", restFormatFloat(factor))
 	u, err := ub.build(c.base, "/scale/{factor}")
 	if err == nil {
-		err = doRESTRequest(ctx, c.client, "GET", u, false, in, &out)
+		err = doRESTRequest(ctx, c.client, "GET", u, false, in, &out, "")
 	}
 
 	return out.Ret0, err
@@ -149,7 +149,7 @@ func (c *restOverridesClient) BigIntOverride(ctx context.Context, bigIntOverride
 	}
 	u, err := ub.build(c.base, "/big/{id}")
 	if err == nil {
-		err = doRESTRequest(ctx, c.client, "GET", u, false, bigIntOverrideRequest, &out)
+		err = doRESTRequest(ctx, c.client, "GET", u, false, bigIntOverrideRequest, &out, "")
 	}
 	return out, err
 }
@@ -166,7 +166,7 @@ func (c *restOverridesClient) BigIntValue(ctx context.Context, bigIntValueReques
 	}
 	u, err := ub.build(c.base, "/big-value/{id}")
 	if err == nil {
-		err = doRESTRequest(ctx, c.client, "GET", u, false, bigIntValueRequest, &out)
+		err = doRESTRequest(ctx, c.client, "GET", u, false, bigIntValueRequest, &out, "")
 	}
 	return out, err
 }
@@ -419,7 +419,7 @@ func restFormatFloat[T ~float32 | ~float64](v T) string {
 }
 
 // doRESTRequest sends a REST request and decodes the response into out.
-func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string, hasBody bool, in, out interface{}) error {
+func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string, hasBody bool, in, out interface{}, emptyBody string) error {
 	var body io.Reader
 	if hasBody {
 		reqBody, err := json.Marshal(in)
@@ -455,12 +455,12 @@ func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == 204 || resp.StatusCode == 205 {
-		return nil // bodyless success: the zero result
-	}
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return ErrWebrpcBadResponse.WithCausef("failed to read response body: %w", err)
+	var respBody []byte
+	if resp.StatusCode != 204 && resp.StatusCode != 205 { // bodyless success: the zero result
+		respBody, err = io.ReadAll(resp.Body)
+		if err != nil {
+			return ErrWebrpcBadResponse.WithCausef("failed to read response body: %w", err)
+		}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 { // 2xx is success; routes may declare e.g. 201
 		var rpcErr WebRPCError
@@ -471,6 +471,9 @@ func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string
 			rpcErr.cause = errors.New(rpcErr.Cause)
 		}
 		return rpcErr
+	}
+	if emptyBody != "" && len(bytes.TrimSpace(respBody)) == 0 {
+		respBody = []byte(emptyBody) // an empty-response route may answer with no body: the zero response
 	}
 	if out != nil {
 		if err := json.Unmarshal(respBody, out); err != nil {

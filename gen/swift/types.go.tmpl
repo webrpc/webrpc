@@ -98,7 +98,7 @@
     {{- end -}}
     {{- if $isExportable }}
     {{- template "swiftUnique" dict "Name" $field.Name "Seen" $properties "What" (printf "field %s.%s" $type.Name $field.Name) }}
-    {{$access}} let {{template "fieldName" dict "Field" $field}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap "WebrpcTarget" $.WebrpcTarget}}{{if $field.Optional}}?{{end}}
+    {{$access}} let {{template "fieldName" dict "Field" $field}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap "WebrpcTarget" $.WebrpcTarget}}{{if or $field.Optional $field.Hidden}}?{{end}}
     {{- end -}}
     {{- end}}
 
@@ -116,7 +116,7 @@
             {{- if $isExportable -}}
                 {{- if not $first }}, {{end -}}
                 {{- $first = false -}}
-                {{template "fieldName" dict "Field" $field}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap "WebrpcTarget" $.WebrpcTarget}}{{if $field.Optional}}? = nil{{end}}
+                {{template "fieldName" dict "Field" $field}}: {{template "type" dict "Type" $field.Type "TypeMap" $typeMap "WebrpcTarget" $.WebrpcTarget}}{{if or $field.Optional $field.Hidden}}? = nil{{end}}
             {{- end -}}
         {{- end}}
     ) {

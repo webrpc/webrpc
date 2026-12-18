@@ -35,11 +35,25 @@
   {{- fail (printf "%s generator error: unsupported webrpc-gen version %s, please update" .WebrpcTarget .WebrpcGenVersion) -}}
 {{- end -}}
 
-{{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
+{{- /* A routed method answers only on its REST route: fail on a case the client can't call it. The schema already rejects routes on file and stream methods. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if MethodHasRoute $method -}}
-      {{- fail (printf "%s generator error: the Kotlin target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method))) -}}
+      {{- set $opts "rest" true -}}
+      {{- /* An argument with json = - is route-only, but the Request class leaves it out. */ -}}
+      {{- if not $method.Succinct -}}
+        {{- range $_, $param := RouteParams (MethodCanonicalRoute $method) -}}
+          {{- range $_, $input := $method.Inputs -}}
+            {{- if eq $input.Name $param.Name -}}
+              {{- range $meta := $input.Meta -}}
+                {{- if and (exists $meta "json") (eq (printf "%v" (get $meta "json")) "-") -}}
+                  {{- fail (printf "%s generator error: the Kotlin target can't bind argument %s of %s.%s to a REST route param, it has 'json = -'" $.WebrpcTarget $input.Name $service.Name $method.Name) -}}
+                {{- end -}}
+              {{- end -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

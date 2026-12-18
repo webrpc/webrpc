@@ -383,6 +383,47 @@
     {{- set $signatures $signature $method.Name }}
 
     {{$access}} func {{template "swiftLowerCamel" dict "Name" $method.Name}}({{template "methodInputs" dict "Method" $method "ServiceAPIName" $serviceAPIName "MethodAPIName" $methodAPIName "TypeMap" $typeMap}}) async throws{{if gt (len $method.Outputs) 0}} -> {{template "methodOutputs" dict "Method" $method "ServiceAPIName" $serviceAPIName "MethodAPIName" $methodAPIName "TypeMap" $typeMap}}{{end}} {
+        {{- if MethodHasRoute $method }}
+        {{- $route := MethodCanonicalRoute $method }}
+        {{- $routePath := RoutePath $route }}
+        {{- $routeParams := RouteParams $route }}
+        {{- if gt (len $routeParams) 0 }}
+        var url = WebRPCRestURL()
+        {{- range $_, $param := $routeParams }}
+        {{ template "swiftRestParam" dict "Param" $param "Method" $method "RoutePath" $routePath "Service" $service }}
+        {{- end }}
+        {{- else }}
+        let url = WebRPCRestURL()
+        {{- end }}
+        {{- if RouteHasBody $route }}
+        let body = try {{$serviceAPIName}}.{{$methodAPIName}}.encodeRequest({{if gt (len $method.Inputs) 0}}request{{end}})
+        {{- end }}
+        let requestHeaders = makeWebRPCHeaders(
+            headers(),
+            includeWebRPCHeader: {{if eq (get $opts "webrpcHeader") true}}true{{else}}false{{end}}
+        )
+        {{ if gt (len $method.Outputs) 0 }}return {{else}}_ = {{end}}try await executeWebRPCRest(
+            baseURL: baseURL,
+            verb: "{{$route.Verb}}",
+            path: try url.build(route: "{{$routePath}}"),
+            body: {{if RouteHasBody $route}}body{{else}}nil{{end}},
+            successCodes: [{{range $i, $code := RouteSuccessCodes $route}}{{if $i}}, {{end}}{{$code}}{{end}}],
+            emptyOk: {{if MethodHasEmptyResponse $method}}true{{else}}false{{end}},
+            {{- if and (MethodHasEmptyResponse $method) (not $method.Succinct) (gt (len $method.Outputs) 0) (not (index $method.Outputs 0).Optional) }}
+            {{- $emptyKey := (index $method.Outputs 0).Name }}
+            {{- range $meta := (index $method.Outputs 0).Meta }}{{ if exists $meta "json" }}{{ $emptyKey = get $meta "json" | split "," | first }}{{ end }}{{ end }}
+            {{- if ne $emptyKey "-" }}
+            emptyBody: "{\"{{$emptyKey}}\":{}}",
+            {{- end }}
+            {{- end }}
+            transport: transport,
+            headers: requestHeaders,
+            decodeSuccess: {{$serviceAPIName}}.{{$methodAPIName}}.decodeResponse
+        )
+        {{- if eq (len $method.Outputs) 0 }}
+        return
+        {{- end }}
+        {{- else }}
         let body = try {{$serviceAPIName}}.{{$methodAPIName}}.encodeRequest({{if gt (len $method.Inputs) 0}}request{{end}})
         let requestHeaders = makeWebRPCHeaders(
             headers(),
@@ -448,9 +489,68 @@
             decodeSuccess: {{$serviceAPIName}}.{{$methodAPIName}}.decodeResponse,
         )
         {{- end }}
+        {{- end }}
     }
     {{- end}}
 }
 {{end}}
 {{- end}}
 {{end}}
+
+{{- /* swiftRestParam renders the statement binding a request field to a REST path or query param. */ -}}
+{{- define "swiftRestParam" -}}
+{{- $param := .Param -}}
+{{- $method := .Method -}}
+{{- $src := dict -}}
+{{- if $method.Succinct -}}
+  {{- $input := index $method.Inputs 0 -}}
+  {{- range $_, $field := $input.Type.Struct.Type.Fields -}}
+    {{- /* The param name is the field's wire name. */ -}}
+    {{- if eq $field.SchemaJSONName $param.Name -}}
+      {{- set $src "Field" $field -}}
+    {{- end -}}
+  {{- end -}}
+{{- else -}}
+  {{- range $_, $input := $method.Inputs -}}
+    {{- if eq $input.Name $param.Name -}}
+      {{- range $meta := $input.Meta -}}
+        {{- if and (exists $meta "json") (eq (printf "%v" (get $meta "json")) "-") -}}
+          {{- fail (printf "swift generator error: argument %s of %s.%s is left out with + json = -, but a REST route of the method binds it" $input.Name $.Service.Name $method.Name) -}}
+        {{- end -}}
+      {{- end -}}
+      {{- set $src "Field" $input -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $isPath := ne (replace (printf "{%s}" $param.Name) "" .RoutePath) .RoutePath -}}
+{{- if $isPath -}}
+url.setPath("{{$param.Name}}", {{ if $param.Optional }}{{ template "swiftRestSrc" $src }}.map { v in {{ template "swiftRestFormat" dict "Expr" "v" "Type" $param.TypeExpr }} } ?? ""{{ else }}{{ template "swiftRestFormat" dict "Expr" (dict "Field" (get $src "Field")) "Type" $param.TypeExpr }}{{ end }})
+{{- else if $param.Repeated -}}
+url.addQueryList("{{$param.Name}}", {{ template "swiftRestSrc" $src }}{{ if $param.Optional }}?{{ end }}.map { v in {{ template "swiftRestFormat" dict "Expr" "v" "Type" $param.TypeExpr }} })
+{{- else -}}
+url.addQuery("{{$param.Name}}", {{ if $param.Optional }}{{ template "swiftRestSrc" $src }}.map { v in {{ template "swiftRestFormat" dict "Expr" "v" "Type" $param.TypeExpr }} }{{ else }}{{ template "swiftRestFormat" dict "Expr" (dict "Field" (get $src "Field")) "Type" $param.TypeExpr }}{{ end }})
+{{- end -}}
+{{- end -}}
+
+{{- /* swiftRestSrc renders the request member that holds a field. */ -}}
+{{- define "swiftRestSrc" -}}
+request.{{ template "fieldName" dict "Field" .Field }}
+{{- end -}}
+
+{{- define "swiftRestExpr" -}}
+{{- if kindIs "string" .Expr }}{{ .Expr }}{{ else }}{{ template "swiftRestSrc" .Expr }}{{ end -}}
+{{- end -}}
+
+{{- /* swiftRestFormat renders the Swift expression formatting a scalar the way webrpc servers parse it.
+       .Expr is a variable name, or a dict holding the request member's Field. */ -}}
+{{- define "swiftRestFormat" -}}
+{{- if in .Type "string" "timestamp" "bigint" -}}
+{{ template "swiftRestExpr" . }}
+{{- else if eq .Type "bool" -}}
+({{ template "swiftRestExpr" . }} ? "true" : "false")
+{{- else if in .Type "uint" "uint8" "uint16" "uint32" "uint64" "int" "int8" "int16" "int32" "int64" "float32" "float64" -}}
+String({{ template "swiftRestExpr" . }})
+{{- else -}}
+{{ template "swiftRestExpr" . }}.wireValue
+{{- end -}}
+{{- end -}}

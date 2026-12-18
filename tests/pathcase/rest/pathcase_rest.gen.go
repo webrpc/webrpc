@@ -114,7 +114,7 @@ func (c *pathCaseRestClient) ListUsers(ctx context.Context) ([]string, error) {
 	var ub restURL
 	u, err := ub.build(c.base, "/v1/Users")
 	if err == nil {
-		err = doRESTRequest(ctx, c.client, "GET", u, false, nil, &out)
+		err = doRESTRequest(ctx, c.client, "GET", u, false, nil, &out, "")
 	}
 
 	return out.Ret0, err
@@ -672,7 +672,7 @@ func (u *restURL) build(base, route string) (string, error) {
 }
 
 // doRESTRequest sends a REST request and decodes the response into out.
-func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string, hasBody bool, in, out interface{}) error {
+func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string, hasBody bool, in, out interface{}, emptyBody string) error {
 	var body io.Reader
 	if hasBody {
 		reqBody, err := json.Marshal(in)
@@ -708,12 +708,12 @@ func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == 204 || resp.StatusCode == 205 {
-		return nil // bodyless success: the zero result
-	}
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return ErrWebrpcBadResponse.WithCausef("failed to read response body: %w", err)
+	var respBody []byte
+	if resp.StatusCode != 204 && resp.StatusCode != 205 { // bodyless success: the zero result
+		respBody, err = io.ReadAll(resp.Body)
+		if err != nil {
+			return ErrWebrpcBadResponse.WithCausef("failed to read response body: %w", err)
+		}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 { // 2xx is success; routes may declare e.g. 201
 		var rpcErr WebRPCError
@@ -724,6 +724,9 @@ func doRESTRequest(ctx context.Context, client HTTPClient, method, rawURL string
 			rpcErr.cause = errors.New(rpcErr.Cause)
 		}
 		return rpcErr
+	}
+	if emptyBody != "" && len(bytes.TrimSpace(respBody)) == 0 {
+		respBody = []byte(emptyBody) // an empty-response route may answer with no body: the zero response
 	}
 	if out != nil {
 		if err := json.Unmarshal(respBody, out); err != nil {

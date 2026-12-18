@@ -9,7 +9,7 @@
 ({
 {{- range $i, $output := $method.Outputs -}}
 {{- if gt $i 0 -}}, {{end}}
-{{- template "type" dict "Type" $output.Type "TypeMap" $typeMap}} {{$output.Name -}}
+{{- template "type" dict "Type" $output.Type "TypeMap" $typeMap}}{{if $output.Optional}}?{{end}} {{$output.Name -}}
 {{- end -}}
 })
 {{- end -}}

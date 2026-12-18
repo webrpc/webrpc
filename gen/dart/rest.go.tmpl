@@ -1,0 +1,75 @@
+{{- /* restCall renders the body of a client method that calls its canonical REST route. */ -}}
+{{- define "restCall" -}}
+{{- $method := .Method -}}
+{{- $typeMap := .TypeMap -}}
+{{- $route := MethodCanonicalRoute $method -}}
+{{- $routePath := RoutePath $route }}
+        final _WebrpcRestUrl url = _WebrpcRestUrl();
+{{- range $_, $param := RouteParams $route }}
+        url.
+        {{- if ne (replace (printf "{%s}" $param.Name) "" $routePath) $routePath}}setPath
+        {{- else if $param.Repeated}}addQueryList
+        {{- else}}addQuery
+        {{- end}}(r'{{$param.Name}}', {{template "restParamValue" dict "Method" $method "Param" $param}});
+{{- end}}
+{{- if RouteHasBody $route}}
+{{- if and $method.Succinct (gt (len $method.Inputs) 0)}}
+        final String? body = jsonEncode(toJsonObject({{(index $method.Inputs 0).Name}}));
+{{- else if gt (len $method.Inputs) 0}}
+        final String? body = jsonEncode(toJsonObject({
+        {{- range $_, $input := $method.Inputs}}
+        {{- $inBody := true}}
+        {{- range $meta := $input.Meta}}{{if exists $meta "json"}}{{if eq (printf "%v" (get $meta "json")) "-"}}{{$inBody = false}}{{end}}{{end}}{{end}}
+        {{- if $inBody}}
+            '{{$input.Name}}': {{$input.Name}},
+        {{- end}}
+        {{- end}}
+        }));
+{{- else}}
+        final String? body = '{}';
+{{- end}}
+{{- else}}
+        final String? body = null;
+{{- end}}
+        final WebrpcHttpResponse response = await _httpClient.send(
+            '{{$route.Verb}}',
+            WebrpcHttpRequest(
+                uri: Uri.parse(url.build(_restBaseUrl, r'{{$routePath}}')),
+                headers: {{if RouteHasBody $route}}_makeHeaders(){{else}}const {'Accept': 'application/json'}{{end}},
+                body: body,
+            ),
+        );
+        await _handleResponse(response, successCodes: const {{"{"}}{{range $i, $code := RouteSuccessCodes $route}}{{if $i}}, {{end}}{{$code}}{{end}}{{"}"}});
+{{- if gt (len $method.Outputs) 0}}
+{{- if $method.Succinct}}
+        final dynamic json = {{if MethodHasEmptyResponse $method}}response.body.trim().isEmpty ? <String, dynamic>{} : {{end}}jsonDecode(response.body);
+        return (
+        {{- range $_, $output := $method.Outputs}}
+            {{$output.Name}}: _{{firstLetterToLower $method.Name}}{{firstLetterToUpper $output.Name}}(json),
+        {{- end}}
+        );
+{{- else}}
+        final Map<String, dynamic> json = {{if MethodHasEmptyResponse $method}}response.body.trim().isEmpty ? <String, dynamic>{{"{"}}{{if not (index $method.Outputs 0).Optional}}r'{{(index $method.Outputs 0).Name}}': <String, dynamic>{}{{end}}{{"}"}} : {{end}}jsonDecode(response.body);
+        return (
+        {{- range $_, $output := $method.Outputs}}
+            {{$output.Name}}: _{{firstLetterToLower $method.Name}}{{firstLetterToUpper $output.Name}}(json['{{$output.Name}}']),
+        {{- end}}
+        );
+{{- end}}
+{{- end}}
+{{- end -}}
+
+{{- /* restParamValue renders the Dart expression of a request field bound to a REST param. */ -}}
+{{- define "restParamValue" -}}
+{{- $method := .Method -}}
+{{- $param := .Param -}}
+{{- if $method.Succinct -}}
+  {{- $input := index $method.Inputs 0 -}}
+  {{- range $_, $field := $input.Type.Struct.Type.Fields -}}
+    {{- /* The param name is the field's wire name. */ -}}
+    {{- if eq $field.SchemaJSONName $param.Name -}}{{$input.Name}}.{{template "fieldName" dict "Field" $field}}{{- end -}}
+  {{- end -}}
+{{- else -}}
+{{$param.Name}}
+{{- end -}}
+{{- end -}}

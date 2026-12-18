@@ -44,11 +44,11 @@
   {{- end -}}
 {{- end -}}
 
-{{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
+{{- /* A routed method answers only on its REST route: the client calls it. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
     {{- if MethodHasRoute $method -}}
-      {{- fail (printf "%s generator error: the Swift target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method))) -}}
+      {{- set $opts "restRoutes" true -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

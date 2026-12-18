@@ -196,7 +196,6 @@ The full route is `{basepath}{route.path}`, here `GET /v1/users/{id}`. Route pat
 - Code that mounts these keys as router paths, or compares them to `r.URL.Path`, must handle routed methods.
 - `MethodCtx(ctx)` works for REST calls.
 - Routes need Go 1.23+ (they use `Request.Pattern`).
-- The JavaScript, Kotlin, Dart, Swift and OpenAPI targets exit with an error on routed methods.
 
 ## Migrating
 

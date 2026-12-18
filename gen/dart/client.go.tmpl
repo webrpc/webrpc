@@ -14,18 +14,31 @@
 {{- if MethodHasFileUpload $m -}}{{- $serviceHasUpload = true -}}{{- end -}}
 {{- if MethodHasFileDownload $m -}}{{- $serviceHasDownload = true -}}{{- end -}}
 {{- end}}
+{{- $serviceHasRoute := false -}}
+{{- range $_, $m := .Methods -}}
+{{- if MethodHasRoute $m -}}{{- $serviceHasRoute = true -}}{{- end -}}
+{{- end}}
 class {{.Name}}Impl implements {{.Name}} {
     {{.Name}}Impl(String hostname, [WebrpcHttpClient? httpClient])
         : _baseUrl = '$hostname{{$basepath}}{{ServiceRPCName .}}/',
+{{- if $serviceHasRoute}}
+          _restBaseUrl = hostname.replaceFirst(RegExp(r'/+$'), ''),
+{{- end}}
           _httpClient = httpClient ?? _MainWebrpcHttpClient();
 
     final String _baseUrl;
+{{- if $serviceHasRoute}}
+    final String _restBaseUrl;
+{{- end}}
     final WebrpcHttpClient _httpClient;
 
     {{- range $_, $method := .Methods}}
 
     @override
     Future<{{template "methodOutputs" dict "Method" . "TypeMap" $typeMap}}> {{firstLetterToLower .Name}}({{template "methodInputs" dict "Method" . "TypeMap" $typeMap}}) async {
+        {{- if MethodHasRoute $method}}
+        {{- template "restCall" dict "Method" $method "TypeMap" $typeMap}}
+        {{- else}}
         {{- if gt (len .Inputs) 0}}
         final String body = jsonEncode(toJsonObject({
         {{if true}}{{end}}
@@ -128,6 +141,7 @@ class {{.Name}}Impl implements {{.Name}} {
         );
         {{- end}}
         {{- end}}
+        {{- end}}
     }
 
     {{- if not (MethodHasFileDownload $method)}}
@@ -152,8 +166,8 @@ class {{.Name}}Impl implements {{.Name}} {
         };
     }
 
-    Future<void> _handleResponse(WebrpcHttpResponse response) async {
-        if (response.statusCode >= 400) {
+    Future<void> _handleResponse(WebrpcHttpResponse response{{if $serviceHasRoute}}, {Set<int>? successCodes}{{end}}) async {
+        if ({{if $serviceHasRoute}}successCodes != null ? !successCodes.contains(response.statusCode) : {{end}}response.statusCode >= 400) {
             final dynamic decoded;
             try {
                 decoded = jsonDecode(response.body);
@@ -250,6 +264,19 @@ class _MainWebrpcHttpClient implements WebrpcHttpClient {
     );
     return WebrpcHttpResponse(statusCode: response.statusCode, body: response.body);
   }
+{{- if $opts.rest}}
+
+  @override
+  Future<WebrpcHttpResponse> send(String method, WebrpcHttpRequest request) async {
+    final http.Request httpRequest = http.Request(method, request.uri);
+    request.headers.forEach((key, value) => httpRequest.headers[key] = value.toString());
+    if (request.body != null) {
+      httpRequest.bodyBytes = utf8.encode(request.body!);
+    }
+    final http.Response response = await http.Response.fromStream(await httpRequest.send());
+    return WebrpcHttpResponse(statusCode: response.statusCode, body: response.body);
+  }
+{{- end}}
 {{- if $opts.fileUpload}}
 
   @override
@@ -304,6 +331,11 @@ class _MainWebrpcHttpClient implements WebrpcHttpClient {
 
 abstract interface class WebrpcHttpClient {
   Future<WebrpcHttpResponse> post(WebrpcHttpRequest request);
+{{- if $opts.rest}}
+
+  /// Makes a JSON request with the given HTTP method, for REST routes.
+  Future<WebrpcHttpResponse> send(String method, WebrpcHttpRequest request);
+{{- end}}
 {{- if $opts.fileUpload}}
 
   /// Makes a multipart/form-data request: a "json" part carrying
@@ -338,6 +370,69 @@ class WebrpcHttpResponse {
   final int statusCode;
   final String body;
 }
+{{- if $opts.rest}}
+
+/// _WebrpcRestUrl builds the URL of a REST route: it fills the {param}
+/// segments of the route path and appends the query params.
+class _WebrpcRestUrl {
+  final Map<String, String> _path = {};
+  final StringBuffer _query = StringBuffer();
+
+  void setPath(String name, Object? value) {
+    _path[name] = value == null ? '' : _format(value);
+  }
+
+  void addQuery(String name, Object? value) {
+    if (value == null) return;
+    _query.write(_query.isEmpty ? '?' : '&');
+    _query.write(Uri.encodeComponent(name));
+    _query.write('=');
+    _query.write(Uri.encodeComponent(_format(value)));
+  }
+
+  void addQueryList(String name, Iterable<Object?>? values) {
+    if (values == null) return;
+    for (final Object? value in values) {
+      addQuery(name, value);
+    }
+  }
+
+  // Expands the {name} placeholders in one pass, so a value is never expanded again.
+  String build(String baseUrl, String route) {
+    final StringBuffer url = StringBuffer(baseUrl);
+    int pos = 0;
+    while (pos < route.length) {
+      final int open = route.indexOf('{', pos);
+      if (open < 0) {
+        url.write(route.substring(pos));
+        break;
+      }
+      final int close = route.indexOf('}', open);
+      if (close < 0) {
+        throw WebrpcError.fromCode(ErrorId.webrpcBadRequest.code, cause: 'unclosed placeholder in route $route');
+      }
+      final String name = route.substring(open + 1, close);
+      final String value = _path[name] ?? '';
+      // A dot segment is normalized away by URL parsers, and encoding can't fix it.
+      if (value.isEmpty || value == '.' || value == '..') {
+        throw WebrpcError.fromCode(ErrorId.webrpcBadRequest.code, cause: 'invalid path param \'$name\': "$value" is not a valid path segment');
+      }
+      url.write(route.substring(pos, open));
+      url.write(Uri.encodeComponent(value));
+      pos = close + 1;
+    }
+    url.write(_query);
+    return url.toString();
+  }
+
+  // Formats a route param the way webrpc servers parse it.
+  static String _format(Object value) {
+    if (value is DateTime) return value.toUtc().toIso8601String();
+    if (value is Enum) return (value as dynamic).toJson().toString();
+    return value.toString();
+  }
+}
+{{- end}}
 {{- if or $opts.fileUpload $opts.fileDownload}}
 
 /// WebrpcHttpRawResponse is an HTTP response whose body is kept as a raw byte

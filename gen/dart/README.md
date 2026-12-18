@@ -43,6 +43,14 @@ webrpc-gen -schema=example.ridl -target=./local-templates-on-disk -client -out=.
 
 As you can see, the `-target` supports default `dart`, any git URI, or a local folder
 
+### REST routes
+Methods with `+ GET /path/{param}` routes call their canonical (first) route
+instead of `POST /rpc/...`. Path and query params are filled from the arguments
+(a `bigint` in decimal, a `timestamp` in UTC), and the other fields go in the
+JSON body for POST/PUT/PATCH/QUERY routes. Optional arguments of a routed method
+are nullable. A schema with routes adds `send(String method, WebrpcHttpRequest request)`
+to the `WebrpcHttpClient` interface, so a custom client must implement it.
+
 ### Set custom template variables
 Change any of the following values by passing `-option="Value"` CLI flag to `webrpc-gen`.
 

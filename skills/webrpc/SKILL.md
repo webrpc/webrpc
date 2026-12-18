@@ -413,8 +413,9 @@ service Users
   one with `context.WithValue(ctx, HTTPResponseWriterCtxKey, httptest.NewRecorder())`.
 - Routed endpoints ignore unknown fields in the JSON body. A strict-decode opt-in is
   proposed in [#530](https://github.com/webrpc/webrpc/issues/530).
-- The golang, typescript, rust and python targets support routes, and so does the csharp
-  client. Other targets exit with an error.
+- Every target supports routes. The golang, typescript, javascript, python and rust targets
+  generate REST servers. The csharp, kotlin, dart and swift clients call the canonical route.
+  The openapi target documents routes. It skips `QUERY` routes, since OpenAPI 3.0 has no `query` operation.
 
 ## Field metadata
 ```

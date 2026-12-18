@@ -41,16 +41,6 @@
 {{- end -}}
 
 {{- /* Type mapping. */ -}}
-{{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
-{{- range $_, $service := .Services -}}
-  {{- range $_, $method := $service.Methods -}}
-    {{- if MethodHasRoute $method -}}
-      {{- stderrPrintf "%s generator error: the OpenAPI target does not support REST routes yet (%s.%s declares '%s %s'); use the golang or typescript target\n" $.WebrpcTarget $service.Name $method.Name (MethodCanonicalRoute $method).Verb (RoutePath (MethodCanonicalRoute $method)) -}}
-      {{- exit 1 -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-
 {{- $typeMap := dict }}
 {{- set $typeMap "null" "null" -}}
 {{- set $typeMap "any" "object" -}}
@@ -133,7 +123,7 @@ components:
         {{- $jsonInputs = append $jsonInputs $input -}}
       {{- end -}}
     {{- end -}}
-    {{- if and (not $isSuccinctInput) (or (not (MethodHasFileUpload $method)) (gt (len $jsonInputs) 0)) }}
+    {{- if and (not $isSuccinctInput) (not (MethodHasRoute $method)) (or (not (MethodHasFileUpload $method)) (gt (len $jsonInputs) 0)) }}
     {{$service.Name}}_{{$method.Name}}_Request:
       type: object
       {{- if gt (len $jsonInputs) 0 }}
@@ -161,8 +151,23 @@ components:
     {{- end -}}
     {{- end}}
 
+{{- $hasPathKeys := false -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := .Methods -}}
+    {{- if not (MethodHasRoute $method) -}}
+      {{- $hasPathKeys = true -}}
+    {{- end -}}
+    {{- range $_, $route := $method.Routes -}}
+      {{- if ne $route.Verb "QUERY" -}}{{- $hasPathKeys = true -}}{{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- if .Services }}
+{{- if $hasPathKeys }}
 paths:
+{{- else }}
+paths: {}
+{{- end }}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := .Methods}}
   {{- $isSuccinctInput := $method.Succinct -}}
@@ -173,6 +178,7 @@ paths:
       {{- $jsonInputs = append $jsonInputs $input -}}
     {{- end -}}
   {{- end -}}
+  {{- if not (MethodHasRoute $method) }}
   {{- $deprecated := index $method.Annotations "deprecated" }}
   {{MethodRPCPath $method}}:
     post:
@@ -316,6 +322,46 @@ paths:
                 - $ref: '#/components/schemas/Error{{$error.Name}}'
                 {{- end -}}
                 {{- end }}
+  {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- /* REST routes: one path item per distinct path, verbs merged. */ -}}
+{{- /* OpenAPI treats /items/{id} and /items/{itemId} as one path: key each item by its first route's path. */ -}}
+{{- $routePaths := array -}}
+{{- $keyPath := dict -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := .Methods -}}
+    {{- range $_, $route := $method.Routes -}}
+      {{- if ne $route.Verb "QUERY" -}}
+        {{- $norm := regexReplaceAll "\\{[^}]*\\}" (RoutePath $route) "{}" -}}
+        {{- if not (exists $keyPath $norm) -}}
+          {{- set $keyPath $norm (RoutePath $route) -}}
+          {{- $routePaths = append $routePaths $norm -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- range $_, $norm := $routePaths }}
+  {{get $keyPath $norm}}:
+    {{- range $_, $service := $.Services -}}
+      {{- range $_, $method := $service.Methods -}}
+        {{- range $i, $route := $method.Routes -}}
+          {{- if and (ne $route.Verb "QUERY") (eq (regexReplaceAll "\\{[^}]*\\}" (RoutePath $route) "{}") $norm) -}}
+            {{ template "routeOperation" dict "Service" $service "Method" $method "Route" $route "Index" $i "KeyPath" (get $keyPath $norm) "Types" $types "TypeMap" $typeMap "Opts" $opts "WebrpcErrors" $webrpcErrors "SchemaErrors" $schemaErrors }}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+{{- end -}}
+{{- /* OpenAPI 3.0 has no QUERY verb. */ -}}
+{{- range $_, $service := .Services -}}
+  {{- range $_, $method := .Methods -}}
+    {{- range $_, $route := $method.Routes -}}
+      {{- if eq $route.Verb "QUERY" }}
+  # QUERY {{RoutePath $route}} ({{$service.Name}}-{{$method.Name}}) is not representable in OpenAPI 3.0.
+      {{- end -}}
+    {{- end -}}
   {{- end -}}
 {{- end -}}
 {{- else }}

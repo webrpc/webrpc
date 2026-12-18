@@ -261,6 +261,19 @@ where Key: WebRPCEnumKey, Value: Codable & Sendable {
         headers: [String: String]
     ) async throws -> WebRPCHTTPResponse
 {{- end }}
+{{- if $opts.restRoutes }}
+
+    // send makes the HTTP request of a REST route: `path` holds the
+    // percent-encoded path and query string, and `body` is the JSON request
+    // body, or nil when the verb has none.
+    func send(
+        baseURL: String,
+        method: String,
+        path: String,
+        body: Data?,
+        headers: [String: String]
+    ) async throws -> WebRPCHTTPResponse
+{{- end }}
 }
 
 {{$access}} struct WebRPCTransportError: Error, Sendable {
@@ -372,6 +385,56 @@ where Key: WebRPCEnumKey, Value: Codable & Sendable {
         }
 
         return try await executeRaw(request)
+    }
+{{- end }}
+{{- if $opts.restRoutes }}
+
+    {{$access}} func send(
+        baseURL: String,
+        method: String,
+        path: String,
+        body: Data?,
+        headers: [String: String]
+    ) async throws -> WebRPCHTTPResponse {
+        guard let url = URL(string: joinWebRPCURL(baseURL: baseURL, path: path)) else {
+            throw WebRPCTransportError(message: "Invalid WebRPC URL")
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+
+        do {
+            let (data, response) = try await session.data(for: request)
+            let httpResponse = response as? HTTPURLResponse
+            let responseHeaders = (httpResponse?.allHeaderFields ?? [:]).reduce(into: [String: String]()) { result, item in
+                guard let key = item.key as? String else {
+                    return
+                }
+                result[key] = String(describing: item.value)
+            }
+
+            return WebRPCHTTPResponse(
+                statusCode: httpResponse?.statusCode ?? 0,
+                body: data,
+                headers: responseHeaders
+            )
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw WebRPCTransportError(
+                message: "WebRPC HTTP request failed",
+                underlyingDescription: String(describing: error)
+            )
+        }
     }
 {{- end }}
 {{- if or $opts.fileUpload $opts.fileDownload }}
@@ -490,6 +553,137 @@ private {{$static}}func escapeWebRPCMultipartParam(_ value: String) -> String {
         )
     }
 }
+
+{{- if $opts.restRoutes }}
+
+// WebRPCRestURL builds the URL of a REST route: path params fill the {name}
+// placeholders, and the other GET/DELETE request fields travel as query params.
+private struct WebRPCRestURL {
+    private var pathValues: [String: String] = [:]
+    private var query: [String] = []
+
+    mutating func setPath(_ name: String, _ value: String) {
+        pathValues[name] = value
+    }
+
+    mutating func addQuery(_ name: String, _ value: String?) {
+        guard let value else {
+            return
+        }
+        query.append(webRPCRestEscape(name) + "=" + webRPCRestEscape(value))
+    }
+
+    mutating func addQueryList(_ name: String, _ values: [String]?) {
+        for value in values ?? [] {
+            addQuery(name, value)
+        }
+    }
+
+    // Expands the {name} placeholders in one pass, so a value is never expanded again.
+    func build(route: String) throws -> String {
+        var url = ""
+        var rest = Substring(route)
+        while let open = rest.firstIndex(of: "{") {
+            guard let close = rest[open...].firstIndex(of: "}") else {
+                throw webRPCBadRequestError(cause: "unclosed placeholder in route \(route)")
+            }
+            let name = String(rest[rest.index(after: open)..<close])
+            let value = pathValues[name] ?? ""
+            // A dot segment is normalized away by URL parsers, and encoding can't fix it.
+            if value.isEmpty || value == "." || value == ".." {
+                throw webRPCBadRequestError(cause: "invalid path param '\(name)': \"\(value)\" is not a valid path segment")
+            }
+            url += rest[..<open] + webRPCRestEscape(value)
+            rest = rest[rest.index(after: close)...]
+        }
+        url += rest
+        return query.isEmpty ? url : url + "?" + query.joined(separator: "&")
+    }
+}
+
+// Percent-encodes everything but the RFC 3986 unreserved characters. Foundation's
+// character sets leave "+" and "&" in a query, which a server reads as syntax.
+private {{$static}}func webRPCRestEscape(_ value: String) -> String {
+    let hex = Array("0123456789ABCDEF".unicodeScalars)
+    var escaped = String.UnicodeScalarView()
+    for byte in value.utf8 {
+        switch byte {
+        case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0x2D, 0x2E, 0x5F, 0x7E:
+            escaped.append(Unicode.Scalar(byte))
+        default:
+            escaped.append("%")
+            escaped.append(hex[Int(byte >> 4)])
+            escaped.append(hex[Int(byte & 0x0F)])
+        }
+    }
+    return String(escaped)
+}
+
+private {{$static}}func webRPCBadRequestError(cause: String) -> WebRPCError {
+    WebRPCError(
+        error: "WebrpcBadRequest",
+        code: WebRPCErrorKind.webrpcBadRequest.code,
+        message: "bad request",
+        cause: cause,
+        status: 400,
+        kind: .webrpcBadRequest
+    )
+}
+
+// executeWebRPCRest sends the request of a REST route. Any status in
+// `successCodes` is a success, and any other is an error. A 204 or 205 response,
+// and an empty body when `emptyOk` is set, decode as `emptyBody`, an empty JSON object unless the response is a named empty struct.
+{{$access}} {{$static}}func executeWebRPCRest<Response>(
+    baseURL: String,
+    verb: String,
+    path: String,
+    body: Data?,
+    successCodes: Set<Int>,
+    emptyOk: Bool,
+    emptyBody: String = "{}",
+    transport: any WebRPCTransport,
+    headers: [String: String] = [:],
+    decodeSuccess: (Data, JSONDecoder) throws -> Response
+) async throws -> Response {
+    let response: WebRPCHTTPResponse
+    do {
+        response = try await transport.send(
+            baseURL: baseURL,
+            method: verb,
+            path: path,
+            body: body,
+            headers: headers
+        )
+    } catch is CancellationError {
+        throw CancellationError()
+    } catch let error as WebRPCTransportError {
+        throw error
+    } catch {
+        throw WebRPCTransportError(
+            message: "WebRPC request failed",
+            underlyingDescription: String(describing: error)
+        )
+    }
+
+    guard successCodes.contains(response.statusCode) else {
+        throw decodeWebRPCError(statusCode: response.statusCode, data: response.body)
+    }
+
+    let empty = response.statusCode == 204 || response.statusCode == 205
+        || (emptyOk && response.body.allSatisfy { [0x20, 0x09, 0x0A, 0x0D].contains($0) })
+    do {
+        return try decodeSuccess(empty ? Data(emptyBody.utf8) : response.body, WebRPCJSON.makeDecoder())
+    } catch let error as WebRPCError {
+        throw error
+    } catch {
+        throw webRPCBadResponseError(
+            statusCode: response.statusCode,
+            data: response.body,
+            cause: String(describing: error)
+        )
+    }
+}
+{{- end }}
 
 {{$access}} enum WebRPCErrorKind: Sendable {
     {{- $kinds := dict "unknown" "the generated fallback" }}
