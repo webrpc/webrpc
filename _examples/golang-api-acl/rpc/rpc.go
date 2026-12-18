@@ -22,14 +22,19 @@ type RPC struct {
 
 // Options configures New; zero values use the defaults.
 type Options struct {
+	JWTSecret       string        // required
+	State           *State        // required
 	RateLimit       int           // requests per window per client; default 60
 	RateLimitWindow time.Duration // default 1 minute
 }
 
 // New builds the server; Options sets the per-client rate limit.
-func New(jwtSecret string, state *State, opts Options) (*RPC, error) {
-	if state == nil {
+func New(opts Options) (*RPC, error) {
+	if opts.State == nil {
 		return nil, errors.New("rpc: state is required")
+	}
+	if opts.JWTSecret == "" {
+		return nil, errors.New("rpc: jwt secret is required")
 	}
 	if err := rpcMethodACL.Verify(proto.WebRPCServices); err != nil {
 		return nil, err
@@ -41,16 +46,18 @@ func New(jwtSecret string, state *State, opts Options) (*RPC, error) {
 		opts.RateLimitWindow = time.Minute
 	}
 
-	s := &RPC{state: state}
+	s := &RPC{state: opts.State}
 	s.setRateLimit(opts.RateLimit, opts.RateLimitWindow)
 
 	authOpts := AuthOptions{
-		JWTSecret: jwtSecret,
-		UserStore: state,
+		JWTSecret: opts.JWTSecret,
+		UserStore: opts.State,
 		OnError:   s.onError,
 	}
 
-	hooks := &proto.Options{OnError: setRequestID}
+	hooks := &proto.Options{OnError: func(r *http.Request, err *proto.WebrpcError) {
+		err.RequestID = middleware.GetReqID(r.Context())
+	}}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -84,13 +91,8 @@ func (s *RPC) onError(w http.ResponseWriter, r *http.Request, err error) {
 		log.Printf("rpc error %s %s: %v", r.Method, r.URL.Path, err)
 	}
 	if errors.As(err, &rpcErr) {
-		setRequestID(r, &rpcErr)
+		rpcErr.RequestID = middleware.GetReqID(r.Context())
 		err = rpcErr
 	}
 	defaultErrHandler(w, r, err)
-}
-
-// setRequestID fills the global requestId error field on every error body.
-func setRequestID(r *http.Request, rpcErr *proto.WebrpcError) {
-	rpcErr.RequestID = middleware.GetReqID(r.Context())
 }

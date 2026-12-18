@@ -64,7 +64,7 @@ func main() {
 		return
 	}
 
-	srv, err := rpc.New(secret, rpc.NewState(), rpc.Options{})
+	srv, err := rpc.New(rpc.Options{JWTSecret: secret, State: rpc.NewState()})
 	if err != nil {
 		log.Fatalf("init rpc: %v", err)
 	}

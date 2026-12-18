@@ -12,7 +12,7 @@ import (
 )
 
 func TestRateLimitedErrorDetails(t *testing.T) {
-	handler, err := New(testSecret, NewState(), Options{RateLimit: 2, RateLimitWindow: time.Minute})
+	handler, err := New(Options{JWTSecret: testSecret, State: NewState(), RateLimit: 2, RateLimitWindow: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestRateLimitedErrorDetails(t *testing.T) {
 
 // Middleware errors bypass the generated server, so requestId is added by onError.
 func TestMiddlewareErrorCarriesRequestID(t *testing.T) {
-	handler, err := New(testSecret, NewState(), Options{})
+	handler, err := New(Options{JWTSecret: testSecret, State: NewState()})
 	if err != nil {
 		t.Fatal(err)
 	}
