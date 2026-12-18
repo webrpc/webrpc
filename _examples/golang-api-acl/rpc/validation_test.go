@@ -125,7 +125,4 @@ func TestInvalidPayloadWireBody(t *testing.T) {
 	if first["field"] != "productId" || first["code"] != "required" {
 		t.Errorf("first violation = %v", first)
 	}
-	if _, ok := body["rateLimit"]; !ok {
-		t.Error("rateLimit missing from the 400 body")
-	}
 }

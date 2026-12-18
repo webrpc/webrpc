@@ -75,7 +75,6 @@ func (s *RPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // decorate sets the global error fields; Options.OnError and reject share it.
 func (s *RPC) decorate(r *http.Request, rpcErr *proto.WebrpcError) {
 	rpcErr.RequestID = middleware.GetReqID(r.Context())
-	rpcErr.RateLimit = rateLimitFrom(r.Context())
 	if rpcErr.HTTPStatus >= http.StatusInternalServerError {
 		log.Printf("rpc error %s %s: %v", r.Method, r.URL.Path, rpcErr)
 	}

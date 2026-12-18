@@ -85,20 +85,17 @@ Instead of a Go map (`rpcMethodACL`), you can attach method annotations in RIDL 
 
 Every request is counted by a [go-chi/httprate](https://github.com/go-chi/httprate) sliding-window limiter (`rpc/ratelimit.go`) in an outer middleware, before routing and auth. Counters are in memory, per process; swap in a shared `httprate.LimitCounter` to run several instances. The key is the JWT subject when the token verifies, and the remote IP otherwise. Behind a proxy, key on the forwarded client IP instead. The default is 60 requests per minute. Change it with `New(secret, state, WithRateLimit(limit, window))`.
 
-Global error fields carry the limit state, so the error body always has `requestId`, and `rateLimit` when the limiter ran:
+`RateLimited` carries the limit state in its details. Every error body has `requestId` from the global error fields:
 
 ```ridl
-error
-  - requestId: string
-  - rateLimit?: RateLimit
-
-struct RateLimit
+error 1004 RateLimited "Too many requests" HTTP 429
   - limit: int        # requests per window
   - remaining: int
   - reset: int64      # unix seconds when the window resets
-  - retryAfter?: int  # seconds, only when exhausted
+  - retryAfter: int   # seconds until retry
 
-error 1004 RateLimited "Too many requests" HTTP 429
+error
+  - requestId: string
 ```
 
 Every response carries the [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/) headers `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` (seconds until the window resets). A request over the limit gets `429`, `Retry-After`, and nothing else runs:
@@ -110,7 +107,7 @@ Every response carries the [IETF draft](https://datatracker.ietf.org/doc/draft-i
   "msg": "Too many requests",
   "status": 429,
   "requestId": "f3a1c2d4e5b6-000012",
-  "rateLimit": {
+  "details": {
     "limit": 60,
     "remaining": 0,
     "reset": 1797552120,
@@ -144,7 +141,6 @@ return nil, proto.ErrInvalidPayload.WithDetails(proto.InvalidPayloadDetails{Viol
   "msg": "Invalid payload",
   "status": 400,
   "requestId": "f3a1c2d4e5b6-000013",
-  "rateLimit": { "limit": 60, "remaining": 59, "reset": 1797552120 },
   "details": {
     "violations": [
       { "field": "productId", "code": "required", "message": "Choose a product." },

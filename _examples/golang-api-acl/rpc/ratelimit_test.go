@@ -80,8 +80,12 @@ func TestRateLimitExceeded(t *testing.T) {
 	if !errors.As(err, &rpcErr) {
 		t.Fatalf("errors.As(WebrpcError) failed for %v", err)
 	}
-	if rpcErr.RateLimit == nil || rpcErr.RateLimit.RetryAfter == nil || *rpcErr.RateLimit.RetryAfter <= 0 {
-		t.Fatalf("rateLimit.retryAfter not set in error body: %+v", rpcErr.RateLimit)
+	var details proto.RateLimitedDetails
+	if !errors.As(err, &details) {
+		t.Fatalf("errors.As(RateLimitedDetails) failed for %v", err)
+	}
+	if details.Limit != 2 || details.Remaining != 0 || details.RetryAfter <= 0 {
+		t.Errorf("details = %+v, want limit 2, remaining 0, retryAfter > 0", details)
 	}
 	if rpcErr.RequestID == "" {
 		t.Error("requestId not set in error body")
@@ -96,7 +100,7 @@ func TestRateLimitExceeded(t *testing.T) {
 	}
 }
 
-func TestRateLimitAuthErrorCarriesRateLimit(t *testing.T) {
+func TestAuthErrorCarriesRequestID(t *testing.T) {
 	handler, err := New(testSecret, NewState())
 	if err != nil {
 		t.Fatal(err)
@@ -111,9 +115,6 @@ func TestRateLimitAuthErrorCarriesRateLimit(t *testing.T) {
 	var body proto.WebrpcError
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatal(err)
-	}
-	if body.RateLimit == nil || body.RateLimit.Limit != defaultRateLimit {
-		t.Errorf("rateLimit = %+v, want limit %d", body.RateLimit, defaultRateLimit)
 	}
 	if body.RequestID == "" {
 		t.Error("requestId missing from 401 body")
