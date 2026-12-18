@@ -138,7 +138,7 @@ var productIDFormat = regexp.MustCompile(`^prod-[0-9]+$`)
 func validatePlaceOrder(req proto.PlaceOrderRequest) []*proto.FieldViolation {
 	var vs []*proto.FieldViolation
 	add := func(field, code, message string) {
-		vs = append(vs, &proto.FieldViolation{Field: &field, Code: code, Message: message})
+		vs = append(vs, &proto.FieldViolation{Field: field, Code: code, Message: message})
 	}
 
 	switch {

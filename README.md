@@ -224,7 +224,7 @@ error 1001 InvalidPayload "Invalid payload" HTTP 400
   - violations: []FieldViolation
 
 struct FieldViolation
-  - field?: string    # JSON path from the request root, e.g. "address.zip"; omitted for whole-request errors
+  - field: string     # JSON path from the request root, e.g. "address.zip"; "" for whole-request violations
   - code: string      # machine-readable: required, too_long, invalid_format
   - message: string   # human-readable, safe to show to end users
 ```

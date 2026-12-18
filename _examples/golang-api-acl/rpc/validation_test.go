@@ -54,10 +54,10 @@ func TestPlaceOrderReturnsAllViolations(t *testing.T) {
 			}
 			got := map[string]string{}
 			for _, v := range details.Violations {
-				if v.Field == nil || v.Message == "" {
-					t.Fatalf("violation without field or message: %+v", v)
+				if v.Message == "" {
+					t.Fatalf("violation without message: %+v", v)
 				}
-				got[*v.Field] = v.Code
+				got[v.Field] = v.Code
 			}
 			if len(got) != len(tc.want) || len(details.Violations) != len(tc.want) {
 				t.Fatalf("violations = %v, want %v", got, tc.want)
