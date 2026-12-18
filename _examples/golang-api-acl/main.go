@@ -64,7 +64,7 @@ func main() {
 		return
 	}
 
-	srv, err := rpc.New(secret, rpc.NewState())
+	srv, err := rpc.New(secret, rpc.NewState(), rpc.Options{})
 	if err != nil {
 		log.Fatalf("init rpc: %v", err)
 	}

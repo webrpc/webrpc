@@ -11,14 +11,6 @@ import (
 	"github.com/webrpc/webrpc/_examples/golang-api-acl/proto"
 )
 
-// Option configures New.
-type Option func(*RPC)
-
-// WithRateLimit sets how many requests each client may make per window.
-func WithRateLimit(limit int, window time.Duration) Option {
-	return func(s *RPC) { s.setRateLimit(limit, window) }
-}
-
 func (s *RPC) setRateLimit(limit int, window time.Duration) {
 	s.rateLimit = httprate.NewRateLimiter(limit, window,
 		httprate.WithKeyFuncs(func(r *http.Request) (string, error) {

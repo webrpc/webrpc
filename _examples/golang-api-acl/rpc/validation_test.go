@@ -16,7 +16,7 @@ func TestPlaceOrderReportsAllViolations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := New(testSecret, NewState())
+	handler, err := New(testSecret, NewState(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

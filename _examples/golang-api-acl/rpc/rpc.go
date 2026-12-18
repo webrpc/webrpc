@@ -20,20 +20,29 @@ type RPC struct {
 	handler   http.Handler
 }
 
-// New builds the server; WithRateLimit overrides the default of 60 requests per minute per client.
-func New(jwtSecret string, state *State, opts ...Option) (*RPC, error) {
+// Options configures New; zero values use the defaults.
+type Options struct {
+	RateLimit       int           // requests per window per client; default 60
+	RateLimitWindow time.Duration // default 1 minute
+}
+
+// New builds the server; Options sets the per-client rate limit.
+func New(jwtSecret string, state *State, opts Options) (*RPC, error) {
 	if state == nil {
 		return nil, errors.New("rpc: state is required")
 	}
 	if err := rpcMethodACL.Verify(proto.WebRPCServices); err != nil {
 		return nil, err
 	}
+	if opts.RateLimit == 0 {
+		opts.RateLimit = 60
+	}
+	if opts.RateLimitWindow == 0 {
+		opts.RateLimitWindow = time.Minute
+	}
 
 	s := &RPC{state: state}
-	s.setRateLimit(60, time.Minute)
-	for _, opt := range opts {
-		opt(s)
-	}
+	s.setRateLimit(opts.RateLimit, opts.RateLimitWindow)
 
 	authOpts := AuthOptions{
 		JWTSecret: jwtSecret,

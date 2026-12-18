@@ -82,7 +82,7 @@ Instead of a Go map (`rpcMethodACL`), you can attach method annotations in RIDL 
 
 ## Rate limits
 
-A [go-chi/httprate](https://github.com/go-chi/httprate) middleware (`rpc/ratelimit.go`) counts every request per client IP before routing and auth. Counters are in memory, per process. The IP comes from `middleware.ClientIPFromRemoteAddr`; behind a proxy, use `ClientIPFromXFF`. The default is 60 requests per minute. Change it with `New(secret, state, WithRateLimit(limit, window))`.
+A [go-chi/httprate](https://github.com/go-chi/httprate) middleware (`rpc/ratelimit.go`) counts every request per client IP before routing and auth. Counters are in memory, per process. The IP comes from `middleware.ClientIPFromRemoteAddr`; behind a proxy, use `ClientIPFromXFF`. The default is 60 requests per minute. Change it with `New(secret, state, Options{RateLimit: limit, RateLimitWindow: window})`.
 
 Over the limit, the client gets `429` with httprate's `X-RateLimit-*` and `Retry-After` headers, and `RateLimited` carries the limit state in its details. Every error body has `requestId` from the global error fields, set in `OnError`:
 
