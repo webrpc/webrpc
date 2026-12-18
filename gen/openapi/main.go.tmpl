@@ -348,7 +348,7 @@ paths: {}
       {{- range $_, $method := $service.Methods -}}
         {{- range $i, $route := $method.Routes -}}
           {{- if and (ne $route.Verb "QUERY") (eq (regexReplaceAll "\\{[^}]*\\}" (RoutePath $route) "{}") $norm) -}}
-            {{ template "routeOperation" dict "Service" $service "Method" $method "Route" $route "Index" $i "KeyPath" (get $keyPath $norm) "TypeMap" $typeMap "Opts" $opts "WebrpcErrors" $webrpcErrors "SchemaErrors" $schemaErrors }}
+            {{ template "routeOperation" dict "Service" $service "Method" $method "Route" $route "Index" $i "KeyPath" (get $keyPath $norm) "Types" $types "TypeMap" $typeMap "Opts" $opts "WebrpcErrors" $webrpcErrors "SchemaErrors" $schemaErrors }}
           {{- end -}}
         {{- end -}}
       {{- end -}}

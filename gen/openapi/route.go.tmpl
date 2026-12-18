@@ -5,6 +5,8 @@
 {{- $route := .Route -}}
 {{- $typeMap := .TypeMap -}}
 {{- $opts := .Opts -}}
+{{- $enums := dict -}}
+{{- range $_, $t := .Types }}{{ if isEnumType $t }}{{ set $enums $t.Name true }}{{ end }}{{ end -}}
 {{- $isSuccinct := $method.Succinct -}}
 {{- $deprecated := index $method.Annotations "deprecated" }}
     {{lower $route.Verb}}:
@@ -47,6 +49,7 @@
           in: {{if $inPath}}path{{else}}query{{end}}
           required: {{if or $inPath (and (not $p.Optional) (not $p.Repeated))}}true{{else}}false{{end}}
           schema:
+            {{- $isEnum := exists $enums $p.TypeExpr }}
             {{- $scalar := "string" }}
             {{- if exists $typeMap $p.TypeExpr }}{{ $scalar = get $typeMap $p.TypeExpr }}{{ end }}
             {{- $isBigint := eq $p.TypeExpr "bigint" }}
@@ -54,10 +57,16 @@
             {{- if $p.Repeated }}
             type: array
             items:
+              {{- if $isEnum }}
+              $ref: '#/components/schemas/{{$p.TypeExpr}}'
+              {{- else }}
               type: {{$scalar}}
               {{- if $isBigint }}
               pattern: '^-?[0-9]+$'
               {{- end }}
+              {{- end }}
+            {{- else if $isEnum }}
+            $ref: '#/components/schemas/{{$p.TypeExpr}}'
             {{- else }}
             type: {{$scalar}}
             {{- if $isBigint }}
@@ -81,8 +90,6 @@
               {{ template "fieldType" dict "Type" (index $method.Inputs 0).Type "TypeMap" $typeMap "Indent" "              " }}
               {{- else if and $isSuccinct (not $succinctStruct) }}
               type: object
-              {{- else if and (not $isSuccinct) (eq (len $params) 0) }}
-              $ref: '#/components/schemas/{{$service.Name}}_{{$method.Name}}_Request'
               {{- else }}
               {{- /* Wire names only: no hidden fields, no path-bound fields. */}}
               {{- $props := array }}
@@ -91,8 +98,8 @@
               {{- $wire := $f.SchemaJSONName }}
               {{- $isPath := false }}
               {{- range $_, $p := $params }}{{ if eq $p.Name $wire }}{{ $isPath = true }}{{ end }}{{ end }}
-              {{- if and (not $f.Hidden) (not $isPath) }}
-              {{- $props = append $props (dict "Wire" $wire "Type" $f.Type) }}
+              {{- if and (ne $wire "-") (not $isPath) }}
+              {{- $props = append $props (dict "Wire" $wire "Type" $f.Type "Optional" $f.Optional) }}
               {{- end }}
               {{- end }}
               {{- else }}
@@ -106,11 +113,19 @@
               {{- $isPath := false }}
               {{- range $_, $p := $params }}{{ if eq $p.Name $input.Name }}{{ $isPath = true }}{{ end }}{{ end }}
               {{- if and (not $omit) (not $isPath) }}
-              {{- $props = append $props (dict "Wire" $wire "Type" $input.Type) }}
+              {{- $props = append $props (dict "Wire" $wire "Type" $input.Type "Optional" $input.Optional) }}
               {{- end }}
               {{- end }}
               {{- end }}
               type: object
+              {{- $required := array }}
+              {{- range $_, $prop := $props }}{{ if not $prop.Optional }}{{ $required = append $required $prop.Wire }}{{ end }}{{ end }}
+              {{- if gt (len $required) 0 }}
+              required:
+                {{- range $_, $r := $required }}
+                - {{$r}}
+                {{- end }}
+              {{- end }}
               {{- if gt (len $props) 0 }}
               properties:
                 {{- range $_, $prop := $props }}

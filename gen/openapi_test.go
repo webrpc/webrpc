@@ -1,9 +1,11 @@
 package gen
 
 import (
-	"go.yaml.in/yaml/v3"
 	"strings"
 	"testing"
+
+	"github.com/webrpc/webrpc/schema"
+	"go.yaml.in/yaml/v3"
 )
 
 const openapiRouteSchema = `
@@ -93,7 +95,7 @@ func TestOpenAPIRoutes(t *testing.T) {
 		item := pathItem(t, code, "/api/items")
 		for _, want := range []string{
 			"    post:\n      operationId: Items-CreateItem\n",
-			"      requestBody:\n        content:\n          application/json:\n            schema:\n              $ref: '#/components/schemas/Items_CreateItem_Request'\n",
+			"      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              required:\n                - item\n              properties:\n",
 			"        '200':\n          description: OK\n",
 			"        '201':\n          description: Created\n",
 			"        '4XX':",
@@ -311,5 +313,174 @@ service S
 	}
 	if !strings.Contains(put, "name:\n") {
 		t.Errorf("PUT body keeps its real fields\n%s", put)
+	}
+}
+
+const openapiRouteBodySchema = `
+webrpc = v1
+name = b
+version = v1
+basepath = /
+
+enum Color: string
+  - red
+  - blue
+
+struct Q
+  - c: Color
+  - cs?: []Color
+  - s: string
+  - goOnly: string
+    + go.tag.json = -
+  - gone?: string
+    + json = -
+  - renamed: string
+    + json = ren
+
+service S
+  - A(c: Color, cs?: []Color)
+    + GET /a/{c}
+
+  - C(Q) => (Q)
+    + POST /c
+
+  - D(a: string, b?: string, skip: string, rn: string)
+    + POST /d
+`
+
+// openapiPath parses the generated document and returns one path item.
+func openapiPath(t *testing.T, code, path string) map[string]any {
+	t.Helper()
+	var doc struct {
+		Paths map[string]map[string]any `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal([]byte(code), &doc); err != nil {
+		t.Fatalf("output is not valid YAML: %v\n%s", err, code)
+	}
+	item, ok := doc.Paths[path]
+	if !ok {
+		t.Fatalf("path %q not found, have %v", path, doc.Paths)
+	}
+	return item
+}
+
+func yamlGet(t *testing.T, v any, keys ...string) any {
+	t.Helper()
+	for _, k := range keys {
+		m, ok := v.(map[string]any)
+		if !ok {
+			t.Fatalf("want a mapping before %q, got %#v", k, v)
+		}
+		if v, ok = m[k]; !ok {
+			t.Fatalf("key %q missing", k)
+		}
+	}
+	return v
+}
+
+func TestOpenAPIRouteBodiesAndEnums(t *testing.T) {
+	code := generateOpenAPI(t, openapiRouteBodySchema)
+	ref := "#/components/schemas/Color"
+
+	t.Run("enum path and query params reference the enum schema", func(t *testing.T) {
+		get := openapiPath(t, code, "/a/{c}")["get"]
+		params := yamlGet(t, get, "parameters").([]any)
+		if got := yamlGet(t, params[0], "schema", "$ref"); got != ref {
+			t.Errorf("path param: got %v", got)
+		}
+		if got := yamlGet(t, params[1], "schema", "items", "$ref"); got != ref {
+			t.Errorf("list query param items: got %v", got)
+		}
+	})
+
+	t.Run("succinct body: wire names, required, go-only hidden field kept", func(t *testing.T) {
+		post := openapiPath(t, code, "/c")["post"]
+		sch := yamlGet(t, post, "requestBody", "content", "application/json", "schema")
+		props := yamlGet(t, sch, "properties").(map[string]any)
+		for _, want := range []string{"c", "cs", "s", "goOnly", "ren"} {
+			if _, ok := props[want]; !ok {
+				t.Errorf("body missing %q, have %v", want, props)
+			}
+		}
+		for _, gone := range []string{"gone", "-", "renamed"} {
+			if _, ok := props[gone]; ok {
+				t.Errorf("body must not contain %q", gone)
+			}
+		}
+		req := yamlGet(t, sch, "required").([]any)
+		want := []any{"c", "s", "goOnly", "ren"}
+		if len(req) != len(want) {
+			t.Fatalf("required: got %v want %v", req, want)
+		}
+		for i := range want {
+			if req[i] != want[i] {
+				t.Errorf("required: got %v want %v", req, want)
+			}
+		}
+	})
+
+	t.Run("non-succinct body without path params is the filtered inline object", func(t *testing.T) {
+		s := parseCSharpTestSchema(t, openapiRouteBodySchema)
+		for _, in := range s.Services[0].Methods[2].Inputs {
+			switch in.Name {
+			case "skip":
+				in.Meta = []schema.TypeFieldMeta{{"json": "-"}}
+			case "rn":
+				in.Meta = []schema.TypeFieldMeta{{"json": "renamed"}}
+			}
+		}
+		out, err := Generate(s, "openapi", &Config{TemplateOptions: map[string]interface{}{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		post := openapiPath(t, out.Code, "/d")["post"]
+		sch := yamlGet(t, post, "requestBody", "content", "application/json", "schema")
+		if _, ok := sch.(map[string]any)["$ref"]; ok {
+			t.Fatalf("body must be inline, got $ref")
+		}
+		props := yamlGet(t, sch, "properties").(map[string]any)
+		for _, want := range []string{"a", "b", "renamed"} {
+			if _, ok := props[want]; !ok {
+				t.Errorf("body missing %q, have %v", want, props)
+			}
+		}
+		for _, gone := range []string{"skip", "rn"} {
+			if _, ok := props[gone]; ok {
+				t.Errorf("body must not contain %q", gone)
+			}
+		}
+		req := yamlGet(t, sch, "required").([]any)
+		if len(req) != 2 || req[0] != "a" || req[1] != "renamed" {
+			t.Errorf("required: got %v", req)
+		}
+	})
+}
+
+func TestOpenAPIRoutesStructure(t *testing.T) {
+	code := generateOpenAPIRoutes(t)
+	var doc struct {
+		Paths map[string]map[string]any `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal([]byte(code), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for path, verbs := range map[string][]string{
+		"/api/items/{id}":       {"get", "delete", "put"},
+		"/api/legacy/item/{id}": {"get"},
+		"/api/items":            {"post"},
+	} {
+		item, ok := doc.Paths[path]
+		if !ok {
+			t.Errorf("path %q missing", path)
+			continue
+		}
+		for _, v := range verbs {
+			if _, ok := item[v]; !ok {
+				t.Errorf("%s: verb %q missing, have %v", path, v, item)
+			}
+		}
+	}
+	if _, ok := doc.Paths["/api/search"]["query"]; ok {
+		t.Error("QUERY must not be a verb")
 	}
 }
