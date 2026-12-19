@@ -465,18 +465,19 @@ func (s *streamServiceService) serveSubscribeJSONStream(ctx context.Context, w h
 }
 
 func (s *streamServiceService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	var e interface{ errorResponse() (*WebrpcError, any) }
+	if !errors.As(err, &e) {
+		e = ErrWebrpcEndpoint.WithCause(err)
 	}
+	rpcErr, body := e.errorResponse()
 	if s.OnError != nil {
-		s.OnError(r, &rpcErr)
+		s.OnError(r, rpcErr)
 	}
 
 	if w.Header().Get("Content-Type") == "application/x-ndjson" {
 		out := struct {
 			WebrpcError any `json:"webrpcError"`
-		}{WebrpcError: webrpcErrorBody(err, rpcErr)}
+		}{WebrpcError: body}
 		jsonStreamEncoder{w}.Encode(out)
 		return
 	}
@@ -484,7 +485,7 @@ func (s *streamServiceService) sendErrorJSON(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := jsonCfg.Marshal(webrpcErrorBody(err, rpcErr))
+	respBody, _ := jsonCfg.Marshal(body)
 	w.Write(respBody)
 }
 
@@ -507,15 +508,16 @@ func (s Server) Methods(opts *Options) []Method {
 
 // RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	var e interface{ errorResponse() (*WebrpcError, any) }
+	if !errors.As(err, &e) {
+		e = ErrWebrpcEndpoint.WithCause(err)
 	}
+	rpcErr, body := e.errorResponse()
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := jsonCfg.Marshal(webrpcErrorBody(err, rpcErr))
+	respBody, _ := jsonCfg.Marshal(body)
 	w.Write(respBody)
 }
 
@@ -891,10 +893,8 @@ func (e WebrpcError) As(target any) bool {
 	return ok
 }
 
-// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
-func webrpcErrorBody(err error, base WebrpcError) any {
-	return base
-}
+// errorResponse returns a copy of e: its WebrpcError for OnError, and the body to send.
+func (e WebrpcError) errorResponse() (*WebrpcError, any) { return &e, &e }
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {

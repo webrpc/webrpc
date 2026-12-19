@@ -1594,14 +1594,8 @@ func (e WebrpcError) As(target any) bool {
 	return ok
 }
 
-// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
-func webrpcErrorBody(err error, base WebrpcError) any {
-	var typed interface{ withBase(WebrpcError) any }
-	if errors.As(err, &typed) {
-		return typed.withBase(base)
-	}
-	return base
-}
+// errorResponse returns a copy of e: its WebrpcError for OnError, and the body to send.
+func (e WebrpcError) errorResponse() (*WebrpcError, any) { return &e, &e }
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {
@@ -1657,14 +1651,7 @@ func (e UnexpectedValueError) WithCausef(format string, args ...interface{}) Une
 	return e
 }
 
-func (e UnexpectedValueError) withBase(base WebrpcError) any {
-	// A different code means err only wraps this error as its cause; its details must not leak.
-	if e.Code != base.Code {
-		return base
-	}
-	e.WebrpcError = base
-	return e
-}
+func (e UnexpectedValueError) errorResponse() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 type UnexpectedValueDetails struct {
 	Issues []*ErrorIssue `json:"issues"`

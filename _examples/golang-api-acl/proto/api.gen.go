@@ -529,18 +529,19 @@ func (s *storeService) serveListOrdersJSON(ctx context.Context, w http.ResponseW
 }
 
 func (s *storeService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	var e interface{ errorResponse() (*WebrpcError, any) }
+	if !errors.As(err, &e) {
+		e = ErrWebrpcEndpoint.WithCause(err)
 	}
+	rpcErr, body := e.errorResponse()
 	if s.OnError != nil {
-		s.OnError(r, &rpcErr)
+		s.OnError(r, rpcErr)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
+	respBody, _ := json.Marshal(body)
 	w.Write(respBody)
 }
 
@@ -680,18 +681,19 @@ func (s *adminService) serveBanUserJSON(ctx context.Context, w http.ResponseWrit
 }
 
 func (s *adminService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	var e interface{ errorResponse() (*WebrpcError, any) }
+	if !errors.As(err, &e) {
+		e = ErrWebrpcEndpoint.WithCause(err)
 	}
+	rpcErr, body := e.errorResponse()
 	if s.OnError != nil {
-		s.OnError(r, &rpcErr)
+		s.OnError(r, rpcErr)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
+	respBody, _ := json.Marshal(body)
 	w.Write(respBody)
 }
 
@@ -716,15 +718,16 @@ func (s Server) Methods(opts *Options) []Method {
 
 // RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	var e interface{ errorResponse() (*WebrpcError, any) }
+	if !errors.As(err, &e) {
+		e = ErrWebrpcEndpoint.WithCause(err)
 	}
+	rpcErr, body := e.errorResponse()
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
+	respBody, _ := json.Marshal(body)
 	w.Write(respBody)
 }
 
@@ -1152,14 +1155,8 @@ func (e WebrpcError) As(target any) bool {
 	return ok
 }
 
-// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
-func webrpcErrorBody(err error, base WebrpcError) any {
-	var typed interface{ withBase(WebrpcError) any }
-	if errors.As(err, &typed) {
-		return typed.withBase(base)
-	}
-	return base
-}
+// errorResponse returns a copy of e: its WebrpcError for OnError, and the body to send.
+func (e WebrpcError) errorResponse() (*WebrpcError, any) { return &e, &e }
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {
@@ -1222,14 +1219,7 @@ func (e RateLimitedError) WithCausef(format string, args ...interface{}) RateLim
 	return e
 }
 
-func (e RateLimitedError) withBase(base WebrpcError) any {
-	// A different code means err only wraps this error as its cause; its details must not leak.
-	if e.Code != base.Code {
-		return base
-	}
-	e.WebrpcError = base
-	return e
-}
+func (e RateLimitedError) errorResponse() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 type RateLimitedDetails struct {
 	// requests per window
@@ -1262,14 +1252,7 @@ func (e InvalidPayloadError) WithCausef(format string, args ...interface{}) Inva
 	return e
 }
 
-func (e InvalidPayloadError) withBase(base WebrpcError) any {
-	// A different code means err only wraps this error as its cause; its details must not leak.
-	if e.Code != base.Code {
-		return base
-	}
-	e.WebrpcError = base
-	return e
-}
+func (e InvalidPayloadError) errorResponse() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 type InvalidPayloadDetails struct {
 	Violations []*FieldViolation `json:"violations"`

@@ -737,10 +737,8 @@ func (e WebrpcError) As(target any) bool {
 	return ok
 }
 
-// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
-func webrpcErrorBody(err error, base WebrpcError) any {
-	return base
-}
+// errorResponse returns a copy of e: its WebrpcError for OnError, and the body to send.
+func (e WebrpcError) errorResponse() (*WebrpcError, any) { return &e, &e }
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {

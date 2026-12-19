@@ -295,18 +295,19 @@ func (s *adminService) serveVersionJSON(ctx context.Context, w http.ResponseWrit
 }
 
 func (s *adminService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	var e interface{ errorResponse() (*WebrpcError, any) }
+	if !errors.As(err, &e) {
+		e = ErrWebrpcEndpoint.WithCause(err)
 	}
+	rpcErr, body := e.errorResponse()
 	if s.OnError != nil {
-		s.OnError(r, &rpcErr)
+		s.OnError(r, rpcErr)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
+	respBody, _ := json.Marshal(body)
 	w.Write(respBody)
 }
 
@@ -329,15 +330,16 @@ func (s Server) Methods(opts *Options) []Method {
 
 // RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
-	var rpcErr WebrpcError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	var e interface{ errorResponse() (*WebrpcError, any) }
+	if !errors.As(err, &e) {
+		e = ErrWebrpcEndpoint.WithCause(err)
 	}
+	rpcErr, body := e.errorResponse()
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
+	respBody, _ := json.Marshal(body)
 	w.Write(respBody)
 }
 
@@ -734,10 +736,8 @@ func (e WebrpcError) As(target any) bool {
 	return ok
 }
 
-// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
-func webrpcErrorBody(err error, base WebrpcError) any {
-	return base
-}
+// errorResponse returns a copy of e: its WebrpcError for OnError, and the body to send.
+func (e WebrpcError) errorResponse() (*WebrpcError, any) { return &e, &e }
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {

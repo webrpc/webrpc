@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -248,4 +249,50 @@ func TestRespondWithErrorWritesDetailsAndStatus(t *testing.T) {
 	errorfieldsstream.RespondWithError(rec, errorfieldsstream.ErrDenied.WithDetails(errorfieldsstream.DeniedDetails{Reasons: []string{"nope"}}))
 	assert.Equal(t, errorfieldsstream.ErrDenied.HTTPStatus, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"reasons":["nope"]`)
+}
+
+type failWith struct {
+	*server.TestServer
+	err error
+}
+
+func (f failWith) SendOne(ctx context.Context, one *server.Simple) error { return f.err }
+
+// OnError edits reach the wire for plain, pointer, wrapped and non-webrpc errors, and never touch the sentinel.
+func TestOnErrorEditsReachWireForAllErrorShapes(t *testing.T) {
+	denied := server.ErrUnexpectedValue.WithDetails(server.UnexpectedValueDetails{})
+	for name, tc := range map[string]struct {
+		err    error
+		status int
+		name   string
+		cause  string
+	}{
+		"plain":         {server.ErrWebrpcBadRequest, 400, "WebrpcBadRequest", ""},
+		"pointer":       {&server.ErrWebrpcInternalError, 500, "WebrpcInternalError", ""},
+		"wrapped":       {fmt.Errorf("ctx: %w", server.ErrWebrpcBadRequest), 400, "WebrpcBadRequest", ""},
+		"non-webrpc":    {errors.New("boom"), 400, "WebrpcEndpoint", "boom"},
+		"typed":         {denied, 400, "UnexpectedValue", ""},
+		"typed wrapped": {fmt.Errorf("ctx: %w", denied), 400, "UnexpectedValue", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := server.NewTestApiServer(failWith{&server.TestServer{}, tc.err}, &server.Options{
+				OnError: func(r *http.Request, e *server.WebrpcError) { e.RequestID = "rid" },
+			})
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("POST", "/rpc/TestApi/SendOne", bytes.NewReader([]byte(`{"one":{"id":1,"name":""}}`)))
+			req.Header.Set("Content-Type", "application/json")
+			h.ServeHTTP(rec, req)
+			assert.Equal(t, tc.status, rec.Code)
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+			assert.Equal(t, tc.name, body["error"])
+			assert.Equal(t, "rid", body["requestId"])
+			if tc.cause != "" {
+				assert.Equal(t, tc.cause, body["cause"])
+			}
+		})
+	}
+	assert.Empty(t, server.ErrWebrpcBadRequest.RequestID)
+	assert.Empty(t, denied.RequestID)
+	assert.Empty(t, server.ErrUnexpectedValue.RequestID)
 }
