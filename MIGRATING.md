@@ -8,7 +8,9 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 If a Go server or client sent `{}` or an integer for a field whose type is an alias of `bigint`, `timestamp` or an enum, it now sends what the TypeScript generator already did: a decimal string, an RFC 3339 string or the enum name. Go generated `type Big BigInt`, a defined type that lost the JSON and text methods of its target. The alias now carries methods that delegate to the target, so a Go peer that relied on the old encoding must be regenerated together with its counterpart.
 
-Aliases with `+ go.type` or `+ go.alias` are unchanged.
+An enum alias is now sent as the enum name, not its integer: `1` becomes `"DISABLED"`. An old and a new Go peer can't decode each other, so regenerate every Go peer together. Enum integers you stored in a database or a cache no longer decode: migrate them to the names first.
+
+Aliases with `+ go.type` or `+ go.alias` are unchanged. An alias of such an alias, such as `type Outer: Aliased` after `type Aliased: bigint` with `+ go.alias = BigInt`, follows the target like any other: `Outer` now encodes as a decimal string. This holds only when the `+ go.alias` value is the target's own Go type (`BigInt`, `time.Time` or the enum's name). Any other `+ go.alias` or `+ go.type` in the chain keeps the old encoding.
 
 If your own code declares `MarshalJSON`, `UnmarshalJSON`, `MarshalText` or `UnmarshalText` on a generated alias of `bigint` or `timestamp`, or `MarshalText` or `UnmarshalText` on an alias of an enum, the package no longer compiles:
 
@@ -39,11 +41,27 @@ The public `ridl.Parser.Warnings()` API was removed. Above-method annotations no
 ```
 cannot use b (variable of type *B8) as B8 value in assignment
 cannot use []*Color{…} (value of type []*Color) as []Color value in assignment
+*server.Impl does not implement Service (wrong type for method Labels)
+		have Labels() (map[string]Label, error)
+		want Labels() (map[string]*Label, error)
 ```
 
 **Fix**
 
 A map value that is an alias or an enum, or a list of them, was generated with a pointer. `map<string,B8>` was `map[string]*B8` and `map<string,[]Color>` was `map[string][]*Color`. They are now `map[string]B8` and `map[string][]Color`, the same types these schema types have outside a map. Drop the pointer where your code builds or reads these maps, for example assign `*b` instead of `b`, or `[]Color{c}` instead of `[]*Color{&c}`.
+
+The change reaches the service interface and the client methods, so server implementations stop compiling ("does not implement") and client call sites need the same edit:
+
+```go
+// before
+func (s *Server) Labels(ctx context.Context) (map[string]*Label, error)
+func (s *Server) Colors(ctx context.Context) ([]*Color, error)
+// after
+func (s *Server) Labels(ctx context.Context) (map[string]Label, error)
+func (s *Server) Colors(ctx context.Context) ([]Color, error)
+```
+
+A `null` map value used to decode to a nil pointer. It now decodes to the zero value without an error, so code that tested for `nil` to detect `null` no longer sees it.
 
 A list of a byte alias in a map, such as `map<string,[]B8>` with `type B8: byte`, now encodes as a base64 string like any `[]B8`. Before, it was a JSON array of numbers, so clients that sent or read that array must switch to the string.
 

@@ -221,43 +221,85 @@ type aliasEncodingTarget struct {
 	Name string // enum name, empty for the other kinds
 }
 
+// goName is the Go type that implements the target's JSON and text encoding.
+func (t *aliasEncodingTarget) goName() string {
+	switch t.Kind {
+	case "bigint":
+		return "BigInt"
+	case "timestamp":
+		return "time.Time"
+	}
+	return t.Name
+}
+
 // goAliasEncodingTarget resolves an alias, through aliases of aliases, to a
 // bigint, timestamp or enum. It returns nil for any other target, and when an
 // alias on the way overrides its Go type, since the Go type then has no
-// schema-defined encoding to delegate to.
+// schema-defined encoding to delegate to. The one override it looks through is
+// a go.alias on an alias in the chain that names the target's own Go type
+// (for example `+ go.alias = BigInt`): that is the same type, so its methods
+// are there to delegate to.
 func goAliasEncodingTarget(t *schema.Type) *aliasEncodingTarget {
-	seen := map[*schema.Type]bool{}
-	for t != nil && t.Kind == schema.TypeKind_Alias && !seen[t] {
-		seen[t] = true
-		for _, meta := range t.Meta {
-			if _, ok := meta["go.type"]; ok {
-				return nil
-			}
-			if _, ok := meta["go.alias"]; ok {
-				return nil
-			}
+	if t == nil || t.Kind != schema.TypeKind_Alias {
+		return nil
+	}
+	if _, _, ok := goTypeOverride(t); ok {
+		return nil
+	}
+	return walkAliasTarget(t, map[*schema.Type]bool{})
+}
+
+// goTypeOverride reports the go.type or go.alias of t. go.alias wins, as it
+// does in the alias template.
+func goTypeOverride(t *schema.Type) (goType string, isAlias, ok bool) {
+	var imported bool
+	for _, meta := range t.Meta {
+		if v, has := meta["go.type"]; has {
+			goType, ok = fmt.Sprint(v), true
 		}
-		vt := t.Type
-		if vt == nil {
+		if v, has := meta["go.alias"]; has {
+			goType, isAlias, ok = fmt.Sprint(v), true, true
+		}
+		if _, has := meta["go.type.import"]; has {
+			imported = true
+		}
+	}
+	if imported {
+		// The template prefixes the import's package, so it is not the target's own type.
+		goType = ""
+	}
+	return goType, isAlias, ok
+}
+
+// walkAliasTarget follows t's value type. t's own overrides are already handled.
+func walkAliasTarget(t *schema.Type, seen map[*schema.Type]bool) *aliasEncodingTarget {
+	if seen[t] || t.Type == nil {
+		return nil
+	}
+	seen[t] = true
+	vt := t.Type
+	switch vt.Type {
+	case schema.T_BigInt:
+		return &aliasEncodingTarget{Kind: "bigint"}
+	case schema.T_Timestamp:
+		return &aliasEncodingTarget{Kind: "timestamp"}
+	case schema.T_Enum:
+		if vt.Enum == nil {
 			return nil
 		}
-		switch vt.Type {
-		case schema.T_BigInt:
-			return &aliasEncodingTarget{Kind: "bigint"}
-		case schema.T_Timestamp:
-			return &aliasEncodingTarget{Kind: "timestamp"}
-		case schema.T_Enum:
-			if vt.Enum == nil {
-				return nil
-			}
-			return &aliasEncodingTarget{Kind: "enum", Name: vt.Enum.Name}
-		case schema.T_Alias:
-			if vt.Alias == nil {
-				return nil
-			}
-			t = vt.Alias.Type
-		default:
+		return &aliasEncodingTarget{Kind: "enum", Name: vt.Enum.Name}
+	case schema.T_Alias:
+		if vt.Alias == nil || vt.Alias.Type == nil {
 			return nil
+		}
+		next := vt.Alias.Type
+		target := walkAliasTarget(next, seen)
+		goType, isAlias, ok := goTypeOverride(next)
+		switch {
+		case !ok:
+			return target
+		case isAlias && target != nil && goType == target.goName():
+			return target
 		}
 	}
 	return nil
