@@ -26,6 +26,21 @@ type Plain: string
 type Overridden: bigint
   + go.type = int64
 
+type GoBig: bigint
+  + go.alias = BigInt
+
+type BigViaGo: GoBig
+
+type GoTs: timestamp
+  + go.alias = time.Time
+
+type TsViaGo: GoTs
+
+type GoState: Status
+  + go.alias = Status
+
+type StateViaGo: GoState
+
 struct Values
   - big: Big
   - bigAgain: BigAgain
@@ -34,4 +49,7 @@ struct Values
   - hue: Hue
   - plain: Plain
   - overridden: Overridden
+  - bigViaGo: BigViaGo
+  - tsViaGo: TsViaGo
+  - stateViaGo: StateViaGo
   - byState: map<State,string>

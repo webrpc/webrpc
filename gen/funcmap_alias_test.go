@@ -28,6 +28,21 @@ type Overridden: bigint
 type ViaOverride: Overridden
 type Aliased: bigint
   + go.alias = BigInt
+type Outer: Aliased
+type OuterOuter: Outer
+type Foreign: bigint
+  + go.alias = big.Int
+type ViaForeign: Foreign
+type TsAliased: timestamp
+  + go.alias = time.Time
+type TsOuter: TsAliased
+type StateAliased: Status
+  + go.alias = Status
+type StateOuter: StateAliased
+type Imported: bigint
+  + go.alias = BigInt
+  + go.type.import = example.com/pkg
+type ViaImported: Imported
 `
 	s, err := ridl.NewParser(fstest.MapFS{"t.ridl": {Data: []byte(src)}}, "/", "t.ridl").Parse()
 	require.NoError(t, err)
@@ -43,5 +58,11 @@ type Aliased: bigint
 	assert.Nil(t, target("Overridden"))
 	assert.Nil(t, target("ViaOverride"))
 	assert.Nil(t, target("Aliased"))
+	assert.Equal(t, &aliasEncodingTarget{Kind: "bigint"}, target("Outer"))
+	assert.Equal(t, &aliasEncodingTarget{Kind: "bigint"}, target("OuterOuter"))
+	assert.Nil(t, target("ViaForeign"))
+	assert.Equal(t, &aliasEncodingTarget{Kind: "timestamp"}, target("TsOuter"))
+	assert.Equal(t, &aliasEncodingTarget{Kind: "enum", Name: "Status"}, target("StateOuter"))
+	assert.Nil(t, target("ViaImported"))
 	assert.Nil(t, goAliasEncodingTarget(s.GetTypeByName("Status")))
 }

@@ -16,6 +16,9 @@ func SampleValues() (Values, string) {
 		Hue:        Hue(Color_blue),
 		Plain:      "p",
 		Overridden: 7,
+		BigViaGo:   BigViaGo(*big.NewInt(678)),
+		TsViaGo:    TsViaGo(time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)),
+		StateViaGo: StateViaGo(Status_DISABLED),
 		ByState:    map[State]string{State(Status_DISABLED): "off"},
 	}, SampleWire
 }
@@ -28,5 +31,8 @@ const SampleWire = `{
 	"hue": "blue",
 	"plain": "p",
 	"overridden": 7,
+	"bigViaGo": "678",
+	"tsViaGo": "2026-02-03T04:05:06Z",
+	"stateViaGo": "DISABLED",
 	"byState": {"DISABLED": "off"}
 }`
