@@ -529,11 +529,11 @@ func (s *storeService) serveListOrdersJSON(ctx context.Context, w http.ResponseW
 }
 
 func (s *storeService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
-	var e interface{ errorResponse() (*WebrpcError, any) }
+	var e errorWithDetails
 	if !errors.As(err, &e) {
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
-	rpcErr, body := e.errorResponse()
+	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
 		s.OnError(r, rpcErr)
 	}
@@ -681,11 +681,11 @@ func (s *adminService) serveBanUserJSON(ctx context.Context, w http.ResponseWrit
 }
 
 func (s *adminService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
-	var e interface{ errorResponse() (*WebrpcError, any) }
+	var e errorWithDetails
 	if !errors.As(err, &e) {
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
-	rpcErr, body := e.errorResponse()
+	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
 		s.OnError(r, rpcErr)
 	}
@@ -718,11 +718,11 @@ func (s Server) Methods(opts *Options) []Method {
 
 // RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
-	var e interface{ errorResponse() (*WebrpcError, any) }
+	var e errorWithDetails
 	if !errors.As(err, &e) {
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
-	rpcErr, body := e.errorResponse()
+	rpcErr, body := e.errorWithDetails()
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
@@ -1155,8 +1155,12 @@ func (e WebrpcError) As(target any) bool {
 	return ok
 }
 
-// errorResponse returns a copy of e: its WebrpcError for OnError, and the body to send.
-func (e WebrpcError) errorResponse() (*WebrpcError, any) { return &e, &e }
+// errorWithDetails copies any webrpc error: the WebrpcError for OnError, and the body to send with its Details.
+type errorWithDetails interface {
+	errorWithDetails() (base *WebrpcError, body any)
+}
+
+func (e WebrpcError) errorWithDetails() (*WebrpcError, any) { return &e, &e }
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {
@@ -1219,7 +1223,7 @@ func (e RateLimitedError) WithCausef(format string, args ...interface{}) RateLim
 	return e
 }
 
-func (e RateLimitedError) errorResponse() (*WebrpcError, any) { return &e.WebrpcError, &e }
+func (e RateLimitedError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 type RateLimitedDetails struct {
 	// requests per window
@@ -1252,7 +1256,7 @@ func (e InvalidPayloadError) WithCausef(format string, args ...interface{}) Inva
 	return e
 }
 
-func (e InvalidPayloadError) errorResponse() (*WebrpcError, any) { return &e.WebrpcError, &e }
+func (e InvalidPayloadError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 type InvalidPayloadDetails struct {
 	Violations []*FieldViolation `json:"violations"`

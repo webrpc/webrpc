@@ -1594,8 +1594,12 @@ func (e WebrpcError) As(target any) bool {
 	return ok
 }
 
-// errorResponse returns a copy of e: its WebrpcError for OnError, and the body to send.
-func (e WebrpcError) errorResponse() (*WebrpcError, any) { return &e, &e }
+// errorWithDetails copies any webrpc error: the WebrpcError for OnError, and the body to send with its Details.
+type errorWithDetails interface {
+	errorWithDetails() (base *WebrpcError, body any)
+}
+
+func (e WebrpcError) errorWithDetails() (*WebrpcError, any) { return &e, &e }
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {
@@ -1651,7 +1655,7 @@ func (e UnexpectedValueError) WithCausef(format string, args ...interface{}) Une
 	return e
 }
 
-func (e UnexpectedValueError) errorResponse() (*WebrpcError, any) { return &e.WebrpcError, &e }
+func (e UnexpectedValueError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 type UnexpectedValueDetails struct {
 	Issues []*ErrorIssue `json:"issues"`

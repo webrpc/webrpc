@@ -300,8 +300,12 @@ func (e WebrpcError) As(target any) bool {
 	return ok
 }
 
-// errorResponse returns a copy of e: its WebrpcError for OnError, and the body to send.
-func (e WebrpcError) errorResponse() (*WebrpcError, any) { return &e, &e }
+// errorWithDetails copies any webrpc error: the WebrpcError for OnError, and the body to send with its Details.
+type errorWithDetails interface {
+	errorWithDetails() (base *WebrpcError, body any)
+}
+
+func (e WebrpcError) errorWithDetails() (*WebrpcError, any) { return &e, &e }
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {
@@ -364,7 +368,7 @@ func (e ThrottledError) WithCausef(format string, args ...interface{}) Throttled
 	return e
 }
 
-func (e ThrottledError) errorResponse() (*WebrpcError, any) { return &e.WebrpcError, &e }
+func (e ThrottledError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 // Own MarshalJSON: the embedded WebrpcError's would be promoted and drop Details.
 func (e ThrottledError) MarshalJSON() ([]byte, error) {
@@ -408,7 +412,7 @@ func (e RejectedError) WithCausef(format string, args ...interface{}) RejectedEr
 	return e
 }
 
-func (e RejectedError) errorResponse() (*WebrpcError, any) { return &e.WebrpcError, &e }
+func (e RejectedError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 // Own MarshalJSON: the embedded WebrpcError's would be promoted and drop Details.
 func (e RejectedError) MarshalJSON() ([]byte, error) {

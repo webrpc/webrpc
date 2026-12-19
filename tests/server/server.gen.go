@@ -868,11 +868,11 @@ func (s *testApiService) serveEchoFileMultipart(ctx context.Context, w http.Resp
 }
 
 func (s *testApiService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
-	var e interface{ errorResponse() (*WebrpcError, any) }
+	var e errorWithDetails
 	if !errors.As(err, &e) {
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
-	rpcErr, body := e.errorResponse()
+	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
 		s.OnError(r, rpcErr)
 	}
@@ -1452,11 +1452,11 @@ type testApiRestServiceEchoBigIntResult struct {
 }
 
 func (s *testApiRestService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
-	var e interface{ errorResponse() (*WebrpcError, any) }
+	var e errorWithDetails
 	if !errors.As(err, &e) {
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
-	rpcErr, body := e.errorResponse()
+	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
 		s.OnError(r, rpcErr)
 	}
@@ -1489,11 +1489,11 @@ func (s Server) Methods(opts *Options) []Method {
 
 // RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
-	var e interface{ errorResponse() (*WebrpcError, any) }
+	var e errorWithDetails
 	if !errors.As(err, &e) {
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
-	rpcErr, body := e.errorResponse()
+	rpcErr, body := e.errorWithDetails()
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
@@ -2739,8 +2739,12 @@ func (e WebrpcError) As(target any) bool {
 	return ok
 }
 
-// errorResponse returns a copy of e: its WebrpcError for OnError, and the body to send.
-func (e WebrpcError) errorResponse() (*WebrpcError, any) { return &e, &e }
+// errorWithDetails copies any webrpc error: the WebrpcError for OnError, and the body to send with its Details.
+type errorWithDetails interface {
+	errorWithDetails() (base *WebrpcError, body any)
+}
+
+func (e WebrpcError) errorWithDetails() (*WebrpcError, any) { return &e, &e }
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {
@@ -2796,7 +2800,7 @@ func (e UnexpectedValueError) WithCausef(format string, args ...interface{}) Une
 	return e
 }
 
-func (e UnexpectedValueError) errorResponse() (*WebrpcError, any) { return &e.WebrpcError, &e }
+func (e UnexpectedValueError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 type UnexpectedValueDetails struct {
 	Issues []*ErrorIssue `json:"issues"`

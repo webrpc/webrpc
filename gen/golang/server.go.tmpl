@@ -692,11 +692,11 @@ type {{$serviceName}}{{firstLetterToUpper $method.Name}}Result struct {
 {{- end}}
 
 func (s *{{$serviceName}}) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
-	var e interface{ errorResponse() (*WebrpcError, any) }
+	var e errorWithDetails
 	if !errors.As(err, &e) {
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
-	rpcErr, body := e.errorResponse()
+	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
 		s.OnError(r, rpcErr)
 	}
@@ -747,11 +747,11 @@ func (s Server) Methods(opts *Options) []Method {
 
 // RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
-	var e interface{ errorResponse() (*WebrpcError, any) }
+	var e errorWithDetails
 	if !errors.As(err, &e) {
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
-	rpcErr, body := e.errorResponse()
+	rpcErr, body := e.errorWithDetails()
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
