@@ -46,6 +46,9 @@ func (s *WebRPCSchema) validateErrorFields() error {
 			if strings.EqualFold(t.Name, e.Name+"Details") {
 				return fmt.Errorf("schema error: type '%s' clashes with the details of error '%s', rename the type", t.Name, e.Name)
 			}
+			if strings.EqualFold(t.Name, "WebrpcDetailedError") {
+				return fmt.Errorf("schema error: type '%s' clashes with the generated generic error type, rename the type", t.Name)
+			}
 			if strings.EqualFold(t.Name, e.Name+"Error") {
 				return fmt.Errorf("schema error: type '%s' clashes with the Go type of error '%s', rename the type", t.Name, e.Name)
 			}

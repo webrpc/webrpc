@@ -62,6 +62,11 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 			wantErrText: "clashes with the Go type of error 'InvalidPayload'",
 		},
 		{
+			name:        "type named like the generic detailed error",
+			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "issues", "type": "string"}]}`, `"types": [{"kind": "struct", "name": "WebrpcDetailedError", "fields": [{"name": "a", "type": "string"}]}]`),
+			wantErrText: "clashes with the generated generic error type",
+		},
+		{
 			name:        "reserved global name, which collides with WebrpcError.Name",
 			schema:      errorFieldsSchema(`{"name": "name", "type": "string"}`, "", ""),
 			wantErrText: "field name 'name' in error block is reserved",

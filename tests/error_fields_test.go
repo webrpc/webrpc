@@ -296,3 +296,19 @@ func TestOnErrorEditsReachWireForAllErrorShapes(t *testing.T) {
 	assert.Empty(t, denied.RequestID)
 	assert.Empty(t, server.ErrUnexpectedValue.RequestID)
 }
+
+// An OnError hook that swaps the error must not send the replaced error's details.
+func TestOnErrorReplacingErrorDropsOldDetails(t *testing.T) {
+	h := server.NewTestApiServer(failWith{&server.TestServer{}, server.ErrUnexpectedValue.WithDetails(server.UnexpectedValueDetails{})}, &server.Options{
+		OnError: func(r *http.Request, e *server.WebrpcError) { *e = server.ErrWebrpcInternalError },
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/rpc/TestApi/SendOne", bytes.NewReader([]byte(`{"one":{"id":1,"name":""}}`)))
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(rec, req)
+	assert.Equal(t, 500, rec.Code)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, "WebrpcInternalError", body["error"])
+	assert.NotContains(t, body, "details")
+}

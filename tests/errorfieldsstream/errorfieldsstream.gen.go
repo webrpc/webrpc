@@ -452,12 +452,19 @@ func (s *feedService) serveWatchJSONStream(ctx context.Context, w http.ResponseW
 
 func (s *feedService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
 	var e errorWithDetails
-	if !errors.As(err, &e) {
+	for u := err; u != nil && e == nil; u = errors.Unwrap(u) {
+		e, _ = u.(errorWithDetails)
+	}
+	if e == nil && !errors.As(err, &e) { // errors.Join and custom As methods
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
 	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
+		code := rpcErr.Code
 		s.OnError(r, rpcErr)
+		if rpcErr.Code != code {
+			body = rpcErr // the hook replaced the error; its old details no longer apply
+		}
 	}
 
 	if w.Header().Get("Content-Type") == "application/x-ndjson" {
@@ -495,7 +502,10 @@ func (s Server) Methods(opts *Options) []Method {
 // RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
 	var e errorWithDetails
-	if !errors.As(err, &e) {
+	for u := err; u != nil && e == nil; u = errors.Unwrap(u) {
+		e, _ = u.(errorWithDetails)
+	}
+	if e == nil && !errors.As(err, &e) { // errors.Join and custom As methods
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
 	rpcErr, body := e.errorWithDetails()
@@ -905,12 +915,7 @@ func decodeWebrpcError(b []byte) error {
 	}
 	switch base.Code {
 	case 1001:
-		var typed DeniedError
-		if err := json.Unmarshal(b, &typed); err != nil {
-			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		typed.WebrpcError = base
-		return typed
+		return decodeWebrpcDetailedError[DeniedDetails](b, base)
 	}
 	return base
 }
@@ -927,28 +932,41 @@ func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// DeniedError is ErrDenied's type; errors.As reaches it for its Details.
-type DeniedError struct {
+// WebrpcDetailedError is a WebrpcError with typed Details; each error with details is an alias of it.
+type WebrpcDetailedError[D any] struct {
 	WebrpcError
-	Details *DeniedDetails `json:"details,omitempty"`
+	Details *D `json:"details,omitempty"`
 }
 
-func (e DeniedError) WithDetails(d DeniedDetails) DeniedError {
+func (e WebrpcDetailedError[D]) WithDetails(d D) WebrpcDetailedError[D] {
 	e.Details = &d
 	return e
 }
 
-func (e DeniedError) WithCause(cause error) DeniedError {
+func (e WebrpcDetailedError[D]) WithCause(cause error) WebrpcDetailedError[D] {
 	e.WebrpcError = e.WebrpcError.WithCause(cause)
 	return e
 }
 
-func (e DeniedError) WithCausef(format string, args ...interface{}) DeniedError {
+func (e WebrpcDetailedError[D]) WithCausef(format string, args ...interface{}) WebrpcDetailedError[D] {
 	e.WebrpcError = e.WebrpcError.WithCausef(format, args...)
 	return e
 }
 
-func (e DeniedError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
+func (e WebrpcDetailedError[D]) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
+
+// decodeWebrpcDetailedError decodes a server error body into a WebrpcDetailedError[D].
+func decodeWebrpcDetailedError[D any](b []byte, base WebrpcError) error {
+	var typed WebrpcDetailedError[D]
+	if err := json.Unmarshal(b, &typed); err != nil {
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
+	}
+	typed.WebrpcError = base
+	return typed
+}
+
+// DeniedError is ErrDenied's type; errors.As reaches it for its Details.
+type DeniedError = WebrpcDetailedError[DeniedDetails]
 
 type DeniedDetails struct {
 	Reasons []string `json:"reasons"`

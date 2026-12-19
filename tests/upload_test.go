@@ -132,3 +132,26 @@ func TestUploadFilesHandlerCtx(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, uint32(1), count)
 }
+
+type failingUploadServer struct {
+	*server.TestServer
+	err error
+}
+
+func (s *failingUploadServer) UploadFiles(ctx context.Context, files []*server.WebrpcFile) (uint32, error) {
+	return 0, s.err
+}
+
+// The upload client decodes an error body into the typed error, like the JSON client.
+func TestUploadFilesErrorDecodesTypedDetails(t *testing.T) {
+	sent := server.ErrUnexpectedValue.WithDetails(server.UnexpectedValueDetails{})
+	srv := httptest.NewServer(server.NewTestApiServer(&failingUploadServer{&server.TestServer{}, sent}))
+	defer srv.Close()
+
+	_, err := client.NewTestApiClient(srv.URL, &http.Client{}).UploadFiles(context.Background(), []*client.WebrpcFile{
+		{Name: "a.txt", ContentType: "text/plain", Size: 1, Body: io.NopCloser(bytes.NewReader([]byte("a")))},
+	})
+	var got client.UnexpectedValueError
+	assert.ErrorAs(t, err, &got)
+	assert.Equal(t, "UnexpectedValue", got.Name)
+}

@@ -318,19 +318,9 @@ func decodeWebrpcError(b []byte) error {
 	}
 	switch base.Code {
 	case 1001:
-		var typed ThrottledError
-		if err := json.Unmarshal(b, &typed); err != nil {
-			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		typed.WebrpcError = base
-		return typed
+		return decodeWebrpcDetailedError[ThrottledDetails](b, base)
 	case 1002:
-		var typed RejectedError
-		if err := json.Unmarshal(b, &typed); err != nil {
-			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		typed.WebrpcError = base
-		return typed
+		return decodeWebrpcDetailedError[RejectedDetails](b, base)
 	}
 	return base
 }
@@ -347,44 +337,58 @@ func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ThrottledError is ErrThrottled's type; errors.As reaches it for its Details.
-type ThrottledError struct {
+// WebrpcDetailedError is a WebrpcError with typed Details; each error with details is an alias of it.
+type WebrpcDetailedError[D any] struct {
 	WebrpcError
-	Details *ThrottledDetails `json:"details,omitempty"`
+	Details *D `json:"details,omitempty"`
 }
 
-func (e ThrottledError) WithDetails(d ThrottledDetails) ThrottledError {
+func (e WebrpcDetailedError[D]) WithDetails(d D) WebrpcDetailedError[D] {
 	e.Details = &d
 	return e
 }
 
-func (e ThrottledError) WithCause(cause error) ThrottledError {
+func (e WebrpcDetailedError[D]) WithCause(cause error) WebrpcDetailedError[D] {
 	e.WebrpcError = e.WebrpcError.WithCause(cause)
 	return e
 }
 
-func (e ThrottledError) WithCausef(format string, args ...interface{}) ThrottledError {
+func (e WebrpcDetailedError[D]) WithCausef(format string, args ...interface{}) WebrpcDetailedError[D] {
 	e.WebrpcError = e.WebrpcError.WithCausef(format, args...)
 	return e
 }
 
-func (e ThrottledError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
+func (e WebrpcDetailedError[D]) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
 
 // Own MarshalJSON: the embedded WebrpcError's would be promoted and drop Details.
-func (e ThrottledError) MarshalJSON() ([]byte, error) {
+func (e WebrpcDetailedError[D]) MarshalJSON() ([]byte, error) {
 	type plain WebrpcError
 	// Same as a struct response: nil slices go out as [], not null.
 	out := struct {
 		plain
-		Details *ThrottledDetails `json:"details,omitempty"`
+		Details *D `json:"details,omitempty"`
 	}{plain: plain(e.WebrpcError)}
 	initializeNilSlices(&out.plain)
 	if e.Details != nil {
 		d := *e.Details
-		out.Details = initializeNilSlices(&d).(*ThrottledDetails)
+		initializeNilSlices(&d)
+		out.Details = &d
 	}
 	return json.Marshal(out)
 }
+
+// decodeWebrpcDetailedError decodes a server error body into a WebrpcDetailedError[D].
+func decodeWebrpcDetailedError[D any](b []byte, base WebrpcError) error {
+	var typed WebrpcDetailedError[D]
+	if err := json.Unmarshal(b, &typed); err != nil {
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
+	}
+	typed.WebrpcError = base
+	return typed
+}
+
+// ThrottledError is ErrThrottled's type; errors.As reaches it for its Details.
+type ThrottledError = WebrpcDetailedError[ThrottledDetails]
 
 type ThrottledDetails struct {
 	RetryAfter *uint32 `json:"retryAfter,omitempty"`
@@ -392,43 +396,7 @@ type ThrottledDetails struct {
 }
 
 // RejectedError is ErrRejected's type; errors.As reaches it for its Details.
-type RejectedError struct {
-	WebrpcError
-	Details *RejectedDetails `json:"details,omitempty"`
-}
-
-func (e RejectedError) WithDetails(d RejectedDetails) RejectedError {
-	e.Details = &d
-	return e
-}
-
-func (e RejectedError) WithCause(cause error) RejectedError {
-	e.WebrpcError = e.WebrpcError.WithCause(cause)
-	return e
-}
-
-func (e RejectedError) WithCausef(format string, args ...interface{}) RejectedError {
-	e.WebrpcError = e.WebrpcError.WithCausef(format, args...)
-	return e
-}
-
-func (e RejectedError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
-
-// Own MarshalJSON: the embedded WebrpcError's would be promoted and drop Details.
-func (e RejectedError) MarshalJSON() ([]byte, error) {
-	type plain WebrpcError
-	// Same as a struct response: nil slices go out as [], not null.
-	out := struct {
-		plain
-		Details *RejectedDetails `json:"details,omitempty"`
-	}{plain: plain(e.WebrpcError)}
-	initializeNilSlices(&out.plain)
-	if e.Details != nil {
-		d := *e.Details
-		out.Details = initializeNilSlices(&d).(*RejectedDetails)
-	}
-	return json.Marshal(out)
-}
+type RejectedError = WebrpcDetailedError[RejectedDetails]
 
 type RejectedDetails struct {
 	Reasons []string          `json:"reasons"`

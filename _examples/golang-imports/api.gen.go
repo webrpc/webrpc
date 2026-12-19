@@ -332,12 +332,19 @@ func (s *exampleAPIService) serveGetUsersJSON(ctx context.Context, w http.Respon
 
 func (s *exampleAPIService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
 	var e errorWithDetails
-	if !errors.As(err, &e) {
+	for u := err; u != nil && e == nil; u = errors.Unwrap(u) {
+		e, _ = u.(errorWithDetails)
+	}
+	if e == nil && !errors.As(err, &e) { // errors.Join and custom As methods
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
 	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
+		code := rpcErr.Code
 		s.OnError(r, rpcErr)
+		if rpcErr.Code != code {
+			body = rpcErr // the hook replaced the error; its old details no longer apply
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -367,7 +374,10 @@ func (s Server) Methods(opts *Options) []Method {
 // RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
 	var e errorWithDetails
-	if !errors.As(err, &e) {
+	for u := err; u != nil && e == nil; u = errors.Unwrap(u) {
+		e, _ = u.(errorWithDetails)
+	}
+	if e == nil && !errors.As(err, &e) { // errors.Join and custom As methods
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
 	rpcErr, body := e.errorWithDetails()

@@ -869,12 +869,19 @@ func (s *testApiService) serveEchoFileMultipart(ctx context.Context, w http.Resp
 
 func (s *testApiService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
 	var e errorWithDetails
-	if !errors.As(err, &e) {
+	for u := err; u != nil && e == nil; u = errors.Unwrap(u) {
+		e, _ = u.(errorWithDetails)
+	}
+	if e == nil && !errors.As(err, &e) { // errors.Join and custom As methods
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
 	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
+		code := rpcErr.Code
 		s.OnError(r, rpcErr)
+		if rpcErr.Code != code {
+			body = rpcErr // the hook replaced the error; its old details no longer apply
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1453,12 +1460,19 @@ type testApiRestServiceEchoBigIntResult struct {
 
 func (s *testApiRestService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
 	var e errorWithDetails
-	if !errors.As(err, &e) {
+	for u := err; u != nil && e == nil; u = errors.Unwrap(u) {
+		e, _ = u.(errorWithDetails)
+	}
+	if e == nil && !errors.As(err, &e) { // errors.Join and custom As methods
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
 	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
+		code := rpcErr.Code
 		s.OnError(r, rpcErr)
+		if rpcErr.Code != code {
+			body = rpcErr // the hook replaced the error; its old details no longer apply
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1490,7 +1504,10 @@ func (s Server) Methods(opts *Options) []Method {
 // RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
 	var e errorWithDetails
-	if !errors.As(err, &e) {
+	for u := err; u != nil && e == nil; u = errors.Unwrap(u) {
+		e, _ = u.(errorWithDetails)
+	}
+	if e == nil && !errors.As(err, &e) { // errors.Join and custom As methods
 		e = ErrWebrpcEndpoint.WithCause(err)
 	}
 	rpcErr, body := e.errorWithDetails()
@@ -2757,12 +2774,7 @@ func decodeWebrpcError(b []byte) error {
 	}
 	switch base.Code {
 	case 8:
-		var typed UnexpectedValueError
-		if err := json.Unmarshal(b, &typed); err != nil {
-			return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-		}
-		typed.WebrpcError = base
-		return typed
+		return decodeWebrpcDetailedError[UnexpectedValueDetails](b, base)
 	}
 	return base
 }
@@ -2779,28 +2791,41 @@ func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// UnexpectedValueError is ErrUnexpectedValue's type; errors.As reaches it for its Details.
-type UnexpectedValueError struct {
+// WebrpcDetailedError is a WebrpcError with typed Details; each error with details is an alias of it.
+type WebrpcDetailedError[D any] struct {
 	WebrpcError
-	Details *UnexpectedValueDetails `json:"details,omitempty"`
+	Details *D `json:"details,omitempty"`
 }
 
-func (e UnexpectedValueError) WithDetails(d UnexpectedValueDetails) UnexpectedValueError {
+func (e WebrpcDetailedError[D]) WithDetails(d D) WebrpcDetailedError[D] {
 	e.Details = &d
 	return e
 }
 
-func (e UnexpectedValueError) WithCause(cause error) UnexpectedValueError {
+func (e WebrpcDetailedError[D]) WithCause(cause error) WebrpcDetailedError[D] {
 	e.WebrpcError = e.WebrpcError.WithCause(cause)
 	return e
 }
 
-func (e UnexpectedValueError) WithCausef(format string, args ...interface{}) UnexpectedValueError {
+func (e WebrpcDetailedError[D]) WithCausef(format string, args ...interface{}) WebrpcDetailedError[D] {
 	e.WebrpcError = e.WebrpcError.WithCausef(format, args...)
 	return e
 }
 
-func (e UnexpectedValueError) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
+func (e WebrpcDetailedError[D]) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
+
+// decodeWebrpcDetailedError decodes a server error body into a WebrpcDetailedError[D].
+func decodeWebrpcDetailedError[D any](b []byte, base WebrpcError) error {
+	var typed WebrpcDetailedError[D]
+	if err := json.Unmarshal(b, &typed); err != nil {
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
+	}
+	typed.WebrpcError = base
+	return typed
+}
+
+// UnexpectedValueError is ErrUnexpectedValue's type; errors.As reaches it for its Details.
+type UnexpectedValueError = WebrpcDetailedError[UnexpectedValueDetails]
 
 type UnexpectedValueDetails struct {
 	Issues []*ErrorIssue `json:"issues"`
