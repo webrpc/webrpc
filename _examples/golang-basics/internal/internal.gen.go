@@ -701,7 +701,6 @@ func (s *exampleService) sendErrorJSON(w http.ResponseWriter, r *http.Request, e
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -839,7 +838,6 @@ func (s *adminService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -876,7 +874,6 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")

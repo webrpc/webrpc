@@ -660,7 +660,8 @@ func (s *{{$serviceName}}) serve{{firstLetterToUpper $method.Name}}JSONStream(ct
 
 	// Call service method implementation.
 	if err {{if or (eq (len $method.Inputs) 0) (gt (len $method.Outputs) 0)}}:{{end}}= s.{{$name}}Server.{{$method.Name}}(ctx{{range $i, $_ := $method.Inputs}}, {{ if $method.Succinct }}reqPayload{{ else }}reqPayload.Arg{{$i}}{{ end }}{{end}}, streamWriter); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
 			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
@@ -694,7 +695,6 @@ func (s *{{$serviceName}}) sendErrorJSON(w http.ResponseWriter, r *http.Request,
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -749,7 +749,6 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")

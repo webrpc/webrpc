@@ -1658,6 +1658,10 @@ func (e UnexpectedValueError) WithCausef(format string, args ...interface{}) Une
 }
 
 func (e UnexpectedValueError) withBase(base WebrpcError) any {
+	// A different code means err only wraps this error as its cause; its details must not leak.
+	if e.Code != base.Code {
+		return base
+	}
 	e.WebrpcError = base
 	return e
 }

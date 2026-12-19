@@ -439,7 +439,8 @@ func (s *feedService) serveWatchJSONStream(ctx context.Context, w http.ResponseW
 
 	// Call service method implementation.
 	if err := s.FeedServer.Watch(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
 			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
@@ -453,7 +454,6 @@ func (s *feedService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err 
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -496,7 +496,6 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -950,6 +949,10 @@ func (e DeniedError) WithCausef(format string, args ...interface{}) DeniedError 
 }
 
 func (e DeniedError) withBase(base WebrpcError) any {
+	// A different code means err only wraps this error as its cause; its details must not leak.
+	if e.Code != base.Code {
+		return base
+	}
 	e.WebrpcError = base
 	return e
 }

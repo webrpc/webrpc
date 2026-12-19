@@ -98,11 +98,8 @@ func CheckErrorFieldName(owner string, global bool, f *TypeField) error {
 		}
 	}
 
-	// Details sit in their own object and type, so only the Go details type limits them.
+	// Details sit in their own object and type, so nothing limits them.
 	if !global {
-		if errorFieldGoName(f) == "Error" {
-			return fmt.Errorf("schema error: field '%s' in %s collides with the Error method of the generated Go details type", f.Name, owner)
-		}
 		return nil
 	}
 

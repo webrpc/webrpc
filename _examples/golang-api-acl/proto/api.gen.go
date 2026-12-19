@@ -532,7 +532,6 @@ func (s *storeService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -684,7 +683,6 @@ func (s *adminService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -721,7 +719,6 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1226,6 +1223,10 @@ func (e RateLimitedError) WithCausef(format string, args ...interface{}) RateLim
 }
 
 func (e RateLimitedError) withBase(base WebrpcError) any {
+	// A different code means err only wraps this error as its cause; its details must not leak.
+	if e.Code != base.Code {
+		return base
+	}
 	e.WebrpcError = base
 	return e
 }
@@ -1262,6 +1263,10 @@ func (e InvalidPayloadError) WithCausef(format string, args ...interface{}) Inva
 }
 
 func (e InvalidPayloadError) withBase(base WebrpcError) any {
+	// A different code means err only wraps this error as its cause; its details must not leak.
+	if e.Code != base.Code {
+		return base
+	}
 	e.WebrpcError = base
 	return e
 }

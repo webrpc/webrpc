@@ -233,3 +233,19 @@ func TestStreamErrorCarriesFieldsAndDetails(t *testing.T) {
 	assert.Equal(t, []string{"no access to k"}, typed.Details.Reasons)
 	assert.Equal(t, "req-stream", typed.RequestID)
 }
+
+// A cause's details must not reach the wire when the outer error has another code.
+func TestWebrpcErrorBodyDropsCauseDetails(t *testing.T) {
+	err := errorfieldsstream.ErrWebrpcInternalError.WithCause(errorfieldsstream.ErrDenied.WithDetails(errorfieldsstream.DeniedDetails{Reasons: []string{"secret"}}))
+	rec := httptest.NewRecorder()
+	errorfieldsstream.RespondWithError(rec, err)
+	assert.NotContains(t, rec.Body.String(), "details")
+	assert.NotContains(t, rec.Body.String(), "secret")
+}
+
+func TestRespondWithErrorWritesDetailsAndStatus(t *testing.T) {
+	rec := httptest.NewRecorder()
+	errorfieldsstream.RespondWithError(rec, errorfieldsstream.ErrDenied.WithDetails(errorfieldsstream.DeniedDetails{Reasons: []string{"nope"}}))
+	assert.Equal(t, errorfieldsstream.ErrDenied.HTTPStatus, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"reasons":["nope"]`)
+}

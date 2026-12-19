@@ -377,6 +377,10 @@ func (e ThrottledError) WithCausef(format string, args ...interface{}) Throttled
 }
 
 func (e ThrottledError) withBase(base WebrpcError) any {
+	// A different code means err only wraps this error as its cause; its details must not leak.
+	if e.Code != base.Code {
+		return base
+	}
 	e.WebrpcError = base
 	return e
 }
@@ -408,6 +412,10 @@ func (e RejectedError) WithCausef(format string, args ...interface{}) RejectedEr
 }
 
 func (e RejectedError) withBase(base WebrpcError) any {
+	// A different code means err only wraps this error as its cause; its details must not leak.
+	if e.Code != base.Code {
+		return base
+	}
 	e.WebrpcError = base
 	return e
 }

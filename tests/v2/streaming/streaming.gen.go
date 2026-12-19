@@ -453,7 +453,8 @@ func (s *streamServiceService) serveSubscribeJSONStream(ctx context.Context, w h
 
 	// Call service method implementation.
 	if err := s.StreamServiceServer.Subscribe(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
 			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
@@ -467,7 +468,6 @@ func (s *streamServiceService) sendErrorJSON(w http.ResponseWriter, r *http.Requ
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -510,7 +510,6 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")

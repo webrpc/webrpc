@@ -90,10 +90,10 @@ func (s *RPC) onError(w http.ResponseWriter, r *http.Request, err error) {
 	if !errors.As(err, &rpcErr) || rpcErr.HTTPStatus >= http.StatusInternalServerError {
 		log.Printf("rpc error %s %s: %v", r.Method, r.URL.Path, err)
 	}
-	// A details error already carries its requestId; copying only WebrpcError would drop Details.
-	if errors.As(err, &rpcErr) && rpcErr.RequestID == "" {
-		rpcErr.RequestID = middleware.GetReqID(r.Context())
-		err = rpcErr
+	// Only a plain WebrpcError is copied; a typed error would lose its Details.
+	if e, ok := err.(proto.WebRPCError); ok && e.RequestID == "" {
+		e.RequestID = middleware.GetReqID(r.Context())
+		err = e
 	}
 	defaultErrHandler(w, r, err)
 }

@@ -871,7 +871,6 @@ func (s *testApiService) sendErrorJSON(w http.ResponseWriter, r *http.Request, e
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -1455,7 +1454,6 @@ func (s *testApiRestService) sendErrorJSON(w http.ResponseWriter, r *http.Reques
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -1492,7 +1490,6 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -2803,6 +2800,10 @@ func (e UnexpectedValueError) WithCausef(format string, args ...interface{}) Une
 }
 
 func (e UnexpectedValueError) withBase(base WebrpcError) any {
+	// A different code means err only wraps this error as its cause; its details must not leak.
+	if e.Code != base.Code {
+		return base
+	}
 	e.WebrpcError = base
 	return e
 }

@@ -1208,11 +1208,6 @@ func TestRIDLErrorFieldsInvalid(t *testing.T) {
 			want: "5:11: schema error: field name 'details' in error block is reserved",
 		},
 		{
-			name: "detail named like the Error method",
-			src:  "error 1001 InvalidPayload \"m\" HTTP 400\n  - error: int\n",
-			want: "5:9: schema error: field 'error' in error \"InvalidPayload\" collides with the Error method",
-		},
-		{
 			name: "type named like the details",
 			src:  "error 1001 InvalidPayload \"m\" HTTP 400\n  - issues: []ErrorIssue\n\nstruct InvalidPayloadDetails\n  - a: string\n\nstruct ErrorIssue\n  - code: string\n",
 			want: "type 'InvalidPayloadDetails' clashes with the details of error 'InvalidPayload'",

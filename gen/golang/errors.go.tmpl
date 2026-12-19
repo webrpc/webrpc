@@ -219,6 +219,10 @@ func (e {{$error.Name}}Error) WithCausef(format string, args ...interface{}) {{$
 }
 
 func (e {{$error.Name}}Error) withBase(base WebrpcError) any {
+	// A different code means err only wraps this error as its cause; its details must not leak.
+	if e.Code != base.Code {
+		return base
+	}
 	e.WebrpcError = base
 	return e
 }

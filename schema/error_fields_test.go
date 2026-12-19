@@ -48,9 +48,8 @@ func TestParseSchemaJSONErrorFields(t *testing.T) {
 			schema: errorFieldsSchema(`{"name": "requestId", "type": "string"}`, `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "requestId", "type": "string"}]}`, ""),
 		},
 		{
-			name:        "detail Go name collides with the Error method of the details type",
-			schema:      errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "error", "type": "string"}]}`, ""),
-			wantErrText: "collides with the Error method",
+			name:   "a detail may be named error, the details type has no Error method",
+			schema: errorFieldsSchema("", `{"code": 1001, "name": "InvalidPayload", "message": "m", "httpStatus": 400, "details": [{"name": "error", "type": "string"}]}`, ""),
 		},
 		{
 			name:        "details type clashes with a schema type",

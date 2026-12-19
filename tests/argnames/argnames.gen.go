@@ -1345,7 +1345,8 @@ func (s *argNamesService) serveFeedJSONStream(ctx context.Context, w http.Respon
 
 	// Call service method implementation.
 	if err := s.ArgNamesServer.Feed(ctx, reqPayload.Arg0, reqPayload.Arg1, reqPayload.Arg2, streamWriter); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
 			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
@@ -1398,7 +1399,8 @@ func (s *argNamesService) servePairJSONStream(ctx context.Context, w http.Respon
 
 	// Call service method implementation.
 	if err := s.ArgNamesServer.Pair(ctx, reqPayload.Arg0, reqPayload.Arg1, streamWriter); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
 			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
@@ -1447,7 +1449,8 @@ func (s *argNamesService) serveWatchJSONStream(ctx context.Context, w http.Respo
 
 	// Call service method implementation.
 	if err := s.ArgNamesServer.Watch(ctx, reqPayload, streamWriter); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
 			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
@@ -1496,7 +1499,8 @@ func (s *argNamesService) serveLoopJSONStream(ctx context.Context, w http.Respon
 
 	// Call service method implementation.
 	if err := s.ArgNamesServer.Loop(ctx, reqPayload, streamWriter); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
 			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
@@ -1545,7 +1549,8 @@ func (s *argNamesService) serveSizeJSONStream(ctx context.Context, w http.Respon
 
 	// Call service method implementation.
 	if err := s.ArgNamesServer.Size(ctx, reqPayload, streamWriter); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
 			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
@@ -1594,7 +1599,8 @@ func (s *argNamesService) serveAllocJSONStream(ctx context.Context, w http.Respo
 
 	// Call service method implementation.
 	if err := s.ArgNamesServer.Alloc(ctx, reqPayload, streamWriter); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, new(WebrpcError)) {
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
 			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
@@ -1620,7 +1626,6 @@ func (s *argNamesService) sendErrorJSON(w http.ResponseWriter, r *http.Request, 
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
@@ -1663,7 +1668,6 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		err = rpcErr
 	}
 
 	w.Header().Set("Content-Type", "application/json")
