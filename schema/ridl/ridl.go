@@ -249,6 +249,7 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		}
 
 		if imported := p.cache[importPath]; imported != nil {
+			// Only the root schema's bare error block applies; imported ones are ignored.
 			for i := range imported.Types {
 				if !slices.Contains(s.Types, imported.Types[i]) && isImportAllowed(imported.Types[i].Name, members) {
 					s.Types = append(s.Types, imported.Types[i])
@@ -374,6 +375,21 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		}
 	}
 
+	// global error fields
+	for i, block := range q.root.ErrorFields() {
+		if i > 0 {
+			return nil, fmt.Errorf("%d:%d: a schema has one bare error block, this is a second one", block.tok.line, block.tok.col)
+		}
+		fields, err := appendFields(nil, s, block.Fields(), "error block")
+		if err != nil {
+			return nil, err
+		}
+		if err := checkErrorFieldNames(block.Fields(), fields, "error block", true); err != nil {
+			return nil, err
+		}
+		s.ErrorFields = fields
+	}
+
 	// error types
 	for _, line := range q.root.Errors() {
 		var errorType schema.Error
@@ -390,6 +406,18 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 		} else {
 			errorType.HTTPStatus = 400 // Default HTTP status code
 		}
+		if len(line.Details()) > 0 {
+			owner := fmt.Sprintf("error %q", errorType.Name)
+			details, err := appendFields(nil, s, line.Details(), owner)
+			if err != nil {
+				return nil, err
+			}
+			if err := checkErrorFieldNames(line.Details(), details, owner, false); err != nil {
+				return nil, err
+			}
+			errorType.Details = details
+		}
+
 		s.Errors = append(s.Errors, &errorType)
 	}
 
@@ -402,30 +430,9 @@ func (p *Parser) parse() (*schema.WebRPCSchema, error) {
 			return nil, fmt.Errorf("unexpected error, could not find definition for: %v", name)
 		}
 
-		for _, def := range line.Fields() {
-			fieldName, fieldType := def.Left().String(), def.Right().String()
-
-			var varType schema.VarType
-			err := schema.ParseVarTypeExpr(s, fieldType, &varType)
-			if err != nil {
-				return nil, fmt.Errorf("struct %q: field %q: %w", name, fieldName, err)
-			}
-
-			field := &schema.TypeField{
-				Name: fieldName,
-				Type: &varType,
-				TypeExtra: schema.TypeExtra{
-					Optional: def.Optional(),
-				},
-				Comments: parseComment(def.Comment()),
-			}
-			for _, meta := range def.Meta() {
-				key, val := meta.Left().String(), meta.Right().String()
-				field.Meta = append(field.Meta, schema.TypeFieldMeta{
-					key: val,
-				})
-			}
-			structDef.Fields = append(structDef.Fields, field)
+		structDef.Fields, err = appendFields(structDef.Fields, s, line.Fields(), fmt.Sprintf("struct %q", name))
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -623,4 +630,45 @@ func toLowerFirstChar(s string) string {
 	rs := []rune(s)
 	rs[0] = unicode.ToLower(rs[0])
 	return string(rs)
+}
+
+// appendFields appends the `- name: type` lines as fields; owner names them in errors.
+func appendFields(fields []*schema.TypeField, s *schema.WebRPCSchema, defs []*DefinitionNode, owner string) ([]*schema.TypeField, error) {
+	for _, def := range defs {
+		fieldName, fieldType := def.Left().String(), def.Right().String()
+
+		var varType schema.VarType
+		err := schema.ParseVarTypeExpr(s, fieldType, &varType)
+		if err != nil {
+			return nil, fmt.Errorf("%s: field %q: %w", owner, fieldName, err)
+		}
+
+		field := &schema.TypeField{
+			Name: fieldName,
+			Type: &varType,
+			TypeExtra: schema.TypeExtra{
+				Optional: def.Optional(),
+			},
+			Comments: parseComment(def.Comment()),
+		}
+		for _, meta := range def.Meta() {
+			key, val := meta.Left().String(), meta.Right().String()
+			field.Meta = append(field.Meta, schema.TypeFieldMeta{
+				key: val,
+			})
+		}
+		fields = append(fields, field)
+	}
+	return fields, nil
+}
+
+// checkErrorFieldNames runs the schema's field rules and prefixes the failing line:col.
+func checkErrorFieldNames(defs []*DefinitionNode, fields []*schema.TypeField, owner string, global bool) error {
+	for i, f := range fields {
+		if err := schema.CheckErrorFieldName(owner, global, f); err != nil {
+			tok := defs[i].Left().tok
+			return fmt.Errorf("%d:%d: %w", tok.line, tok.col, err)
+		}
+	}
+	return nil
 }

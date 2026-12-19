@@ -17,11 +17,12 @@ Because a generated Go webrpc server is a standard `http.Handler`, authenticatio
 
 ## File tour
 
-- `proto/api.ridl` — `SessionType` enum, auth errors (`Unauthorized`, `PermissionDenied`, `SessionExpired`, `NotFound`), and `Store` / `Admin` services.
+- `proto/api.ridl` — `SessionType` enum, auth errors (`Unauthorized`, `PermissionDenied`, `SessionExpired`, `NotFound`), `RateLimited`, `InvalidPayload`, a global `requestId` error field, and `Store` / `Admin` services.
 - `proto/api.gen.go` — generated Go server and client (`make generate`).
 - `rpc/acl.go` — `SessionType` constants and the per-method `rpcMethodACL` table (one line per method).
 - `rpc/auth.go` — inline `Config[T]`, `ACL` bitfield (`NewACL`/`And`/`Includes`), context helpers, and `VerifyToken` / `Session` / `AccessControl` middlewares, and the pure `CheckACL()` decision they call.
 - `rpc/rpc.go` — chi router wiring the middleware group, `OnError` hook, and generated webrpc handlers.
+- `rpc/ratelimit.go` — httprate middleware that answers with `RateLimited`.
 - `rpc/store.go`, `rpc/admin.go` — `Store` and `Admin` method implementations, including the fine-grained `ListOrders` ownership check.
 - `rpc/acl_test.go` — `TestACLVerify`, full session × method matrix, ban check, and fine-grained ownership tests.
 - `main.go` — CLI entrypoint (`-addr` defaults to `127.0.0.1:4242`, `-token=<user-id>` mints a dev JWT, `JWT_SECRET` env var).
@@ -78,6 +79,82 @@ curl -s -X POST http://127.0.0.1:4242/v1/Admin/ListUsers \
 ## Variant: ACL in the schema
 
 Instead of a Go map (`rpcMethodACL`), you can attach method annotations in RIDL (for example `+ @auth = admin`) and read them in `AccessControl` via `m.Annotation("auth")`. That keeps the rule next to each method declaration, at the trade-off of putting access-control metadata in the public schema.
+
+## Rate limits
+
+A [go-chi/httprate](https://github.com/go-chi/httprate) middleware (`rpc/ratelimit.go`) counts every request per client IP before routing and auth. Counters are in memory, per process. The IP comes from `middleware.ClientIPFromRemoteAddr`; behind a proxy, use `ClientIPFromXFF`. The default is 60 requests per minute. Change it with `New(Options{JWTSecret: secret, State: state, RateLimit: limit, RateLimitWindow: window})`.
+
+Over the limit, the client gets `429` with httprate's `X-RateLimit-*` and `Retry-After` headers, and `RateLimited` carries the limit state in its details. Every error body has `requestId` from the global error fields, set in `OnError`:
+
+```ridl
+error 1004 RateLimited "Too many requests" HTTP 429
+  - limit: int        # requests per window
+  - remaining: int
+  - reset: int64      # unix seconds when the window resets
+  - retryAfter: int   # seconds until retry
+
+error
+  - requestId: string
+```
+
+```json
+{
+  "error": "RateLimited",
+  "code": 1004,
+  "msg": "Too many requests",
+  "status": 429,
+  "requestId": "f3a1c2d4e5b6-000012",
+  "details": {
+    "limit": 60,
+    "remaining": 0,
+    "reset": 1797552120,
+    "retryAfter": 37
+  }
+}
+```
+
+## Validation errors
+
+`Store.PlaceOrder` takes `productId` and `quantity` and reports every invalid field at once through the `InvalidPayload` error, so a client can fix them in one round trip:
+
+```ridl
+error 1005 InvalidPayload "Invalid payload" HTTP 400
+  - violations: []FieldViolation
+
+struct FieldViolation
+  - field: string     # JSON path from the request root, e.g. "address.zip"; "" for whole-request violations
+  - code: string      # machine-readable: required, too_long, invalid_format, out_of_range
+  - message: string   # human-readable, safe to show to end users
+```
+
+```go
+return nil, proto.ErrInvalidPayload.WithDetails(proto.InvalidPayloadDetails{Violations: vs})
+```
+
+```json
+{
+  "error": "InvalidPayload",
+  "code": 1005,
+  "msg": "Invalid payload",
+  "status": 400,
+  "requestId": "f3a1c2d4e5b6-000013",
+  "details": {
+    "violations": [
+      { "field": "productId", "code": "required", "message": "Choose a product." },
+      { "field": "quantity", "code": "out_of_range", "message": "Order between 1 and 100 items." }
+    ]
+  }
+}
+```
+
+A Go client reads them with `errors.As`:
+
+```go
+var invalid proto.InvalidPayloadError
+if errors.As(err, &invalid) && invalid.Details != nil {
+	// invalid.Details.Violations
+}
+```
 
 ## Testing
 

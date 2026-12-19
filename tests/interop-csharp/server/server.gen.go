@@ -562,7 +562,7 @@ type WebRPCServer interface {
 }
 
 type Options struct {
-	OnError   func(r *http.Request, rpcErr *WebRPCError)
+	OnError   func(r *http.Request, rpcErr *WebrpcError)
 	OnRequest func(w http.ResponseWriter, r *http.Request) error
 	// MaxUploadSize caps multipart/form-data request bodies of file upload
 	// methods. Defaults to DefaultMaxUploadSize when zero.
@@ -574,7 +574,9 @@ type Options struct {
 
 type cSharpService struct {
 	CSharpServer
-	OnError                 func(r *http.Request, rpcErr *WebRPCError)
+	// Deprecated: set OnError in Options.
+	OnError func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnRequest in Options.
 	OnRequest               func(w http.ResponseWriter, r *http.Request) error
 	MaxUploadSize           int64
 	StreamKeepAliveInterval time.Duration
@@ -746,11 +748,7 @@ func (s *cSharpService) handleGetTypes(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -786,11 +784,7 @@ func (s *cSharpService) handleSendTypes(w http.ResponseWriter, r *http.Request) 
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -826,11 +820,7 @@ func (s *cSharpService) handleGetUnknownEnum(w http.ResponseWriter, r *http.Requ
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -866,11 +856,7 @@ func (s *cSharpService) handleSendUnknownEnum(w http.ResponseWriter, r *http.Req
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -906,11 +892,7 @@ func (s *cSharpService) handleKeywords(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -946,11 +928,7 @@ func (s *cSharpService) handleShadow(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -986,11 +964,7 @@ func (s *cSharpService) handleOptional(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1026,11 +1000,7 @@ func (s *cSharpService) handleDeprecated(w http.ResponseWriter, r *http.Request)
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1066,11 +1036,7 @@ func (s *cSharpService) handleGetShadowed(w http.ResponseWriter, r *http.Request
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1106,11 +1072,7 @@ func (s *cSharpService) handleCountdown(w http.ResponseWriter, r *http.Request) 
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1146,11 +1108,7 @@ func (s *cSharpService) handleWatch(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1186,11 +1144,7 @@ func (s *cSharpService) handleCountdownFail(w http.ResponseWriter, r *http.Reque
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1226,11 +1180,7 @@ func (s *cSharpService) handleUploadTagged(w http.ResponseWriter, r *http.Reques
 	case "multipart/form-data":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1266,11 +1216,7 @@ func (s *cSharpService) handleHeaders(w http.ResponseWriter, r *http.Request) {
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1306,11 +1252,7 @@ func (s *cSharpService) handleUploadDoc(w http.ResponseWriter, r *http.Request) 
 	case "multipart/form-data":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1346,11 +1288,7 @@ func (s *cSharpService) handleAttach(w http.ResponseWriter, r *http.Request) {
 	case "multipart/form-data":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1386,11 +1324,7 @@ func (s *cSharpService) handleDownloadDoc(w http.ResponseWriter, r *http.Request
 	case "application/json":
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -1407,11 +1341,7 @@ func (s *cSharpService) serveGetTypesJSON(ctx context.Context, w http.ResponseWr
 	// Call service method implementation.
 	ret0, err := s.CSharpServer.GetTypes(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1448,11 +1378,7 @@ func (s *cSharpService) serveSendTypesJSON(ctx context.Context, w http.ResponseW
 	// Call service method implementation.
 	err = s.CSharpServer.SendTypes(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1466,11 +1392,7 @@ func (s *cSharpService) serveGetUnknownEnumJSON(ctx context.Context, w http.Resp
 	// Call service method implementation.
 	ret0, ret1, ret2, err := s.CSharpServer.GetUnknownEnum(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1510,11 +1432,7 @@ func (s *cSharpService) serveSendUnknownEnumJSON(ctx context.Context, w http.Res
 	// Call service method implementation.
 	err = s.CSharpServer.SendUnknownEnum(ctx, reqPayload.Arg0, reqPayload.Arg1)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1544,11 +1462,7 @@ func (s *cSharpService) serveKeywordsJSON(ctx context.Context, w http.ResponseWr
 	// Call service method implementation.
 	ret0, ret1, err := s.CSharpServer.Keywords(ctx, reqPayload.Arg0, reqPayload.Arg1, reqPayload.Arg2)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1589,11 +1503,7 @@ func (s *cSharpService) serveShadowJSON(ctx context.Context, w http.ResponseWrit
 	// Call service method implementation.
 	ret0, err := s.CSharpServer.Shadow(ctx, reqPayload.Arg0, reqPayload.Arg1, reqPayload.Arg2, reqPayload.Arg3)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1632,11 +1542,7 @@ func (s *cSharpService) serveOptionalJSON(ctx context.Context, w http.ResponseWr
 	// Call service method implementation.
 	ret0, ret1, ret2, err := s.CSharpServer.Optional(ctx, reqPayload.Arg0, reqPayload.Arg1, reqPayload.Arg2)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1661,11 +1567,7 @@ func (s *cSharpService) serveDeprecatedJSON(ctx context.Context, w http.Response
 	// Call service method implementation.
 	ret0, err := s.CSharpServer.Deprecated(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1688,11 +1590,7 @@ func (s *cSharpService) serveGetShadowedJSON(ctx context.Context, w http.Respons
 	// Call service method implementation.
 	ret0, ret1, ret2, err := s.CSharpServer.GetShadowed(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1754,17 +1652,13 @@ func (s *cSharpService) serveCountdownJSONStream(ctx context.Context, w http.Res
 
 	// Call service method implementation.
 	if err := s.CSharpServer.Countdown(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebRPCError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1808,17 +1702,13 @@ func (s *cSharpService) serveWatchJSONStream(ctx context.Context, w http.Respons
 
 	// Call service method implementation.
 	if err := s.CSharpServer.Watch(ctx, reqPayload, streamWriter); err != nil {
-		var rpcErr WebRPCError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1865,17 +1755,13 @@ func (s *cSharpService) serveCountdownFailJSONStream(ctx context.Context, w http
 
 	// Call service method implementation.
 	if err := s.CSharpServer.CountdownFail(ctx, reqPayload.Arg0, streamWriter); err != nil {
-		var rpcErr WebRPCError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -1911,11 +1797,7 @@ func (s *cSharpService) serveUploadTaggedMultipart(ctx context.Context, w http.R
 	// Call service method implementation.
 	ret0, err := s.CSharpServer.UploadTagged(ctx, reqPayload)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1935,11 +1817,7 @@ func (s *cSharpService) serveHeadersJSON(ctx context.Context, w http.ResponseWri
 	// Call service method implementation.
 	ret0, ret1, err := s.CSharpServer.Headers(ctx)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -1994,11 +1872,7 @@ func (s *cSharpService) serveUploadDocMultipart(ctx context.Context, w http.Resp
 	// Call service method implementation.
 	ret0, ret1, ret2, ret3, err := s.CSharpServer.UploadDoc(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -2050,11 +1924,7 @@ func (s *cSharpService) serveAttachMultipart(ctx context.Context, w http.Respons
 	// Call service method implementation.
 	ret0, err := s.CSharpServer.Attach(ctx, reqPayload)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -2088,11 +1958,7 @@ func (s *cSharpService) serveDownloadDocJSON(ctx context.Context, w http.Respons
 	// Call service method implementation.
 	ret0, err := s.CSharpServer.DownloadDoc(ctx, reqPayload.Arg0)
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -2113,15 +1979,19 @@ type cSharpServiceGetByNameResult struct {
 	Ret1 *string `json:"suffix,omitempty"`
 }
 
-func (s *cSharpService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebRPCError) {
+func (s *cSharpService) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
+	var rpcErr WebrpcError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	}
 	if s.OnError != nil {
 		s.OnError(r, &rpcErr)
 	}
 
 	if w.Header().Get("Content-Type") == "application/x-ndjson" {
 		out := struct {
-			WebRPCError WebRPCError `json:"webrpcError"`
-		}{WebRPCError: rpcErr}
+			WebrpcError any `json:"webrpcError"`
+		}{WebrpcError: webrpcErrorBody(err, rpcErr)}
 		json.NewEncoder(w).Encode(out)
 		return
 	}
@@ -2129,7 +1999,7 @@ func (s *cSharpService) sendErrorJSON(w http.ResponseWriter, r *http.Request, rp
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -2150,8 +2020,9 @@ func (s Server) Methods(opts *Options) []Method {
 	return out
 }
 
+// RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
-	var rpcErr WebRPCError
+	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) {
 		rpcErr = ErrWebrpcEndpoint.WithCause(err)
 	}
@@ -2159,7 +2030,7 @@ func RespondWithError(w http.ResponseWriter, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := json.Marshal(rpcErr)
+	respBody, _ := json.Marshal(webrpcErrorBody(err, rpcErr))
 	w.Write(respBody)
 }
 
@@ -2430,7 +2301,7 @@ func (p *restParams) values() map[string][]string {
 // ResponseWriterFromContext(ctx) on multi-code routes. writeBody is false for
 // routes with an empty response whose declared set contains 204 or 205 — they
 // never write a body or Content-Type.
-func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, status int, writeBody bool, fn func(context.Context, I) (O, error), bind func(*restParams, *I) error, sendError func(http.ResponseWriter, *http.Request, WebRPCError), onRequest *func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
+func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, status int, writeBody bool, fn func(context.Context, I) (O, error), bind func(*restParams, *I) error, sendError func(http.ResponseWriter, *http.Request, error), onRequest *func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Identify the route before user code can run: MethodCtx resolves the
 		// method from r.Pattern (the dispatcher already set the path values).
@@ -2455,11 +2326,7 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 
 		if onRequest != nil && *onRequest != nil {
 			if err := (*onRequest)(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				sendError(w, r, rpcErr)
+				sendError(w, r, err)
 				return
 			}
 		}
@@ -2494,11 +2361,7 @@ func restHandler[I, O any](pattern string, hasBody bool, hasBodyFields bool, sta
 
 		out, err := fn(ctx, req)
 		if err != nil {
-			var rpcErr WebRPCError
-			if !errors.As(err, &rpcErr) {
-				rpcErr = ErrWebrpcEndpoint.WithCause(err)
-			}
-			sendError(w, r, rpcErr)
+			sendError(w, r, err)
 			return
 		}
 
@@ -3049,46 +2912,53 @@ func serveFileResponse(w http.ResponseWriter, file *WebrpcFile) {
 // Errors
 //
 
-type WebRPCError struct {
-	Name       string `json:"error"`
-	Code       int    `json:"code"`
-	Message    string `json:"msg"`
-	Cause      string `json:"cause,omitempty"`
-	HTTPStatus int    `json:"status"`
+type WebrpcError struct {
+	_          [0]func() // not comparable: use errors.Is / errors.As
+	Name       string    `json:"error"`
+	Code       int       `json:"code"`
+	Message    string    `json:"msg"`
+	Cause      string    `json:"cause,omitempty"`
+	HTTPStatus int       `json:"status"`
 	cause      error
 }
 
-var _ error = WebRPCError{}
+// Deprecated: use WebrpcError.
+//
+//go:fix inline
+type WebRPCError = WebrpcError
 
-func (e WebRPCError) Error() string {
+var _ error = WebrpcError{}
+
+func (e WebrpcError) Error() string {
 	if e.cause != nil {
 		return fmt.Sprintf("%s %d: %s: %v", e.Name, e.Code, e.Message, e.cause)
 	}
 	return fmt.Sprintf("%s %d: %s", e.Name, e.Code, e.Message)
 }
 
-func (e WebRPCError) Is(target error) bool {
+func (e WebrpcError) Is(target error) bool {
 	if target == nil {
 		return false
 	}
-	if rpcErr, ok := target.(WebRPCError); ok {
+	var rpcErr WebrpcError
+	if errors.As(target, &rpcErr) {
 		return rpcErr.Code == e.Code
 	}
 	return errors.Is(e.cause, target)
 }
 
-func (e WebRPCError) Unwrap() error {
+func (e WebrpcError) Unwrap() error {
 	return e.cause
 }
 
-func (e WebRPCError) WithCause(cause error) WebRPCError {
+func (e WebrpcError) WithCause(cause error) WebrpcError {
 	err := e
 	err.cause = cause
 	err.Cause = cause.Error()
 	return err
 }
 
-func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError {
+func (e WebrpcError) WithCausef(format string, args ...interface{}) WebrpcError {
 	cause := fmt.Errorf(format, args...)
 	err := e
 	err.cause = cause
@@ -3096,7 +2966,7 @@ func (e WebRPCError) WithCausef(format string, args ...interface{}) WebRPCError 
 	return err
 }
 
-// webrpcExcerptError is a decoder's error as the cause of a WebRPCError. A
+// webrpcExcerptError is a decoder's error as the cause of a WebrpcError. A
 // decoder can quote a bad value whole, so Error() returns an excerpt of its
 // message. errors.Is and errors.As still reach the decoder's error.
 type webrpcExcerptError struct {
@@ -3128,24 +2998,62 @@ func webrpcExcerpt(text string) string {
 
 // Webrpc errors
 var (
-	ErrWebrpcEndpoint       = WebRPCError{Code: 0, Name: "WebrpcEndpoint", Message: "endpoint error", HTTPStatus: 400}
-	ErrWebrpcRequestFailed  = WebRPCError{Code: -1, Name: "WebrpcRequestFailed", Message: "request failed", HTTPStatus: 400}
-	ErrWebrpcBadRoute       = WebRPCError{Code: -2, Name: "WebrpcBadRoute", Message: "bad route", HTTPStatus: 404}
-	ErrWebrpcBadMethod      = WebRPCError{Code: -3, Name: "WebrpcBadMethod", Message: "bad method", HTTPStatus: 405}
-	ErrWebrpcBadRequest     = WebRPCError{Code: -4, Name: "WebrpcBadRequest", Message: "bad request", HTTPStatus: 400}
-	ErrWebrpcBadResponse    = WebRPCError{Code: -5, Name: "WebrpcBadResponse", Message: "bad response", HTTPStatus: 500}
-	ErrWebrpcServerPanic    = WebRPCError{Code: -6, Name: "WebrpcServerPanic", Message: "server panic", HTTPStatus: 500}
-	ErrWebrpcInternalError  = WebRPCError{Code: -7, Name: "WebrpcInternalError", Message: "internal error", HTTPStatus: 500}
-	ErrWebrpcClientAborted  = WebRPCError{Code: -8, Name: "WebrpcClientAborted", Message: "request aborted by client", HTTPStatus: 499}
-	ErrWebrpcStreamLost     = WebRPCError{Code: -9, Name: "WebrpcStreamLost", Message: "stream lost", HTTPStatus: 400}
-	ErrWebrpcStreamFinished = WebRPCError{Code: -10, Name: "WebrpcStreamFinished", Message: "stream finished", HTTPStatus: 200}
+	ErrWebrpcEndpoint       = WebrpcError{Code: 0, Name: "WebrpcEndpoint", Message: "endpoint error", HTTPStatus: 400}
+	ErrWebrpcRequestFailed  = WebrpcError{Code: -1, Name: "WebrpcRequestFailed", Message: "request failed", HTTPStatus: 400}
+	ErrWebrpcBadRoute       = WebrpcError{Code: -2, Name: "WebrpcBadRoute", Message: "bad route", HTTPStatus: 404}
+	ErrWebrpcBadMethod      = WebrpcError{Code: -3, Name: "WebrpcBadMethod", Message: "bad method", HTTPStatus: 405}
+	ErrWebrpcBadRequest     = WebrpcError{Code: -4, Name: "WebrpcBadRequest", Message: "bad request", HTTPStatus: 400}
+	ErrWebrpcBadResponse    = WebrpcError{Code: -5, Name: "WebrpcBadResponse", Message: "bad response", HTTPStatus: 500}
+	ErrWebrpcServerPanic    = WebrpcError{Code: -6, Name: "WebrpcServerPanic", Message: "server panic", HTTPStatus: 500}
+	ErrWebrpcInternalError  = WebrpcError{Code: -7, Name: "WebrpcInternalError", Message: "internal error", HTTPStatus: 500}
+	ErrWebrpcClientAborted  = WebrpcError{Code: -8, Name: "WebrpcClientAborted", Message: "request aborted by client", HTTPStatus: 499}
+	ErrWebrpcStreamLost     = WebrpcError{Code: -9, Name: "WebrpcStreamLost", Message: "stream lost", HTTPStatus: 400}
+	ErrWebrpcStreamFinished = WebrpcError{Code: -10, Name: "WebrpcStreamFinished", Message: "stream finished", HTTPStatus: 200}
 )
 
 // Schema errors
 var (
-	ErrCountdownFailed = WebRPCError{Code: 1000, Name: "CountdownFailed", Message: "countdown failed", HTTPStatus: 500}
-	ErrMismatch        = WebRPCError{Code: 1001, Name: "Mismatch", Message: "mismatch", HTTPStatus: 400}
+	ErrCountdownFailed = WebrpcError{Code: 1000, Name: "CountdownFailed", Message: "countdown failed", HTTPStatus: 500}
+	ErrMismatch        = WebrpcError{Code: 1001, Name: "Mismatch", Message: "mismatch", HTTPStatus: 400}
 )
+
+// A *WebrpcError target also matches an embedding <Name>Error, and the stream reader's *WebrpcError.
+func (e WebrpcError) As(target any) bool {
+	t, ok := target.(*WebrpcError)
+	if ok {
+		*t = e
+	}
+	return ok
+}
+
+// webrpcErrorBody is err's JSON body: its typed form when it has details, else base.
+func webrpcErrorBody(err error, base WebrpcError) any {
+	return base
+}
+
+// decodeWebrpcError decodes a server error body: the typed error when its code has details.
+func decodeWebrpcError(b []byte) error {
+	var base WebrpcError
+	if err := json.Unmarshal(b, &base); err != nil {
+		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
+	}
+	if base.Cause != "" {
+		base.cause = errors.New(base.Cause)
+	}
+	return base
+}
+
+// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
+type webrpcErrorField struct{ err error }
+
+func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
+	f.err = decodeWebrpcError(b)
+	// Streams have always returned a *WebrpcError.
+	if e, ok := f.err.(WebrpcError); ok {
+		f.err = &e
+	}
+	return nil
+}
 
 const WebrpcHeader = "Webrpc"
 

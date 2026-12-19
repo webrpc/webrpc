@@ -718,7 +718,7 @@ export class WebrpcError extends globalThis.Error {
     globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
-  // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
+  // payload is the error JSON (error, code, msg, cause, status, global fields, details), or the params of an error built in the client.
   static new(payload: any): WebrpcError {
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
     const name = str(payload.error) ?? str(payload.name)
@@ -864,7 +864,6 @@ export class WebrpcStreamFinishedError extends WebrpcError {
 //
 // Schema errors
 //
-
 export class UnauthorizedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -876,7 +875,6 @@ export class UnauthorizedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, UnauthorizedError.prototype)
   }
 }
-
 export class PermissionDeniedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -888,7 +886,6 @@ export class PermissionDeniedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, PermissionDeniedError.prototype)
   }
 }
-
 export class SessionExpiredError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -900,7 +897,6 @@ export class SessionExpiredError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, SessionExpiredError.prototype)
   }
 }
-
 export class GeoblockedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -912,7 +908,6 @@ export class GeoblockedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, GeoblockedError.prototype)
   }
 }
-
 export class RateLimitedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -924,7 +919,6 @@ export class RateLimitedError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, RateLimitedError.prototype)
   }
 }
-
 export class CorsDisallowedError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)

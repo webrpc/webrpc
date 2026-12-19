@@ -6,10 +6,11 @@ import (
 )
 
 type Error struct {
-	Code       int    `json:"code"`
-	Name       string `json:"name"`
-	Message    string `json:"message"`
-	HTTPStatus int    `json:"httpStatus"`
+	Code       int          `json:"code"`
+	Name       string       `json:"name"`
+	Message    string       `json:"message"`
+	HTTPStatus int          `json:"httpStatus"`
+	Details    []*TypeField `json:"details,omitempty"`
 
 	// Schema *WebRPCSchema `json:"-"` // denormalize/back-reference
 }

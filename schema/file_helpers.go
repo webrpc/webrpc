@@ -113,9 +113,21 @@ func (field *TypeField) JSONName() string {
 // fieldGoName returns the field's generated Go name, honoring the
 // `go.field.name` field meta, mirroring the Go generator's field template.
 func fieldGoName(field *TypeField) string {
+	return goFieldName(field, false)
+}
+
+// errorFieldGoName is fieldGoName for error fields and details, where a trailing Id becomes ID.
+func errorFieldGoName(field *TypeField) string {
+	return goFieldName(field, true)
+}
+
+func goFieldName(field *TypeField, errorField bool) string {
 	name := field.Name
 	if name != "" {
 		name = strings.ToUpper(name[:1]) + name[1:]
+	}
+	if errorField && strings.HasSuffix(name, "Id") {
+		name = strings.TrimSuffix(name, "Id") + "ID"
 	}
 	for _, meta := range field.Meta {
 		if v, ok := meta["go.field.name"].(string); ok {

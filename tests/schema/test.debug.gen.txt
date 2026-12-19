@@ -5,7 +5,7 @@
 		SchemaVersion: (string) (len=6) "v1.0.0",
 		BasePath: (string) (len=5) "/rpc/",
 		PathCase: (string) "",
-		Types: ([]*schema.Type) (len=14 cap=16) {
+		Types: ([]*schema.Type) (len=15 cap=16) {
 			(*schema.Type)({
 				Kind: (string) (len=4) "enum",
 				Name: (string) (len=6) "Status",
@@ -329,7 +329,7 @@
 				Kind: (string) (len=6) "struct",
 				Name: (string) (len=16) "ListItemsRequest",
 				Type: (*schema.VarType)(<nil>),
-				Fields: ([]*schema.TypeField) (len=3 cap=4) {
+				Fields: ([]*schema.TypeField) (len=3 cap=3) {
 					(*schema.TypeField)({
 						Comments: ([]string) {
 						},
@@ -1027,7 +1027,7 @@
 				Kind: (string) (len=6) "struct",
 				Name: (string) (len=4) "User",
 				Type: (*schema.VarType)(<nil>),
-				Fields: ([]*schema.TypeField) (len=3 cap=4) {
+				Fields: ([]*schema.TypeField) (len=3 cap=3) {
 					(*schema.TypeField)({
 						Comments: ([]string) {
 						},
@@ -1403,7 +1403,7 @@
 											Kind: (string) (len=6) "struct",
 											Name: (string) (len=4) "User",
 											Type: (*schema.VarType)(<nil>),
-											Fields: ([]*schema.TypeField) (len=3 cap=4) {
+											Fields: ([]*schema.TypeField) (len=3 cap=3) {
 												(*schema.TypeField)({
 													Comments: ([]string) {
 													},
@@ -1542,7 +1542,7 @@
 											Kind: (string) (len=6) "struct",
 											Name: (string) (len=4) "User",
 											Type: (*schema.VarType)(<nil>),
-											Fields: ([]*schema.TypeField) (len=3 cap=4) {
+											Fields: ([]*schema.TypeField) (len=3 cap=3) {
 												(*schema.TypeField)({
 													Comments: ([]string) {
 													},
@@ -1664,7 +1664,7 @@
 									Kind: (string) (len=6) "struct",
 									Name: (string) (len=4) "User",
 									Type: (*schema.VarType)(<nil>),
-									Fields: ([]*schema.TypeField) (len=3 cap=4) {
+									Fields: ([]*schema.TypeField) (len=3 cap=3) {
 										(*schema.TypeField)({
 											Comments: ([]string) {
 											},
@@ -2050,6 +2050,102 @@
 				},
 				Comments: ([]string) {
 				}
+			}),
+			(*schema.Type)({
+				Kind: (string) (len=6) "struct",
+				Name: (string) (len=10) "ErrorIssue",
+				Type: (*schema.VarType)(<nil>),
+				Fields: ([]*schema.TypeField) (len=3 cap=3) {
+					(*schema.TypeField)({
+						Comments: ([]string) {
+						},
+						Name: (string) (len=4) "code",
+						Type: (*schema.VarType)({
+							Expr: (string) (len=6) "string",
+							Type: (schema.CoreType) 18,
+							Comments: ([]string) <nil>,
+							List: (*schema.VarListType)(<nil>),
+							Map: (*schema.VarMapType)(<nil>),
+							Struct: (*schema.VarStructType)(<nil>),
+							Enum: (*schema.VarEnumType)(<nil>),
+							Alias: (*schema.VarAliasType)(<nil>)
+						}),
+						TypeExtra: (schema.TypeExtra) {
+							Optional: (bool) false,
+							Value: (string) "",
+							Meta: ([]schema.TypeFieldMeta) <nil>
+						}
+					}),
+					(*schema.TypeField)({
+						Comments: ([]string) {
+						},
+						Name: (string) (len=5) "field",
+						Type: (*schema.VarType)({
+							Expr: (string) (len=6) "string",
+							Type: (schema.CoreType) 18,
+							Comments: ([]string) <nil>,
+							List: (*schema.VarListType)(<nil>),
+							Map: (*schema.VarMapType)(<nil>),
+							Struct: (*schema.VarStructType)(<nil>),
+							Enum: (*schema.VarEnumType)(<nil>),
+							Alias: (*schema.VarAliasType)(<nil>)
+						}),
+						TypeExtra: (schema.TypeExtra) {
+							Optional: (bool) true,
+							Value: (string) "",
+							Meta: ([]schema.TypeFieldMeta) <nil>
+						}
+					}),
+					(*schema.TypeField)({
+						Comments: ([]string) {
+						},
+						Name: (string) (len=7) "message",
+						Type: (*schema.VarType)({
+							Expr: (string) (len=6) "string",
+							Type: (schema.CoreType) 18,
+							Comments: ([]string) <nil>,
+							List: (*schema.VarListType)(<nil>),
+							Map: (*schema.VarMapType)(<nil>),
+							Struct: (*schema.VarStructType)(<nil>),
+							Enum: (*schema.VarEnumType)(<nil>),
+							Alias: (*schema.VarAliasType)(<nil>)
+						}),
+						TypeExtra: (schema.TypeExtra) {
+							Optional: (bool) false,
+							Value: (string) "",
+							Meta: ([]schema.TypeFieldMeta) <nil>
+						}
+					})
+				},
+				TypeExtra: (schema.TypeExtra) {
+					Optional: (bool) false,
+					Value: (string) "",
+					Meta: ([]schema.TypeFieldMeta) <nil>
+				},
+				Comments: ([]string) {
+				}
+			})
+		},
+		ErrorFields: ([]*schema.TypeField) (len=1 cap=1) {
+			(*schema.TypeField)({
+				Comments: ([]string) {
+				},
+				Name: (string) (len=9) "requestId",
+				Type: (*schema.VarType)({
+					Expr: (string) (len=6) "string",
+					Type: (schema.CoreType) 18,
+					Comments: ([]string) <nil>,
+					List: (*schema.VarListType)(<nil>),
+					Map: (*schema.VarMapType)(<nil>),
+					Struct: (*schema.VarStructType)(<nil>),
+					Enum: (*schema.VarEnumType)(<nil>),
+					Alias: (*schema.VarAliasType)(<nil>)
+				}),
+				TypeExtra: (schema.TypeExtra) {
+					Optional: (bool) false,
+					Value: (string) "",
+					Meta: ([]schema.TypeFieldMeta) <nil>
+				}
 			})
 		},
 		Errors: ([]*schema.Error) (len=18 cap=32) {
@@ -2057,109 +2153,235 @@
 				Code: (int) 1,
 				Name: (string) (len=12) "Unauthorized",
 				Message: (string) (len=12) "unauthorized",
-				HTTPStatus: (int) 401
+				HTTPStatus: (int) 401,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 2,
 				Name: (string) (len=12) "ExpiredToken",
 				Message: (string) (len=13) "expired token",
-				HTTPStatus: (int) 401
+				HTTPStatus: (int) 401,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 3,
 				Name: (string) (len=12) "InvalidToken",
 				Message: (string) (len=13) "invalid token",
-				HTTPStatus: (int) 401
+				HTTPStatus: (int) 401,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 4,
 				Name: (string) (len=11) "Deactivated",
 				Message: (string) (len=19) "account deactivated",
-				HTTPStatus: (int) 403
+				HTTPStatus: (int) 403,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 5,
 				Name: (string) (len=14) "ConfirmAccount",
 				Message: (string) (len=18) "confirm your email",
-				HTTPStatus: (int) 403
+				HTTPStatus: (int) 403,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 6,
 				Name: (string) (len=12) "AccessDenied",
 				Message: (string) (len=13) "access denied",
-				HTTPStatus: (int) 403
+				HTTPStatus: (int) 403,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 7,
 				Name: (string) (len=15) "MissingArgument",
 				Message: (string) (len=16) "missing argument",
-				HTTPStatus: (int) 400
+				HTTPStatus: (int) 400,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 8,
 				Name: (string) (len=15) "UnexpectedValue",
 				Message: (string) (len=16) "unexpected value",
-				HTTPStatus: (int) 400
+				HTTPStatus: (int) 400,
+				Details: ([]*schema.TypeField) (len=1 cap=1) {
+					(*schema.TypeField)({
+						Comments: ([]string) {
+						},
+						Name: (string) (len=6) "issues",
+						Type: (*schema.VarType)({
+							Expr: (string) (len=12) "[]ErrorIssue",
+							Type: (schema.CoreType) 21,
+							Comments: ([]string) <nil>,
+							List: (*schema.VarListType)({
+								Elem: (*schema.VarType)({
+									Expr: (string) (len=10) "ErrorIssue",
+									Type: (schema.CoreType) 23,
+									Comments: ([]string) <nil>,
+									List: (*schema.VarListType)(<nil>),
+									Map: (*schema.VarMapType)(<nil>),
+									Struct: (*schema.VarStructType)({
+										Name: (string) (len=10) "ErrorIssue",
+										Type: (*schema.Type)({
+											Kind: (string) (len=6) "struct",
+											Name: (string) (len=10) "ErrorIssue",
+											Type: (*schema.VarType)(<nil>),
+											Fields: ([]*schema.TypeField) (len=3 cap=3) {
+												(*schema.TypeField)({
+													Comments: ([]string) {
+													},
+													Name: (string) (len=4) "code",
+													Type: (*schema.VarType)({
+														Expr: (string) (len=6) "string",
+														Type: (schema.CoreType) 18,
+														Comments: ([]string) <nil>,
+														List: (*schema.VarListType)(<nil>),
+														Map: (*schema.VarMapType)(<nil>),
+														Struct: (*schema.VarStructType)(<nil>),
+														Enum: (*schema.VarEnumType)(<nil>),
+														Alias: (*schema.VarAliasType)(<nil>)
+													}),
+													TypeExtra: (schema.TypeExtra) {
+														Optional: (bool) false,
+														Value: (string) "",
+														Meta: ([]schema.TypeFieldMeta) <nil>
+													}
+												}),
+												(*schema.TypeField)({
+													Comments: ([]string) {
+													},
+													Name: (string) (len=5) "field",
+													Type: (*schema.VarType)({
+														Expr: (string) (len=6) "string",
+														Type: (schema.CoreType) 18,
+														Comments: ([]string) <nil>,
+														List: (*schema.VarListType)(<nil>),
+														Map: (*schema.VarMapType)(<nil>),
+														Struct: (*schema.VarStructType)(<nil>),
+														Enum: (*schema.VarEnumType)(<nil>),
+														Alias: (*schema.VarAliasType)(<nil>)
+													}),
+													TypeExtra: (schema.TypeExtra) {
+														Optional: (bool) true,
+														Value: (string) "",
+														Meta: ([]schema.TypeFieldMeta) <nil>
+													}
+												}),
+												(*schema.TypeField)({
+													Comments: ([]string) {
+													},
+													Name: (string) (len=7) "message",
+													Type: (*schema.VarType)({
+														Expr: (string) (len=6) "string",
+														Type: (schema.CoreType) 18,
+														Comments: ([]string) <nil>,
+														List: (*schema.VarListType)(<nil>),
+														Map: (*schema.VarMapType)(<nil>),
+														Struct: (*schema.VarStructType)(<nil>),
+														Enum: (*schema.VarEnumType)(<nil>),
+														Alias: (*schema.VarAliasType)(<nil>)
+													}),
+													TypeExtra: (schema.TypeExtra) {
+														Optional: (bool) false,
+														Value: (string) "",
+														Meta: ([]schema.TypeFieldMeta) <nil>
+													}
+												})
+											},
+											TypeExtra: (schema.TypeExtra) {
+												Optional: (bool) false,
+												Value: (string) "",
+												Meta: ([]schema.TypeFieldMeta) <nil>
+											},
+											Comments: ([]string) {
+											}
+										})
+									}),
+									Enum: (*schema.VarEnumType)(<nil>),
+									Alias: (*schema.VarAliasType)(<nil>)
+								})
+							}),
+							Map: (*schema.VarMapType)(<nil>),
+							Struct: (*schema.VarStructType)(<nil>),
+							Enum: (*schema.VarEnumType)(<nil>),
+							Alias: (*schema.VarAliasType)(<nil>)
+						}),
+						TypeExtra: (schema.TypeExtra) {
+							Optional: (bool) false,
+							Value: (string) "",
+							Meta: ([]schema.TypeFieldMeta) <nil>
+						}
+					})
+				}
 			}),
 			(*schema.Error)({
 				Code: (int) 100,
 				Name: (string) (len=11) "RateLimited",
 				Message: (string) (len=17) "too many requests",
-				HTTPStatus: (int) 429
+				HTTPStatus: (int) 429,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 101,
 				Name: (string) (len=12) "DatabaseDown",
 				Message: (string) (len=14) "service outage",
-				HTTPStatus: (int) 503
+				HTTPStatus: (int) 503,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 102,
 				Name: (string) (len=11) "ElasticDown",
 				Message: (string) (len=18) "search is degraded",
-				HTTPStatus: (int) 503
+				HTTPStatus: (int) 503,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 103,
 				Name: (string) (len=14) "NotImplemented",
 				Message: (string) (len=15) "not implemented",
-				HTTPStatus: (int) 501
+				HTTPStatus: (int) 501,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 200,
 				Name: (string) (len=12) "UserNotFound",
 				Message: (string) (len=14) "user not found",
-				HTTPStatus: (int) 400
+				HTTPStatus: (int) 400,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 201,
 				Name: (string) (len=8) "UserBusy",
 				Message: (string) (len=9) "user busy",
-				HTTPStatus: (int) 400
+				HTTPStatus: (int) 400,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 202,
 				Name: (string) (len=15) "InvalidUsername",
 				Message: (string) (len=16) "invalid username",
-				HTTPStatus: (int) 400
+				HTTPStatus: (int) 400,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 300,
 				Name: (string) (len=10) "FileTooBig",
 				Message: (string) (len=25) "file is too big (max 1GB)",
-				HTTPStatus: (int) 400
+				HTTPStatus: (int) 400,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 301,
 				Name: (string) (len=12) "FileInfected",
 				Message: (string) (len=16) "file is infected",
-				HTTPStatus: (int) 400
+				HTTPStatus: (int) 400,
+				Details: ([]*schema.TypeField) <nil>
 			}),
 			(*schema.Error)({
 				Code: (int) 302,
 				Name: (string) (len=8) "FileType",
 				Message: (string) (len=21) "unsupported file type",
-				HTTPStatus: (int) 400
+				HTTPStatus: (int) 400,
+				Details: ([]*schema.TypeField) <nil>
 			})
 		},
 		Services: ([]*schema.Service) (len=2 cap=2) {
@@ -3205,7 +3427,7 @@
 																		Kind: (string) (len=6) "struct",
 																		Name: (string) (len=4) "User",
 																		Type: (*schema.VarType)(<nil>),
-																		Fields: ([]*schema.TypeField) (len=3 cap=4) {
+																		Fields: ([]*schema.TypeField) (len=3 cap=3) {
 																			(*schema.TypeField)({
 																				Comments: ([]string) {
 																				},
@@ -3344,7 +3566,7 @@
 																		Kind: (string) (len=6) "struct",
 																		Name: (string) (len=4) "User",
 																		Type: (*schema.VarType)(<nil>),
-																		Fields: ([]*schema.TypeField) (len=3 cap=4) {
+																		Fields: ([]*schema.TypeField) (len=3 cap=3) {
 																			(*schema.TypeField)({
 																				Comments: ([]string) {
 																				},
@@ -3466,7 +3688,7 @@
 																Kind: (string) (len=6) "struct",
 																Name: (string) (len=4) "User",
 																Type: (*schema.VarType)(<nil>),
-																Fields: ([]*schema.TypeField) (len=3 cap=4) {
+																Fields: ([]*schema.TypeField) (len=3 cap=3) {
 																	(*schema.TypeField)({
 																		Comments: ([]string) {
 																		},
@@ -3967,7 +4189,7 @@
 																		Kind: (string) (len=6) "struct",
 																		Name: (string) (len=4) "User",
 																		Type: (*schema.VarType)(<nil>),
-																		Fields: ([]*schema.TypeField) (len=3 cap=4) {
+																		Fields: ([]*schema.TypeField) (len=3 cap=3) {
 																			(*schema.TypeField)({
 																				Comments: ([]string) {
 																				},
@@ -4106,7 +4328,7 @@
 																		Kind: (string) (len=6) "struct",
 																		Name: (string) (len=4) "User",
 																		Type: (*schema.VarType)(<nil>),
-																		Fields: ([]*schema.TypeField) (len=3 cap=4) {
+																		Fields: ([]*schema.TypeField) (len=3 cap=3) {
 																			(*schema.TypeField)({
 																				Comments: ([]string) {
 																				},
@@ -4228,7 +4450,7 @@
 																Kind: (string) (len=6) "struct",
 																Name: (string) (len=4) "User",
 																Type: (*schema.VarType)(<nil>),
-																Fields: ([]*schema.TypeField) (len=3 cap=4) {
+																Fields: ([]*schema.TypeField) (len=3 cap=3) {
 																	(*schema.TypeField)({
 																		Comments: ([]string) {
 																		},
@@ -5236,7 +5458,7 @@
 											Kind: (string) (len=6) "struct",
 											Name: (string) (len=16) "ListItemsRequest",
 											Type: (*schema.VarType)(<nil>),
-											Fields: ([]*schema.TypeField) (len=3 cap=4) {
+											Fields: ([]*schema.TypeField) (len=3 cap=3) {
 												(*schema.TypeField)({
 													Comments: ([]string) {
 													},
@@ -7362,7 +7584,7 @@
 			})
 		}
 	}),
-	SchemaHash: (string) (len=40) "1f5233897b5fa391aff3a95b48a9000334bb9585",
+	SchemaHash: (string) (len=40) "348cfd6156bda7700d297deb0f429c88497ac104",
 	WebrpcGenCommand: (string) (len=84) "webrpc-gen -schema=./schema/test.ridl -target=debug -out=./schema/test.debug.gen.txt",
 	WebrpcHeader: (string) "",
 	WebrpcTarget: (string) (len=5) "debug",
@@ -7371,67 +7593,78 @@
 			Code: (int) 0,
 			Name: (string) (len=14) "WebrpcEndpoint",
 			Message: (string) (len=14) "endpoint error",
-			HTTPStatus: (int) 400
+			HTTPStatus: (int) 400,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -1,
 			Name: (string) (len=19) "WebrpcRequestFailed",
 			Message: (string) (len=14) "request failed",
-			HTTPStatus: (int) 400
+			HTTPStatus: (int) 400,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -2,
 			Name: (string) (len=14) "WebrpcBadRoute",
 			Message: (string) (len=9) "bad route",
-			HTTPStatus: (int) 404
+			HTTPStatus: (int) 404,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -3,
 			Name: (string) (len=15) "WebrpcBadMethod",
 			Message: (string) (len=10) "bad method",
-			HTTPStatus: (int) 405
+			HTTPStatus: (int) 405,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -4,
 			Name: (string) (len=16) "WebrpcBadRequest",
 			Message: (string) (len=11) "bad request",
-			HTTPStatus: (int) 400
+			HTTPStatus: (int) 400,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -5,
 			Name: (string) (len=17) "WebrpcBadResponse",
 			Message: (string) (len=12) "bad response",
-			HTTPStatus: (int) 500
+			HTTPStatus: (int) 500,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -6,
 			Name: (string) (len=17) "WebrpcServerPanic",
 			Message: (string) (len=12) "server panic",
-			HTTPStatus: (int) 500
+			HTTPStatus: (int) 500,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -7,
 			Name: (string) (len=19) "WebrpcInternalError",
 			Message: (string) (len=14) "internal error",
-			HTTPStatus: (int) 500
+			HTTPStatus: (int) 500,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -8,
 			Name: (string) (len=19) "WebrpcClientAborted",
 			Message: (string) (len=25) "request aborted by client",
-			HTTPStatus: (int) 499
+			HTTPStatus: (int) 499,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -9,
 			Name: (string) (len=16) "WebrpcStreamLost",
 			Message: (string) (len=11) "stream lost",
-			HTTPStatus: (int) 400
+			HTTPStatus: (int) 400,
+			Details: ([]*schema.TypeField) <nil>
 		}),
 		(*schema.Error)({
 			Code: (int) -10,
 			Name: (string) (len=20) "WebrpcStreamFinished",
 			Message: (string) (len=15) "stream finished",
-			HTTPStatus: (int) 200
+			HTTPStatus: (int) 200,
+			Details: ([]*schema.TypeField) <nil>
 		})
 	},
 	Opts: (map[string]interface {}) {

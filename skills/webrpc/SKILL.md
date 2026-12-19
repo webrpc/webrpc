@@ -18,7 +18,7 @@ over a copy of this file, which may be for a different version.
 - **webrpc**: one lowercase word, even at the start of a sentence (never `WebRPC`, `Webrpc`).
 - **RIDL**: uppercase for the format; `.ridl` for the file extension.
 - **CLI tools**: `webrpc-gen` and `ridlfmt`, lowercase.
-- These rules cover prose. Identifiers and wire names (`WebRPCError`, `WebrpcMethods()`,
+- These rules cover prose. Identifiers and wire names (`WebrpcError`, `WebrpcMethods()`,
   the `Webrpc` HTTP header) follow their language's conventions; never rename them.
 
 ## Install webrpc-gen
@@ -364,10 +364,40 @@ service Example
   the `- Method` line; the list merges in order across lines. The old `errors A|B` clause on
   the `- Method` line is a parse error. Names are case-sensitive and must match a schema
   `error` declaration; a repeated name is a parse error.
-- Go: a `WebRPCError` must reach the transport unwrapped (the server type-asserts it) —
-  use `proto.ErrXxx.WithCause(err)`, not `fmt.Errorf` chains.
+- Go: the server and client find a `WebrpcError` with `errors.As`, so wrapping it with `%w` is fine.
+  Never compare errors with `==`: use `errors.Is(err, proto.ErrXxx)`. Add context with `proto.ErrXxx.WithCause(err)`.
 - Custom annotations (`@access`, `@perms`) are readable at runtime: middleware calls
   `proto.MethodCtx(ctx)` then `Annotation("access")` / `HasAnnotation(...)`.
+
+## Error fields and details
+```
+error                                  # bare block: global fields on every error
+  - requestId: string
+
+error 1001 InvalidPayload "Invalid payload" HTTP 400
+  - violations: []FieldViolation       # details: only this error carries them
+
+struct FieldViolation
+  - field: string                      # JSON path from the request root, e.g. "address.zip"; "" for whole-request violations
+  - code: string                       # machine-readable: required, too_long, invalid_format
+  - message: string                    # human-readable, safe to show to end users
+```
+- Field lines use the struct field grammar: `- name: type`, `?` for optional, `+ meta` lines.
+- In Go, an error field or detail ending in `Id` becomes `ID`: `requestId` is `RequestID`. Struct fields keep `Id`.
+- Only the root schema's bare `error` block applies; bare blocks in imported files are ignored. A schema has at most one.
+- Reserved global field names: `error`, `code`, `msg`, `cause`, `status`, `name`, `message`, `details`, and
+  the Go members `Error`, `Is`, `Unwrap`, `WithCause`, `WithCausef`, `StackFrames`, `As`,
+  `WithDetails`, `MarshalJSON`, `UnmarshalJSON`, `Name`, `Code`, `Message`, `Cause`, `HTTPStatus`.
+  A `+ json` key is checked the same way: `+ json = status` is reserved too.
+- Global fields are flat in the error JSON. Details nest under an optional `details` object, so a
+  detail may share a name with a global field or a base key. Name no type `<Error>Details` for an error with details.
+- Go target: the type names `WebrpcError` and `WebRPCError` are reserved, and `<Error>Error` for any error with details. Name no type `<Error>Error` for an error with details.
+- Within one set (the global fields, or one error's details), no two fields may share a Go name. `go.tag.json` follows the struct rule, and `file` types are not allowed.
+- Required details are always sent; an unset required list is `[]` with `-fixEmptyArrays` and `null` without it, as in a struct. `details` is left out when none were attached.
+- Global fields are optional for consumers: TypeScript types them `requestId?: string` and OpenAPI does not list them as `required`, since servers of other targets do not send them yet.
+- Go: `var e api.XxxError; errors.As(err, &e)` then read `e.Details`, which is nil when none were sent; attach with `api.ErrXxx.WithDetails(api.XxxDetails{...})`, which only exists on errors with details.
+  TypeScript: `err.details?` has the `XxxDetails` interface.
+  Set global fields in `Options.OnError`, passed to `New...Server`. Compare errors with `errors.Is`, never `==`.
 
 ## REST routes
 ```

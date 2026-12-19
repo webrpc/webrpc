@@ -3,6 +3,10 @@
 {{- $type := .Type -}}
 {{- $name := (coalesce .Name "") -}}
 {{- $fieldName := $name | firstLetterToUpper -}}
+{{- /* Struct fields keep Id, so existing generated code does not change. */ -}}
+{{- if and .ErrorField (hasSuffix $fieldName "Id") -}}
+{{- $fieldName = printf "%sID" (trimSuffix $fieldName "Id") -}}
+{{- end -}}
 {{- $keywordMap := .KeywordMap -}}
 {{- $typePrefix := .TypePrefix -}}
 {{- $typeMeta := .TypeMeta -}}

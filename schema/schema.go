@@ -22,9 +22,10 @@ type WebRPCSchema struct {
 	BasePath      string `json:"basepath"`
 	PathCase      string `json:"pathcase,omitempty"`
 
-	Types    []*Type    `json:"types"`
-	Errors   []*Error   `json:"errors"`
-	Services []*Service `json:"services"`
+	Types       []*Type      `json:"types"`
+	ErrorFields []*TypeField `json:"errorFields,omitempty"`
+	Errors      []*Error     `json:"errors"`
+	Services    []*Service   `json:"services"`
 }
 
 // Validate validates the schema through the AST, intended to be called after
@@ -104,6 +105,10 @@ func (s *WebRPCSchema) ValidateImport() error {
 		if err != nil {
 			return err
 		}
+	}
+
+	if err := s.validateErrorFields(); err != nil {
+		return err
 	}
 
 	for _, svc := range s.Services {

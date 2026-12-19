@@ -4,6 +4,39 @@ Breaking changes per release, newest first. Each entry starts with the error you
 
 ## Unreleased
 
+### OpenAPI: struct field properties use the `+ json` name
+
+A struct field with `+ json = <name>` is now listed in `properties` and `required` under `<name>`. It used the RIDL field name before. A field with `+ json = -` is left out.
+
+### Go: `OnError` and `OnRequest` on the server struct are deprecated
+
+Gopls and staticcheck flag `rpc.OnError` and `rpc.OnRequest` as deprecated. They still work. Pass the hooks in `Options` instead:
+
+```go
+- rpc := api.NewExampleServer(&ExampleRPC{})
+- rpc.OnError = onError
++ rpc := api.NewExampleServer(&ExampleRPC{}, &api.Options{OnError: onError})
+```
+
+### Go: `WebRPCError` is now `WebrpcError`, and errors can't be compared with `==`
+
+`WebRPCError` is renamed to `WebrpcError`. The old name is a deprecated alias, so `go fix ./...` (Go 1.26+) rewrites it.
+
+`WebrpcError` is no longer comparable. `err == proto.ErrX` and `switch err { case proto.ErrX: }` stop compiling. Use `errors.Is`:
+
+```go
+- if err == proto.ErrUserNotFound {
++ if errors.Is(err, proto.ErrUserNotFound) {
+```
+
+A `WebrpcError` also can't be a map key. Key by `Code` instead. `errors.Is`, `errors.As`, `OnError` and returning sentinels work as before.
+
+### Go: an error with details has its own sentinel type
+
+An error that declares details is now a `<Name>Error` that embeds `WebrpcError`, with a `Details *<Name>Details` field and a typed `WithDetails(<Name>Details)`. `var e WebrpcError = ErrX` stops compiling for such errors. Declare it as `error`, or use `ErrX.WebrpcError`. A stream error with details comes back as a `<Name>Error` value, a plain one still as `*WebrpcError`, so use `errors.As`, not a type assertion.
+
+A client reads details with `var e XError; errors.As(err, &e)` and `e.Details`, which is nil when the server sent none. A type assertion `err.(WebrpcError)` fails on these errors: use `errors.As(err, &rpcErr)`.
+
 ### Go: an alias of `bigint`, `timestamp` or an enum changes its JSON
 
 If a Go server or client sent `{}` or an integer for a field whose type is an alias of `bigint`, `timestamp` or an enum, it now sends what the TypeScript generator already did: a decimal string, an RFC 3339 string or the enum name. Go generated `type Big BigInt`, a defined type that lost the JSON and text methods of its target. The alias now carries methods that delegate to the target, so a Go peer that relied on the old encoding must be regenerated together with its counterpart.

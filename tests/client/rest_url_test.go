@@ -31,7 +31,7 @@ func TestRestURLBuild(t *testing.T) {
 			}
 			got, err := u.build("http://h", tt.route)
 			if tt.wantErr {
-				var rpcErr WebRPCError
+				var rpcErr WebrpcError
 				if !errors.As(err, &rpcErr) || rpcErr.Name != ErrWebrpcBadRequest.Name {
 					t.Fatalf("err = %v, want WebrpcBadRequest", err)
 				}

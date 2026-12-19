@@ -2,6 +2,10 @@
 {{- $types := .Types -}}
 {{- $opts := .Opts -}}
 {{- $typeMap := .TypeMap -}}
+{{- $errorFields := .ErrorFields -}}
+{{- $schemaErrors := .SchemaErrors -}}
+{{- $hasDetails := false -}}
+{{- range $_, $error := $schemaErrors}}{{if $error.Details}}{{$hasDetails = true}}{{end}}{{end -}}
 {{- /* Server generation already reserves these names. A client-only or types-only
        schema can still declare both; its private types start with $. */ -}}
 {{- $private := ternary $opts.server "" "$" }}
@@ -169,6 +173,34 @@ const webrpcDecodeFields = (value: { [key: string]: unknown }, fields: {{$privat
     out[name] = decoded
   }
 }
+{{- if or (gt (len $errorFields) 0) $hasDetails }}
+
+// webrpcErrorFieldTypes and webrpcErrorDetailTypes list an error's global fields and its
+// details, by error code, as [wire name, type, optional]: they decode as struct fields do.
+const webrpcErrorFieldTypes: {{$private}}WebrpcField[] = [
+{{- range $i, $field := $errorFields}}{{if $i}},{{end}}
+  [{{template "jsString" $field.SchemaJSONName}}, {{template "jsString" $field.Type}}, true]
+{{- end}}
+]
+const webrpcErrorDetailTypes: { [code: number]: {{$private}}WebrpcField[] } = {
+{{- range $_, $error := $schemaErrors}}{{if $error.Details}}
+  {{$error.Code}}: [{{range $i, $field := $error.Details}}{{if $i}}, {{end}}[{{template "jsString" $field.SchemaJSONName}}, {{template "jsString" $field.Type}}{{if $field.Optional}}, true{{end}}]{{end}}],
+{{- end}}{{end}}
+}
+
+// webrpcDecodeErrorFields decodes the global fields and details of an error's JSON, so bigint values are BigInt.
+const webrpcDecodeErrorFields = (payload: { [key: string]: unknown }): { [key: string]: unknown } => {
+  const out: { [key: string]: unknown } = {}
+  webrpcDecodeFields(payload, webrpcErrorFieldTypes, out, 'response')
+  const fields = typeof payload.code === 'number' ? webrpcErrorDetailTypes[payload.code] : undefined
+  if (fields !== undefined && webrpcIsObject(payload.details)) {
+    const details: { [key: string]: unknown } = {}
+    webrpcDecodeFields(payload.details, fields, details, 'response')
+    out.details = details
+  }
+  return out
+}
+{{- end }}
 {{- if .DecodeResult }}
 
 // webrpcDecodeResult decodes a method's outputs, given as [name, type,

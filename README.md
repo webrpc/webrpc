@@ -210,6 +210,65 @@ service PetStore
 
 Docs: [Errors](https://webrpc.io/docs/schema/errors)
 
+### Error fields and details
+
+Attach typed fields to errors. A bare `error` block adds fields to every error, including the built-in `Webrpc*` errors. Indented fields under one error are that error's details.
+
+```ridl
+# Global: on every error
+error
+  - requestId: string
+
+# Details: only InvalidPayload carries violations
+error 1001 InvalidPayload "Invalid payload" HTTP 400
+  - violations: []FieldViolation
+
+struct FieldViolation
+  - field: string     # JSON path from the request root, e.g. "address.zip"; "" for whole-request violations
+  - code: string      # machine-readable: required, too_long, invalid_format
+  - message: string   # human-readable, safe to show to end users
+```
+
+Global fields sit flat next to `error`, `code`, `msg` and `status` on the wire. Details nest under an optional `details` object, which is left out when the server attached none. Optional fields are omitted when unset; a set zero value is sent:
+
+```json
+{
+  "error": "InvalidPayload",
+  "code": 1001,
+  "msg": "Invalid payload",
+  "status": 400,
+  "requestId": "req-123",
+  "details": {
+    "violations": [{ "field": "email", "code": "required", "message": "Enter an email address." }]
+  }
+}
+```
+
+In Go, global fields are fields on `WebrpcError`, and each error with details gets an `<Error>Details` struct and its own `<Error>Error` type. It embeds `WebrpcError` and has a `Details` field, and its `WithDetails` takes the struct by value:
+
+```go
+handler := api.NewExampleServer(&ExampleRPC{}, &api.Options{
+	OnError: func(r *http.Request, rpcErr *api.WebrpcError) {
+		rpcErr.RequestID = middleware.GetReqID(r.Context())
+	},
+})
+
+return nil, api.ErrInvalidPayload.WithDetails(api.InvalidPayloadDetails{Violations: violations})
+
+var invalid api.InvalidPayloadError
+if errors.As(err, &invalid) && invalid.Details != nil { /* read invalid.Details.Violations */ }
+```
+
+`Details` is nil when the server sent none, so check it before reading. `errors.Is(err, api.ErrInvalidPayload)` and `errors.As` into a `WebrpcError` work too.
+
+Error fields and details named with a trailing `Id` use Go's `ID` initialism: `requestId` is `RequestID`, `userId` is `UserID`. Add `+ go.field.name = ReqID` to override it. Struct fields keep their names.
+
+Errors sent before the handler runs belong in `OnRequest`, so `OnError` runs. The package-level `RespondWithError(w, err)` runs no hooks.
+
+In TypeScript, global fields are optional properties on `WebrpcError`, and in OpenAPI they are not `required`, until the servers of every target send them. Each error with details gets an `InvalidPayloadDetails` interface, and the error subclass has an optional `details` property, such as `InvalidPayloadError.details?.violations`. In OpenAPI, the error schema has an optional `details` property that refs an `InvalidPayloadDetails` schema.
+
+`WebrpcError` is not comparable. Use `errors.Is` instead of `==`. See [MIGRATING.md](./MIGRATING.md).
+
 ### Streaming
 
 Put `stream` after `=>` to stream a method's output. Clients read each message as it arrives, over a plain HTTP response.

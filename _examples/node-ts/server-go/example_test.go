@@ -50,8 +50,8 @@ func TestGetUserSuccess(t *testing.T) {
 func TestGetUserForbidden(t *testing.T) {
 	_, _, err := client.GetUser(context.Background(), 911)
 	require.Error(t, err)
-	// Expect a WebRPCError with endpoint error cause
-	var rpcErr WebRPCError
+	// Expect a WebrpcError with endpoint error cause
+	var rpcErr WebrpcError
 	require.ErrorAs(t, err, &rpcErr)
 	require.Equal(t, ErrWebrpcEndpoint.Code, rpcErr.Code)
 }

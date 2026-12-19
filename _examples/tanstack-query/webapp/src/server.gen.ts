@@ -509,7 +509,7 @@ export class WebrpcError extends globalThis.Error {
     globalThis.Object.setPrototypeOf(this, WebrpcError.prototype)
   }
 
-  // payload is the error JSON (error, code, msg, cause, status), or the params of an error built in the client.
+  // payload is the error JSON (error, code, msg, cause, status, global fields, details), or the params of an error built in the client.
   static new(payload: any): WebrpcError {
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
     const name = str(payload.error) ?? str(payload.name)
@@ -655,7 +655,6 @@ export class WebrpcStreamFinishedError extends WebrpcError {
 //
 // Schema errors
 //
-
 export class TodoNotFoundError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)
@@ -667,7 +666,6 @@ export class TodoNotFoundError extends WebrpcError {
     globalThis.Object.setPrototypeOf(this, TodoNotFoundError.prototype)
   }
 }
-
 export class EmptyTitleError extends WebrpcError {
   constructor(error: WebrpcErrorParams = {}) {
     super(error)

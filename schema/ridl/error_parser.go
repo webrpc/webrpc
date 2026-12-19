@@ -5,8 +5,28 @@ import (
 	"strings"
 )
 
+// Bare `error` line: the global fields every error carries.
+func parserStateBareError(p *parser) parserState {
+	tok := p.cursor()
+	p.next()
+
+	if err := p.expectOptionalCommentOrEOL(); err != nil {
+		return p.stateError(err)
+	}
+
+	if !p.indentedFieldFollows() {
+		return p.stateError(fmt.Errorf("error block must list at least one indented '- name: type' field"))
+	}
+
+	return parserStateStructField(&ErrorFieldsNode{tok: tok})
+}
+
 // error <code> <name> <message> [HTTP <status code>]
 func parserStateError(p *parser) parserState {
+	if p.isBareErrorLine() {
+		return parserStateBareError
+	}
+
 	// error <code> <name>
 	matches, err := p.match(tokenWord, tokenWhitespace, tokenWord, tokenWhitespace, tokenWord, tokenWhitespace)
 	if err != nil {
@@ -73,12 +93,7 @@ func parserStateErrorExplicitStatusCode(et *ErrorNode) parserState {
 		// Try to match HTTP
 		matches, err := p.match(tokenWhitespace, tokenWord)
 		if err != nil {
-			if err := p.expectOptionalCommentOrEOL(); err != nil {
-				return p.stateError(err)
-			}
-
-			p.emit(et)
-			return parserDefaultState
+			return p.finishErrorLine(et)
 		}
 
 		if err := expectWord(matches[1], "HTTP"); err != nil {
@@ -99,11 +114,55 @@ func parserStateErrorExplicitStatusCode(et *ErrorNode) parserState {
 
 		et.httpStatus = newTokenNode(matches[1])
 
-		if err := p.expectOptionalCommentOrEOL(); err != nil {
-			return p.stateError(err)
-		}
-
-		p.emit(et)
-		return parserDefaultState
+		return p.finishErrorLine(et)
 	}
+}
+
+// Indented `- name: type` lines below an error line are its details.
+func (p *parser) finishErrorLine(et *ErrorNode) parserState {
+	if err := p.expectOptionalCommentOrEOL(); err != nil {
+		return p.stateError(err)
+	}
+
+	if p.indentedFieldFollows() {
+		return parserStateStructField(et)
+	}
+
+	p.emit(et)
+	return parserDefaultState
+}
+
+// isBareErrorLine reports whether the cursor's `error` word is alone on its line.
+func (p *parser) isBareErrorLine() bool {
+	next := p.peek()
+	if next.tt == tokenWhitespace {
+		next = p.tokenAfter(p.pos + 2)
+	}
+	return next.tt == tokenNewLine || next.tt == tokenEOF || next.tt == tokenHash
+}
+
+// indentedFieldFollows reports whether the next content line is an indented `- name` line.
+func (p *parser) indentedFieldFollows() bool {
+	for i := p.pos; i < p.length; i++ {
+		tok := &p.tokens[i]
+		switch tok.tt {
+		case tokenNewLine, tokenWhitespace:
+		case tokenHash:
+			for i < p.length && p.tokens[i].tt != tokenNewLine {
+				i++
+			}
+		case tokenDash:
+			return tok.col > 1
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+func (p *parser) tokenAfter(i int) *token {
+	if i >= p.length {
+		return eofToken
+	}
+	return &p.tokens[i]
 }

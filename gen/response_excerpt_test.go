@@ -161,7 +161,7 @@ func TestDecoderMessageExcerpt(t *testing.T) {
 				"func (e webrpcExcerptError) Unwrap() error { return e.err }":                         1,
 				"func webrpcExcerpt(text string) string {":                                            1,
 				"return fmt.Sprintf(\"%s\\u2026 (%d chars)\", text[:end], count)":                     1,
-				"WithCausef(\"failed to unmarshal server error: %w\", webrpcExcerptError{err})":       3,
+				"WithCausef(\"failed to unmarshal server error: %w\", webrpcExcerptError{err})":       2,
 				"WithCausef(\"failed to unmarshal JSON response body: %w\", webrpcExcerptError{err})": 3,
 				"return r.handleReadError(webrpcExcerptError{err})":                                   1,
 			},

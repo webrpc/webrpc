@@ -153,6 +153,14 @@ struct EnumData
   - dict: map<Access,uint64>
   - list: []Status
 
+struct ErrorIssue
+  - code: string
+  - field?: string
+  - message: string
+
+error
+  - requestId: string
+
 error   1 Unauthorized    "unauthorized"        HTTP 401
 error   2 ExpiredToken    "expired token"       HTTP 401
 error   3 InvalidToken    "invalid token"       HTTP 401
@@ -161,6 +169,7 @@ error   5 ConfirmAccount  "confirm your email"  HTTP 403
 error   6 AccessDenied    "access denied"       HTTP 403
 error   7 MissingArgument "missing argument"    HTTP 400
 error   8 UnexpectedValue "unexpected value"    HTTP 400
+  - issues: []ErrorIssue
 error 100 RateLimited     "too many requests"   HTTP 429
 error 101 DatabaseDown    "service outage"      HTTP 503
 error 102 ElasticDown     "search is degraded"  HTTP 503

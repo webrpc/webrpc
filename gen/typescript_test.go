@@ -822,3 +822,43 @@ service Items
 		}
 	}
 }
+
+// An unset optional error field is left out; a set zero (0, false, "", []) is sent.
+func TestTypeScriptErrorFieldOptionalSendsSetZero(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, "webrpc = v1\nname = t\nversion = v1\nbasepath = /rpc\nerror\n  - requestId?: string\nservice Svc\n  - Ping()\n")
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]interface{}{"server": ""}})
+	require.NoError(t, err)
+	assert.Contains(t, out.Code, "const webrpcIsEmpty = (value: unknown): boolean =>\n  value === undefined || value === null\n")
+	assert.NotContains(t, out.Code, "value === 0")
+}
+
+func TestTypeScriptErrorFieldsUseStructCodecs(t *testing.T) {
+	s := parseTypeScriptTestSchema(t, `webrpc = v1
+name = errs
+version = v1
+basepath = /rpc
+
+error
+  - requestId: string
+  - total: bigint
+
+error 1001 Overdrawn "Overdrawn" HTTP 402
+  - shortfall: bigint
+
+service Items
+  - Get()
+`)
+	out, err := Generate(s, "typescript", &Config{TemplateOptions: map[string]any{"client": "", "server": ""}})
+	require.NoError(t, err)
+
+	// Global fields are optional for consumers: servers of other targets do not send them yet.
+	assert.Contains(t, out.Code, "requestId?: string | undefined")
+	assert.Contains(t, out.Code, "total?: bigint | undefined")
+	assert.NotContains(t, out.Code, "this.requestId = error.requestId ?? ''")
+
+	// Fields and details decode as struct fields do, and the server encodes bigint as strings.
+	assert.Contains(t, out.Code, "...webrpcDecodeErrorFields(payload)")
+	assert.Contains(t, out.Code, "['shortfall', 'bigint']")
+	assert.Contains(t, out.Code, "new globalThis.Response(JsonEncode(body)")
+	assert.NotContains(t, out.Code, "JSON.stringify(body)")
+}

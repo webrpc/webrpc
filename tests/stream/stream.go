@@ -250,7 +250,7 @@ func RunTests(ctx context.Context, url string) error {
 			return fmt.Errorf("CountdownFail first item: got %d, want 5", n)
 		}
 		_, err = stream.Read()
-		var rpcErr *WebRPCError
+		var rpcErr *WebrpcError
 		if !errors.As(err, &rpcErr) || rpcErr.Code != ErrCountdownFailed.Code || rpcErr.Cause != "failed after 5" {
 			return fmt.Errorf("CountdownFail expected ErrCountdownFailed (%d, cause %q), got %v", ErrCountdownFailed.Code, "failed after 5", err)
 		}
@@ -282,7 +282,7 @@ func RunTests(ctx context.Context, url string) error {
 			return fmt.Errorf("FailImmediately open: %w", err)
 		}
 		_, err = stream.Read()
-		var rpcErr *WebRPCError
+		var rpcErr *WebrpcError
 		if !errors.As(err, &rpcErr) || rpcErr.Code != ErrImmediateFail.Code || rpcErr.Cause != "failed before first item" {
 			return fmt.Errorf("FailImmediately expected ErrImmediateFail (%d, cause %q), got %v", ErrImmediateFail.Code, "failed before first item", err)
 		}

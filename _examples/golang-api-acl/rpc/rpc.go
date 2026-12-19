@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -14,30 +15,57 @@ import (
 // RPC wires the Store and Admin webrpc services behind chi, JWT verification,
 // session resolution, and per-method ACL middleware.
 type RPC struct {
-	state   *State
-	handler http.Handler
+	state     *State
+	rateLimit func(http.Handler) http.Handler
+	handler   http.Handler
 }
 
-func New(jwtSecret string, state *State) (*RPC, error) {
-	if state == nil {
+// Options configures New; zero values use the defaults.
+type Options struct {
+	JWTSecret       string        // required
+	State           *State        // required
+	RateLimit       int           // requests per window per client; default 60
+	RateLimitWindow time.Duration // default 1 minute
+}
+
+// New builds the server; Options sets the per-client rate limit.
+func New(opts Options) (*RPC, error) {
+	if opts.State == nil {
 		return nil, errors.New("rpc: state is required")
+	}
+	if opts.JWTSecret == "" {
+		return nil, errors.New("rpc: jwt secret is required")
 	}
 	if err := rpcMethodACL.Verify(proto.WebRPCServices); err != nil {
 		return nil, err
 	}
+	if opts.RateLimit == 0 {
+		opts.RateLimit = 60
+	}
+	if opts.RateLimitWindow == 0 {
+		opts.RateLimitWindow = time.Minute
+	}
 
-	s := &RPC{state: state}
+	s := &RPC{state: opts.State}
+	s.setRateLimit(opts.RateLimit, opts.RateLimitWindow)
 
 	authOpts := AuthOptions{
-		JWTSecret: jwtSecret,
-		UserStore: state,
+		JWTSecret: opts.JWTSecret,
+		UserStore: opts.State,
 		OnError:   s.onError,
 	}
 
+	hooks := &proto.Options{OnError: func(r *http.Request, err *proto.WebrpcError) {
+		err.RequestID = middleware.GetReqID(r.Context())
+	}}
+
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
+	// Behind a proxy, use middleware.ClientIPFromXFFTrustedProxies(n) instead.
+	r.Use(middleware.ClientIPFromRemoteAddr)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
+	r.Use(s.rateLimit)
 
 	r.Group(func(r chi.Router) {
 		r.Use(VerifyToken(authOpts))
@@ -45,8 +73,8 @@ func New(jwtSecret string, state *State) (*RPC, error) {
 
 		r.Use(AccessControl(rpcMethodACL, authOpts))
 
-		r.Handle("/v1/Store/*", proto.NewStoreServer(s))
-		r.Handle("/v1/Admin/*", proto.NewAdminServer(s))
+		r.Handle("/v1/Store/*", proto.NewStoreServer(s, hooks))
+		r.Handle("/v1/Admin/*", proto.NewAdminServer(s, hooks))
 	})
 
 	s.handler = r
@@ -61,6 +89,11 @@ func (s *RPC) onError(w http.ResponseWriter, r *http.Request, err error) {
 	var rpcErr proto.WebRPCError
 	if !errors.As(err, &rpcErr) || rpcErr.HTTPStatus >= http.StatusInternalServerError {
 		log.Printf("rpc error %s %s: %v", r.Method, r.URL.Path, err)
+	}
+	// Only a plain WebrpcError is copied; a typed error would lose its Details.
+	if e, ok := err.(proto.WebRPCError); ok && e.RequestID == "" {
+		e.RequestID = middleware.GetReqID(r.Context())
+		err = e
 	}
 	defaultErrHandler(w, r, err)
 }

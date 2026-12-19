@@ -646,6 +646,45 @@ const errorEnvelopeSuite = async () => {
     server.close()
   }
 
+  // A global field is flat on the error and the details sit under "details", both ways.
+  const detailsService = createRestService()
+  detailsService.getItem = async (_ctx, { id }) => {
+    if (id === 8) throw new UnexpectedValueError({ requestId: 'req-8' })
+    throw new UnexpectedValueError({ requestId: 'req-7', details: { issues: [{ code: 'required', message: 'is required' }] } })
+  }
+  const detailsServer = createHttpServer((request) => serveTestApiRestRpc(detailsService, null, request))
+  detailsServer.listen(0, '127.0.0.1')
+  await once(detailsServer, 'listening')
+  const detailsPort = (detailsServer.address() as import('node:net').AddressInfo).port
+  try {
+    const bodies: string[] = []
+    const capture: typeof fetch = async (input, init) => {
+      const res = await fetch(input, init)
+      bodies.push(await res.clone().text())
+      return res
+    }
+    const api = new TestApiRest(`http://127.0.0.1:${detailsPort}`, capture)
+    await assert.rejects(api.getItem({ id: 7 }), (err: any) => {
+      assert.ok(err instanceof ClientUnexpectedValueError)
+      assert.equal(err.requestId, 'req-7')
+      assert.equal(err.details?.issues[0]?.message, 'is required')
+      const raw = JSON.parse(bodies[0] as string)
+      assert.equal(raw.requestId, 'req-7')
+      assert.equal(raw.issues, undefined, 'details must not be flat')
+      assert.deepEqual(raw.details, { issues: [{ code: 'required', message: 'is required' }] })
+      return true
+    })
+    await assert.rejects(api.getItem({ id: 8 }), (err: any) => {
+      assert.ok(err instanceof ClientUnexpectedValueError)
+      assert.equal(err.requestId, 'req-8')
+      assert.equal(err.details, undefined, 'unset details are absent')
+      assert.equal('details' in JSON.parse(bodies[1] as string), false)
+      return true
+    })
+  } finally {
+    detailsServer.close()
+  }
+
   // An unknown code keeps the server's name and message on the base class.
   const body = '{"error":"Teapot","code":9999,"msg":"short and stout","cause":"brewing","status":418}'
   const unknownApi = new TestApiRest('http://127.0.0.1:1', async () => new Response(body, { status: 418 }))
