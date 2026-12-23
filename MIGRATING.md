@@ -20,6 +20,22 @@ If your own code declares `MarshalJSON`, `UnmarshalJSON`, `MarshalText` or `Unma
 
 Delete your methods if they only restored the target's encoding: the generated ones now do that. To keep a custom encoding, define the type yourself and point the alias at it with `+ go.type`.
 
+### Kotlin and Dart: stream methods fail generation
+
+**Error**
+
+```
+kotlin generator error: streaming methods are not supported (Example.Watch)
+```
+
+```
+dart generator error: streaming methods are not supported (Example.Watch)
+```
+
+**Fix**
+
+Previously, the Kotlin and Dart targets generated stream methods as unary calls, so the client could not read the stream. Use `-service` to generate only services without streams.
+
 ### Annotations above a method are a parse error
 
 **Error**

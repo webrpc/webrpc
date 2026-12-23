@@ -294,6 +294,20 @@ struct Bad
 			want:   "the Kotlin target does not support REST routes yet",
 		},
 		{
+			name:   "kotlin streaming",
+			target: "kotlin",
+			schema: streamed,
+			opts:   map[string]any{"client": ""},
+			want:   "streaming methods are not supported (Items.Watch)",
+		},
+		{
+			name:   "dart streaming",
+			target: "dart",
+			schema: streamed,
+			opts:   map[string]any{"client": ""},
+			want:   "streaming methods are not supported (Items.Watch)",
+		},
+		{
 			name:   "dart server unsupported",
 			target: "dart",
 			schema: testSchema,
