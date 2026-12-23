@@ -94,3 +94,42 @@ service Example
 		t.Errorf("_handleResponse should not catch ArgumentError and collapse unknown codes to -5:\n%s", handleBody)
 	}
 }
+
+func TestDartBigInt(t *testing.T) {
+	const src = `webrpc = v1
+name = example
+version = v1.0.0
+basepath = /rpc
+
+struct Account
+  - balance: bigint
+  - limit?: bigint
+  - history: []bigint
+  - totals: map<string,bigint>
+
+service Example
+  - Transfer(amount: bigint) => (account: Account, fee: bigint)
+`
+	fsys := fstest.MapFS{"example.ridl": {Data: []byte(src)}}
+	proto, err := ridl.NewParser(fsys, "/", "example.ridl").Parse()
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	out, err := Generate(proto, "dart", &Config{TemplateOptions: map[string]any{"client": ""}})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+
+	for _, want := range []string{
+		"final BigInt balance;",
+		"final BigInt? limit;",
+		"final List<BigInt> history;",
+		"final Map<String, BigInt> totals;",
+		"= _bigIntFromJson(v0);",
+		"= _bigIntFromJsonOptional(v0);",
+	} {
+		if !strings.Contains(out.Code, want) {
+			t.Errorf("generated Dart client missing %q", want)
+		}
+	}
+}

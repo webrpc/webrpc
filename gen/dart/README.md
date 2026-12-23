@@ -65,8 +65,8 @@ using Flutter and building for web, [numbers are limited to ~53 bits](https://de
 the consequence of this is that if your server sends a JSON number that is too big, it may be
 truncated - the value will change - according to the platform (language + architecture) being used.
 So, if you expected to use "wide" numbers (less than -(2^53 -1) or more than 2^53 - 1), you
-should package those numbers as a string and use the appropriate tools to handle them inside
-your app (such as `BigInt` in Dart).
+should declare them as `bigint` in the schema. The generated code uses `BigInt` for them and sends
+them as decimal strings.
 
 ## CONTRIBUTE
 
