@@ -18,14 +18,14 @@
   {{- end -}}
 {{- end -}}
 
-{{- set $opts "" false -}}
+{{- /* Streaming is not supported; fail loudly rather than emit broken unary code. */ -}}
 {{- range $_, $service := .Services -}}
   {{- range $_, $method := $service.Methods -}}
-    {{ if eq $method.StreamOutput true -}}
-      {{- set $opts "streaming" true -}}
+    {{- if or $method.StreamInput $method.StreamOutput -}}
+      {{- fail (printf "%s generator error: streaming methods are not supported (%s.%s)" $.WebrpcTarget $service.Name $method.Name) -}}
     {{- end -}}
   {{- end -}}
-{{- end }}
+{{- end -}}
 
 {{- /* A routed method answers only on its REST route: fail instead of calling its RPC path. */ -}}
 {{- range $_, $service := .Services -}}

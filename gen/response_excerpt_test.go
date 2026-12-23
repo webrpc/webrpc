@@ -90,7 +90,7 @@ func TestResponseExcerpt(t *testing.T) {
 			unwanted: []string{"Substring(0, 512)", "+ text)", "+ text,", "+ body)", "+ body,", "unmarshal JSON response body: \" + ex.Message", "stream message: \" + ex.Message", ", error);"},
 		},
 		{
-			name: "kotlin client", target: "kotlin", schema: ridl, opts: opts{"client": ""},
+			name: "kotlin client", target: "kotlin", schema: unary, opts: opts{"client": ""},
 			want: map[string]int{
 				"private fun webRpcExcerpt(text: String): String {":                               1,
 				"text.substring(0, text.offsetByCodePoints(0, 200)) + \"\\u2026 ($count chars)\"": 1,
