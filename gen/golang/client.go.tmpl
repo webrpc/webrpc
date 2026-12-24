@@ -241,7 +241,7 @@ type {{firstLetterToLower $method.Name}}StreamReader struct {
 func (r *{{firstLetterToLower $method.Name}}StreamReader) Read() ({{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta}}, error) {
 	out := struct {
 		{{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "KeywordMap" $keywordMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta "JsonTags" false}}
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -249,8 +249,8 @@ func (r *{{firstLetterToLower $method.Name}}StreamReader) Read() ({{template "fi
 		return nil, err
 	}
 
-	if out.WebRPCError != nil {
-		return nil, out.WebRPCError
+	if out.WebrpcError != nil {
+		return nil, out.WebrpcError.err
 	}
 
 	return out.{{$output.Type}}, nil
@@ -261,7 +261,7 @@ func (r *{{firstLetterToLower $method.Name}}StreamReader) Read() ({{range $i, $o
 	{{- range $i, $output := $method.Outputs}}
 		Ret{{$i}} {{template "field" dict "Name" $output.Name "Type" $output.Type "Optional" $output.Optional "TypeMap" $typeMap "TypePrefix" $typePrefix "TypeMeta" $output.Meta "JsonTags" true}}
 	{{- end }}
-		WebRPCError *WebRPCError `json:"webrpcError"`
+		WebrpcError *webrpcErrorField `json:"webrpcError"`
 	}{}
 
 	err := r.streamReader.read(&out)
@@ -269,8 +269,8 @@ func (r *{{firstLetterToLower $method.Name}}StreamReader) Read() ({{range $i, $o
 		return {{range $i, $output := $method.Outputs}}out.Ret{{$i}}, {{end}}err
 	}
 
-	if out.WebRPCError != nil {
-		return {{range $i, $output := $method.Outputs}}out.Ret{{$i}}, {{end}}out.WebRPCError
+	if out.WebrpcError != nil {
+		return {{range $i, $output := $method.Outputs}}out.Ret{{$i}}, {{end}}out.WebrpcError.err
 	}
 
 	return {{range $i, $output := $method.Outputs}}out.Ret{{$i}}, {{end}}nil

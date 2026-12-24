@@ -1,0 +1,14 @@
+webrpc = v1
+
+name = errorfieldsstream
+version = v1.0.0
+basepath = /rpc
+
+service Feed
+  - Watch(key: string) => stream (seq: uint32)
+
+error
+  - requestId: string
+
+error 1001 Denied "denied" HTTP 403
+  - reasons: []string

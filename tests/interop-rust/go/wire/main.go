@@ -22,7 +22,7 @@ import (
 	"github.com/webrpc/webrpc/tests/interop-rust/go/wire/argmeta"
 )
 
-// largeCode is an error code above 32 bits. WebRPCError.Code is an int, so
+// largeCode is an error code above 32 bits. WebrpcError.Code is an int, so
 // only a platform with a 64-bit int can send or receive it.
 const largeCode int64 = 8589934592
 
@@ -53,13 +53,13 @@ func (s *wireServerImpl) Fail(ctx context.Context, code int64) error {
 	}
 	if int64(int(code)) != code {
 		// A 32-bit int: the Rust client skips its large-code check on this name.
-		return WebRPCError{
+		return WebrpcError{
 			Name:       "CodeTooLargeForInt",
 			Message:    "the code does not fit in int on this platform",
 			HTTPStatus: 400,
 		}
 	}
-	return WebRPCError{
+	return WebrpcError{
 		Name:       "CustomError",
 		Code:       int(code),
 		Message:    "custom error",
@@ -225,7 +225,7 @@ func runClient(url string) error {
 
 	// Fail(1000)
 	err = client.Fail(ctx, 1000)
-	var rpcErr WebRPCError
+	var rpcErr WebrpcError
 	if !errors.As(err, &rpcErr) || rpcErr.Code != ErrWireNotFound.Code {
 		return fmt.Errorf("Fail(1000) mismatch: %v", err)
 	}

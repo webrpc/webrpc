@@ -34,6 +34,13 @@
   {{- fail (printf "%s generator error: unsupported webrpc-gen version %s, please update" .WebrpcTarget .WebrpcGenVersion) -}}
 {{- end -}}
 
+{{- /* The generated error types take these Go names. */ -}}
+{{- range $_, $type := .Types -}}
+  {{- if or (eq $type.Name "WebrpcError") (eq $type.Name "WebRPCError") -}}
+    {{- fail (printf "%s generator error: type name '%s' is reserved by the generated error types, rename the type" $.WebrpcTarget $type.Name) -}}
+  {{- end -}}
+{{- end -}}
+
 {{- /* Maps Go keywords. */ -}}
 {{- $keywordMap := dict -}}
 {{- set $keywordMap "type" true -}}
@@ -286,7 +293,7 @@ func NewBigInt(v int64) BigInt { return {{$typePrefix}}NewBigInt(v) }
 {{ end -}}
 
 {{/* Errors */}}
-{{ template "errors" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "Opts" $opts "TypePrefix" $typePrefix }}
+{{ template "errors" dict "WebrpcErrors" .WebrpcErrors "SchemaErrors" .Errors "ErrorFields" .ErrorFields "TypeMap" $typeMap "KeywordMap" $keywordMap "Json" $json "Opts" $opts "TypePrefix" $typePrefix }}
 
 {{ template "webrpcHeader" dict "Opts" $opts "WebrpcHeader" .WebrpcHeader }}
 {{ template "jsonEncoders" dict "Opts" $opts }}

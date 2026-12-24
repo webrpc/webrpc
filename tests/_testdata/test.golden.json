@@ -300,6 +300,31 @@
      "type": "[]Status"
     }
    ]
+  },
+  {
+   "kind": "struct",
+   "name": "ErrorIssue",
+   "fields": [
+    {
+     "name": "code",
+     "type": "string"
+    },
+    {
+     "name": "field",
+     "type": "string",
+     "optional": true
+    },
+    {
+     "name": "message",
+     "type": "string"
+    }
+   ]
+  }
+ ],
+ "errorFields": [
+  {
+   "name": "requestId",
+   "type": "string"
   }
  ],
  "errors": [
@@ -349,7 +374,13 @@
    "code": 8,
    "name": "UnexpectedValue",
    "message": "unexpected value",
-   "httpStatus": 400
+   "httpStatus": 400,
+   "details": [
+    {
+     "name": "issues",
+     "type": "[]ErrorIssue"
+    }
+   ]
   },
   {
    "code": 100,

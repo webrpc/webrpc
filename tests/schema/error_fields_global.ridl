@@ -1,0 +1,9 @@
+webrpc = v1
+
+name = errorfieldsglobal
+version = v1.0.0
+
+error
+  - tags: []string
+
+error 1001 Plain "plain" HTTP 400

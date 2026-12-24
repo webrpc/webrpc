@@ -3,6 +3,13 @@
 {{- $basepath := .BasePath -}}
 {{- $services := .Services -}}
 {{- $opts := .Opts -}}
+{{- $errorFields := .ErrorFields -}}
+{{- $schemaErrors := .SchemaErrors -}}
+{{- $hasDetails := false -}}
+{{- $hasOptional := false -}}
+{{- if $errorFields}}{{$hasOptional = true}}{{end -}}
+{{- range $_, $error := $schemaErrors}}{{range $_, $field := $error.Details}}{{if $field.Optional}}{{$hasOptional = true}}{{end}}{{$hasDetails = true}}{{end}}{{end -}}
+{{- $hasErrorFields := or (gt (len $errorFields) 0) $hasDetails -}}
 {{- if $services}}
 //
 // Server handler
@@ -312,13 +319,41 @@ const webrpcTaggedStatus = (result: any): { status: number, result: any } | null
     : null
 {{- end }}
 
+{{- if $hasErrorFields }}
+
+// webrpcErrorFields returns an error's global fields, flat, and its details, under "details".
+{{- if $hasOptional }}
+// An optional field is left out only when unset: Go sends a set zero, as a pointer.
+const webrpcIsEmpty = (value: unknown): boolean =>
+  value === undefined || value === null
+{{- end }}
+const webrpcErrorFields = (rpcErr: WebrpcError): { [key: string]: any } => {
+  const fields: { [key: string]: any } = {}
+{{- range $_, $field := $errorFields}}{{template "errorField" dict "Field" $field "Global" true "Mode" "encode" "Source" "rpcErr" "Target" "fields" "Indent" "\n  "}}{{end}}
+{{- range $_, $error := $schemaErrors}}{{if $error.Details}}
+  if (rpcErr.code === {{$error.Code}}) {
+    const details = (rpcErr as {{$error.Name}}Error).details
+    if (details != null) {
+      const out: { [key: string]: any } = {}
+{{- range $_, $field := $error.Details}}{{template "errorField" dict "Field" $field "Mode" "encode" "Source" "details" "Target" "out" "Indent" "\n      "}}{{end}}
+      fields.details = out
+    }
+  }
+{{- end}}{{end}}
+  return fields
+}
+{{- end }}
+
 const webrpcErrorResponse = (err: unknown, headers?: { [key: string]: string }): globalThis.Response => {
   const rpcErr = err instanceof WebrpcError ? err : new WebrpcEndpointError({ cause: err instanceof globalThis.Error ? err.message : globalThis.String(err) })
   const body: { [key: string]: any } = { error: rpcErr.name, code: rpcErr.code, msg: rpcErr.message, status: rpcErr.status }
   if (rpcErr.cause !== undefined) {
     body['cause'] = globalThis.String(rpcErr.cause)
   }
-  return new globalThis.Response(globalThis.JSON.stringify(body), {
+{{- if $hasErrorFields }}
+  globalThis.Object.assign(body, webrpcErrorFields(rpcErr))
+{{- end }}
+  return new globalThis.Response({{if $hasErrorFields}}JsonEncode(body){{else}}globalThis.JSON.stringify(body){{end}}, {
     status: rpcErr.status || 400,
     headers: { ...headers, [WebrpcHeader]: WebrpcHeaderValue, 'Content-Type': 'application/json' },
   })
@@ -346,7 +381,10 @@ const webrpcStreamErrorLine = (err: unknown): string => {
     const cause = rpcErr.cause == null ? '' : globalThis.String(rpcErr.cause)
     if (cause !== '') body['cause'] = cause
     body['status'] = rpcErr.status
-    return globalThis.JSON.stringify({ webrpcError: body }) + '\n'
+{{- if $hasErrorFields }}
+    globalThis.Object.assign(body, webrpcErrorFields(rpcErr))
+{{- end }}
+    return {{if $hasErrorFields}}JsonEncode({ webrpcError: body }){{else}}globalThis.JSON.stringify({ webrpcError: body }){{end}} + '\n'
   } catch {
     // The thrown value could not be printed. The stream still ends with an error.
     return '{"webrpcError":{"error":"WebrpcEndpoint","code":0,"msg":"endpoint error","status":400}}\n'

@@ -16,6 +16,7 @@ const (
 	ServiceNodeType
 	AnnotationType
 	TypeAliasNodeType
+	ErrorFieldsNodeType
 )
 
 // Node represents a parser tree node
@@ -104,6 +105,18 @@ func (rn RootNode) Errors() []*ErrorNode {
 	}
 
 	return errorNodes
+}
+
+// ErrorFields returns the bare `error` block: the global fields of every error.
+func (rn RootNode) ErrorFields() []*ErrorFieldsNode {
+	nodes := rn.Filter(ErrorFieldsNodeType)
+
+	errorFieldsNodes := make([]*ErrorFieldsNode, 0, len(nodes))
+	for i := range nodes {
+		errorFieldsNodes = append(errorFieldsNodes, nodes[i].(*ErrorFieldsNode))
+	}
+
+	return errorFieldsNodes
 }
 
 func (rn RootNode) Enums() []*EnumNode {
@@ -287,6 +300,18 @@ func (mn *StructNode) Fields() []*DefinitionNode {
 
 func (mn *StructNode) Comment() string { return mn.comment }
 
+// fieldOwner is a node that holds `- name: type` lines: a struct, an error's
+// details, or the bare error block.
+type fieldOwner interface {
+	Node
+	addField(*DefinitionNode)
+	lastField() *DefinitionNode
+}
+
+func (mn *StructNode) addField(f *DefinitionNode) { mn.fields = append(mn.fields, f) }
+
+func (mn *StructNode) lastField() *DefinitionNode { return mn.fields[len(mn.fields)-1] }
+
 type ErrorNode struct {
 	node
 
@@ -294,6 +319,7 @@ type ErrorNode struct {
 	name       *TokenNode
 	message    *TokenNode
 	httpStatus *TokenNode
+	details    []*DefinitionNode
 }
 
 func (en ErrorNode) Type() NodeType {
@@ -303,6 +329,34 @@ func (en ErrorNode) Type() NodeType {
 func (en ErrorNode) Name() *TokenNode {
 	return en.name
 }
+
+func (en *ErrorNode) Details() []*DefinitionNode {
+	return en.details
+}
+
+func (en *ErrorNode) addField(f *DefinitionNode) { en.details = append(en.details, f) }
+
+func (en *ErrorNode) lastField() *DefinitionNode { return en.details[len(en.details)-1] }
+
+// ErrorFieldsNode is the bare `error` block: fields every error carries.
+type ErrorFieldsNode struct {
+	node
+
+	fields []*DefinitionNode
+	tok    *token
+}
+
+func (en *ErrorFieldsNode) Type() NodeType {
+	return ErrorFieldsNodeType
+}
+
+func (en *ErrorFieldsNode) Fields() []*DefinitionNode {
+	return en.fields
+}
+
+func (en *ErrorFieldsNode) addField(f *DefinitionNode) { en.fields = append(en.fields, f) }
+
+func (en *ErrorFieldsNode) lastField() *DefinitionNode { return en.fields[len(en.fields)-1] }
 
 type ArgumentNode struct {
 	node

@@ -1,5 +1,8 @@
 {{- define "errorType" -}}
-{{- $error := . -}}
+{{- $error := .Error -}}
+{{- $errorFields := .ErrorFields -}}
+{{- $typeMap := .TypeMap -}}
+{{- /* Global fields stay out of required: servers of other targets do not send them yet. */ -}}
 
     Error{{$error.Name}}:
       type: object
@@ -23,5 +26,39 @@
         status:
           type: number
           example: {{$error.HTTPStatus}}
+        {{- range $_, $field := $errorFields }}
+        {{$field.SchemaJSONName -}}:
+          {{ template "fieldType" dict "Type" $field.Type "TypeMap" $typeMap "Indent" "          " }}
+        {{- end }}
+        {{- if $error.Details }}
+        details:
+          $ref: '#/components/schemas/{{$error.Name}}Details'
+        {{- end }}
+
+{{- end -}}
+
+{{- define "errorDetailsType" -}}
+{{- $error := .Error -}}
+{{- $typeMap := .TypeMap -}}
+{{- $required := array -}}
+{{- range $_, $field := $error.Details -}}
+  {{- if not $field.Optional -}}
+    {{- $required = append $required $field -}}
+  {{- end -}}
+{{- end -}}
+
+    {{$error.Name}}Details:
+      type: object
+      {{- if gt (len $required) 0 }}
+      required:
+        {{- range $_, $field := $required }}
+        - {{$field.SchemaJSONName}}
+        {{- end }}
+      {{- end }}
+      properties:
+        {{- range $_, $field := $error.Details }}
+        {{$field.SchemaJSONName -}}:
+          {{ template "fieldType" dict "Type" $field.Type "TypeMap" $typeMap "Indent" "          " }}
+        {{- end }}
 
 {{- end -}}

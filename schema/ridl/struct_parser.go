@@ -1,9 +1,9 @@
 package ridl
 
-func parserStateStructFieldMetaDefinition(mn *StructNode) parserState {
+func parserStateStructFieldMetaDefinition(mn fieldOwner) parserState {
 	return func(p *parser) parserState {
 		// add to latest field
-		field := mn.fields[len(mn.fields)-1]
+		field := mn.lastField()
 
 		// + <tag.name> = value
 		_, err := p.match(tokenPlusSign, tokenWhitespace)
@@ -38,7 +38,7 @@ func parserStateStructFieldMetaDefinition(mn *StructNode) parserState {
 	}
 }
 
-func parserStateStructFieldMeta(mn *StructNode) parserState {
+func parserStateStructFieldMeta(mn fieldOwner) parserState {
 	return func(p *parser) parserState {
 
 		tok := p.cursor()
@@ -63,7 +63,7 @@ func parserStateStructFieldMeta(mn *StructNode) parserState {
 	}
 }
 
-func parserStateStructFieldDefinition(mn *StructNode) parserState {
+func parserStateStructFieldDefinition(mn fieldOwner) parserState {
 	return func(p *parser) parserState {
 		// - <name>: <type> [<# comment>][EOL]
 		matches, err := p.match(tokenDash, tokenWhitespace, tokenWord)
@@ -95,13 +95,13 @@ func parserStateStructFieldDefinition(mn *StructNode) parserState {
 		}
 		field.rightNode = newTokenNode(typeToken)
 
-		mn.fields = append(mn.fields, field)
+		mn.addField(field)
 
 		return parserStateStructFieldMeta(mn)
 	}
 }
 
-func parserStateStructField(mn *StructNode) parserState {
+func parserStateStructField(mn fieldOwner) parserState {
 	return func(p *parser) parserState {
 		tok := p.cursor()
 
@@ -114,6 +114,11 @@ func parserStateStructField(mn *StructNode) parserState {
 			p.continueUntilEOL()
 
 		case tokenDash:
+			// An unindented `- field` is no detail of the error above; the default state rejects it.
+			if isErrorOwner(mn) && tok.col == 1 {
+				p.emit(mn)
+				return parserDefaultState
+			}
 			return parserStateStructFieldDefinition(mn)
 
 		default:
@@ -143,4 +148,12 @@ func parserStateStruct(p *parser) parserState {
 		comment: parseComments(p.comments, matches[0].line),
 		line:    matches[0].line,
 	})
+}
+
+func isErrorOwner(mn fieldOwner) bool {
+	switch mn.(type) {
+	case *ErrorNode, *ErrorFieldsNode:
+		return true
+	}
+	return false
 }

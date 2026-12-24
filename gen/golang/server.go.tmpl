@@ -55,7 +55,7 @@ type WebRPCServer interface {
 }
 
 type Options struct {
-	OnError func(r *http.Request, rpcErr *WebRPCError)
+	OnError func(r *http.Request, rpcErr *WebrpcError)
 	OnRequest func(w http.ResponseWriter, r *http.Request) error
 {{- if $opts.fileUpload }}
 	// MaxUploadSize caps multipart/form-data request bodies of file upload
@@ -93,7 +93,9 @@ type Options struct {
 
 type {{$serviceName}} struct {
 	{{$typePrefix}}{{$service.Name}}Server
-	OnError func(r *http.Request, rpcErr *WebRPCError)
+	// Deprecated: set OnError in Options.
+	OnError func(r *http.Request, rpcErr *WebrpcError)
+	// Deprecated: set OnRequest in Options.
 	OnRequest func(w http.ResponseWriter, r *http.Request) error
 {{- if $serviceHasUpload }}
 	MaxUploadSize int64
@@ -303,11 +305,7 @@ func (s *{{$serviceName}}) handle{{$method.Name}}(w http.ResponseWriter, r *http
 {{- end }}
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -393,11 +391,7 @@ func (s *{{$serviceName}}) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 {{- end }}
 		if s.OnRequest != nil {
 			if err := s.OnRequest(w, r); err != nil {
-				var rpcErr WebRPCError
-				if !errors.As(err, &rpcErr) {
-					rpcErr = ErrWebrpcEndpoint.WithCause(err)
-				}
-				s.sendErrorJSON(w, r, rpcErr)
+				s.sendErrorJSON(w, r, err)
 				return
 			}
 		}
@@ -469,11 +463,7 @@ func (s *{{$serviceName}}) serve{{firstLetterToUpper $method.Name}}Multipart(ctx
 	// Call service method implementation.
 	{{range $i, $output := $method.Outputs}}ret{{$i}}, {{end}}err {{if gt (len $method.Outputs) 0}}:{{end}}= s.{{$name}}Server.{{$method.Name}}(ctx{{range $i, $_ := $method.Inputs}}, {{if $method.Succinct}}reqPayload{{else}}reqPayload.Arg{{$i}}{{end}}{{end}})
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -566,11 +556,7 @@ func (s *{{$serviceName}}) serve{{firstLetterToUpper $method.Name}}JSON(ctx cont
 	// Call service method implementation.
 	{{range $i, $output := $method.Outputs}}ret{{$i}}, {{end}}err {{if or (eq (len $method.Inputs) 0) (gt (len $method.Outputs) 0)}}:{{end}}= s.{{$name}}Server.{{$method.Name}}(ctx{{range $i, $_ := $method.Inputs}}, {{if $method.Succinct}}reqPayload{{else}}reqPayload.Arg{{$i}}{{end}}{{end}})
 	if err != nil {
-		var rpcErr WebRPCError
-		if !errors.As(err, &rpcErr) {
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
-		}
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		return
 	}
 
@@ -674,17 +660,13 @@ func (s *{{$serviceName}}) serve{{firstLetterToUpper $method.Name}}JSONStream(ct
 
 	// Call service method implementation.
 	if err {{if or (eq (len $method.Inputs) 0) (gt (len $method.Outputs) 0)}}:{{end}}= s.{{$name}}Server.{{$method.Name}}(ctx{{range $i, $_ := $method.Inputs}}, {{ if $method.Succinct }}reqPayload{{ else }}reqPayload.Arg{{$i}}{{ end }}{{end}}, streamWriter); err != nil {
-		var rpcErr WebRPCError
-		switch {
-		case errors.As(err, &rpcErr):
-		case errors.Is(ctx.Err(), context.Canceled):
-			rpcErr = ErrWebrpcClientAborted.WithCause(err)
-		default:
-			rpcErr = ErrWebrpcEndpoint.WithCause(err)
+		var rpcErr WebrpcError
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.As(err, &rpcErr) {
+			err = ErrWebrpcClientAborted.WithCause(err)
 		}
 		// The error is the last frame of the stream.
 		streamWriter.close()
-		s.sendErrorJSON(w, r, rpcErr)
+		s.sendErrorJSON(w, r, err)
 		_ = http.NewResponseController(w).Flush()
 	}
 }
@@ -709,16 +691,28 @@ type {{$serviceName}}{{firstLetterToUpper $method.Name}}Result struct {
 {{- end}}
 {{- end}}
 
-func (s *{{$serviceName}}) sendErrorJSON(w http.ResponseWriter, r *http.Request, rpcErr WebRPCError) {
+func (s *{{$serviceName}}) sendErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
+	var e errorWithDetails
+	for u := err; u != nil && e == nil; u = errors.Unwrap(u) {
+		e, _ = u.(errorWithDetails)
+	}
+	if e == nil && !errors.As(err, &e) { // errors.Join and custom As methods
+		e = ErrWebrpcEndpoint.WithCause(err)
+	}
+	rpcErr, body := e.errorWithDetails()
 	if s.OnError != nil {
-		s.OnError(r, &rpcErr)
+		code := rpcErr.Code
+		s.OnError(r, rpcErr)
+		if rpcErr.Code != code {
+			body = rpcErr // the hook replaced the error; its old details no longer apply
+		}
 	}
 
 	{{ if $opts.streaming -}}
 	if w.Header().Get("Content-Type") == "application/x-ndjson" {
 		out := struct {
-			WebRPCError WebRPCError `json:"webrpcError"`
-		}{ WebRPCError: rpcErr }
+			WebrpcError any `json:"webrpcError"`
+		}{ WebrpcError: body }
 {{- if eq $opts.json "encoding/json/v2" }}
 		jsonStreamEncoder{w}.Encode(out)
 {{- else }}
@@ -731,9 +725,10 @@ func (s *{{$serviceName}}) sendErrorJSON(w http.ResponseWriter, r *http.Request,
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := {{$json}}.Marshal(rpcErr)
+	respBody, _ := {{$json}}.Marshal(body)
 	w.Write(respBody)
 }
+
 {{- end}}
 
 // Server bundles one handler impl per service; a nil field is not mounted.
@@ -757,21 +752,26 @@ func (s Server) Methods(opts *Options) []Method {
 	return out
 }
 
+// RespondWithError writes err for routes outside a webrpc server; it runs no hooks.
 func RespondWithError(w http.ResponseWriter, err error) {
-	var rpcErr WebRPCError
-	if !errors.As(err, &rpcErr) {
-		rpcErr = ErrWebrpcEndpoint.WithCause(err)
+	var e errorWithDetails
+	for u := err; u != nil && e == nil; u = errors.Unwrap(u) {
+		e, _ = u.(errorWithDetails)
 	}
+	if e == nil && !errors.As(err, &e) { // errors.Join and custom As methods
+		e = ErrWebrpcEndpoint.WithCause(err)
+	}
+	rpcErr, body := e.errorWithDetails()
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rpcErr.HTTPStatus)
 
-	respBody, _ := {{$json}}.Marshal(rpcErr)
+	respBody, _ := {{$json}}.Marshal(body)
 	w.Write(respBody)
 }
 
 {{ if $hasSuccinct -}}
-type sendErrorFunc func(w http.ResponseWriter, r *http.Request, rpcErr WebRPCError)
+type sendErrorFunc func(w http.ResponseWriter, r *http.Request, err error)
 
 func succinctHandler[I any, O any](fn func(context.Context, I) (O, error), sendError sendErrorFunc) func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
@@ -790,11 +790,7 @@ func succinctHandler[I any, O any](fn func(context.Context, I) (O, error), sendE
 
 		respPayload, err := fn(ctx, reqPayload)
 		if err != nil {
-			var rpcErr WebRPCError
-			if !errors.As(err, &rpcErr) {
-				rpcErr = ErrWebrpcEndpoint.WithCause(err)
-			}
-			sendError(w, r, rpcErr)
+			sendError(w, r, err)
 			return
 		}
 

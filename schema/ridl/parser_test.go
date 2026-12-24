@@ -2,6 +2,7 @@ package ridl
 
 import (
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1102,4 +1103,161 @@ func TestFailParsingAnnotationsOnDuplicate(t *testing.T) {
 	err = p.run()
 	assert.Error(t, err)
 	assert.ErrorContains(t, err, "duplicate annotation")
+}
+
+func TestParserErrorFields(t *testing.T) {
+	p, err := newStringParser(`
+error
+  - requestId: string
+  - traceId?: string
+    + go.tag.json = "trace,omitempty"
+
+error 1001 InvalidPayload "Invalid payload" HTTP 400
+  # details of this error only
+  - issues: []ErrorIssue
+  - note?: string
+
+error 1002 Unavailable "Unavailable"
+`)
+	assert.NoError(t, err)
+	assert.NoError(t, p.run())
+
+	if assert.Len(t, p.root.ErrorFields(), 1) {
+		assert.Len(t, p.root.ErrorFields()[0].Fields(), 2)
+	}
+	if assert.Len(t, p.root.Errors(), 2) {
+		assert.Len(t, p.root.Errors()[0].Details(), 2)
+		assert.Empty(t, p.root.Errors()[1].Details())
+	}
+}
+
+func TestParserErrorFieldsInvalid(t *testing.T) {
+	tt := []string{
+		"error\n",                                   // bare block without fields
+		"error\n- requestId: string\n",              // fields must be indented
+		"error\n  # only a comment\n",               // no field under the bare block
+		"error 1001 InvalidPayload \"m\"\n- x: int", // details must be indented
+		"error 1001 InvalidPayload \"m\" HTTP 400\n  - x: int EXTRA",
+		"error 1001 InvalidPayload \"m\"\n  - x: int\n- y: int", // an unindented field is no detail
+		"error\n  - x: int\n- y: int",
+	}
+
+	for _, str := range tt {
+		p, err := newStringParser(str)
+		assert.NoError(t, err)
+
+		err = p.run()
+		assert.Error(t, err, str)
+	}
+}
+
+const errorFieldsHeader = "webrpc = v1\nname = test\nversion = v0.1.0\n"
+
+func TestRIDLErrorFields(t *testing.T) {
+	s, err := parseString(errorFieldsHeader + `
+error
+  - requestId: string
+  - traceId?: string
+
+error 1001 InvalidPayload "Invalid payload" HTTP 400
+  - issues: []ErrorIssue
+
+error 1002 Rejected "Rejected" HTTP 422
+  - issues?: []ErrorIssue
+
+struct ErrorIssue
+  - code: string
+  - field?: string
+  - message: string
+`)
+	require.NoError(t, err)
+
+	if assert.Len(t, s.ErrorFields, 2) {
+		assert.Equal(t, "requestId", s.ErrorFields[0].Name)
+		assert.False(t, s.ErrorFields[0].Optional)
+		assert.True(t, s.ErrorFields[1].Optional)
+	}
+	if assert.Len(t, s.Errors, 2) {
+		if assert.Len(t, s.Errors[0].Details, 1) {
+			assert.Equal(t, "issues", s.Errors[0].Details[0].Name)
+			assert.Equal(t, "[]ErrorIssue", s.Errors[0].Details[0].Type.Expr)
+		}
+		assert.True(t, s.Errors[1].Details[0].Optional)
+	}
+}
+
+func TestRIDLErrorFieldsInvalid(t *testing.T) {
+	tt := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{
+			name: "second bare block in file",
+			src:  "error\n  - a: string\n\nerror\n  - b: string\n",
+			want: "7:5: a schema has one bare error block, this is a second one",
+		},
+		{
+			name: "reserved global field",
+			src:  "error\n  - msg: string\n",
+			want: "5:7: schema error: field name 'msg' in error block is reserved",
+		},
+		{
+			name: "details is reserved for the details object",
+			src:  "error\n  - details: string\n",
+			want: "5:11: schema error: field name 'details' in error block is reserved",
+		},
+		{
+			name: "type named like the details",
+			src:  "error 1001 InvalidPayload \"m\" HTTP 400\n  - issues: []ErrorIssue\n\nstruct InvalidPayloadDetails\n  - a: string\n\nstruct ErrorIssue\n  - code: string\n",
+			want: "type 'InvalidPayloadDetails' clashes with the details of error 'InvalidPayload'",
+		},
+		{
+			name: "unknown detail type",
+			src:  "error 1001 InvalidPayload \"m\" HTTP 400\n  - issues: []Missing\n",
+			want: "",
+		},
+	}
+
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseString(errorFieldsHeader + tc.src)
+			require.Error(t, err)
+			if tc.want != "" {
+				assert.ErrorContains(t, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestRIDLErrorFieldsImports(t *testing.T) {
+	fsys := fstest.MapFS{
+		"main.ridl": {Data: []byte(errorFieldsHeader + `
+import
+- a.ridl
+- b.ridl
+`)},
+		"a.ridl":      {Data: []byte("webrpc = v1\nversion = v0.1.0\nname = a\n\nimport\n- shared.ridl\n")},
+		"b.ridl":      {Data: []byte("webrpc = v1\nversion = v0.1.0\nname = b\n\nimport\n- shared.ridl\n")},
+		"shared.ridl": {Data: []byte("webrpc = v1\nversion = v0.1.0\nname = shared\n\nerror\n  - requestId: string\n")},
+	}
+
+	// Imported bare blocks are ignored, however they are reached.
+	s, err := NewParser(fsys, "/", "main.ridl").Parse()
+	require.NoError(t, err)
+	assert.Empty(t, s.ErrorFields)
+
+	// The root block applies and does not conflict with an imported one.
+	fsys["main.ridl"] = &fstest.MapFile{Data: []byte(errorFieldsHeader + `
+import
+- shared.ridl
+
+error
+  - traceId: string
+`)}
+	s, err = NewParser(fsys, "/", "main.ridl").Parse()
+	require.NoError(t, err)
+	if assert.Len(t, s.ErrorFields, 1) {
+		assert.Equal(t, "traceId", s.ErrorFields[0].Name)
+	}
 }

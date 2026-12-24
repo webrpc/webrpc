@@ -30,6 +30,8 @@ generate: build
 	webrpc-gen -schema=./validate-aliases.ridl -target=typescript -client -server -out=./validateAliases.gen.ts
 	webrpc-gen -schema=./bigint.ridl -target=typescript -client -out=./bigintClient.gen.ts
 	webrpc-gen -schema=./bigint.ridl -target=typescript -server -out=./bigintServer.gen.ts
+	webrpc-gen -schema=./error-bigint.ridl -target=typescript -client -out=./errorBigintClient.gen.ts
+	webrpc-gen -schema=./error-bigint.ridl -target=typescript -server -out=./errorBigintServer.gen.ts
 	webrpc-gen -schema=./bigint.ridl -target=javascript -client -out=./bigintClient.gen.mjs
 	webrpc-gen -schema=./bigint.ridl -target=javascript -server -out=./bigintServer.gen.mjs
 	webrpc-gen -schema=$(REST_RIDL) -target=typescript -client -service=TestApiRest -out=./restClient.gen.ts
