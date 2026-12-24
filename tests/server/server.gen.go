@@ -2763,34 +2763,6 @@ type errorWithDetails interface {
 
 func (e WebrpcError) errorWithDetails() (*WebrpcError, any) { return &e, &e }
 
-// decodeWebrpcError decodes a server error body: the typed error when its code has details.
-func decodeWebrpcError(b []byte) error {
-	var base WebrpcError
-	if err := json.Unmarshal(b, &base); err != nil {
-		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-	}
-	if base.Cause != "" {
-		base.cause = errors.New(base.Cause)
-	}
-	switch base.Code {
-	case 8:
-		return decodeWebrpcDetailedError[UnexpectedValueDetails](b, base)
-	}
-	return base
-}
-
-// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
-type webrpcErrorField struct{ err error }
-
-func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
-	f.err = decodeWebrpcError(b)
-	// Streams have always returned a *WebrpcError.
-	if e, ok := f.err.(WebrpcError); ok {
-		f.err = &e
-	}
-	return nil
-}
-
 // WebrpcDetailedError is a WebrpcError with typed Details; each error with details is an alias of it.
 type WebrpcDetailedError[D any] struct {
 	WebrpcError
@@ -2813,16 +2785,6 @@ func (e WebrpcDetailedError[D]) WithCausef(format string, args ...interface{}) W
 }
 
 func (e WebrpcDetailedError[D]) errorWithDetails() (*WebrpcError, any) { return &e.WebrpcError, &e }
-
-// decodeWebrpcDetailedError decodes a server error body into a WebrpcDetailedError[D].
-func decodeWebrpcDetailedError[D any](b []byte, base WebrpcError) error {
-	var typed WebrpcDetailedError[D]
-	if err := json.Unmarshal(b, &typed); err != nil {
-		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-	}
-	typed.WebrpcError = base
-	return typed
-}
 
 // UnexpectedValueError is ErrUnexpectedValue's type; errors.As reaches it for its Details.
 type UnexpectedValueError = WebrpcDetailedError[UnexpectedValueDetails]

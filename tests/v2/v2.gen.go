@@ -3812,18 +3812,6 @@ func decodeWebrpcError(b []byte) error {
 	return base
 }
 
-// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
-type webrpcErrorField struct{ err error }
-
-func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
-	f.err = decodeWebrpcError(b)
-	// Streams have always returned a *WebrpcError.
-	if e, ok := f.err.(WebrpcError); ok {
-		f.err = &e
-	}
-	return nil
-}
-
 // WebrpcDetailedError is a WebrpcError with typed Details; each error with details is an alias of it.
 type WebrpcDetailedError[D any] struct {
 	WebrpcError

@@ -154,6 +154,7 @@ type errorWithDetails interface {
 }
 
 func (e WebrpcError) errorWithDetails() (*WebrpcError, any) { return &e, &e }
+{{- if $opts.client}}
 
 // decodeWebrpcError decodes a server error body: the typed error when its code has details.
 func decodeWebrpcError(b []byte) error {
@@ -174,6 +175,8 @@ func decodeWebrpcError(b []byte) error {
 	{{- end}}
 	return base
 }
+{{- end}}
+{{- if and $opts.client $opts.streaming}}
 
 // webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
 type webrpcErrorField struct{ err error }
@@ -186,6 +189,7 @@ func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
 	}
 	return nil
 }
+{{- end}}
 {{- if $hasDetails}}
 
 // WebrpcDetailedError is a WebrpcError with typed Details; each error with details is an alias of it.
@@ -229,6 +233,7 @@ func (e WebrpcDetailedError[D]) MarshalJSON() ([]byte, error) {
 	return {{$json}}.Marshal(out)
 }
 {{- end}}
+{{- if $opts.client}}
 
 // decodeWebrpcDetailedError decodes a server error body into a WebrpcDetailedError[D].
 func decodeWebrpcDetailedError[D any](b []byte, base WebrpcError) error {
@@ -239,6 +244,7 @@ func decodeWebrpcDetailedError[D any](b []byte, base WebrpcError) error {
 	typed.WebrpcError = base
 	return typed
 }
+{{- end}}
 {{- end}}
 {{- range $_, $error := $schemaErrors}}{{if len $error.Details}}
 

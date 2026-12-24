@@ -756,18 +756,6 @@ func decodeWebrpcError(b []byte) error {
 	return base
 }
 
-// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
-type webrpcErrorField struct{ err error }
-
-func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
-	f.err = decodeWebrpcError(b)
-	// Streams have always returned a *WebrpcError.
-	if e, ok := f.err.(WebrpcError); ok {
-		f.err = &e
-	}
-	return nil
-}
-
 const WebrpcHeader = "Webrpc"
 
 const WebrpcHeaderValue = "webrpc;golang;RestOverrides@v1.0.0"

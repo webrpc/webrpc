@@ -1068,30 +1068,6 @@ type errorWithDetails interface {
 
 func (e WebrpcError) errorWithDetails() (*WebrpcError, any) { return &e, &e }
 
-// decodeWebrpcError decodes a server error body: the typed error when its code has details.
-func decodeWebrpcError(b []byte) error {
-	var base WebrpcError
-	if err := json.Unmarshal(b, &base); err != nil {
-		return ErrWebrpcBadResponse.WithCausef("failed to unmarshal server error: %w", webrpcExcerptError{err})
-	}
-	if base.Cause != "" {
-		base.cause = errors.New(base.Cause)
-	}
-	return base
-}
-
-// webrpcErrorField decodes a stream frame's "webrpcError" through decodeWebrpcError.
-type webrpcErrorField struct{ err error }
-
-func (f *webrpcErrorField) UnmarshalJSON(b []byte) error {
-	f.err = decodeWebrpcError(b)
-	// Streams have always returned a *WebrpcError.
-	if e, ok := f.err.(WebrpcError); ok {
-		f.err = &e
-	}
-	return nil
-}
-
 const WebrpcHeader = "Webrpc"
 
 const WebrpcHeaderValue = "webrpc;golang;RestOverrides@v1.0.0"
