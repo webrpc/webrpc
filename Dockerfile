@@ -15,7 +15,7 @@ RUN go build -ldflags="-s -w -X github.com/webrpc/webrpc.VERSION=${VERSION}" -o 
 # -----------------------------------------------------------------
 # Runner
 # -----------------------------------------------------------------
-FROM alpine:3.24
+FROM alpine:3.25
 
 ENV TZ=UTC
 
